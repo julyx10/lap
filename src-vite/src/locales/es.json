@@ -709,6 +709,9 @@
       "manage_app": "Gestionar apps...",
       "find_similar_images": "Buscar fotos relacionadas",
       "find_person_images": "Buscar a esta persona",
+      "face_not_this_person": "No es esta persona",
+      "face_lock": "Bloquear este rostro",
+      "face_unlock": "Desbloquear este rostro",
       "print": "Imprimir...",
       "rename": "Renombrar",
       "move_to": "Mover a...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "Mostrar en Explorador...",
       "refresh_file_info": "Actualizar información del archivo",
       "set_album_cover": "Establecer como portada",
+      "set_person_cover": "Definir como foto de la persona",
       "set_as": "Establecer como",
       "set_desktop_wallpaper": "Establecer como fondo de escritorio",
       "show_info": "Ver info",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "Indexar caras",
       "reset_index": "Reiniciar índice",
+      "rename": "Renombrar",
+      "delete": "Eliminar",
+      "lock": "Bloquear persona",
+      "unlock": "Desbloquear persona",
+      "recluster": "Reagrupar",
       "merge": "Combinar con…",
       "unnamed": "Persona sin nombre",
       "search": "Buscar personas"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "Definido como foto de la persona",
+      "failed": "No se pudo definir la foto de la persona"
+    },
+    "batch": {
+      "split": "Separar persona",
+      "split_tip": "Mover los rostros de esta persona de las fotos seleccionadas a una persona nueva",
+      "lock": "Bloquear",
+      "lock_tip": "Conservar los rostros de esta persona en las fotos seleccionadas al reagrupar",
+      "unlock": "Desbloquear",
+      "unlock_tip": "Permitir que el reagrupado mueva los rostros de esta persona en las fotos seleccionadas",
+      "no_faces": "Ninguna de las fotos seleccionadas muestra a «{name}»",
+      "locked_done": "{count} rostros bloqueados",
+      "unlocked_done": "{count} rostros desbloqueados"
+    },
     "merge": {
       "title": "Combinar persona",
       "hint": "Todas las caras de «{name}» se combinarán con la persona seleccionada abajo y luego «{name}» se eliminará.",
@@ -798,9 +822,20 @@
       "tip": "Separar esta cara de «{name}» y crear una persona nueva.",
       "done": "Separada en una persona nueva",
       "failed": "No se pudo separar la cara"
+    },
+    "auto_name": "Persona {n}",
+    "lock": {
+      "tip": "Bloqueado: se conserva al reagrupar",
+      "partial_tip": "Bloqueo parcial: solo algunos rostros están bloqueados",
+      "failed": "No se pudo bloquear el rostro"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "Reagrupar",
+      "content": "¿Reagrupar los rostros? Los rostros no bloqueados se agrupan de nuevo, y las personas no bloqueadas pueden perder su agrupación y su nombre. Bloquea primero las que quieras conservar.",
+      "ok": "Reagrupar"
+    },
     "ok": "Aceptar",
     "discard": "Descartar",
     "reset": "Restablecer",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "Reiniciar índice",
-      "content": "¿Borrar todos los datos faciales? No se puede deshacer.",
+      "content": "¿Eliminar TODOS los datos de rostros? No se puede deshacer: también se eliminan las personas, los nombres y los bloqueos.",
       "ok": "Reiniciar"
     },
     "clear_search_history": {

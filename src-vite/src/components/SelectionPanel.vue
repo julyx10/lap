@@ -137,6 +137,24 @@
           >
             {{ rotateDisplayLabel }}
           </PanelActionButton>
+          <template v-if="showPersonActions">
+            <PanelActionButton
+              :icon="IconLinkOff"
+              :disabled="personActionsDisabled"
+              :title="$t('person.batch.split_tip')"
+              @click="$emit('splitPerson')"
+            >
+              {{ $t('person.batch.split') }}
+            </PanelActionButton>
+            <PanelActionButton
+              :icon="personFacesAllLocked ? IconUnlock : IconLock"
+              :disabled="personActionsDisabled"
+              :title="personFacesAllLocked ? $t('person.batch.unlock_tip') : $t('person.batch.lock_tip')"
+              @click="$emit('togglePersonLock')"
+            >
+              {{ personFacesAllLocked ? $t('person.batch.unlock') : $t('person.batch.lock') }}
+            </PanelActionButton>
+          </template>
         </div>
       </div>
 
@@ -216,9 +234,12 @@ import {
   IconClose,
   IconComment,
   IconFileArrowRight,
+  IconLinkOff,
+  IconLock,
   IconRotate,
   IconTag,
   IconTrash,
+  IconUnlock,
   IconBookmarkOff,
   IconBookmark,
 } from '@/common/icons';
@@ -252,6 +273,20 @@ const props = defineProps({
     type: Array as () => any[],
     default: () => [],
   },
+  // The People view: the grid is filtered by one person, so the selection is "these photos
+  // of this person" and can be split off or locked in one go.
+  showPersonActions: {
+    type: Boolean,
+    default: false,
+  },
+  personActionsDisabled: {
+    type: Boolean,
+    default: true,
+  },
+  personFacesAllLocked: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits([
@@ -271,6 +306,8 @@ const emit = defineEmits([
   'addToCollection',
   'commentAll',
   'rotateAll',
+  'splitPerson',
+  'togglePersonLock',
   'removeFromCollection',
   'unselectFile',
   'moreAction',

@@ -71,3 +71,6 @@ pub const MIN_BLUR_SCORE: f32 = 200.0; // Standard Laplacian variance threshold.
 // Clustering Constants
 pub const K_NEIGHBORS: usize = 80; // Prune edges to Top-K (K-NN)
 pub const MIN_SAMPLES: usize = 1; // Minimum samples per cluster
+/// Prefix for the name clustering gives a person it just created ("Person 12").
+/// The stored name stays language-neutral; the UI translates it for display.
+pub const AUTO_PERSON_NAME_PREFIX: &str = "Person";

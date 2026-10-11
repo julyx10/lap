@@ -497,6 +497,7 @@ import {
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
 import { useFileMenuItems } from '@/common/fileMenu';
+import { refreshContextFileFaces } from '@/common/personFaces';
 
 const Video = defineAsyncComponent(() => import('@/components/Video.vue'));
 
@@ -1121,10 +1122,12 @@ function handleMouseLeave() {
   isHoverBottom.value = false;
 }
 
-function handleContextMenu(e: MouseEvent) {
-  if (contextMenuRef.value) {
-    contextMenuRef.value.open(e.clientX, e.clientY);
-  }
+async function handleContextMenu(e: MouseEvent) {
+  if (!contextMenuRef.value) return;
+  // Face entries in the menu depend on the face this person has in this photo, so read
+  // that state (and the lock label that goes with it) before the menu is shown.
+  await refreshContextFileFaces(Number(props.file?.id || 0));
+  contextMenuRef.value.open(e.clientX, e.clientY);
 }
 
 function handleBackgroundContextMenu(e: MouseEvent) {

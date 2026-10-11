@@ -122,6 +122,12 @@
                 {{ getPersonDisplayName(person) }}
               </span>
               <div class="ml-auto flex flex-row items-center text-base-content/30">
+                <IconLock
+                  v-if="person.locked_faces"
+                  class="w-3 h-3 shrink-0 mr-1"
+                  :class="isPersonFullyLocked(person) ? '' : 'opacity-40'"
+                  :title="isPersonFullyLocked(person) ? $t('person.lock.tip') : $t('person.lock.partial_tip')"
+                />
                 <span v-if="person.count" class="sidebar-item-count shrink-0">
                   {{ person.count.toLocaleString() }}
                 </span>
@@ -190,6 +196,18 @@
     @cancel="showResetFacesMsgbox = false"
   />
 
+  <!-- Re-cluster confirmation -->
+  <MessageBox
+    v-if="showReclusterMsgbox"
+    :title="$t('msgbox.recluster.title')"
+    :message="$t('msgbox.recluster.content')"
+    :OkText="$t('msgbox.recluster.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    :warningOk="true"
+    @ok="onReclusterConfirm"
+    @cancel="showReclusterMsgbox = false"
+  />
+
   <!-- Merge person: pick the target person to merge the selected one into -->
   <MergePersonDialog
     v-if="showMergePersonDialog && selectedPerson"
@@ -217,7 +235,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
-import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats } from '@/common/api';
+import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, reclusterFaces } from '@/common/api';
 import { SIDEBAR } from '@/common/constants';
 import {
   IconPerson, 
@@ -228,6 +246,9 @@ import {
   IconClose,
   IconSearch,
   IconMerge,
+  IconLock,
+  IconUnlock,
+  IconGroup,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -235,6 +256,11 @@ import MessageBox from '@/components/MessageBox.vue';
 import MergePersonDialog from '@/components/MergePersonDialog.vue';
 import SortMenuButton from '@/components/SortMenuButton.vue';
 import { PERSONS_CHANGED } from '@/common/personEvents';
+import {
+  autoPersonNameIndex,
+  canonicalPersonName,
+  personDisplayName,
+} from '@/common/displayNames';
 
 const props = defineProps({
   titlebar: {
@@ -303,7 +329,14 @@ const sortedPersons = computed(() => allPersons.value);
 
 // Computed property to format cluster progress text using i18n
 const { t } = useI18n();
-const getPersonDisplayName = (person: any) => person?.name || t('menu.person.unnamed');
+// Auto-generated names ("Person 3") are stored untranslated and shown in the current
+// language, so libraries filled before this existed read correctly too.
+const getPersonDisplayName = (person: any) => personDisplayName(person, t);
+
+/// A person counts as locked once every face of it is; partly locked persons still need
+/// the lock action to protect the rest.
+const isPersonFullyLocked = (person: any) =>
+  !!person && person.face_count > 0 && person.locked_faces >= person.face_count;
 const clusterProgressText = computed(() => {
   const { phase, current, total } = clusterProgress.value;
   switch (phase) {
@@ -331,6 +364,13 @@ const personPanelMenuItems = computed(() => [
   },
   { label: "-", action: null },
   {
+    label: localeMsg.value.menu.person.recluster,
+    icon: IconGroup,
+    action: () => { showReclusterMsgbox.value = true; },
+    disabled: isIndexing.value,
+  },
+  { label: "-", action: null },
+  {
     label: localeMsg.value.menu.person.reset_index,
     icon: IconTrash,
     action: () => clickResetFaces(),
@@ -342,6 +382,7 @@ const personPanelMenuItems = computed(() => [
 const showDeletePersonMsgbox = ref(false);
 const showResetFacesMsgbox = ref(false);
 const showMergePersonDialog = ref(false);
+const showReclusterMsgbox = ref(false);
 
 // more menuitems
 const getMoreMenuItems = () => [
@@ -351,6 +392,10 @@ const getMoreMenuItems = () => [
     action: () => {
       isRenamingPerson.value = true;
       originalPersonName.value = selectedPerson.value?.name || '';
+      // edit the name as it is displayed (auto names are translated)
+      if (selectedPerson.value) {
+        selectedPerson.value.name = getPersonDisplayName(selectedPerson.value);
+      }
       nextTick(() => {
         if (personInputRef.value && personInputRef.value[0]) {
           personInputRef.value[0].focus();
@@ -360,12 +405,20 @@ const getMoreMenuItems = () => [
   },
   { label: "-", action: null },
   {
-    label: localeMsg.value.person?.merge?.menu || 'Merge into…',
+    label: localeMsg.value.menu?.person?.merge || 'Merge into…',
     icon: IconMerge,
     action: () => {
       if (!selectedPerson.value) return;
       showMergePersonDialog.value = true;
     },
+  },
+  { label: "-", action: null },
+  {
+    label: isPersonFullyLocked(selectedPerson.value)
+      ? localeMsg.value.menu?.person?.unlock || 'Unlock person'
+      : localeMsg.value.menu?.person?.lock || 'Lock person',
+    icon: isPersonFullyLocked(selectedPerson.value) ? IconUnlock : IconLock,
+    action: () => { void clickTogglePersonLock(); },
   },
   { label: "-", action: null },
   {
@@ -401,7 +454,20 @@ onMounted(async () => {
     isIndexing.value = false;
     indexProgress.value = { current: 0, total: 0, faces_found: 0, phase: 'indexing' };
     clusterProgress.value = { phase: '', current: 0, total: 0 };
-    loadPersons(); // Reload persons after indexing completes
+    // Reload persons after indexing completes. Re-clustering rebuilds the person rows from
+    // scratch, so the selected person may no longer exist - fall back to the first one.
+    loadPersons().then(() => {
+      if (!selectedPerson.value) return;
+      if (allPersons.value.some(p => p.id === selectedPerson.value.id)) return;
+      if (allPersons.value.length > 0) {
+        selectPerson(allPersons.value[0]);
+      } else {
+        selectedPerson.value = null;
+        if (libConfig.person) {
+          libConfig.person.id = null;
+        }
+      }
+    });
     checkFaceStats();
   });
   
@@ -521,7 +587,13 @@ function selectPerson(person: any) {
 async function handleRenamePerson() {
   if (!isRenamingPerson.value) return;
 
-  const newName = selectedPerson.value?.name?.trim() || '';
+  // Keep an auto name in its stored form: renaming a person to what is already displayed
+  // must not write the translated text into the database.
+  const newName = canonicalPersonName(
+    String(selectedPerson.value?.name ?? '').trim(),
+    autoPersonNameIndex(originalPersonName.value),
+    t,
+  );
 
   if (newName.length === 0 || newName === originalPersonName.value) {
     isRenamingPerson.value = false;
@@ -593,6 +665,14 @@ async function clickDeletePerson() {
   }
 }
 
+// The clustering threshold the settings page exposes, as the epsilon the backend wants.
+function clusterEpsilon() {
+  const face = config.settings.face;
+  const thresholdIndex = face?.clusterThresholdIndex ?? 2; // Default: Medium (index 2)
+  const thresholds = config.faceClusterThresholds ?? [0.35, 0.45, 0.55, 0.65];
+  return thresholds[thresholdIndex] ?? 0.55;
+}
+
 // Called from title bar context menu
 async function clickIndexFaces() {
   if (isIndexing.value) {
@@ -601,18 +681,45 @@ async function clickIndexFaces() {
   
   isIndexing.value = true;
   try {
-    // Get cluster threshold from array using index
-    const face = config.settings.face;
-    const thresholdIndex = face?.clusterThresholdIndex ?? 2; // Default: Medium (index 2)
-    // Use getter for thresholds to ensure we get the latest values, even if state is old
-    const thresholds = config.faceClusterThresholds ?? [0.35, 0.45, 0.55, 0.65];
-    const clusterEpsilon = thresholds[thresholdIndex] ?? 0.55;
-    console.log('clusterEpsilon', clusterEpsilon);
-    await indexFaces(clusterEpsilon);
+    await indexFaces(clusterEpsilon());
     await loadPersons();
     await checkFaceStats();
   } catch (e) {
     console.error('indexFaces error:', e);
+    isIndexing.value = false;
+  }
+}
+
+// Lock or unlock every face of the selected person, so re-clustering keeps (or stops
+// keeping) their grouping. Locked persons survive "重新聚类"; the face scan never touches
+// an owner at all, locked or not.
+async function clickTogglePersonLock() {
+  const person = selectedPerson.value;
+  if (!person) return;
+
+  const locked = !isPersonFullyLocked(person);
+  const changed = await setPersonLocked(person.id, locked);
+  if (changed === null) return;
+
+  await loadPersons();
+  // the reload replaced the list objects; keep the selection pointing at the fresh one
+  const refreshed = allPersons.value.find(p => p.id === person.id);
+  if (refreshed) selectedPerson.value = refreshed;
+}
+
+// Re-group every unlocked face. Asked for explicitly because it can split unlocked
+// persons apart again - locking them first is how the user protects them.
+async function onReclusterConfirm() {
+  showReclusterMsgbox.value = false;
+  if (isIndexing.value) return;
+
+  isIndexing.value = true;
+  try {
+    const started = await reclusterFaces(clusterEpsilon());
+    // the run reports its own progress; anything else means it never started
+    if (!started) isIndexing.value = false;
+  } catch (e) {
+    console.error('reclusterFaces error:', e);
     isIndexing.value = false;
   }
 }

@@ -32,8 +32,9 @@
 **数据模型（人物相关）**
 
 - `persons(id, name, cover_face_id, thumbnail, created_at)`
-- `faces(id, file_id, bbox, embedding, person_id, created_at)`
+- `faces(id, file_id, bbox, embedding, person_id, locked, created_at)`
   - 外键：`file_id → afiles ON DELETE CASCADE`，`person_id → persons ON DELETE SET NULL`
+  - `locked = 1` 表示「这张脸的归属由用户固定」：重新聚类不得改动它（见 §7）
 
 ## 3. 构建 / 运行 / 测试
 
@@ -121,7 +122,7 @@
 - 组件使用 `<script setup>`（TypeScript），保持小而可组合，沿用现有 Tailwind / daisyUI 写法。
 - 所有 IPC 调用都经 `src-vite/src/common/api.js` 封装，不要在组件里直接 `invoke`。
 
-## 6. 本次改动记录（2026-10-11）
+## 6. 改动记录（2026-10-11）
 
 主题：**人物合并 / 拆分**（依据 `功能优化/人物合并与拆分-改动分析.md`），
 分支 `fix/delete-person-orphan-faces`。
@@ -140,14 +141,38 @@
 后续维护：`dev-build.ps1` 增加了构建后自动清理（`Clear-BuildResidue`，见 §3 的构建卫生规则）
 与 `-StopRunning`（避免运行中的 `Lap.exe` 占用输出文件导致 `os error 5`）。
 
-## 7. 待优化 / 已知问题
+## 7. 改动记录（2026-10-12）
 
-- **[重要] 重新索引会覆盖手动合并/拆分。** `reset_faces` 会把 `faces.person_id` 清空后重聚类，
-  人工修正会被冲掉。若要保留，需要新增一列「手动指定」标记，聚类时对已标记的 face 跳过重算
-  —— 属于需要先确认的设计决策，**尚未实现**。
-- **人物拆分的入口还比较薄。** 目前只有图片查看器人脸框上的「不是此人」（每次拆 1 张脸）。
-  缺少「在人物详情里多选若干张脸 → 批量拆出并命名」的界面。
-  `splitPerson(personId, faceIds, name)` 后端已支持多选与命名，只差 UI。
+主题：**界面文案清理 + 人物锁定（把「索引」与「重新聚类」拆开）+ 人脸的单张 / 批量操作入口**，
+分支 `fix/delete-person-orphan-faces`。
+
+| 内容 | 说明 |
+| :-- | :-- |
+| 人物菜单文案 | 根因是键名对不上：`Person.vue` 读 `person.merge.menu`，实际键是 `menu.person.merge`；`menu.person.rename` / `menu.person.delete` 在 15 个语言文件里根本不存在，只能落到硬编码英文兜底。现已改用正确键并补齐 15 语言文案 |
+| 其他英文显示 | 窗口标题（设置 / 图像查看器 / 拼图 / 图像编辑器）改用已有 i18n 键；相册编辑与导入整理的「选择文件夹」原生弹窗补上本地化标题 |
+| 自动名本地化 | 聚类新建的人物名固定存 `Person N`（`t_common::AUTO_PERSON_NAME_PREFIX`），默认图库名存 `Default Library`；新增 `common/displayNames.ts` 在**显示层**按当前语言翻译（重命名时把译文回写为规范形式），老库无需迁移 |
+| 人物锁定 | `faces` 新增 `locked` 列（幂等 `ALTER TABLE`，老库默认 0）。人物菜单里「锁定/解锁人物」作用于该人物全部人脸；列表行显示锁图标（全锁 / 部分锁）；批量与单张脸的入口见下一行 |
+| 批量拆分 / 锁定 | 图片查看器人脸框上的「不是此人」「锁定」两个悬浮按钮**移到多选模式右侧面板的「整理」区**（`SelectionPanel.vue` + `Content.vue`）：人物视图的网格本就按人物筛选，所以多选即「这个人的这些照片」，一次可拆分或锁定/解锁选中照片里该人物的全部人脸。新增 IPC `get_person_faces_in_files`（一次查询拿回选择范围内该人物的人脸 id / 锁定状态，不带 bbox 与 embedding） |
+| 索引结束后内容区空白 | `Content.vue` 的 `face_index_progress` 监听会在索引进度事件里清空内容区，而结束事件从来不重新加载：旧实现靠「重聚类会重建全部人物 id」侥幸触发内容刷新，改成增量索引 + 锁定制之后 id 常常不变，网格就一直空着（列表里却高亮着人物）。现在 `face_index_finished` 在人物视图下重新加载内容；同一处修复了内容区标题显示 `Person 7` 而非「人物 7」的问题 |
+| 单张照片的人脸入口 | 回到**文件右键菜单**（`common/fileMenu.ts`）：人物视图里右键一张照片时多出「不是此人」「锁定此脸 / 解锁此脸」，以及「设为 ›」里的「设为人物封面」。菜单需要先知道这张照片里有没有该人物的人脸、是否已锁定，所以新增 `common/personFaces.ts` 保存这份上下文（`refreshContextFileFaces`），`Thumbnail.vue` / `MediaViewer.vue` 在**弹出菜单前**先刷新它，菜单项据此显隐与改文案。动作逻辑集中在 `runPersonFaceMenuAction`，网格（Content.vue）与图片查看器（ImageViewer.vue，跨窗口用 `message-from-image-viewer: persons-changed` 回到主窗口）共用 |
+| 设为人物封面 | 新增 `Person::set_cover_from_file` + IPC `set_person_cover_from_file`：取该人物在这张照片里**最大的那张脸**作为封面（与自动封面的规则一致），没有该人物的人脸则报错而不是沿用旧封面 |
+| 修既有失败测试 | `checkpoint_db` 不再用 `try_exists`（Rust ≥ 1.98 对「路径中间是普通文件」返回 `Ok(false)`，会把无法检查的库当成「不存在 → 不用处理」），改用 `symlink_metadata`：NotFound 才是「没有这个库」，其余错误照样往上抛。测试里的断言改为用「目录当数据库」这种跨平台可靠的情形，另一条（父路径是文件）只在 Unix 上断言，因为 Windows 报的是 `ERROR_PATH_NOT_FOUND`，与「文件不存在」无法区分 |
+| 索引与重聚类拆分 | `cluster_faces` 拆为 `assign_new_faces`（**索引人脸** = 只检测新照片、只给新脸找归属，已有归属一律不碰）与 `recluster_unlocked`（**重新聚类** = 只重排未锁定的脸，锁定人脸作为锚点）。共用 `run_clustering`，结果由 `Face::apply_clustering_on` 在**单个事务**里写回：取消或出错不再破坏数据（旧实现会先清空全部人物与人脸归属，取消即丢失） |
+| 顺带清理 | 删除不再使用的 `Face::reset_all_assignments` / `assign_to_person` / `Person::update_all_thumbnails`；`Person` 分页返回 `face_count` / `locked_faces`，`Face` 返回 `locked`；新增 IPC `set_person_locked` / `set_faces_locked` / `recluster_faces`；15 语言去掉随悬浮按钮一起消失的 `person.lock.face_*`，改为 `person.batch.*` |
+
+验证：`cargo test`（**107 项全部通过**：新增 `t_cluster::clustering_tests` 7 项、`person_merge_split_tests` 新增 6 项）、
+`npx vite build`、`.\dev-build.ps1 -Task build` 均通过。
+
+## 8. 待优化 / 已知问题
+
+- **「索引人脸」现在是纯增量**：已有归属不会被重排，改聚类阈值只影响后续新脸匹配，要重排得走「重新聚类」。
+- **批量拆分不会顺手命名**：新人物沿用 `split_person` 的默认行为（无名字 → 显示「未命名人物」）。
+  `splitPerson(personId, faceIds, name)` 后端已支持命名，需要时可在面板上加一个命名输入框。
+- **人脸级操作只在多选面板**：图片查看器里单张脸的「拆出 / 锁定」按钮已移除；要处理单张照片，
+  在网格里选中它（一张也能选）后用面板操作即可。若之后想恢复查看器内的单脸入口，可从 git 历史取回。
+- **macOS 原生菜单栏**（`t_menu.rs`，仅 macOS 生效）仍是英文，需要在启动时把语言设置传给 Rust。
+- **DedupPane 的两个 `aria-label`** 是英文（仅屏幕阅读器可见），以及 macOS 文件选择器的过滤器名 `Applications`。
+- **数据级默认名**只做了显示层本地化：数据库里仍是 `Person N` / `Default Library`。
 - **`delete_person` 的确认框文案**未补 i18n（沿用硬编码/默认文案），需要时补 15 个语言文件。
 - `fix/delete-person-orphan-faces` 分支尚未合并回 `main`。
 - **PowerShell 注意**：`$ErrorActionPreference='Stop'` 时原生程序写 stderr 会抛 `NativeCommandError`

@@ -114,7 +114,7 @@ const destinationPath = computed(() => String(libConfig.destFolder.folderPath ||
 
 async function chooseSource() {
   if (locked.value) return;
-  const path = await openFolderDialog();
+  const path = await openFolderDialog(t('import_organize.source_placeholder'));
   if (!path || disposed || locked.value) return;
   const request = ++sourceRequest;
   sourcePath.value = path;

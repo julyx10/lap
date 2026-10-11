@@ -709,6 +709,9 @@
       "manage_app": "Apps beheren...",
       "find_similar_images": "Verwante foto's zoeken",
       "find_person_images": "Deze persoon zoeken",
+      "face_not_this_person": "Niet deze persoon",
+      "face_lock": "Dit gezicht vergrendelen",
+      "face_unlock": "Dit gezicht ontgrendelen",
       "print": "Afdrukken...",
       "rename": "Wijzig naam",
       "move_to": "Verplaatsen naar...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "Toon in Verkenner...",
       "refresh_file_info": "Bestandsinfo vernieuwen",
       "set_album_cover": "Instellen als albumomslag",
+      "set_person_cover": "Als personfoto instellen",
       "set_as": "Instellen als",
       "set_desktop_wallpaper": "Instellen als bureaubladachtergrond",
       "show_info": "Info tonen",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "Gezichten indexeren",
       "reset_index": "Index resetten",
+      "rename": "Wijzig naam",
+      "delete": "Verwijderen",
+      "lock": "Persoon vergrendelen",
+      "unlock": "Persoon ontgrendelen",
+      "recluster": "Opnieuw groeperen",
       "merge": "Samenvoegen met…",
       "unnamed": "Naamloze persoon",
       "search": "Personen zoeken"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "Ingesteld als personfoto",
+      "failed": "Personfoto instellen mislukt"
+    },
+    "batch": {
+      "split": "Persoon splitsen",
+      "split_tip": "De gezichten van deze persoon uit de geselecteerde foto's naar een nieuwe persoon verplaatsen",
+      "lock": "Vergrendelen",
+      "lock_tip": "De gezichten van deze persoon in de geselecteerde foto's behouden bij opnieuw groeperen",
+      "unlock": "Ontgrendelen",
+      "unlock_tip": "Opnieuw groeperen toestaan om de gezichten van deze persoon in de geselecteerde foto's te verplaatsen",
+      "no_faces": "In de geselecteerde foto's staat geen gezicht van “{name}”",
+      "locked_done": "{count} gezichten vergrendeld",
+      "unlocked_done": "{count} gezichten ontgrendeld"
+    },
     "merge": {
       "title": "Persoon samenvoegen",
       "hint": "Alle gezichten van ‘{name}’ worden samengevoegd met de hieronder geselecteerde persoon, daarna wordt ‘{name}’ verwijderd.",
@@ -798,9 +822,20 @@
       "tip": "Dit gezicht uit ‘{name}’ halen en als nieuwe persoon aanmaken.",
       "done": "Afgesplitst naar een nieuwe persoon",
       "failed": "Gezicht afsplitsen mislukt"
+    },
+    "auto_name": "Persoon {n}",
+    "lock": {
+      "tip": "Vergrendeld: blijft behouden bij opnieuw groeperen",
+      "partial_tip": "Deels vergrendeld: alleen een deel van de gezichten",
+      "failed": "Gezicht vergrendelen mislukt"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "Opnieuw groeperen",
+      "content": "Gezichten opnieuw groeperen? Niet-vergrendelde gezichten worden opnieuw gegroepeerd en niet-vergrendelde personen kunnen hun groepering en naam verliezen. Vergrendel eerst de personen die je wilt behouden.",
+      "ok": "Opnieuw groeperen"
+    },
     "ok": "OK",
     "discard": "Negeren",
     "reset": "Resetten",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "Index resetten",
-      "content": "Weet je zeker dat je ALLE gezichtsgegevens wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "content": "ALLE gezichtsgegevens verwijderen? Dit kan niet ongedaan worden gemaakt - personen, namen en vergrendelingen verdwijnen ook.",
       "ok": "Resetten"
     },
     "clear_search_history": {

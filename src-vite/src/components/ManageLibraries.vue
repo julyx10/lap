@@ -86,7 +86,7 @@
                     'text-base-content/30': lib.hidden,
                   }"
                 >
-                  {{ lib.name }}
+                  {{ libraryDisplayName(lib, t) }}
                 </span>
                 <span v-if="lib.id === 'default'" class="ml-2 shrink-0 rounded-box border border-base-content/5 px-1.5 text-[10px] font-bold uppercase tracking-wide text-base-content/30">{{ $t('msgbox.manage_libraries.default') }}</span>
                 <span v-if="lib.hidden" class="ml-2 shrink-0 rounded-box border border-base-content/5 px-1.5 text-[10px] font-bold uppercase tracking-wide text-base-content/30">{{ $t('msgbox.manage_libraries.hidden') }}</span>
@@ -201,6 +201,7 @@ import {
   cleanUnusedThumbnailCache,
 } from '@/common/api';
 import { isValidFileName, formatFileSize } from '@/common/utils';
+import { libraryDisplayName, canonicalLibraryName } from '@/common/displayNames';
 import ModalDialog from '@/components/ModalDialog.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -438,7 +439,8 @@ const loadLibraryStats = async (libs: any[]) => {
 const startRename = (lib: any) => {
   inputErrorMessage.value = '';
   editingId.value = lib.id;
-  inputNameValue.value = lib.name;
+  // edit the name as it is displayed (the built-in default library is shown translated)
+  inputNameValue.value = libraryDisplayName(lib, t);
   nextTick(() => {
     const input = editInputRefs.value[lib.id];
     if (input) input.focus();
@@ -453,7 +455,7 @@ const cancelRename = () => {
 
 const saveRename = async (lib: any) => {
   if (!editingId.value) return;
-  const newName = inputNameValue.value.trim();
+  const newName = canonicalLibraryName(lib, inputNameValue.value.trim(), t);
   
   if (newName === lib.name) {
     cancelRename();

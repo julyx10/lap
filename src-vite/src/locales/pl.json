@@ -709,6 +709,9 @@
       "manage_app": "Zarządzaj aplikacjami...",
       "find_similar_images": "Znajdź powiązane zdjęcia",
       "find_person_images": "Znajdź tę osobę",
+      "face_not_this_person": "To nie ta osoba",
+      "face_lock": "Zablokuj tę twarz",
+      "face_unlock": "Odblokuj tę twarz",
       "print": "Drukuj...",
       "rename": "Zmień nazwę",
       "move_to": "Przenieś do...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "Pokaż w Eksploratorze plików...",
       "refresh_file_info": "Odśwież informacje o pliku",
       "set_album_cover": "Ustaw jako okładkę albumu",
+      "set_person_cover": "Ustaw jako zdjęcie osoby",
       "set_as": "Ustaw jako",
       "set_desktop_wallpaper": "Ustaw jako tapetę pulpitu",
       "show_info": "Pokaż informacje",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "Indeksuj twarze",
       "reset_index": "Resetuj indeks",
+      "rename": "Zmień nazwę",
+      "delete": "Usuń",
+      "lock": "Zablokuj osobę",
+      "unlock": "Odblokuj osobę",
+      "recluster": "Pogrupuj ponownie",
       "merge": "Scal z…",
       "unnamed": "Osoba bez nazwy",
       "search": "Szukaj osób"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "Ustawiono jako zdjęcie osoby",
+      "failed": "Nie udało się ustawić zdjęcia osoby"
+    },
+    "batch": {
+      "split": "Rozdziel osobę",
+      "split_tip": "Przenieś twarze tej osoby z wybranych zdjęć do nowej osoby",
+      "lock": "Zablokuj",
+      "lock_tip": "Zachowaj twarze tej osoby na wybranych zdjęciach przy ponownym grupowaniu",
+      "unlock": "Odblokuj",
+      "unlock_tip": "Pozwól ponownemu grupowaniu przenosić twarze tej osoby na wybranych zdjęciach",
+      "no_faces": "Na wybranych zdjęciach nie ma twarzy „{name}”",
+      "locked_done": "Zablokowano twarze: {count}",
+      "unlocked_done": "Odblokowano twarze: {count}"
+    },
     "merge": {
       "title": "Scal osoby",
       "hint": "Wszystkie twarze „{name}” zostaną scalone z wybraną poniżej osobą, a następnie „{name}” zostanie usunięta.",
@@ -798,9 +822,20 @@
       "tip": "Oddziel tę twarz od „{name}” i utwórz nową osobę.",
       "done": "Oddzielono jako nową osobę",
       "failed": "Nie udało się oddzielić twarzy"
+    },
+    "auto_name": "Osoba {n}",
+    "lock": {
+      "tip": "Zablokowane: zachowane przy ponownym grupowaniu",
+      "partial_tip": "Częściowo zablokowane: tylko niektóre twarze",
+      "failed": "Nie udało się zablokować twarzy"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "Pogrupuj ponownie",
+      "content": "Pogrupować twarze ponownie? Niezablokowane twarze zostaną pogrupowane od nowa, a niezablokowane osoby mogą stracić grupowanie i nazwę. Najpierw zablokuj osoby, które chcesz zachować.",
+      "ok": "Pogrupuj ponownie"
+    },
     "ok": "OK",
     "discard": "Odrzuć",
     "reset": "Resetuj",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "Resetuj indeks",
-      "content": "Czy na pewno chcesz usunąć WSZYSTKIE dane twarzy? Tej operacji nie można cofnąć.",
+      "content": "Usunąć WSZYSTKIE dane twarzy? Tej operacji nie można cofnąć - usunięte zostaną także osoby, nazwy i blokady.",
       "ok": "Resetuj"
     },
     "clear_search_history": {

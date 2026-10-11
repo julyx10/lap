@@ -242,6 +242,7 @@ import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
 import ContextMenu from '@/components/ContextMenu.vue';
 import { isOriginalUnavailable } from '@/common/availability';
 import { useFileMenuItems } from '@/common/fileMenu';
+import { refreshContextFileFaces } from '@/common/personFaces';
 
 import { 
   IconMore,
@@ -522,7 +523,7 @@ function handleDoubleClick(event: MouseEvent) {
   });
 }
 
-function handleContextMenu(event: MouseEvent) {
+async function handleContextMenu(event: MouseEvent) {
   event.preventDefault();
   event.stopPropagation();
   if (props.selectMode) {
@@ -532,6 +533,9 @@ function handleContextMenu(event: MouseEvent) {
   if (!props.isSelected) {
     emit('clicked', false);
   }
+  // The menu offers face entries only when this photo holds a face of the browsed person,
+  // and it labels the lock one by that face's state - so read it before showing the menu.
+  await refreshContextFileFaces(Number(props.file?.id || 0));
   contextMenuRef.value?.open?.(event.clientX, event.clientY);
 }
 

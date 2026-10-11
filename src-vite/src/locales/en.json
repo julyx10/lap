@@ -709,6 +709,9 @@
       "manage_app": "Manage apps...",
       "find_similar_images": "Find related photos",
       "find_person_images": "Find this person",
+      "face_not_this_person": "Not this person",
+      "face_lock": "Lock this face",
+      "face_unlock": "Unlock this face",
       "print": "Print...",
       "rename": "Rename",
       "move_to": "Move to...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "Reveal in File Explorer...",
       "refresh_file_info": "Refresh file info",
       "set_album_cover": "Set as album cover",
+      "set_person_cover": "Set as person cover",
       "set_as": "Set as",
       "set_desktop_wallpaper": "Set as desktop wallpaper",
       "show_info": "Show info",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "Index faces",
       "reset_index": "Reset index",
+      "rename": "Rename",
+      "delete": "Delete",
+      "lock": "Lock person",
+      "unlock": "Unlock person",
+      "recluster": "Re-cluster",
       "merge": "Merge into…",
       "unnamed": "Unnamed person",
       "search": "Search people"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "Set as person cover",
+      "failed": "Failed to set the person cover"
+    },
+    "batch": {
+      "split": "Split person",
+      "split_tip": "Move this person's faces out of the selected photos into a new person",
+      "lock": "Lock",
+      "lock_tip": "Keep this person's faces in the selected photos when faces are re-clustered",
+      "unlock": "Unlock",
+      "unlock_tip": "Let re-clustering move this person's faces in the selected photos",
+      "no_faces": "None of the selected photos shows “{name}”",
+      "locked_done": "Locked {count} faces",
+      "unlocked_done": "Unlocked {count} faces"
+    },
     "merge": {
       "title": "Merge Person",
       "hint": "All faces of “{name}” will be merged into the person selected below, then “{name}” will be deleted.",
@@ -798,9 +822,20 @@
       "tip": "Move this face out of “{name}” into a new person.",
       "done": "Split into a new person",
       "failed": "Failed to split the face"
+    },
+    "auto_name": "Person {n}",
+    "lock": {
+      "tip": "Locked: kept when faces are re-clustered",
+      "partial_tip": "Partly locked: only some of the faces are locked",
+      "failed": "Failed to lock the face"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "Re-cluster",
+      "content": "Group the faces again? Faces that are not locked are put into new groups, and unlocked persons can lose their grouping and their name. Lock the persons you want to keep first.",
+      "ok": "Re-cluster"
+    },
     "ok": "OK",
     "discard": "Discard",
     "reset": "Reset",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "Reset index",
-      "content": "Are you sure you want to delete ALL face data? This cannot be undone.",
+      "content": "Are you sure you want to delete ALL face data? This cannot be undone - persons, names and locks are removed with it.",
       "ok": "Reset"
     },
     "clear_search_history": {

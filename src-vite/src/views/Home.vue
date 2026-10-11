@@ -79,7 +79,7 @@
                   class="p-2 flex items-center gap-1 border border-base-200 rounded-box text-base-content/70 hover:bg-base-100/30 hover:border-base-100/15 hover:text-base-content cursor-pointer transition-colors"
                   @click="toggle"
                 >
-                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
+                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ libraryDisplayName(currentLibrary, $t) }}</span>
                   <IconArrowDown class="w-3 h-3 shrink-0 opacity-50" />
                 </button>
               </template>
@@ -195,6 +195,7 @@ import { isWin, isMac, isLinux, SCALE_VALUES } from '@/common/utils';
 import { matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
 import { SIDEBAR, SETTINGS_TAB } from '@/common/constants';
 import { getAppConfig, switchLibrary, cancelIndexing, cancelFaceIndex } from '@/common/api';
+import { libraryDisplayName } from '@/common/displayNames';
 
 // vue components
 import Library from '@/components/Library.vue';
@@ -267,7 +268,7 @@ const SETTINGS_BASE_WIDTH = 600;
 const SETTINGS_BASE_HEIGHT = 620;
 
 /// i18n
-const { locale, messages } = useI18n();
+const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 
 const uiStore = useUIStore();
@@ -422,7 +423,7 @@ const libraryMenuItems = computed(() => {
       if (lib.hidden) continue; // Skip hidden libraries
       const isSelected = lib.id === appConfig.value.current_library_id;
       items.push({
-        label: lib.name,
+        label: libraryDisplayName(lib, t),
         icon: isSelected ? IconDot : null,
         action: () => {
           if (!isSelected) {
@@ -752,7 +753,7 @@ async function clickSettings(tabIndex?: number) {
 
   const options: any = {
     url: '/settings',
-    title: 'Settings',
+    title: localeMsg.value.sidebar.settings,
     width: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),
     height: Math.round(SETTINGS_BASE_HEIGHT * getSettingsWindowScale()),
     minWidth: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),

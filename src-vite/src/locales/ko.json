@@ -709,6 +709,9 @@
       "manage_app": "앱 관리...",
       "find_similar_images": "관련 사진 찾기",
       "find_person_images": "이 인물 찾기",
+      "face_not_this_person": "이 인물이 아님",
+      "face_lock": "이 얼굴 잠금",
+      "face_unlock": "이 얼굴 잠금 해제",
       "print": "인쇄...",
       "rename": "이름 변경",
       "move_to": "이동...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "탐색기에서 보기...",
       "refresh_file_info": "파일 정보 새로 고침",
       "set_album_cover": "앨범 커버로 설정",
+      "set_person_cover": "인물 커버로 설정",
       "set_as": "다음으로 설정",
       "set_desktop_wallpaper": "바탕 화면 배경으로 설정",
       "show_info": "정보 보기",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "얼굴 인덱싱",
       "reset_index": "인덱스 초기화",
+      "rename": "이름 변경",
+      "delete": "삭제",
+      "lock": "인물 잠금",
+      "unlock": "인물 잠금 해제",
+      "recluster": "다시 클러스터링",
       "merge": "병합 대상…",
       "unnamed": "이름 없는 인물",
       "search": "인물 검색"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "인물 커버로 설정했습니다",
+      "failed": "인물 커버 설정에 실패했습니다"
+    },
+    "batch": {
+      "split": "인물 분리",
+      "split_tip": "선택한 사진에 있는 이 인물의 얼굴을 새 인물로 옮깁니다",
+      "lock": "잠금",
+      "lock_tip": "다시 클러스터링해도 선택한 사진에서 이 인물의 얼굴을 유지합니다",
+      "unlock": "잠금 해제",
+      "unlock_tip": "다시 클러스터링할 때 선택한 사진에서 이 인물의 얼굴이 바뀌도록 허용합니다",
+      "no_faces": "선택한 사진에 ‘{name}’의 얼굴이 없습니다",
+      "locked_done": "얼굴 {count}개를 잠갔습니다",
+      "unlocked_done": "얼굴 {count}개의 잠금을 해제했습니다"
+    },
     "merge": {
       "title": "인물 병합",
       "hint": "'{name}'의 모든 얼굴이 아래에서 선택한 인물로 병합되며, '{name}'은(는) 삭제됩니다.",
@@ -798,9 +822,20 @@
       "tip": "이 얼굴을 '{name}'에서 분리하여 새 인물로 만듭니다.",
       "done": "새 인물로 분리했습니다",
       "failed": "분리 실패"
+    },
+    "auto_name": "인물 {n}",
+    "lock": {
+      "tip": "잠김: 다시 클러스터링해도 유지됩니다",
+      "partial_tip": "일부 잠김: 일부 얼굴만 잠겨 있습니다",
+      "failed": "얼굴을 잠그지 못했습니다"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "다시 클러스터링",
+      "content": "얼굴을 다시 그룹화할까요? 잠기지 않은 얼굴은 새 그룹으로 묶이고, 잠기지 않은 인물은 나뉘거나 이름을 잃을 수 있습니다. 유지할 인물은 먼저 잠그세요.",
+      "ok": "다시 클러스터링"
+    },
     "ok": "확인",
     "discard": "취소",
     "reset": "초기화",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "인덱스 초기화",
-      "content": "모든 얼굴 데이터를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "content": "모든 얼굴 데이터를 삭제할까요? 이 작업은 되돌릴 수 없으며 인물, 이름, 잠금도 함께 삭제됩니다.",
       "ok": "초기화"
     },
     "clear_search_history": {

@@ -124,11 +124,19 @@ pub fn get_current_db_path() -> Result<String, String> {
 }
 
 fn checkpoint_db(path: &Path) -> Result<(), String> {
-    if !path
-        .try_exists()
-        .map_err(|e| format!("Failed to inspect database '{}': {}", path.display(), e))?
-    {
-        return Ok(());
+    // Deliberately not `try_exists`: since Rust 1.98 it answers Ok(false) for a path whose
+    // parent is a regular file, and a database we cannot even inspect must not be mistaken
+    // for "nothing to do" - that is how a stale WAL file survives a library migration.
+    match path.symlink_metadata() {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "Failed to inspect database '{}': {}",
+                path.display(),
+                error
+            ));
+        }
     }
 
     let conn = rusqlite::Connection::open(path)
@@ -654,7 +662,14 @@ mod migration_tests {
         let target_dir = TestDir::new();
         let source = source_dir.0.join("default.db");
         fs::write(&source, "source data").unwrap();
-        // A metadata error (a file used as a directory) must not mean "missing".
+        // A path that exists but cannot hold a database is an error, not "missing": a
+        // directory named like a database must be reported, not skipped silently.
+        assert!(checkpoint_db(&source_dir.0).is_err());
+        // A path whose parent is a regular file cannot be inspected at all. Unix reports
+        // ENOTDIR there, which is why checkpoint_db surfaces it as an error; Windows reports
+        // ERROR_PATH_NOT_FOUND, which is exactly what a missing path looks like, so the two
+        // cases cannot be told apart and there is nothing platform-independent to assert.
+        #[cfg(unix)]
         assert!(checkpoint_db(&source.join("default.db")).is_err());
         fs::create_dir(target_dir.0.join("default.db-wal")).unwrap();
         assert!(copy_library_database(&source, &target_dir.0, "default").is_err());

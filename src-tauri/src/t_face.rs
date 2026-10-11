@@ -871,7 +871,7 @@ pub fn run_face_indexing(
         );
 
         let cancel_token_cluster = cancel_token.clone();
-        let total_persons = match t_cluster::cluster_faces(
+        let cluster_outcome = match t_cluster::assign_new_faces(
             epsilon,
             |progress| {
                 let _ = app_handle.emit(
@@ -888,12 +888,13 @@ pub fn run_face_indexing(
                 *cancel_token_cluster.lock().unwrap()
             },
         ) {
-            Ok(count) => count,
+            Ok(outcome) => outcome,
             Err(e) => {
-                eprintln!("Clustering failed: {}", e);
-                0
+                eprintln!("Assigning the newly detected faces failed: {}", e);
+                t_cluster::ClusterOutcome::default()
             }
         };
+        let total_persons = cluster_outcome.total_persons;
         let cancelled_during_cluster = *cancel_token.lock().unwrap();
 
         // 5. Finished
@@ -902,7 +903,99 @@ pub fn run_face_indexing(
             serde_json::json!({
                 "total_faces": total_faces,
                 "total_persons": total_persons,
+                "created_persons": cluster_outcome.created_persons,
                 "cancelled": cancelled_during_cluster
+            }),
+        );
+        reset_status();
+    });
+
+    Ok(())
+}
+
+/// Re-group every face the user has not locked.
+///
+/// Unlike [`run_face_indexing`] this detects nothing new: it only shuffles the faces that
+/// are already in the library, and it leaves locked faces - and the persons they hold -
+/// exactly where they are. Unlocked persons therefore have no guarantee of surviving, which
+/// is why the UI asks before running it.
+pub fn run_face_recluster(
+    app_handle: AppHandle,
+    cancel_token_struct: FaceIndexCancellation,
+    status_token_struct: FaceIndexingStatus,
+    progress_token_struct: FaceIndexProgressState,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    let cancel_token = cancel_token_struct.0.clone();
+    let status_token = status_token_struct.0.clone();
+    let progress_token = progress_token_struct.0.clone();
+    let epsilon = cluster_epsilon.unwrap_or(0.42);
+
+    // Shares the indexing state with the face scan, so the two can never run at once.
+    {
+        let mut running = status_token.lock().unwrap();
+        if *running {
+            return Err("Face indexing is already running".to_string());
+        }
+        *running = true;
+    }
+
+    *cancel_token.lock().unwrap() = false;
+
+    {
+        let mut progress = progress_token.lock().unwrap();
+        progress.current = 0;
+        progress.total = 0;
+        progress.faces_found = 0;
+        progress.phase = "clustering".to_string();
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let reset_status = || {
+            if let Ok(mut running) = status_token.lock() {
+                *running = false;
+            }
+        };
+
+        let _ = app_handle.emit(
+            "face_index_progress",
+            serde_json::json!({
+                "current": 0,
+                "total": 0,
+                "faces_found": 0,
+                "phase": "clustering"
+            }),
+        );
+
+        let cancel_token_cluster = cancel_token.clone();
+        let outcome = match t_cluster::recluster_unlocked(
+            epsilon,
+            |progress| {
+                let _ = app_handle.emit(
+                    "cluster_progress",
+                    serde_json::json!({
+                        "phase": progress.phase,
+                        "current": progress.current,
+                        "total": progress.total,
+                    }),
+                );
+            },
+            || *cancel_token_cluster.lock().unwrap(),
+        ) {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                eprintln!("Re-clustering failed: {}", e);
+                t_cluster::ClusterOutcome::default()
+            }
+        };
+
+        let _ = app_handle.emit(
+            "face_index_finished",
+            serde_json::json!({
+                "total_faces": outcome.assigned_faces,
+                "total_persons": outcome.total_persons,
+                "created_persons": outcome.created_persons,
+                "cancelled": outcome.cancelled
             }),
         );
         reset_status();

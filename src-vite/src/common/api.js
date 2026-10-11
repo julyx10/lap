@@ -2211,6 +2211,63 @@ export async function moveFacesToPerson(faceIds, targetPersonId) {
   return null;
 }
 
+// lock or unlock every face of a person
+// Locked faces keep their owner when the library is re-clustered, which is how the user
+// protects the work already done on that person. Returns the number of changed faces.
+export async function setPersonLocked(personId, locked) {
+  try {
+    const result = await invoke('set_person_locked', { personId, locked });
+    return result;
+  } catch (error) {
+    console.error('Failed to lock person:', error);
+  }
+  return null;
+}
+
+// lock or unlock individual faces (the image viewer's face overlay)
+export async function setFacesLocked(faceIds, locked) {
+  try {
+    const result = await invoke('set_faces_locked', { faceIds, locked });
+    return result;
+  } catch (error) {
+    console.error('Failed to lock faces:', error);
+  }
+  return null;
+}
+
+// the faces one person has inside the given files
+// The People view filters the grid by person, so a multi-selection there means "these
+// photos of this person": the batch actions work on exactly these faces.
+export async function getPersonFacesInFiles(personId, fileIds) {
+  try {
+    return await invoke('get_person_faces_in_files', { personId, fileIds });
+  } catch (error) {
+    console.error('Failed to get the faces of a person:', error);
+  }
+  return null;
+}
+
+// make the largest face this person has in a photo their cover (and thumbnail)
+export async function setPersonCoverFromFile(personId, fileId) {
+  try {
+    return await invoke('set_person_cover_from_file', { personId, fileId });
+  } catch (error) {
+    console.error('Failed to set the person cover:', error);
+  }
+  return null;
+}
+
+// re-cluster every face the user has not locked
+export async function reclusterFaces(clusterEpsilon) {
+  try {
+    await invoke('recluster_faces', { clusterEpsilon });
+    return true;
+  } catch (error) {
+    console.error('Failed to re-cluster faces:', error);
+  }
+  return false;
+}
+
 export async function listAlbumSubfolders(path) {
   return invoke('list_album_subfolders', { path });
 }

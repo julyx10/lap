@@ -709,6 +709,9 @@
       "manage_app": "Apps verwalten...",
       "find_similar_images": "Verwandte Fotos finden",
       "find_person_images": "Diese Person finden",
+      "face_not_this_person": "Nicht diese Person",
+      "face_lock": "Dieses Gesicht sperren",
+      "face_unlock": "Dieses Gesicht entsperren",
       "print": "Drucken...",
       "rename": "Umbenennen",
       "move_to": "Verschieben nach...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "Im Explorer anzeigen...",
       "refresh_file_info": "Dateiinformationen aktualisieren",
       "set_album_cover": "Als Albumcover setzen",
+      "set_person_cover": "Als Personenfoto festlegen",
       "set_as": "Festlegen als",
       "set_desktop_wallpaper": "Als Desktop-Hintergrund festlegen",
       "show_info": "Info anzeigen",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "Gesichter indexieren",
       "reset_index": "Index zurücksetzen",
+      "rename": "Umbenennen",
+      "delete": "Löschen",
+      "lock": "Person sperren",
+      "unlock": "Person entsperren",
+      "recluster": "Neu gruppieren",
       "merge": "Zusammenführen mit…",
       "unnamed": "Unbenannte Person",
       "search": "Personen suchen"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "Als Personenfoto festgelegt",
+      "failed": "Personenfoto konnte nicht festgelegt werden"
+    },
+    "batch": {
+      "split": "Person trennen",
+      "split_tip": "Die Gesichter dieser Person aus den ausgewählten Fotos in eine neue Person verschieben",
+      "lock": "Sperren",
+      "lock_tip": "Die Gesichter dieser Person in den ausgewählten Fotos beim Neu-Gruppieren behalten",
+      "unlock": "Entsperren",
+      "unlock_tip": "Dem Neu-Gruppieren erlauben, die Gesichter dieser Person in den ausgewählten Fotos zu verschieben",
+      "no_faces": "In den ausgewählten Fotos ist kein Gesicht von „{name}“",
+      "locked_done": "{count} Gesichter gesperrt",
+      "unlocked_done": "{count} Gesichter entsperrt"
+    },
     "merge": {
       "title": "Person zusammenführen",
       "hint": "Alle Gesichter von „{name}“ werden in die unten ausgewählte Person übernommen, danach wird „{name}“ gelöscht.",
@@ -798,9 +822,20 @@
       "tip": "Dieses Gesicht aus „{name}“ herauslösen und als neue Person anlegen.",
       "done": "Als neue Person abgetrennt",
       "failed": "Gesicht konnte nicht abgetrennt werden"
+    },
+    "auto_name": "Person {n}",
+    "lock": {
+      "tip": "Gesperrt: bleibt beim Neu-Gruppieren erhalten",
+      "partial_tip": "Teilweise gesperrt: nur ein Teil der Gesichter ist gesperrt",
+      "failed": "Gesicht konnte nicht gesperrt werden"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "Neu gruppieren",
+      "content": "Gesichter neu gruppieren? Nicht gesperrte Gesichter werden neu gruppiert, und nicht gesperrte Personen können ihre Gruppierung und ihren Namen verlieren. Sperren Sie zuerst die Personen, die Sie behalten möchten.",
+      "ok": "Neu gruppieren"
+    },
     "ok": "OK",
     "discard": "Verwerfen",
     "reset": "Zurücksetzen",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "Index zurücksetzen",
-      "content": "Alle Gesichtsdaten löschen? Kann nicht rückgängig gemacht werden.",
+      "content": "Wirklich ALLE Gesichtsdaten löschen? Das kann nicht rückgängig gemacht werden - Personen, Namen und Sperren werden mitgelöscht.",
       "ok": "Zurücksetzen"
     },
     "clear_search_history": {

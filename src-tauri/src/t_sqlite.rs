@@ -8329,6 +8329,10 @@ pub struct Person {
     pub name: Option<String>,
     pub count: Option<i64>,
     pub thumbnail: Option<String>, // Base64 encoded face thumbnail
+    /// Number of faces on this person (not photos - `count` is the photo count).
+    pub face_count: i64,
+    /// How many of those faces are locked, i.e. protected from re-clustering.
+    pub locked_faces: i64,
 }
 
 /// Outcome of [`Person::delete`], so callers can report what happened to the person's
@@ -8400,7 +8404,8 @@ impl Person {
 
         // Single query with JOIN for count, directly fetch pre-stored thumbnail
         let query = "
-            SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail
+            SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail,
+                   COUNT(f.id) as face_count, COALESCE(SUM(f.locked), 0) as locked_faces
             FROM persons p
             LEFT JOIN faces f ON f.person_id = p.id
             GROUP BY p.id
@@ -8426,6 +8431,8 @@ impl Person {
                     name: row.get(1)?,
                     count: row.get(2)?,
                     thumbnail,
+                    face_count: row.get(4)?,
+                    locked_faces: row.get(5)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -8548,7 +8555,8 @@ impl Person {
             _ => name_asc,
         };
         let query = format!(
-            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail
+            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
+                    COUNT(f.id) as face_count, COALESCE(SUM(f.locked), 0) as locked_faces
              FROM persons p
              JOIN faces f ON f.person_id = p.id
              JOIN afiles a ON a.id = f.file_id
@@ -8570,6 +8578,8 @@ impl Person {
                     thumbnail: thumb_data
                         .as_ref()
                         .map(|data| general_purpose::STANDARD.encode(data)),
+                    face_count: row.get(4)?,
+                    locked_faces: row.get(5)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -8816,34 +8826,6 @@ impl Person {
             params![thumbnail, person_id],
         )
         .map_err(|e| e.to_string())?;
-
-        Ok(())
-    }
-
-    /// Update thumbnails for all persons (called after clustering)
-    pub fn update_all_thumbnails() -> Result<(), String> {
-        let conn = open_conn()?;
-
-        // Get all person IDs and their cover_face_ids
-        let mut stmt = conn
-            .prepare("SELECT id, cover_face_id FROM persons")
-            .map_err(|e| e.to_string())?;
-
-        let persons: Vec<(i64, Option<i64>)> = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-
-        // Generate and update thumbnail for each person
-        for (person_id, cover_face_id) in persons {
-            if let Ok(Some(thumbnail)) = Self::generate_thumbnail(&conn, person_id, cover_face_id) {
-                let _ = conn.execute(
-                    "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
-                    params![thumbnail, person_id],
-                );
-            }
-        }
 
         Ok(())
     }
@@ -9207,9 +9189,87 @@ impl Person {
         Ok(result)
     }
 
-    /// Create a new person (usually from face clustering)
-    pub fn create(name: Option<&str>) -> Result<i64, String> {
+    /// Lock or unlock every face of a person ("锁定人物" / "解锁人物").
+    ///
+    /// Locked faces keep their owner on the next re-clustering run: the user has answered
+    /// the question of who these faces belong to, and clustering must not undo that.
+    pub fn set_locked(person_id: i64, locked: bool) -> Result<usize, String> {
         let conn = open_conn()?;
+        Self::set_locked_on(&conn, person_id, locked)
+    }
+
+    /// [`Self::set_locked`] against an existing connection, for callers that already hold
+    /// one (and for tests).
+    pub fn set_locked_on(conn: &Connection, person_id: i64, locked: bool) -> Result<usize, String> {
+        if !Self::exists_on(conn, person_id)? {
+            return Err(format!("Person {} does not exist", person_id));
+        }
+        Face::set_locked_on(conn, &Self::face_ids_on(conn, person_id)?, locked)
+    }
+
+    /// The ids of every face on a person.
+    fn face_ids_on(conn: &Connection, person_id: i64) -> Result<Vec<i64>, String> {
+        let mut stmt = conn
+            .prepare("SELECT id FROM faces WHERE person_id = ?1 ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let ids = stmt
+            .query_map(params![person_id], |row| row.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<i64>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(ids)
+    }
+
+    /// Make the largest face this person has in `file_id` their cover ("设为人物封面").
+    ///
+    /// Errors when the person has no face in that photo, rather than silently keeping the
+    /// old cover: the user picked a specific photo and deserves to know it cannot be used.
+    pub fn set_cover_from_file(person_id: i64, file_id: i64) -> Result<i64, String> {
+        let conn = open_conn()?;
+        Self::set_cover_from_file_on(&conn, person_id, file_id)
+    }
+
+    pub fn set_cover_from_file_on(
+        conn: &Connection,
+        person_id: i64,
+        file_id: i64,
+    ) -> Result<i64, String> {
+        if !Self::exists_on(conn, person_id)? {
+            return Err(format!("Person {} does not exist", person_id));
+        }
+
+        // Same "largest face wins" rule as the automatic cover, so a manually chosen photo
+        // picks the same face the clustering would have.
+        let face_id: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM faces WHERE person_id = ?1 AND file_id = ?2
+                 ORDER BY (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC, id ASC
+                 LIMIT 1",
+                params![person_id, file_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some(face_id) = face_id else {
+            return Err("This person has no face in that photo".to_string());
+        };
+
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![face_id, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        // Renders the new cover into the stored thumbnail; a failure (unreadable original)
+        // only clears it, and `get_thumbnail` rebuilds it on the next request.
+        let _ = Self::refresh_thumbnail_on(conn, person_id);
+        Ok(face_id)
+    }
+
+    /// Create a new person (usually from face clustering).
+    ///
+    /// Takes the connection so callers can keep several writes inside one transaction.
+    pub fn create_on(conn: &Connection, name: Option<&str>) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -9234,7 +9294,69 @@ pub struct Face {
     pub embedding: Option<Vec<u8>>, // 512-dimensional float32 embedding as bytes
     pub person_id: Option<i64>,
     pub person_name: Option<String>,
+    /// Locked faces keep their owner: clustering re-assigns every other face, never this one.
+    pub locked: bool,
     pub created_at: i64,
+}
+
+/// One face as the clustering pipeline sees it: no bbox, no thumbnail work.
+#[derive(Debug, Clone)]
+pub struct ClusterFaceRow {
+    pub id: i64,
+    pub file_id: i64,
+    pub person_id: Option<i64>,
+    pub locked: bool,
+    pub embedding: Option<Vec<u8>>,
+}
+
+/// A face's identity inside a person, for the batch actions of the multi-selection panel.
+/// Deliberately free of bbox and embedding data - these rows only drive "split these off"
+/// and "lock these", and a multi-selection can hold thousands of faces.
+#[derive(Debug, Serialize)]
+pub struct PersonFaceRef {
+    pub id: i64,
+    pub file_id: i64,
+    pub locked: bool,
+}
+
+/// The change one clustering run wants to persist.
+#[derive(Debug, Default)]
+pub struct ClusterWriteBack {
+    /// `(face_id, person_id)` pairs: faces that join an existing person.
+    pub joins: Vec<(i64, i64)>,
+    /// Faces that matched nobody and end up without a person.
+    pub detached: Vec<i64>,
+    /// One entry per person to create, holding the faces it starts with.
+    pub creates: Vec<Vec<i64>>,
+}
+
+impl ClusterWriteBack {
+    /// Every face id this write-back touches, whatever happens to it.
+    pub fn touched_face_ids(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = Vec::with_capacity(
+            self.detached.len() + self.joins.len() + self.creates.iter().map(Vec::len).sum::<usize>(),
+        );
+        ids.extend_from_slice(&self.detached);
+        ids.extend(self.joins.iter().map(|(face_id, _)| *face_id));
+        ids.extend(self.creates.iter().flatten().copied());
+        ids
+    }
+}
+
+/// Batch size for `IN (...)` statements: keeps every generated statement well below
+/// SQLite's bound-parameter limit.
+const CLUSTER_SQL_CHUNK: usize = 400;
+
+/// What [`Face::apply_clustering`] actually did.
+#[derive(Debug, Default, Serialize)]
+pub struct ClusterWriteBackResult {
+    /// Faces that changed owner (joined a person or were detached).
+    pub assigned_faces: usize,
+    pub detached_faces: usize,
+    /// Persons created by this run.
+    pub created_persons: usize,
+    /// Persons left after the run (empty ones are removed).
+    pub persons: usize,
 }
 
 impl Face {
@@ -9316,7 +9438,7 @@ impl Face {
         let conn = open_conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT f.id, f.file_id, f.bbox, f.embedding, f.person_id, f.created_at, p.name 
+                "SELECT f.id, f.file_id, f.bbox, f.embedding, f.person_id, f.created_at, p.name, f.locked 
                  FROM faces f
                  LEFT JOIN persons p ON f.person_id = p.id
                  WHERE f.file_id = ?1",
@@ -9333,6 +9455,7 @@ impl Face {
                     person_id: row.get(4)?,
                     created_at: row.get(5)?,
                     person_name: row.get(6)?,
+                    locked: row.get::<_, i64>(7)? != 0,
                 })
             })
             .map_err(|e| e.to_string())?
@@ -9342,53 +9465,251 @@ impl Face {
         Ok(faces)
     }
 
-    /// Get slim face data for clustering: (face_id, file_id, embedding_bytes)
-    /// Avoids loading full Face structs (bbox JSON, person_id, created_at) to reduce memory
-    pub fn get_all_for_clustering() -> Result<Vec<(i64, i64, Option<Vec<u8>>)>, String> {
-        let conn = open_conn()?;
+    /// Slim face data for the clustering pipeline: identity, file, embedding and the flags
+    /// it has to respect. Loading the full [`Face`] structs would drag in bbox JSON and
+    /// base64 thumbnails that clustering never looks at.
+    pub fn get_cluster_rows_on(conn: &Connection) -> Result<Vec<ClusterFaceRow>, String> {
         let mut stmt = conn
-            .prepare("SELECT id, file_id, embedding FROM faces")
+            .prepare("SELECT id, file_id, embedding, person_id, locked FROM faces")
             .map_err(|e| e.to_string())?;
 
-        let faces = stmt
+        let rows = stmt
             .query_map([], |row| {
-                let id: i64 = row.get(0)?;
-                let file_id: i64 = row.get(1)?;
-                let embedding: Option<Vec<u8>> = row.get(2)?;
-                Ok((id, file_id, embedding))
+                Ok(ClusterFaceRow {
+                    id: row.get(0)?,
+                    file_id: row.get(1)?,
+                    embedding: row.get(2)?,
+                    person_id: row.get(3)?,
+                    locked: row.get::<_, i64>(4)? != 0,
+                })
             })
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
 
+        Ok(rows)
+    }
+
+    /// Lock or unlock faces. A locked face keeps its owner when the library is re-clustered.
+    pub fn set_locked(face_ids: &[i64], locked: bool) -> Result<usize, String> {
+        let conn = open_conn()?;
+        Self::set_locked_on(&conn, face_ids, locked)
+    }
+
+    /// The faces of one person that sit in the given files.
+    ///
+    /// The People view filters the grid by person, so a multi-selection there means "these
+    /// photos of this person" - splitting them off or locking them is a batch action over
+    /// exactly these rows.
+    pub fn get_person_faces_in_files(
+        person_id: i64,
+        file_ids: &[i64],
+    ) -> Result<Vec<PersonFaceRef>, String> {
+        let conn = open_conn()?;
+        Self::get_person_faces_in_files_on(&conn, person_id, file_ids)
+    }
+
+    pub fn get_person_faces_in_files_on(
+        conn: &Connection,
+        person_id: i64,
+        file_ids: &[i64],
+    ) -> Result<Vec<PersonFaceRef>, String> {
+        let mut faces: Vec<PersonFaceRef> = Vec::new();
+        for chunk in file_ids.chunks(CLUSTER_SQL_CHUNK) {
+            let placeholders = numbered_placeholders(chunk.len());
+            let mut args: Vec<i64> = chunk.to_vec();
+            args.push(person_id);
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT id, file_id, locked FROM faces
+                     WHERE person_id = ?{} AND file_id IN ({})
+                     ORDER BY id",
+                    args.len(),
+                    placeholders
+                ))
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params_from_iter(args.iter()), |row| {
+                    Ok(PersonFaceRef {
+                        id: row.get(0)?,
+                        file_id: row.get(1)?,
+                        locked: row.get::<_, i64>(2)? != 0,
+                    })
+                })
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            faces.extend(rows);
+        }
         Ok(faces)
     }
 
-    /// Reset all face assignments and delete all persons (for re-clustering)
-    pub fn reset_all_assignments() -> Result<(), String> {
-        let conn = open_conn()?;
+    pub fn set_locked_on(
+        conn: &Connection,
+        face_ids: &[i64],
+        locked: bool,
+    ) -> Result<usize, String> {
+        if face_ids.is_empty() {
+            return Ok(0);
+        }
 
-        // Clear all person_id from faces
-        conn.execute("UPDATE faces SET person_id = NULL", [])
-            .map_err(|e| e.to_string())?;
-
-        // Delete all persons
-        conn.execute("DELETE FROM persons", [])
-            .map_err(|e| e.to_string())?;
-
-        Ok(())
+        let flag = if locked { 1 } else { 0 };
+        let mut changed = 0;
+        for chunk in face_ids.chunks(CLUSTER_SQL_CHUNK) {
+            let placeholders = numbered_placeholders(chunk.len());
+            let mut args: Vec<i64> = chunk.to_vec();
+            args.push(flag);
+            changed += conn
+                .execute(
+                    &format!(
+                        "UPDATE faces SET locked = ?{} WHERE id IN ({})",
+                        args.len(),
+                        placeholders
+                    ),
+                    params_from_iter(args.iter()),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(changed)
     }
 
-    /// Assign a face to a person
-    pub fn assign_to_person(face_id: i64, person_id: i64) -> Result<usize, String> {
-        let conn = open_conn()?;
-        let result = conn
-            .execute(
-                "UPDATE faces SET person_id = ?1 WHERE id = ?2",
-                params![person_id, face_id],
-            )
-            .map_err(|e| e.to_string())?;
+    /// Persist one clustering result.
+    ///
+    /// Everything lands in a single transaction, so a failure - or a cancel before this
+    /// point - leaves the previous grouping completely untouched. Persons that end up
+    /// without faces are removed (the sidebar only lists persons that still have faces,
+    /// so an empty one would be unreachable litter) and the thumbnails of every person
+    /// this run touched are refreshed afterwards, outside the write lock: rendering one
+    /// decodes an image from disk.
+    pub fn apply_clustering_on(
+        conn: &Connection,
+        writeback: &ClusterWriteBack,
+    ) -> Result<ClusterWriteBackResult, String> {
+        let mut result = ClusterWriteBackResult::default();
+        let touched = writeback.touched_face_ids();
+        let mut affected: Vec<i64> = Self::owners_of_faces_chunked_on(conn, &touched)?;
+
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+
+        for chunk in writeback.detached.chunks(CLUSTER_SQL_CHUNK) {
+            let placeholders = numbered_placeholders(chunk.len());
+            result.detached_faces += tx
+                .execute(
+                    &format!("UPDATE faces SET person_id = NULL WHERE id IN ({})", placeholders),
+                    params_from_iter(chunk.iter()),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+
+        let mut joins_by_person: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (face_id, person_id) in &writeback.joins {
+            joins_by_person.entry(*person_id).or_default().push(*face_id);
+            affected.push(*person_id);
+        }
+        for (person_id, face_ids) in &joins_by_person {
+            for chunk in face_ids.chunks(CLUSTER_SQL_CHUNK) {
+                let placeholders = numbered_placeholders(chunk.len());
+                let mut args: Vec<i64> = chunk.to_vec();
+                args.push(*person_id);
+                result.assigned_faces += tx
+                    .execute(
+                        &format!(
+                            "UPDATE faces SET person_id = ?{} WHERE id IN ({})",
+                            args.len(),
+                            placeholders
+                        ),
+                        params_from_iter(args.iter()),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+
+        let mut next_name_index = Self::next_auto_person_name_index_on(&tx)?;
+        for face_ids in &writeback.creates {
+            if face_ids.is_empty() {
+                continue;
+            }
+            let name = format!("{} {}", t_common::AUTO_PERSON_NAME_PREFIX, next_name_index);
+            next_name_index += 1;
+            let person_id = Person::create_on(&tx, Some(&name))?;
+            affected.push(person_id);
+            result.created_persons += 1;
+
+            for chunk in face_ids.chunks(CLUSTER_SQL_CHUNK) {
+                let placeholders = numbered_placeholders(chunk.len());
+                let mut args: Vec<i64> = chunk.to_vec();
+                args.push(person_id);
+                result.assigned_faces += tx
+                    .execute(
+                        &format!(
+                            "UPDATE faces SET person_id = ?{} WHERE id IN ({})",
+                            args.len(),
+                            placeholders
+                        ),
+                        params_from_iter(args.iter()),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+
+        tx.execute(
+            "DELETE FROM persons WHERE id NOT IN
+                 (SELECT person_id FROM faces WHERE person_id IS NOT NULL)",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+
+        result.persons = tx
+            .query_row("SELECT COUNT(*) FROM persons", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .map_err(|e| e.to_string())? as usize;
+
+        tx.commit().map_err(|e| e.to_string())?;
+
+        affected.sort_unstable();
+        affected.dedup();
+        for person_id in affected {
+            let _ = Person::refresh_thumbnail_on(conn, person_id);
+        }
+
         Ok(result)
+    }
+
+    /// The first free index for an auto-generated person name ("Person 7" -> 8).
+    fn next_auto_person_name_index_on(conn: &Connection) -> Result<i64, String> {
+        let prefix = format!("{} ", t_common::AUTO_PERSON_NAME_PREFIX);
+        let mut stmt = conn
+            .prepare("SELECT name FROM persons WHERE name IS NOT NULL")
+            .map_err(|e| e.to_string())?;
+        let names = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+
+        let highest = names
+            .iter()
+            .filter_map(|name| name.strip_prefix(&prefix))
+            .filter_map(|suffix| suffix.trim().parse::<i64>().ok())
+            .max()
+            .unwrap_or(0);
+
+        Ok(highest + 1)
+    }
+
+    /// [`Person::owners_of_faces_on`] with chunked `IN (...)` lists, for the whole library.
+    fn owners_of_faces_chunked_on(
+        conn: &Connection,
+        face_ids: &[i64],
+    ) -> Result<Vec<i64>, String> {
+        let mut owners: Vec<i64> = Vec::new();
+        for chunk in face_ids.chunks(CLUSTER_SQL_CHUNK) {
+            owners.extend(Person::owners_of_faces_on(conn, chunk)?);
+        }
+        owners.sort_unstable();
+        owners.dedup();
+        Ok(owners)
     }
 
     /// Move a batch of faces to another person, inside the caller's transaction.
@@ -10435,6 +10756,7 @@ fn create_db_internal() -> Result<(), String> {
             bbox TEXT,
             embedding BLOB,
             person_id INTEGER,
+            locked INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER,
             FOREIGN KEY (file_id) REFERENCES afiles(id) ON DELETE CASCADE,
             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
@@ -10442,6 +10764,14 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
+
+    // Migration: add locked column if not exists (for existing databases).
+    // Faces are unlocked by default: a grouping that came from clustering is not a
+    // user decision, so re-clustering is still allowed to change it.
+    let _ = conn.execute(
+        "ALTER TABLE faces ADD COLUMN locked INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_faces_file_id ON faces(file_id)",
         [],
@@ -10879,7 +11209,7 @@ mod person_merge_split_tests {
              CREATE TABLE faces (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
-                 person_id INTEGER, created_at INTEGER,
+                 person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
                  FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
              );
              INSERT INTO persons (id, name, cover_face_id, created_at) VALUES
@@ -10931,6 +11261,96 @@ mod person_merge_split_tests {
             |row| row.get(0),
         )
         .unwrap()
+    }
+
+    fn locked_faces_of(conn: &Connection, person_id: i64) -> i64 {
+        conn.query_row(
+            "SELECT COUNT(*) FROM faces WHERE person_id = ?1 AND locked != 0",
+            params![person_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn locking_a_person_locks_every_one_of_its_faces() {
+        let conn = fixture();
+
+        assert_eq!(Person::set_locked_on(&conn, 1, true).unwrap(), 3);
+        assert_eq!(locked_faces_of(&conn, 1), 3);
+        assert_eq!(locked_faces_of(&conn, 2), 0);
+
+        assert_eq!(Person::set_locked_on(&conn, 1, false).unwrap(), 3);
+        assert_eq!(locked_faces_of(&conn, 1), 0);
+    }
+
+    #[test]
+    fn locking_a_person_that_does_not_exist_is_rejected() {
+        let conn = fixture();
+        assert!(Person::set_locked_on(&conn, 999, true).is_err());
+    }
+
+    #[test]
+    fn merging_carries_locked_faces_over_without_unlocking_them() {
+        let conn = fixture();
+        Person::set_locked_on(&conn, 2, true).unwrap();
+
+        let result = Person::merge_into_on(&conn, &[2], 1).unwrap();
+
+        assert_eq!(result.moved_faces, 1);
+        assert_eq!(locked_faces_of(&conn, 1), 1);
+    }
+
+    #[test]
+    fn person_faces_in_files_returns_only_that_persons_faces() {
+        let conn = fixture();
+
+        let faces_in = |files: &[i64]| {
+            Face::get_person_faces_in_files_on(&conn, 1, files)
+                .unwrap()
+                .into_iter()
+                .map(|face| face.id)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(faces_in(&[7]), vec![1, 2, 3]);
+        // face 4 sits in file 8 but belongs to person 2
+        assert_eq!(faces_in(&[8]), Vec::<i64>::new());
+        assert_eq!(faces_in(&[7, 9]), vec![1, 2, 3]);
+        assert!(faces_in(&[]).is_empty());
+
+        Person::set_locked_on(&conn, 1, true).unwrap();
+        assert!(Face::get_person_faces_in_files_on(&conn, 1, &[7])
+            .unwrap()
+            .iter()
+            .all(|face| face.locked));
+    }
+
+    #[test]
+    fn setting_a_cover_from_a_photo_picks_that_persons_largest_face() {
+        let conn = fixture();
+        // person 1 owns faces 1-3 in file 7 (sizes 100, 80, 60) and starts on face 3
+        conn.execute("UPDATE persons SET cover_face_id = 3 WHERE id = 1", [])
+            .unwrap();
+
+        let cover = Person::set_cover_from_file_on(&conn, 1, 7).unwrap();
+
+        assert_eq!(cover, 1);
+        let stored: Option<i64> = conn
+            .query_row("SELECT cover_face_id FROM persons WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(stored, Some(1));
+    }
+
+    #[test]
+    fn setting_a_cover_from_a_photo_without_that_person_fails() {
+        let conn = fixture();
+
+        // file 9 holds a face (6) that belongs to nobody
+        assert!(Person::set_cover_from_file_on(&conn, 1, 9).is_err());
+        assert!(Person::set_cover_from_file_on(&conn, 999, 7).is_err());
     }
 
     #[test]

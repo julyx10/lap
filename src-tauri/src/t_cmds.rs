@@ -3497,6 +3497,60 @@ pub fn move_faces_to_person(
         .map_err(|e| format!("Error while moving faces: {}", e))
 }
 
+/// lock or unlock every face of a person
+///
+/// Locked faces keep their owner when the library is re-clustered, which is how the user
+/// protects work they have already done on that person.
+#[tauri::command]
+pub fn set_person_locked(person_id: i64, locked: bool) -> Result<usize, String> {
+    Person::set_locked(person_id, locked)
+        .map_err(|e| format!("Error while locking person: {}", e))
+}
+
+/// lock or unlock individual faces (the image viewer's face overlay)
+#[tauri::command]
+pub fn set_faces_locked(face_ids: Vec<i64>, locked: bool) -> Result<usize, String> {
+    Face::set_locked(&face_ids, locked).map_err(|e| format!("Error while locking faces: {}", e))
+}
+
+/// the faces one person has inside the given files
+///
+/// The People view filters the grid by person, so the multi-selection panel can act on
+/// "the faces of this person in the selected photos" without asking per file.
+#[tauri::command]
+pub fn get_person_faces_in_files(
+    person_id: i64,
+    file_ids: Vec<i64>,
+) -> Result<Vec<t_sqlite::PersonFaceRef>, String> {
+    Face::get_person_faces_in_files(person_id, &file_ids)
+        .map_err(|e| format!("Error while getting the faces of a person: {}", e))
+}
+
+/// make the largest face this person has in a photo their cover
+#[tauri::command]
+pub fn set_person_cover_from_file(person_id: i64, file_id: i64) -> Result<i64, String> {
+    Person::set_cover_from_file(person_id, file_id)
+        .map_err(|e| format!("Error while setting the person cover: {}", e))
+}
+
+/// re-cluster every face the user has not locked
+#[tauri::command]
+pub fn recluster_faces(
+    app_handle: tauri::AppHandle,
+    cancel_state: State<t_face::FaceIndexCancellation>,
+    status_state: State<t_face::FaceIndexingStatus>,
+    progress_state: State<t_face::FaceIndexProgressState>,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    t_face::run_face_recluster(
+        app_handle,
+        (*cancel_state).clone(),
+        (*status_state).clone(),
+        (*progress_state).clone(),
+        cluster_epsilon,
+    )
+}
+
 /// get faces for a file
 #[tauri::command]
 pub fn get_faces_for_file(file_id: i64) -> Result<Vec<t_sqlite::Face>, String> {

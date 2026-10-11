@@ -709,6 +709,9 @@
       "manage_app": "管理應用程式...",
       "find_similar_images": "尋找相關相片",
       "find_person_images": "尋找此人物",
+      "face_not_this_person": "不是此人",
+      "face_lock": "鎖定此臉",
+      "face_unlock": "解鎖此臉",
       "print": "列印...",
       "rename": "重新命名",
       "move_to": "移動到...",
@@ -723,6 +726,7 @@
       "reveal_in_file_explorer": "在檔案總管中顯示...",
       "refresh_file_info": "重新整理檔案資訊",
       "set_album_cover": "設為相簿封面",
+      "set_person_cover": "設為人物封面",
       "set_as": "設為",
       "set_desktop_wallpaper": "設為桌面桌布",
       "show_info": "顯示資訊",
@@ -750,6 +754,11 @@
     "person": {
       "index_faces": "建立人臉索引",
       "reset_index": "重設索引",
+      "rename": "重新命名",
+      "delete": "刪除",
+      "lock": "鎖定人物",
+      "unlock": "解鎖人物",
+      "recluster": "重新聚類",
       "merge": "合併至…",
       "unnamed": "未命名人物",
       "search": "搜尋人物"
@@ -786,6 +795,21 @@
     }
   },
   "person": {
+    "cover": {
+      "done": "已設為人物封面",
+      "failed": "設定人物封面失敗"
+    },
+    "batch": {
+      "split": "拆分人物",
+      "split_tip": "把所選照片裡該人物的人臉拆到新人物",
+      "lock": "鎖定",
+      "lock_tip": "重新聚類時保留所選照片裡該人物的人臉",
+      "unlock": "解鎖",
+      "unlock_tip": "重新聚類時可以改動所選照片裡該人物的人臉",
+      "no_faces": "所選照片裡沒有「{name}」的人臉",
+      "locked_done": "已鎖定 {count} 張人臉",
+      "unlocked_done": "已解鎖 {count} 張人臉"
+    },
     "merge": {
       "title": "合併人物",
       "hint": "「{name}」的所有面孔將併入下方所選中的人物，「{name}」隨後會被刪除。",
@@ -798,9 +822,20 @@
       "tip": "把這張臉從「{name}」拆出，新建一個人物。",
       "done": "已拆分為新人物",
       "failed": "拆分失敗"
+    },
+    "auto_name": "人物 {n}",
+    "lock": {
+      "tip": "已鎖定：重新聚類時保留",
+      "partial_tip": "部分鎖定：只有部分人臉被鎖定",
+      "failed": "鎖定人臉失敗"
     }
   },
   "msgbox": {
+    "recluster": {
+      "title": "重新聚類",
+      "content": "要重新聚類嗎？未鎖定的人臉會重新分組，未鎖定的人物可能被拆散並失去名稱。想保留的人物請先鎖定。",
+      "ok": "重新聚類"
+    },
     "ok": "確定",
     "discard": "捨棄",
     "reset": "重設",
@@ -815,7 +850,7 @@
     },
     "reset_faces": {
       "title": "重設索引",
-      "content": "確定要刪除所有人臉資料嗎？此動作無法復原。",
+      "content": "確定要刪除所有面部資料嗎？此操作無法復原，人物、名稱與鎖定都會一併清除。",
       "ok": "重設"
     },
     "clear_search_history": {

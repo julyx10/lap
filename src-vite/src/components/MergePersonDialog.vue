@@ -95,6 +95,7 @@ import { useToast } from '@/common/toast';
 import { getPersonsPage, mergePersons } from '@/common/api';
 import { config } from '@/common/config';
 import { IconClose, IconPerson, IconSearch } from '@/common/icons';
+import { personDisplayName } from '@/common/displayNames';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { useUIStore } from '@/stores/uiStore';
 
@@ -126,10 +127,11 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let isMounted = true;
 
 const sourceIds = computed(() => new Set(props.sourcePersons.map(p => Number(p.id))));
+// Auto-generated person names ("Person 3") are stored untranslated and shown translated.
 const sourceNames = computed(() => props.sourcePersons.map(p => getPersonDisplayName(p)));
 
 function getPersonDisplayName(person: any) {
-  return person?.name || t('menu.person.unnamed');
+  return personDisplayName(person, t);
 }
 
 onMounted(async () => {
