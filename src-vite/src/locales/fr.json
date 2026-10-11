@@ -759,7 +759,7 @@
       "lock": "Verrouiller la personne",
       "unlock": "Déverrouiller la personne",
       "recluster": "Regrouper",
-      "merge": "Fusionner d'autres personnes…",
+      "merge": "Fusionner avec…",
       "unnamed": "Personne sans nom",
       "search": "Rechercher des personnes"
     },
@@ -812,9 +812,9 @@
     },
     "merge": {
       "title": "Fusionner la personne",
-      "hint": "Les personnes cochées sont fusionnées dans « {name} », puis supprimées.",
-      "hint_many": "Les {count} personnes cochées sont fusionnées dans « {name} », puis supprimées.",
-      "keep": "Garder",
+      "hint": "Tous les visages de « {name} » seront fusionnés dans la personne sélectionnée ci-dessous, puis « {name} » sera supprimé.",
+      "hint_many": "« {name} » et les {count} personnes cochées seront toutes fusionnées dans la personne sélectionnée ci-dessous, puis supprimées.",
+      "target": "Cible",
       "ok": "Fusionner",
       "failed": "Échec de la fusion des personnes"
     },

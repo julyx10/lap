@@ -759,7 +759,7 @@
       "lock": "Zablokuj osobę",
       "unlock": "Odblokuj osobę",
       "recluster": "Pogrupuj ponownie",
-      "merge": "Scal inne osoby…",
+      "merge": "Scal z…",
       "unnamed": "Osoba bez nazwy",
       "search": "Szukaj osób"
     },
@@ -812,9 +812,9 @@
     },
     "merge": {
       "title": "Scal osoby",
-      "hint": "Zaznaczone osoby zostaną scalone z „{name}”, a następnie usunięte.",
-      "hint_many": "Zaznaczone osoby ({count}) zostaną scalone z „{name}”, a następnie usunięte.",
-      "keep": "Zachowaj",
+      "hint": "Wszystkie twarze „{name}” zostaną scalone z wybraną poniżej osobą, a następnie „{name}” zostanie usunięta.",
+      "hint_many": "„{name}” oraz {count} zaznaczonych osób zostaną scalone z wybraną poniżej osobą, a następnie usunięte.",
+      "target": "Cel",
       "ok": "Scal",
       "failed": "Nie udało się scalić osób"
     },

@@ -759,7 +759,7 @@
       "lock": "Bloquear pessoa",
       "unlock": "Desbloquear pessoa",
       "recluster": "Reagrupar",
-      "merge": "Combinar outras pessoas…",
+      "merge": "Mesclar com…",
       "unnamed": "Pessoa sem nome",
       "search": "Pesquisar pessoas"
     },
@@ -812,9 +812,9 @@
     },
     "merge": {
       "title": "Mesclar pessoa",
-      "hint": "As pessoas marcadas são combinadas em «{name}» e depois eliminadas.",
-      "hint_many": "As {count} pessoas marcadas são combinadas em «{name}» e depois eliminadas.",
-      "keep": "Manter",
+      "hint": "Todos os rostos de “{name}” serão mesclados com a pessoa selecionada abaixo e, em seguida, “{name}” será excluída.",
+      "hint_many": "“{name}” e as {count} pessoas marcadas serão mescladas com a pessoa selecionada abaixo e depois excluídas.",
+      "target": "Destino",
       "ok": "Mesclar",
       "failed": "Falha ao mesclar pessoas"
     },

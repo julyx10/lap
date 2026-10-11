@@ -759,7 +759,7 @@
       "lock": "Person sperren",
       "unlock": "Person entsperren",
       "recluster": "Neu gruppieren",
-      "merge": "Andere Personen zusammenführen…",
+      "merge": "Zusammenführen mit…",
       "unnamed": "Unbenannte Person",
       "search": "Personen suchen"
     },
@@ -812,9 +812,9 @@
     },
     "merge": {
       "title": "Person zusammenführen",
-      "hint": "Die angehakten Personen werden in „{name}“ zusammengeführt und danach gelöscht.",
-      "hint_many": "Die {count} angehakten Personen werden in „{name}“ zusammengeführt und danach gelöscht.",
-      "keep": "Behalten",
+      "hint": "Alle Gesichter von „{name}“ werden in die unten ausgewählte Person übernommen, danach wird „{name}“ gelöscht.",
+      "hint_many": "„{name}“ und die {count} angehakten Personen werden alle in die unten ausgewählte Person übernommen und danach gelöscht.",
+      "target": "Ziel",
       "ok": "Zusammenführen",
       "failed": "Personen konnten nicht zusammengeführt werden"
     },
