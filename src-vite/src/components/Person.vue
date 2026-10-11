@@ -517,7 +517,9 @@ function cancelRenamePerson() {
 async function clickDeletePerson() {
   if (selectedPerson.value) {
     showDeletePersonMsgbox.value = false;
-    const result = await deletePerson(selectedPerson.value.id);
+    // keepFaces = false: the person's faces are removed together with it, otherwise they
+    // would stay in the database as orphan faces that no view can ever show again.
+    const result = await deletePerson(selectedPerson.value.id, false);
     if (result) {
       const index = allPersons.value.findIndex(p => p.id === selectedPerson.value.id);
       allPersons.value = allPersons.value.filter(p => p.id !== selectedPerson.value.id);

@@ -3452,9 +3452,18 @@ pub fn rename_person(person_id: i64, name: String) -> Result<usize, String> {
 }
 
 /// delete a person
+///
+/// `keep_faces` defaults to `false`: the person's faces are deleted together with it so
+/// that no unreachable "orphan" faces are left behind (they come back on the next face
+/// scan). Pass `true` to keep the faces in the database, detached from any person.
 #[tauri::command]
-pub fn delete_person(person_id: i64) -> Result<usize, String> {
-    Person::delete(person_id).map_err(|e| format!("Error while deleting person: {}", e))
+pub fn delete_person(
+    person_id: i64,
+    keep_faces: Option<bool>,
+) -> Result<t_sqlite::PersonDeleteResult, String> {
+    let keep_faces = keep_faces.unwrap_or(false);
+    Person::delete(person_id, keep_faces)
+        .map_err(|e| format!("Error while deleting person: {}", e))
 }
 
 /// get faces for a file

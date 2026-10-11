@@ -8319,6 +8319,18 @@ pub struct Person {
     pub thumbnail: Option<String>, // Base64 encoded face thumbnail
 }
 
+/// Outcome of [`Person::delete`], so callers can report what happened to the person's
+/// faces instead of leaving them unaccounted for.
+#[derive(Debug, Serialize)]
+pub struct PersonDeleteResult {
+    /// Person rows removed (0 or 1).
+    pub deleted_persons: usize,
+    /// Faces detached from the person (`keep_faces = true`).
+    pub unlinked_faces: usize,
+    /// Faces deleted together with the person (`keep_faces = false`).
+    pub deleted_faces: usize,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PersonPage {
     pub persons: Vec<Person>,
@@ -8814,21 +8826,47 @@ impl Person {
         Ok(result)
     }
 
-    /// Delete a person (faces will have person_id set to NULL)
-    pub fn delete(person_id: i64) -> Result<usize, String> {
+    /// Delete a person.
+    ///
+    /// `keep_faces == false` (what the `delete_person` command uses by default) deletes
+    /// the person's faces along with it. Detaching them instead (`person_id = NULL`, the
+    /// old behaviour) leaves "orphan" faces behind: no query or view in the app lists
+    /// faces that have no person, so they are silently unreachable until the next face
+    /// scan. Faces are derived data — a face scan re-detects them — so deleting them here
+    /// removes nothing that cannot be regenerated.
+    ///
+    /// `keep_faces == true` keeps the faces in the database and only detaches them.
+    ///
+    /// Both statements run in a single transaction, so a failure can no longer leave the
+    /// faces detached (or deleted) while the person row survives.
+    pub fn delete(person_id: i64, keep_faces: bool) -> Result<PersonDeleteResult, String> {
         let conn = open_conn()?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
 
-        // First, unlink all faces from this person
-        conn.execute(
-            "UPDATE faces SET person_id = NULL WHERE person_id = ?1",
-            params![person_id],
-        )
-        .map_err(|e| e.to_string())?;
+        let mut result = PersonDeleteResult {
+            deleted_persons: 0,
+            unlinked_faces: 0,
+            deleted_faces: 0,
+        };
 
-        // Then delete the person
-        let result = conn
+        if keep_faces {
+            result.unlinked_faces = tx
+                .execute(
+                    "UPDATE faces SET person_id = NULL WHERE person_id = ?1",
+                    params![person_id],
+                )
+                .map_err(|e| e.to_string())?;
+        } else {
+            result.deleted_faces = tx
+                .execute("DELETE FROM faces WHERE person_id = ?1", params![person_id])
+                .map_err(|e| e.to_string())?;
+        }
+
+        result.deleted_persons = tx
             .execute("DELETE FROM persons WHERE id = ?1", params![person_id])
             .map_err(|e| e.to_string())?;
+
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
 

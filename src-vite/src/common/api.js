@@ -2135,10 +2135,13 @@ export async function renamePerson(personId, name) {
   return null;
 }
 
-// delete a person (faces will have person_id set to null)
-export async function deletePerson(personId) {
+// delete a person
+// keepFaces = false (default): the person's faces are deleted together with it, so no
+// unreachable "orphan" faces (person_id = null, hidden from every view) are left behind.
+// Pass true to keep the faces in the database, detached from any person.
+export async function deletePerson(personId, keepFaces = false) {
   try {
-    const result = await invoke('delete_person', { personId });
+    const result = await invoke('delete_person', { personId, keepFaces });
     return result;
   } catch (error) {
     console.error('Failed to delete person:', error);
