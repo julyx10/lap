@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Merge Person",
-      "hint": "Tick the people to merge away, then click the one to keep as the target.",
-      "hint_many": "{count} people are ticked: their faces are merged into the target person and they are deleted.",
+      "hint": "Tick the people to merge, then pick the one to keep as the target at the end of its row.",
+      "hint_many": "{count} people are ticked: everyone except the target is merged into it, then deleted.",
       "target": "Target",
+      "set_target": "Set as target",
       "ok": "Merge",
       "failed": "Failed to merge persons"
     },

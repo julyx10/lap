@@ -37,18 +37,18 @@
           class="group w-full p-2 flex items-center gap-2 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
           :class="targetId === person.id ? 'bg-primary/10 text-primary' : ''"
           tabindex="0"
-          @click="selectTarget(person.id)"
-          @keydown.enter.prevent="selectTarget(person.id)"
-          @keydown.space.prevent="selectTarget(person.id)"
+          @click="toggleChecked(person.id)"
+          @keydown.enter.prevent="toggleChecked(person.id)"
+          @keydown.space.prevent="toggleChecked(person.id)"
         >
-          <!-- ticked = also merged (and deleted); clicked = the person everything merges into -->
+          <!-- Clicking the row ticks it; the target is picked at the end of the row. -->
           <input
             type="checkbox"
             class="checkbox checkbox-xs checkbox-primary shrink-0"
             :checked="isChecked(person.id)"
             tabindex="-1"
             @click.stop
-            @change="toggleSource(person.id)"
+            @change="toggleChecked(person.id)"
           />
           <!-- same face size as the people sidebar: picking a target means recognising faces -->
           <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
@@ -60,12 +60,23 @@
             <IconPerson v-else class="w-7 h-7 text-base-content/30" />
           </div>
           <span class="min-w-0 flex-1 truncate text-sm">{{ getPersonDisplayName(person) }}</span>
+          <!-- Everyone ticked takes part; the target is the one that survives. -->
           <span
             v-if="targetId === person.id"
             class="shrink-0 rounded-box border border-primary/40 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide"
           >
             {{ $t('person.merge.target') }}
           </span>
+          <button
+            v-else-if="isChecked(person.id)"
+            type="button"
+            class="shrink-0 rounded-box border border-base-content/20 px-1.5 py-0.5 text-[10px] text-base-content/50
+                   hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
+            :title="$t('person.merge.set_target')"
+            @click.stop="setTarget(person.id)"
+          >
+            {{ $t('person.merge.set_target') }}
+          </button>
           <span v-if="person.count" class="sidebar-item-count shrink-0">
             {{ person.count.toLocaleString() }}
           </span>
@@ -87,7 +98,7 @@
       <button class="t-button-default" @click="close">{{ $t('msgbox.cancel') }}</button>
       <button
         class="t-button-primary"
-        :disabled="targetId === null || checkedIds.length === 0 || applying || isLoading"
+        :disabled="targetId === null || checkedIds.length < 2 || applying || isLoading"
         @click="apply"
       >
         {{ $t('person.merge.ok') }}
@@ -107,13 +118,6 @@ import { personDisplayName } from '@/common/displayNames';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { useUIStore } from '@/stores/uiStore';
 
-const props = defineProps<{
-  // The person(s) whose faces are moved; they are deleted afterwards. Additional sources
-  // are ticked in the list, and the row that is clicked is the one that survives. Everyone
-  // is listed, so any person - the source included - can also be picked as the target.
-  sourcePersons: any[];
-}>();
-
 const emit = defineEmits(['applied', 'cancel']);
 
 const uiStore = useUIStore();
@@ -122,10 +126,10 @@ const { t } = useI18n();
 
 const persons = ref<any[]>([]);
 const query = ref('');
-// The row that survives: everything else is merged into it.
-const targetId = ref<number | null>(null);
-// Extra sources, ticked on top of `sourcePersons`.
+// The people taking part: clicking a row ticks it.
 const checkedIds = ref<number[]>([]);
+// The one that survives; every other ticked person is merged into it and deleted.
+const targetId = ref<number | null>(null);
 const isLoading = ref(false);
 const isLoadingMore = ref(false);
 const hasMore = ref(false);
@@ -146,30 +150,32 @@ function isChecked(personId: number): boolean {
   return checkedIds.value.includes(Number(personId));
 }
 
-// A person is either a source or the target, never both: picking one role drops the other.
-function toggleSource(personId: number) {
+/**
+ * Tick or untick a person. Everyone ticked takes part in the merge; the target - the one
+ * that survives - is always one of them and defaults to the first one ticked.
+ */
+function toggleChecked(personId: number) {
   const id = Number(personId);
   if (!(id > 0)) return;
-  if (targetId.value === id) targetId.value = null;
-  checkedIds.value = isChecked(id)
+  const next = isChecked(id)
     ? checkedIds.value.filter(checkedId => checkedId !== id)
     : [...checkedIds.value, id];
+  checkedIds.value = next;
+  if (targetId.value === null || !next.includes(targetId.value)) {
+    targetId.value = next.length > 0 ? next[0] : null;
+  }
 }
 
-function selectTarget(personId: number) {
+/** Hand the "survivor" role to another ticked person. */
+function setTarget(personId: number) {
   const id = Number(personId);
-  if (!(id > 0)) return;
-  if (isChecked(id)) checkedIds.value = checkedIds.value.filter(checkedId => checkedId !== id);
+  if (!(id > 0) || !isChecked(id)) return;
   targetId.value = id;
 }
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeyDown);
   uiStore.pushInputHandler('MergePersonDialog');
-  // The person the dialog was opened from starts as the source, the way its menu entry
-  // promises ("merge into…"): pick a target and confirm. Untick it to merge a different
-  // set of people instead.
-  checkedIds.value = props.sourcePersons.map(p => Number(p.id)).filter(id => id > 0);
   await load(true);
   await nextTick();
   searchInput.value?.focus();
@@ -210,7 +216,6 @@ async function load(reset: boolean) {
     isLoading.value = true;
     persons.value = [];
     hasMore.value = false;
-    targetId.value = null;
   } else {
     isLoadingMore.value = true;
   }

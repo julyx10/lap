@@ -212,7 +212,6 @@
   <!-- Merge person: pick the target person to merge the selected one into -->
   <MergePersonDialog
     v-if="showMergePersonDialog && selectedPerson"
-    :source-persons="[selectedPerson]"
     @applied="onMergePersonApplied"
     @cancel="showMergePersonDialog = false"
   />

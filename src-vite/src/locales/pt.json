@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Mesclar pessoa",
-      "hint": "Marca as pessoas a mesclar e depois clica na que fica como destino.",
-      "hint_many": "{count} pessoas marcadas: os rostos são combinados no destino e depois são eliminadas.",
+      "hint": "Marca as pessoas a combinar e escolhe no fim da linha a que fica como destino.",
+      "hint_many": "{count} pessoas marcadas: todas exceto o destino são combinadas nele e depois eliminadas.",
       "target": "Destino",
+      "set_target": "Definir como destino",
       "ok": "Mesclar",
       "failed": "Falha ao mesclar pessoas"
     },

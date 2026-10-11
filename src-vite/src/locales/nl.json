@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Persoon samenvoegen",
-      "hint": "Vink de personen aan die opgaan in de ander en klik daarna de persoon aan die blijft (doel).",
-      "hint_many": "{count} personen aangevinkt: hun gezichten gaan naar het doel en daarna worden ze verwijderd.",
+      "hint": "Vink de samen te voegen personen aan en kies aan het eind van de rij welke blijft (doel).",
+      "hint_many": "{count} personen aangevinkt: iedereen behalve het doel gaat erin op en wordt daarna verwijderd.",
       "target": "Doel",
+      "set_target": "Als doel instellen",
       "ok": "Samenvoegen",
       "failed": "Personen samenvoegen mislukt"
     },

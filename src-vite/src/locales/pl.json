@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Scal osoby",
-      "hint": "Zaznacz osoby do scalenia, a następnie kliknij tę, która ma zostać jako cel.",
-      "hint_many": "Zaznaczono {count} osób: ich twarze zostaną scalone z celem, a następnie osoby zostaną usunięte.",
+      "hint": "Zaznacz osoby do scalenia i wskaż na końcu wiersza tę, która zostanie celem.",
+      "hint_many": "Zaznaczono {count} osób: wszystkie poza celem zostaną z nim scalone, a następnie usunięte.",
       "target": "Cel",
+      "set_target": "Ustaw jako cel",
       "ok": "Scal",
       "failed": "Nie udało się scalić osób"
     },

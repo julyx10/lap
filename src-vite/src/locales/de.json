@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Person zusammenführen",
-      "hint": "Haken Sie die Personen an, die übernommen werden sollen, und klicken Sie dann die Person an, die bleibt (Ziel).",
-      "hint_many": "{count} Personen angehakt: ihre Gesichter werden in das Ziel übernommen, danach werden sie gelöscht.",
+      "hint": "Haken Sie die zu übernehmenden Personen an und legen Sie am Zeilenende fest, welche bleibt (Ziel).",
+      "hint_many": "{count} Personen angehakt: alle außer dem Ziel werden in das Ziel übernommen und danach gelöscht.",
       "target": "Ziel",
+      "set_target": "Als Ziel festlegen",
       "ok": "Zusammenführen",
       "failed": "Personen konnten nicht zusammengeführt werden"
     },

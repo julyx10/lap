@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Személy egyesítése",
-      "hint": "Jelöld be az összevonandó személyeket, majd kattints a megtartandóra (cél).",
-      "hint_many": "{count} személy bejelölve: arcaik a célba kerülnek, majd törlődnek.",
+      "hint": "Jelöld be az összevonandó személyeket, majd a sor végén jelöld ki a megtartandót (cél).",
+      "hint_many": "{count} személy bejelölve: a cél kivételével mindenki beolvad a célba, majd törlődnek.",
       "target": "Cél",
+      "set_target": "Beállítás célként",
       "ok": "Egyesítés",
       "failed": "Nem sikerült a személyek egyesítése"
     },

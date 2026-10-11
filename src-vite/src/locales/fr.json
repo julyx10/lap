@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Fusionner la personne",
-      "hint": "Cochez les personnes à fusionner, puis cliquez sur celle à conserver comme cible.",
-      "hint_many": "{count} personnes cochées : leurs visages sont fusionnés dans la cible, puis elles sont supprimées.",
+      "hint": "Cochez les personnes à fusionner, puis désignez en fin de ligne celle à conserver comme cible.",
+      "hint_many": "{count} personnes cochées : toutes sauf la cible sont fusionnées dans celle-ci, puis supprimées.",
       "target": "Cible",
+      "set_target": "Définir comme cible",
       "ok": "Fusionner",
       "failed": "Échec de la fusion des personnes"
     },

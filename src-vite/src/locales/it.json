@@ -812,9 +812,10 @@
     },
     "merge": {
       "title": "Unisci persona",
-      "hint": "Seleziona le persone da unire, poi fai clic su quella da conservare come destinazione.",
-      "hint_many": "{count} persone selezionate: i loro volti vengono uniti nella destinazione e poi eliminate.",
+      "hint": "Seleziona le persone da unire e scegli a fine riga quella da conservare come destinazione.",
+      "hint_many": "{count} persone selezionate: tutte tranne la destinazione vengono unite a essa e poi eliminate.",
       "target": "Destinazione",
+      "set_target": "Imposta come destinazione",
       "ok": "Unisci",
       "failed": "Impossibile unire le persone"
     },
