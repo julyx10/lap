@@ -254,7 +254,7 @@ import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import MergePersonDialog from '@/components/MergePersonDialog.vue';
 import SortMenuButton from '@/components/SortMenuButton.vue';
-import { PERSONS_CHANGED } from '@/common/personEvents';
+import { PERSONS_CHANGED, notifyPersonContentChanged } from '@/common/personEvents';
 import {
   autoPersonNameIndex,
   canonicalPersonName,
@@ -620,6 +620,7 @@ function cancelRenamePerson() {
 async function onMergePersonApplied(result: any) {
   showMergePersonDialog.value = false;
   const targetId = result?.target_person_id ?? null;
+  const previousId = Number(libConfig.person?.id || 0);
   await loadPersons();
   // The source person is gone; select the person it was merged into.
   const next = (targetId !== null && allPersons.value.find(p => p.id === targetId)) || allPersons.value[0] || null;
@@ -630,6 +631,11 @@ async function onMergePersonApplied(result: any) {
     if (libConfig.person) {
       libConfig.person.id = null;
     }
+  }
+  // When the merge target is the person already being viewed, its id does not change, so
+  // the content list would keep showing the photos it had before the merge.
+  if (Number(libConfig.person?.id || 0) === previousId) {
+    notifyPersonContentChanged();
   }
 }
 
