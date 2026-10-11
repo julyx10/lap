@@ -50,13 +50,13 @@
             @click.stop
           />
           <!-- same face size as the people sidebar: picking a target means recognising faces -->
-          <div class="w-10 h-10 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
+          <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
             <img
               v-if="person.thumbnail"
               :src="'data:image/jpeg;base64,' + person.thumbnail"
               class="w-full h-full object-cover"
             />
-            <IconPerson v-else class="w-6 h-6 text-base-content/30" />
+            <IconPerson v-else class="w-7 h-7 text-base-content/30" />
           </div>
           <span class="min-w-0 flex-1 truncate text-sm">{{ getPersonDisplayName(person) }}</span>
           <span v-if="person.count" class="sidebar-item-count shrink-0">

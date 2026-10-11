@@ -90,21 +90,21 @@
         <li v-for="person in sortedPersons" :key="person.id" :id="'person-' + person.id">
           <div
             :class="[
-              // person rows use the taller media row: the faces need room to be recognisable
-              'sidebar-item sidebar-item-media gap-2.5 group',
+              // person rows are taller than the generic ones: the faces need room to be recognisable
+              'sidebar-item sidebar-item-person gap-2.5 group',
               selectedPerson && selectedPerson.id === person.id && !isRenamingPerson ? 'sidebar-item-selected' : 'sidebar-item-hover',
             ]"
             @click="selectPerson(person)"
             @contextmenu.prevent.stop="(e: MouseEvent) => handlePersonContextMenu(person, e)"
           >
             <!-- Face thumbnail -->
-            <div class="w-10 h-10 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
+            <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
               <img 
                 v-if="person.thumbnail" 
                 :src="'data:image/jpeg;base64,' + person.thumbnail" 
                 class="w-full h-full object-cover"
               />
-              <IconPerson v-else class="w-6 h-6 text-base-content/30" />
+              <IconPerson v-else class="w-7 h-7 text-base-content/30" />
             </div>
             
             <!-- Name input or display -->
