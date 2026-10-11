@@ -792,6 +792,12 @@
       "hint_many": "Todas las caras de {count} personas se combinarán con la persona seleccionada abajo y luego esas {count} personas se eliminarán.",
       "ok": "Combinar",
       "failed": "No se pudieron combinar las personas"
+    },
+    "split": {
+      "face_action": "No es esta persona",
+      "tip": "Separar esta cara de «{name}» y crear una persona nueva.",
+      "done": "Separada en una persona nueva",
+      "failed": "No se pudo separar la cara"
     }
   },
   "msgbox": {

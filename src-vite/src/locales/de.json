@@ -792,6 +792,12 @@
       "hint_many": "Alle Gesichter von {count} Personen werden in die unten ausgewählte Person übernommen, danach werden diese {count} Personen gelöscht.",
       "ok": "Zusammenführen",
       "failed": "Personen konnten nicht zusammengeführt werden"
+    },
+    "split": {
+      "face_action": "Nicht diese Person",
+      "tip": "Dieses Gesicht aus „{name}“ herauslösen und als neue Person anlegen.",
+      "done": "Als neue Person abgetrennt",
+      "failed": "Gesicht konnte nicht abgetrennt werden"
     }
   },
   "msgbox": {

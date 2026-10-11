@@ -792,6 +792,12 @@
       "hint_many": "Todos os rostos de {count} pessoas serão mesclados com a pessoa selecionada abaixo e, em seguida, essas {count} pessoas serão excluídas.",
       "ok": "Mesclar",
       "failed": "Falha ao mesclar pessoas"
+    },
+    "split": {
+      "face_action": "Não é esta pessoa",
+      "tip": "Separar este rosto de “{name}” e criar uma nova pessoa.",
+      "done": "Separado em uma nova pessoa",
+      "failed": "Falha ao separar o rosto"
     }
   },
   "msgbox": {

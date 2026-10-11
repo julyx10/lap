@@ -792,6 +792,12 @@
       "hint_many": "Tutti i volti di {count} persone saranno uniti alla persona selezionata qui sotto, poi queste {count} persone verranno eliminate.",
       "ok": "Unisci",
       "failed": "Impossibile unire le persone"
+    },
+    "split": {
+      "face_action": "Non è questa persona",
+      "tip": "Separa questo volto da «{name}» e crea una nuova persona.",
+      "done": "Separato in una nuova persona",
+      "failed": "Impossibile separare il volto"
     }
   },
   "msgbox": {

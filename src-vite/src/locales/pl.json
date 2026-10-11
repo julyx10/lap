@@ -792,6 +792,12 @@
       "hint_many": "Wszystkie twarze {count} osób zostaną scalone z wybraną poniżej osobą, a następnie te {count} osoby zostaną usunięte.",
       "ok": "Scal",
       "failed": "Nie udało się scalić osób"
+    },
+    "split": {
+      "face_action": "To nie ta osoba",
+      "tip": "Oddziel tę twarz od „{name}” i utwórz nową osobę.",
+      "done": "Oddzielono jako nową osobę",
+      "failed": "Nie udało się oddzielić twarzy"
     }
   },
   "msgbox": {

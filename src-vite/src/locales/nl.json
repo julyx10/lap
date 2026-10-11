@@ -792,6 +792,12 @@
       "hint_many": "Alle gezichten van {count} personen worden samengevoegd met de hieronder geselecteerde persoon, daarna worden deze {count} personen verwijderd.",
       "ok": "Samenvoegen",
       "failed": "Personen samenvoegen mislukt"
+    },
+    "split": {
+      "face_action": "Niet deze persoon",
+      "tip": "Dit gezicht uit ‘{name}’ halen en als nieuwe persoon aanmaken.",
+      "done": "Afgesplitst naar een nieuwe persoon",
+      "failed": "Gezicht afsplitsen mislukt"
     }
   },
   "msgbox": {

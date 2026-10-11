@@ -792,6 +792,12 @@
       "hint_many": "Tous les visages de {count} personnes seront fusionnés dans la personne sélectionnée ci-dessous, puis ces {count} personnes seront supprimées.",
       "ok": "Fusionner",
       "failed": "Échec de la fusion des personnes"
+    },
+    "split": {
+      "face_action": "Pas cette personne",
+      "tip": "Extraire ce visage de « {name} » et en créer une nouvelle personne.",
+      "done": "Séparé en une nouvelle personne",
+      "failed": "Échec de la séparation"
     }
   },
   "msgbox": {

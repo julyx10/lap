@@ -792,6 +792,12 @@
       "hint_many": "{count} szémély összes arca a lent kiválasztott szémélybe kerül, majd ez a {count} szémély törlődik.",
       "ok": "Egyesítés",
       "failed": "Nem sikerült a személyek egyesítése"
+    },
+    "split": {
+      "face_action": "Nem ő",
+      "tip": "Ez az arc kiemelése „{name}” alól új személyként.",
+      "done": "Új személyként kiemelve",
+      "failed": "Nem sikerült az arc kiemelése"
     }
   },
   "msgbox": {

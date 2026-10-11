@@ -234,6 +234,7 @@ import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import MergePersonDialog from '@/components/MergePersonDialog.vue';
 import SortMenuButton from '@/components/SortMenuButton.vue';
+import { PERSONS_CHANGED } from '@/common/personEvents';
 
 const props = defineProps({
   titlebar: {
@@ -408,7 +409,15 @@ onMounted(async () => {
   unlistenCluster = await listenClusterProgress((event: any) => {
     clusterProgress.value = event.payload;
   });
+
+  // Refresh the list when another view (e.g. the image viewer's "not this person"
+  // action) changes which faces belong to whom.
+  window.addEventListener(PERSONS_CHANGED, onPersonsChanged);
 });
+
+function onPersonsChanged() {
+  loadPersons();
+}
 
 watch(() => config.settings.personSort, () => {
   loadPersons();
@@ -434,6 +443,7 @@ onUnmounted(() => {
   if (unlistenProgress) unlistenProgress();
   if (unlistenFinished) unlistenFinished();
   if (unlistenCluster) unlistenCluster();
+  window.removeEventListener(PERSONS_CHANGED, onPersonsChanged);
 });
 
 async function loadPersons(reset = true, validateSelectedPerson = false) {

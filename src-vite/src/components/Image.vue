@@ -138,6 +138,23 @@
             }"
           ></div>
 
+          <!-- Split: this face is not this person (revealed on hover) -->
+          <button
+            type="button"
+            class="absolute left-1/2 top-1/2 z-20 flex items-center gap-1 whitespace-nowrap
+                   opacity-0 hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-150
+                   bg-black/60 hover:bg-black/75 backdrop-blur-sm text-white text-xs font-medium
+                   px-2 py-1 rounded shadow-sm pointer-events-auto cursor-pointer"
+            :style="{
+              transform: `translate(-50%, -50%) scale(${1 / scale[activeImage]})`,
+            }"
+            :title="$t('person.split.tip', { name: libConfig.person.name || $t('menu.person.unnamed') })"
+            @click.stop="splitFaceFromPerson(face)"
+          >
+            <IconLinkOff class="w-3 h-3" />
+            <span>{{ $t('person.split.face_action') }}</span>
+          </button>
+
           <!-- Person Name Tag (Hover) -->
           <!-- <div 
             class="hidden group-hover:flex absolute left-1/2 -translate-x-1/2 
@@ -195,7 +212,7 @@ import {
   isWin,
   setThumbnailDataUrlInflight,
 } from '@/common/utils';
-import { getFacesForFile, getFileThumbById, getFfmpegBackedImageExtensions } from '@/common/api';
+import { getFacesForFile, getFileThumbById, getFfmpegBackedImageExtensions, splitPerson } from '@/common/api';
 import { RawFace, Face } from '@/common/types';
 import { rawDisplayKey, getRawDisplayOptions, appendRawDisplayParams, nextRawPreviewMode, type RawPreviewSource, type RawDisplayOptions } from '@/common/rawDisplay';
 import { useI18n } from 'vue-i18n';
@@ -204,7 +221,8 @@ import { createDragPreview, isWindowDragEdge, startNativeFileDrag } from '@/comm
 
 import { checkFileAccessibility } from '@/common/api';
 import { setFileAccessibility } from '@/common/availability';
-import { IconError, IconBrightness } from '@/common/icons';
+import { IconError, IconBrightness, IconLinkOff } from '@/common/icons';
+import { notifyPersonsChanged } from '@/common/personEvents';
 import ImageNavigator from '@/components/ImageNavigator.vue';
 
 const { t } = useI18n();
@@ -1427,6 +1445,22 @@ watch(() => [props.fileId, config.settings.face.enabled], async ([newFileId, fac
     }
   }
 }, { immediate: true });
+
+// Split a single face out of the current person into a brand-new person.
+// Used by the "not this person" button on the face overlay.
+async function splitFaceFromPerson(face: any) {
+  const personId = libConfig.person?.id;
+  if (!personId || !face?.id) return;
+  const result = await splitPerson(personId, [face.id]);
+  if (!result) {
+    toast.error(t('person.split.failed'));
+    return;
+  }
+  // The face now belongs to the new person, so hide it from this person's overlay.
+  face.person_id = result.new_person_id;
+  toast.success(t('person.split.done'));
+  notifyPersonsChanged();
+}
 
 // watch rotate changes
 watch(() => props.rotate, (newRotate) => {

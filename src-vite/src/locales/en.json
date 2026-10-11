@@ -792,6 +792,12 @@
       "hint_many": "All faces of {count} persons will be merged into the person selected below, then those {count} persons will be deleted.",
       "ok": "Merge",
       "failed": "Failed to merge persons"
+    },
+    "split": {
+      "face_action": "Not this person",
+      "tip": "Move this face out of “{name}” into a new person.",
+      "done": "Split into a new person",
+      "failed": "Failed to split the face"
     }
   },
   "msgbox": {
