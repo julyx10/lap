@@ -23,13 +23,21 @@
 #   .\dev-build.ps1 -Task run       # build, then start the app
 #   .\dev-build.ps1 -Task test      # run cargo test (add -Filter <name> for a subset)
 #   .\dev-build.ps1 -Task clean     # cargo clean (the ORT DLLs inside target/ go with it)
+#
+# After every successful build/run the script wipes the residue left by the previous
+# build (bootstrap downloads in %TEMP% and stray *.lnk / *.tmp / *.log inside the repo)
+# so repeated builds do not keep growing. Pass -KeepResidue to skip that step.
+# If a Lap.exe instance is still running it would lock the output; the script aborts with
+# a clear message, and -StopRunning closes it for you.
 
 param(
     [ValidateSet('build', 'bootstrap', 'run', 'test', 'clean')]
     [string]$Task = 'build',
     [switch]$Release,
     [switch]$SkipFrontend,
-    [string]$Filter
+    [string]$Filter,
+    [switch]$KeepResidue,
+    [switch]$StopRunning
 )
 
 $ErrorActionPreference = 'Stop'
@@ -163,6 +171,56 @@ function Get-TargetDir {
     return (Join-Path $SrcTauri 'target\debug')
 }
 
+# A running Lap.exe keeps target\...\Lap.exe locked, which makes cargo fail with a cryptic
+# "failed to remove file ... os error 5". Detect that early and say what to do.
+function Assert-NoRunningApp {
+    $procs = @(Get-Process -Name Lap -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) { return }
+    if ($StopRunning) {
+        Write-Step ("Stopping the running Lap instance(s) {0} so the build can replace the executable" -f (($procs.Id) -join ', '))
+        $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+        return
+    }
+    throw "Lap.exe is running (PID $((($procs.Id) -join ', '))). Close it, or re-run with -StopRunning so it can be closed for you."
+}
+
+# Removes what previous builds left behind, so a repo that is built again and again does
+# not slowly fill up. Deliberately narrow: it never touches target/ or dist/ (both are
+# needed for incremental builds and are rewritten in place), only regenerable residue.
+function Clear-BuildResidue {
+    if ($KeepResidue) { Write-Ok 'skipping residue cleanup (-KeepResidue)'; return }
+    Write-Step 'Cleaning build residue left by earlier builds'
+    $freed = 0
+
+    $paths = New-Object System.Collections.Generic.List[string]
+    # 1) bootstrap scratch: the downloaded wheel plus its extraction run into hundreds of MB
+    $paths.Add((Join-Path $env:TEMP 'ortwheel'))
+    foreach ($f in Get-ChildItem -Path $env:TEMP -Filter 'nasm-*.zip' -File -ErrorAction SilentlyContinue) { $paths.Add($f.FullName) }
+    foreach ($f in Get-ChildItem -Path $env:TEMP -Filter 'ortwheel*.zip' -File -ErrorAction SilentlyContinue) { $paths.Add($f.FullName) }
+
+    # 2) stray artefacts created while building / running the app (shortcuts, logs, temp files)
+    $patterns = '\.(lnk|tmp|log)$'
+    foreach ($dir in @($RepoRoot, $SrcTauri, $SrcVite)) {
+        if (-not (Test-Path $dir)) { continue }
+        foreach ($f in Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $patterns }) {
+            $paths.Add($f.FullName)
+        }
+    }
+
+    foreach ($p in ($paths | Select-Object -Unique)) {
+        if (-not (Test-Path $p)) { continue }
+        $bytes = (Get-ChildItem -Path $p -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+        if (-not $bytes) { $bytes = 0 }
+        Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path $p)) {
+            $freed += $bytes
+            Write-Ok "removed $p"
+        }
+    }
+    Write-Ok ('reclaimed {0:N1} MB' -f ($freed / 1MB))
+}
+
 function Build-Frontend {
     Write-Step 'Building frontend (pnpm -> src-vite/dist)'
     Push-Location $SrcVite
@@ -177,6 +235,7 @@ function Build-Frontend {
 
 function Build-RustTests {
     Write-Step 'Running the Rust test suite (cargo test)'
+    Assert-NoRunningApp
     $env:PATH = "$PythonDir;$NasmDir;$env:PATH"
     $env:ORT_LIB_LOCATION = $OrtDir
     Push-Location $SrcTauri
@@ -189,6 +248,7 @@ function Build-RustTests {
 
 function Build-Rust {
     Write-Step 'Building the Rust app (cargo)'
+    Assert-NoRunningApp
     $env:PATH = "$PythonDir;$NasmDir;$env:PATH"
     $env:ORT_LIB_LOCATION = $OrtDir
     Push-Location $SrcTauri
@@ -211,6 +271,7 @@ switch ($Task) {
         Initialize-Cmake
         Initialize-Nasm
         Initialize-OrtImportLib
+        Clear-BuildResidue
         Write-Step 'Bootstrap complete'
     }
     'clean' {
@@ -223,6 +284,7 @@ switch ($Task) {
         Initialize-OrtImportLib
         if (-not $SkipFrontend) { Build-Frontend }
         Build-Rust
+        Clear-BuildResidue
     }
     'test' {
         Initialize-Cmake
@@ -236,6 +298,7 @@ switch ($Task) {
         Initialize-OrtImportLib
         if (-not $SkipFrontend) { Build-Frontend }
         Build-Rust
+        Clear-BuildResidue
         $target = Get-TargetDir
         Write-Step "Starting $(Join-Path $target 'Lap.exe')"
         Start-Process -FilePath (Join-Path $target 'Lap.exe') -WorkingDirectory $target

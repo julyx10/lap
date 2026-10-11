@@ -51,6 +51,24 @@
 - 产物：`src-tauri\target\debug\Lap.exe`（约 84MB）。典型耗时：前端 ~1–2s，Rust ~60s。
 - 只改前端时可直接：`cd src-vite; npx vite build`。
 
+### 🔧 构建卫生规则（必须遵守）
+
+> **每次重新构建成功后，必须主动清理上一次构建产生的文件，不要让它们越积越多。**
+
+这条规则已固化进 `dev-build.ps1`：每次 `build` / `run` / `bootstrap` 成功后会自动执行
+`Clear-BuildResidue`，清理：
+
+1. `%TEMP%\ortwheel`（ORT 引导下载 + 解压的临时目录，动辄上百 MB）、`%TEMP%\ortwheel*.zip`、`%TEMP%\nasm-*.zip`；
+2. 仓库内构建 / 运行产生的零散文件：仓库根、`src-tauri/`、`src-vite/` 下的 `*.lnk`、`*.tmp`、`*.log`。
+
+**刻意不清理** `target/` 与 `dist/`：前者是增量编译必需（清掉会导致全量重编），
+后者 Vite 每次构建都会 `emptyOutDir` 重写。
+
+- 需要跳过清理时加 `-KeepResidue`。
+- **手工清理时也要遵循同一原则**：构建完顺手删掉上次留下的临时 / 零散产物，别放任堆积。
+- 构建若报 `failed to remove file ... os error 5`，通常是还有 `Lap.exe` 在运行占用了输出文件。
+  脚本会提前给出明确提示；加 `-StopRunning` 可自动关掉再构建。
+
 ### ⚠️ 本机原生依赖的坑（手工调用 cargo 时必读）
 
 `build.rs` 会用 CMake 编译 **LibRaw / libjpeg-turbo / libheif / libde265**，并链接 **ONNX Runtime**。
@@ -118,6 +136,9 @@
 
 验证：`cargo test person_merge_split_tests`（11 通过）、`npx vite build`、`.\dev-build.ps1 -Task build` 均通过。
 （构建剩余两条 warning 为既有问题：`t_cmds.rs` 的 `app_handle` 仅在 macOS 使用；MSVC `LNK4098`。）
+
+后续维护：`dev-build.ps1` 增加了构建后自动清理（`Clear-BuildResidue`，见 §3 的构建卫生规则）
+与 `-StopRunning`（避免运行中的 `Lap.exe` 占用输出文件导致 `os error 5`）。
 
 ## 7. 待优化 / 已知问题
 
