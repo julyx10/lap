@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Unisci persona",
-      "hint": "Tutti i volti di «{name}» saranno uniti alla persona selezionata qui sotto, poi «{name}» verrà eliminata.",
-      "hint_many": "«{name}» e le {count} persone selezionate saranno unite alla persona scelta qui sotto, poi verranno eliminate.",
+      "hint": "Seleziona le persone da unire, poi fai clic su quella da conservare come destinazione.",
+      "hint_many": "{count} persone selezionate: i loro volti vengono uniti nella destinazione e poi eliminate.",
       "target": "Destinazione",
       "ok": "Unisci",
       "failed": "Impossibile unire le persone"

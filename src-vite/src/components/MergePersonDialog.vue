@@ -2,14 +2,13 @@
   <ModalDialog
     :title="$t('person.merge.title')"
     :width="500"
-    :position-key="positionKey"
     @cancel="close"
   >
     <section class="space-y-3">
       <p class="text-xs text-base-content/60 leading-relaxed">
         {{ checkedIds.length > 0
-          ? $t('person.merge.hint_many', { count: checkedIds.length.toLocaleString(), name: sourceNames[0] })
-          : $t('person.merge.hint', { name: sourceNames[0] }) }}
+          ? $t('person.merge.hint_many', { count: checkedIds.length.toLocaleString() })
+          : $t('person.merge.hint') }}
       </p>
 
       <div class="flex items-center gap-2">
@@ -88,7 +87,7 @@
       <button class="t-button-default" @click="close">{{ $t('msgbox.cancel') }}</button>
       <button
         class="t-button-primary"
-        :disabled="targetId === null || applying || isLoading"
+        :disabled="targetId === null || checkedIds.length === 0 || applying || isLoading"
         @click="apply"
       >
         {{ $t('person.merge.ok') }}
@@ -98,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { getPersonsPage, mergePersons } from '@/common/api';
@@ -110,9 +109,9 @@ import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{
   // The person(s) whose faces are moved; they are deleted afterwards. Additional sources
-  // are ticked in the list, and the row that is clicked is the one that survives.
+  // are ticked in the list, and the row that is clicked is the one that survives. Everyone
+  // is listed, so any person - the source included - can also be picked as the target.
   sourcePersons: any[];
-  positionKey?: string;
 }>();
 
 const emit = defineEmits(['applied', 'cancel']);
@@ -138,10 +137,6 @@ const PAGE_SIZE = 100;
 let requestId = 0;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let isMounted = true;
-
-const sourceIds = computed(() => new Set(props.sourcePersons.map(p => Number(p.id))));
-// Auto-generated person names ("Person 3") are stored untranslated and shown translated.
-const sourceNames = computed(() => props.sourcePersons.map(p => getPersonDisplayName(p)));
 
 function getPersonDisplayName(person: any) {
   return personDisplayName(person, t);
@@ -171,6 +166,10 @@ function selectTarget(personId: number) {
 onMounted(async () => {
   window.addEventListener('keydown', handleKeyDown);
   uiStore.pushInputHandler('MergePersonDialog');
+  // The person the dialog was opened from starts as the source, the way its menu entry
+  // promises ("merge into…"): pick a target and confirm. Untick it to merge a different
+  // set of people instead.
+  checkedIds.value = props.sourcePersons.map(p => Number(p.id)).filter(id => id > 0);
   await load(true);
   await nextTick();
   searchInput.value?.focus();
@@ -227,7 +226,9 @@ async function load(reset: boolean) {
     if (!isMounted || id !== requestId) return;
     if (!page) return;
 
-    const next = (page.persons || []).filter((p: any) => !sourceIds.value.has(Number(p.id)));
+    // Everybody is listed - including the person the dialog was opened from - so any of
+    // them can be picked as the target.
+    const next = page.persons || [];
     persons.value = reset ? next : [...persons.value, ...next];
     hasMore.value = page.has_more;
   } finally {
@@ -249,7 +250,9 @@ async function apply() {
   if (!(target > 0) || applying.value) return;
   applying.value = true;
   try {
-    const ids = [...sourceIds.value, ...checkedIds.value].filter(id => id > 0 && id !== target);
+    // Ticked people are the sources; the target row can never be one of them (picking it
+    // unticks it), which is also what the backend insists on.
+    const ids = checkedIds.value.filter(id => id > 0 && id !== target);
     const result = await mergePersons(ids, target);
     if (!result) {
       toast.error(t('person.merge.failed'));

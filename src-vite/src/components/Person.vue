@@ -213,7 +213,6 @@
   <MergePersonDialog
     v-if="showMergePersonDialog && selectedPerson"
     :source-persons="[selectedPerson]"
-    position-key="MergePersonDialog"
     @applied="onMergePersonApplied"
     @cancel="showMergePersonDialog = false"
   />

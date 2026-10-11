@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Combinar persona",
-      "hint": "Todas las caras de «{name}» se combinarán con la persona seleccionada abajo y luego «{name}» se eliminará.",
-      "hint_many": "«{name}» y las {count} personas marcadas se combinarán con la persona seleccionada abajo y luego se eliminarán.",
+      "hint": "Marca las personas que se van a combinar y luego haz clic en la que se conserva como destino.",
+      "hint_many": "{count} personas marcadas: sus caras se combinan en el destino y luego se eliminan.",
       "target": "Destino",
       "ok": "Combinar",
       "failed": "No se pudieron combinar las personas"

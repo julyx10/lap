@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Mesclar pessoa",
-      "hint": "Todos os rostos de “{name}” serão mesclados com a pessoa selecionada abaixo e, em seguida, “{name}” será excluída.",
-      "hint_many": "“{name}” e as {count} pessoas marcadas serão mescladas com a pessoa selecionada abaixo e depois excluídas.",
+      "hint": "Marca as pessoas a mesclar e depois clica na que fica como destino.",
+      "hint_many": "{count} pessoas marcadas: os rostos são combinados no destino e depois são eliminadas.",
       "target": "Destino",
       "ok": "Mesclar",
       "failed": "Falha ao mesclar pessoas"

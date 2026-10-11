@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Persoon samenvoegen",
-      "hint": "Alle gezichten van ‘{name}’ worden samengevoegd met de hieronder geselecteerde persoon, daarna wordt ‘{name}’ verwijderd.",
-      "hint_many": "‘{name}’ en de {count} aangevinkte personen worden samengevoegd met de hieronder geselecteerde persoon en daarna verwijderd.",
+      "hint": "Vink de personen aan die opgaan in de ander en klik daarna de persoon aan die blijft (doel).",
+      "hint_many": "{count} personen aangevinkt: hun gezichten gaan naar het doel en daarna worden ze verwijderd.",
       "target": "Doel",
       "ok": "Samenvoegen",
       "failed": "Personen samenvoegen mislukt"

@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Személy egyesítése",
-      "hint": "„{name}” összes arca a lent kiválasztott szémélybe kerül, majd „{name}” törlődik.",
-      "hint_many": "„{name}” és a bejelölt {count} személy a lent kiválasztott személybe kerül, majd törlődnek.",
+      "hint": "Jelöld be az összevonandó személyeket, majd kattints a megtartandóra (cél).",
+      "hint_many": "{count} személy bejelölve: arcaik a célba kerülnek, majd törlődnek.",
       "target": "Cél",
       "ok": "Egyesítés",
       "failed": "Nem sikerült a személyek egyesítése"

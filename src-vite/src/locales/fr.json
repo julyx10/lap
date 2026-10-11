@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Fusionner la personne",
-      "hint": "Tous les visages de « {name} » seront fusionnés dans la personne sélectionnée ci-dessous, puis « {name} » sera supprimé.",
-      "hint_many": "« {name} » et les {count} personnes cochées seront toutes fusionnées dans la personne sélectionnée ci-dessous, puis supprimées.",
+      "hint": "Cochez les personnes à fusionner, puis cliquez sur celle à conserver comme cible.",
+      "hint_many": "{count} personnes cochées : leurs visages sont fusionnés dans la cible, puis elles sont supprimées.",
       "target": "Cible",
       "ok": "Fusionner",
       "failed": "Échec de la fusion des personnes"

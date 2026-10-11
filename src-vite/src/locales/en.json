@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Merge Person",
-      "hint": "All faces of “{name}” will be merged into the person selected below, then “{name}” will be deleted.",
-      "hint_many": "“{name}” and the {count} people you ticked will all be merged into the person selected below, then they will be deleted.",
+      "hint": "Tick the people to merge away, then click the one to keep as the target.",
+      "hint_many": "{count} people are ticked: their faces are merged into the target person and they are deleted.",
       "target": "Target",
       "ok": "Merge",
       "failed": "Failed to merge persons"

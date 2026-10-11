@@ -812,8 +812,8 @@
     },
     "merge": {
       "title": "Scal osoby",
-      "hint": "Wszystkie twarze „{name}” zostaną scalone z wybraną poniżej osobą, a następnie „{name}” zostanie usunięta.",
-      "hint_many": "„{name}” oraz {count} zaznaczonych osób zostaną scalone z wybraną poniżej osobą, a następnie usunięte.",
+      "hint": "Zaznacz osoby do scalenia, a następnie kliknij tę, która ma zostać jako cel.",
+      "hint_many": "Zaznaczono {count} osób: ich twarze zostaną scalone z celem, a następnie osoby zostaną usunięte.",
       "target": "Cel",
       "ok": "Scal",
       "failed": "Nie udało się scalić osób"
