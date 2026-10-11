@@ -26,3 +26,6 @@ src-tauri/gen/schemas/
 
 # OS
 Thumbs.db
+
+# Local shortcuts / build helpers
+*.lnk

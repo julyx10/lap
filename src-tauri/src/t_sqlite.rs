@@ -40,6 +40,18 @@ static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new(
 static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
 const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
 
+/// Build a `?1, ?2, ...` placeholder list.
+///
+/// SQLite numbers a bare `?` as "one past the highest index seen so far", not by
+/// position, so mixing bare `?` with explicit `?N` in one statement silently binds
+/// arguments to the wrong columns. Always keep a statement's placeholders numbered.
+fn numbered_placeholders(count: usize) -> String {
+    (1..=count)
+        .map(|index| format!("?{index}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn subtree_like_pattern(path: &str) -> String {
     let separator = std::path::MAIN_SEPARATOR;
     let prefix = path.trim_end_matches(separator);
@@ -8331,6 +8343,28 @@ pub struct PersonDeleteResult {
     pub deleted_faces: usize,
 }
 
+/// Outcome of merging persons into one.
+#[derive(Debug, Serialize)]
+pub struct PersonMergeResult {
+    /// The person everything was merged into.
+    pub target_person_id: i64,
+    /// Faces that were re-pointed at the target.
+    pub moved_faces: usize,
+    /// Source persons that were removed.
+    pub deleted_persons: usize,
+}
+
+/// Outcome of splitting faces out of a person into a new one.
+#[derive(Debug, Serialize)]
+pub struct PersonSplitResult {
+    pub source_person_id: i64,
+    /// The person the faces were moved to (created by the split).
+    pub new_person_id: i64,
+    pub moved_faces: usize,
+    /// True when the source had no faces left afterwards and was therefore removed.
+    pub source_deleted: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PersonPage {
     pub persons: Vec<Person>,
@@ -8870,6 +8904,309 @@ impl Person {
         Ok(result)
     }
 
+    /// Whether a person row exists - used to reject operations on stale ids.
+    fn exists_on(conn: &Connection, person_id: i64) -> Result<bool, String> {
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+            params![person_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// The person's largest face, or `None` when it has no faces left.
+    fn best_face_on(conn: &Connection, person_id: i64) -> Result<Option<i64>, String> {
+        conn.query_row(
+            "SELECT id FROM faces WHERE person_id = ?1 ORDER BY (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC LIMIT 1",
+            params![person_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    }
+
+    /// Person ids that currently own any of `face_ids` (faces without a person are skipped).
+    fn owners_of_faces_on(conn: &Connection, face_ids: &[i64]) -> Result<Vec<i64>, String> {
+        if face_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = numbered_placeholders(face_ids.len());
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT DISTINCT person_id FROM faces WHERE id IN ({}) AND person_id IS NOT NULL",
+                placeholders
+            ))
+            .map_err(|e| e.to_string())?;
+        let owners = stmt
+            .query_map(params_from_iter(face_ids.iter()), |row| row.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<i64>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(owners)
+    }
+
+    /// Bring `cover_face_id` and the stored `thumbnail` back in sync with the person's
+    /// current faces: the cover is kept when the person still owns that face, otherwise
+    /// the largest remaining face takes over (or `NULL` when no faces are left).
+    ///
+    /// Deliberately not fallible: a thumbnail that cannot be rendered right now (missing
+    /// file, unsupported format) must not make a merge/split fail - it only means the
+    /// stored thumbnail is cleared and `get_thumbnail` regenerates it on the next request.
+    fn refresh_thumbnail_on(conn: &Connection, person_id: i64) -> Result<(), String> {
+        let current: Option<Option<i64>> = conn
+            .query_row(
+                "SELECT cover_face_id FROM persons WHERE id = ?1",
+                params![person_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some(current_cover) = current else {
+            return Ok(()); // the person is gone
+        };
+
+        let cover = match current_cover {
+            Some(face_id) => {
+                let still_owned: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM faces WHERE id = ?1 AND person_id = ?2)",
+                        params![face_id, person_id],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(false);
+                if still_owned {
+                    Some(face_id)
+                } else {
+                    Self::best_face_on(conn, person_id)?
+                }
+            }
+            None => Self::best_face_on(conn, person_id)?,
+        };
+
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![cover, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let thumbnail = Self::generate_thumbnail(conn, person_id, cover).unwrap_or(None);
+        conn.execute(
+            "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
+            params![thumbnail, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Merge the given persons into `target_id`, inside the caller's transaction.
+    ///
+    /// Every face of every source is re-pointed at the target and the sources are deleted,
+    /// so no invisible empty person is left behind (`get_persons_page` inner-joins
+    /// `faces`). The target keeps its own cover and thumbnail - its faces only grow - and
+    /// keeps its name, unless it has none: then the name of the source with the most faces
+    /// wins, so merging an unnamed cluster into a named person does not lose the name.
+    fn merge_into_on(
+        conn: &Connection,
+        source_ids: &[i64],
+        target_id: i64,
+    ) -> Result<PersonMergeResult, String> {
+        if source_ids.is_empty() {
+            return Err("No persons to merge were given".to_string());
+        }
+        if source_ids.contains(&target_id) {
+            return Err("The target person cannot also be one of the sources".to_string());
+        }
+        if !Self::exists_on(conn, target_id)? {
+            return Err(format!("Person {} does not exist", target_id));
+        }
+        for source_id in source_ids {
+            if !Self::exists_on(conn, *source_id)? {
+                return Err(format!("Person {} does not exist", source_id));
+            }
+        }
+
+        let placeholders = numbered_placeholders(source_ids.len());
+        let mut args: Vec<i64> = source_ids.to_vec();
+        args.push(target_id);
+        let moved_faces = conn
+            .execute(
+                &format!(
+                    "UPDATE faces SET person_id = ?{} WHERE person_id IN ({})",
+                    source_ids.len() + 1,
+                    placeholders
+                ),
+                params_from_iter(args.iter()),
+            )
+            .map_err(|e| e.to_string())?;
+
+        let target_name: Option<String> = conn
+            .query_row(
+                "SELECT name FROM persons WHERE id = ?1",
+                params![target_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if target_name.map_or(true, |name| name.trim().is_empty()) {
+            let mut stmt = conn
+                .prepare(&format!(
+                    "SELECT p.name FROM persons p LEFT JOIN faces f ON f.person_id = p.id
+                     WHERE p.id IN ({})
+                     GROUP BY p.id
+                     ORDER BY COUNT(f.id) DESC, p.id ASC",
+                    placeholders
+                ))
+                .map_err(|e| e.to_string())?;
+            let names = stmt
+                .query_map(params_from_iter(source_ids.iter()), |row| {
+                    row.get::<_, Option<String>>(0)
+                })
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<Option<String>>, _>>()
+                .map_err(|e| e.to_string())?;
+            if let Some(name) = names.into_iter().flatten().find(|n| !n.trim().is_empty()) {
+                conn.execute(
+                    "UPDATE persons SET name = ?1 WHERE id = ?2",
+                    params![name, target_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        let deleted_persons = conn
+            .execute(
+                &format!("DELETE FROM persons WHERE id IN ({})", placeholders),
+                params_from_iter(source_ids.iter()),
+            )
+            .map_err(|e| e.to_string())?;
+
+        Ok(PersonMergeResult {
+            target_person_id: target_id,
+            moved_faces,
+            deleted_persons,
+        })
+    }
+
+    /// Merge the given persons into `target_id`.
+    pub fn merge_into(source_ids: &[i64], target_id: i64) -> Result<PersonMergeResult, String> {
+        let conn = open_conn()?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let result = Self::merge_into_on(&tx, source_ids, target_id)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(result)
+    }
+
+    /// Move `face_ids` out of `person_id` into a brand new person, inside the caller's
+    /// transaction.
+    ///
+    /// Faces that no longer belong to the source are rejected rather than moved by
+    /// accident. A source left without any face is deleted: an empty person is invisible
+    /// in the UI and unreachable, so keeping it around would just be litter.
+    fn split_on(
+        conn: &Connection,
+        person_id: i64,
+        face_ids: &[i64],
+        name: Option<&str>,
+    ) -> Result<PersonSplitResult, String> {
+        if face_ids.is_empty() {
+            return Err("No faces were given to split off".to_string());
+        }
+        if !Self::exists_on(conn, person_id)? {
+            return Err(format!("Person {} does not exist", person_id));
+        }
+
+        let placeholders = numbered_placeholders(face_ids.len());
+        let mut owned_args: Vec<i64> = face_ids.to_vec();
+        owned_args.push(person_id);
+        let owned: i64 = conn
+            .query_row(
+                &format!(
+                    "SELECT COUNT(*) FROM faces WHERE id IN ({}) AND person_id = ?{}",
+                    placeholders,
+                    face_ids.len() + 1
+                ),
+                params_from_iter(owned_args.iter()),
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if owned != face_ids.len() as i64 {
+            return Err("Some of the selected faces no longer belong to this person".to_string());
+        }
+
+        conn.execute(
+            "INSERT INTO persons (name, created_at) VALUES (?1, ?2)",
+            params![name, SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64],
+        )
+        .map_err(|e| e.to_string())?;
+        let new_person_id = conn.last_insert_rowid();
+
+        let mut move_args: Vec<i64> = face_ids.to_vec();
+        move_args.push(new_person_id);
+        move_args.push(person_id);
+        let moved_faces = conn
+            .execute(
+                &format!(
+                    "UPDATE faces SET person_id = ?{} WHERE id IN ({}) AND person_id = ?{}",
+                    face_ids.len() + 1,
+                    placeholders,
+                    face_ids.len() + 2
+                ),
+                params_from_iter(move_args.iter()),
+            )
+            .map_err(|e| e.to_string())?;
+
+        // the source may have just lost the face its cover/thumbnail was built from
+        conn.execute(
+            "UPDATE persons SET cover_face_id = NULL, thumbnail = NULL
+             WHERE id = ?1 AND cover_face_id IN (SELECT id FROM faces WHERE person_id = ?2)",
+            params![person_id, new_person_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let remaining: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM faces WHERE person_id = ?1",
+                params![person_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let source_deleted = if remaining == 0 {
+            conn.execute("DELETE FROM persons WHERE id = ?1", params![person_id])
+                .map_err(|e| e.to_string())?
+                > 0
+        } else {
+            false
+        };
+
+        Ok(PersonSplitResult {
+            source_person_id: person_id,
+            new_person_id,
+            moved_faces,
+            source_deleted,
+        })
+    }
+
+    /// Split `face_ids` out of `person_id` into a new person.
+    ///
+    /// Thumbnails are regenerated only after the transaction has been committed:
+    /// rendering one decodes an image from disk and has no business holding the write lock.
+    pub fn split(
+        person_id: i64,
+        face_ids: &[i64],
+        name: Option<&str>,
+    ) -> Result<PersonSplitResult, String> {
+        let conn = open_conn()?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let result = Self::split_on(&tx, person_id, face_ids, name)?;
+        tx.commit().map_err(|e| e.to_string())?;
+
+        // the new person has no stored thumbnail yet, and the source may need a new cover
+        let _ = Self::refresh_thumbnail_on(&conn, result.new_person_id);
+        if !result.source_deleted {
+            let _ = Self::refresh_thumbnail_on(&conn, person_id);
+        }
+        Ok(result)
+    }
+
     /// Create a new person (usually from face clustering)
     pub fn create(name: Option<&str>) -> Result<i64, String> {
         let conn = open_conn()?;
@@ -9052,6 +9389,74 @@ impl Face {
             )
             .map_err(|e| e.to_string())?;
         Ok(result)
+    }
+
+    /// Move a batch of faces to another person, inside the caller's transaction.
+    ///
+    /// Faces that already sit on the target are left untouched (`person_id IS NOT ?`
+    /// keeps them out of the changed-row count). Every requested face has to exist, so
+    /// callers working from a stale face list get an error instead of a silent no-op.
+    fn move_to_person_on(
+        conn: &Connection,
+        face_ids: &[i64],
+        target_person_id: i64,
+    ) -> Result<usize, String> {
+        if face_ids.is_empty() {
+            return Ok(0);
+        }
+        if !Person::exists_on(conn, target_person_id)? {
+            return Err(format!("Person {} does not exist", target_person_id));
+        }
+
+        let placeholders = numbered_placeholders(face_ids.len());
+        let found: i64 = conn
+            .query_row(
+                &format!(
+                    "SELECT COUNT(*) FROM faces WHERE id IN ({})",
+                    placeholders
+                ),
+                params_from_iter(face_ids.iter()),
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if found != face_ids.len() as i64 {
+            return Err("Some of the selected faces no longer exist".to_string());
+        }
+
+        let mut args: Vec<i64> = face_ids.to_vec();
+        args.push(target_person_id);
+        conn.execute(
+            &format!(
+                "UPDATE faces SET person_id = ?{} WHERE id IN ({}) AND person_id IS NOT ?{}",
+                face_ids.len() + 1,
+                placeholders,
+                face_ids.len() + 1
+            ),
+            params_from_iter(args.iter()),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// Move faces to another person.
+    ///
+    /// The persons the faces left are re-thumbnailed afterwards, because one of them may
+    /// just have lost the face its cover/thumbnail was built from. Both steps cannot share
+    /// the transaction: regenerating a thumbnail decodes an image from disk.
+    pub fn move_to_person(face_ids: &[i64], target_person_id: i64) -> Result<usize, String> {
+        let conn = open_conn()?;
+        let previous_owners = Person::owners_of_faces_on(&conn, face_ids)?;
+
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let moved = Self::move_to_person_on(&tx, face_ids, target_person_id)?;
+        tx.commit().map_err(|e| e.to_string())?;
+
+        for person_id in previous_owners {
+            if person_id != target_person_id && Person::exists_on(&conn, person_id).unwrap_or(false)
+            {
+                let _ = Person::refresh_thumbnail_on(&conn, person_id);
+            }
+        }
+        Ok(moved)
     }
 
     /// Get all image file IDs that haven't been processed for faces yet
@@ -10454,5 +10859,238 @@ mod raw_display_cache_tests {
         assert_ne!(key(RawPreviewMode::Embedded, 1), key(RawPreviewMode::Rendered, 1));
         assert_eq!(key(RawPreviewMode::Embedded, 0), key(RawPreviewMode::Embedded, 1));
         assert_ne!(key(RawPreviewMode::Embedded, 6), key(RawPreviewMode::Embedded, 1));
+    }
+}
+
+#[cfg(test)]
+mod person_merge_split_tests {
+    use super::*;
+
+    /// Persons/faces laid out so every case below has an obvious answer:
+    /// person 1 owns faces 1-3 (cover = 1, the largest), person 2 owns face 4,
+    /// person 3 owns face 5, person 4 is empty and face 6 belongs to nobody.
+    fn fixture() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE persons (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT, cover_face_id INTEGER, thumbnail BLOB, created_at INTEGER
+             );
+             CREATE TABLE faces (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
+                 person_id INTEGER, created_at INTEGER,
+                 FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
+             );
+             INSERT INTO persons (id, name, cover_face_id, created_at) VALUES
+                 (1, 'Alice', 1, 0), (2, NULL, 4, 0), (3, 'Carol', 5, 0), (4, 'Empty', NULL, 0);
+             INSERT INTO faces (id, file_id, bbox, person_id, created_at) VALUES
+                 (1, 7, '{\"x\":0,\"y\":0,\"width\":100,\"height\":100}', 1, 0),
+                 (2, 7, '{\"x\":0,\"y\":0,\"width\":80,\"height\":80}',   1, 0),
+                 (3, 7, '{\"x\":0,\"y\":0,\"width\":60,\"height\":60}',   1, 0),
+                 (4, 8, '{\"x\":0,\"y\":0,\"width\":50,\"height\":50}',   2, 0),
+                 (5, 9, '{\"x\":0,\"y\":0,\"width\":40,\"height\":40}',   3, 0),
+                 (6, 9, '{\"x\":0,\"y\":0,\"width\":30,\"height\":30}', NULL, 0);",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn person_ids(conn: &Connection) -> Vec<i64> {
+        let mut stmt = conn.prepare("SELECT id FROM persons ORDER BY id").unwrap();
+        let ids = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<Vec<i64>, _>>()
+            .unwrap();
+        ids
+    }
+
+    fn face_count_of(conn: &Connection, person_id: i64) -> i64 {
+        conn.query_row(
+            "SELECT COUNT(*) FROM faces WHERE person_id = ?1",
+            params![person_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    fn person_name(conn: &Connection, person_id: i64) -> Option<String> {
+        conn.query_row(
+            "SELECT name FROM persons WHERE id = ?1",
+            params![person_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    fn owner_of_face(conn: &Connection, face_id: i64) -> Option<i64> {
+        conn.query_row(
+            "SELECT person_id FROM faces WHERE id = ?1",
+            params![face_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn merge_moves_every_face_and_deletes_the_sources() {
+        let conn = fixture();
+        let result = Person::merge_into_on(&conn, &[2, 3], 1).unwrap();
+
+        assert_eq!(result.target_person_id, 1);
+        assert_eq!(result.moved_faces, 2);
+        assert_eq!(result.deleted_persons, 2);
+        assert_eq!(person_ids(&conn), vec![1, 4]);
+        assert_eq!(face_count_of(&conn, 1), 5);
+        assert_eq!(owner_of_face(&conn, 4), Some(1));
+        assert_eq!(owner_of_face(&conn, 5), Some(1));
+        // faces that belonged to nobody stay that way
+        assert_eq!(owner_of_face(&conn, 6), None);
+    }
+
+    #[test]
+    fn merge_keeps_the_target_name_and_inherits_one_when_the_target_has_none() {
+        let conn = fixture();
+        // target 2 is unnamed, so it takes the name of the source with the most faces
+        Person::merge_into_on(&conn, &[1, 3], 2).unwrap();
+        assert_eq!(person_name(&conn, 2).as_deref(), Some("Alice"));
+
+        let conn = fixture();
+        // a named target keeps its own name
+        Person::merge_into_on(&conn, &[2], 1).unwrap();
+        assert_eq!(person_name(&conn, 1).as_deref(), Some("Alice"));
+    }
+
+    #[test]
+    fn merge_rejects_degenerate_arguments_without_touching_anything() {
+        let conn = fixture();
+        assert!(Person::merge_into_on(&conn, &[], 1).is_err());
+        assert!(Person::merge_into_on(&conn, &[1], 1).is_err(), "target must not be a source");
+        assert!(Person::merge_into_on(&conn, &[99], 1).is_err(), "unknown source");
+        assert!(Person::merge_into_on(&conn, &[2], 99).is_err(), "unknown target");
+
+        assert_eq!(person_ids(&conn), vec![1, 2, 3, 4]);
+        assert_eq!(face_count_of(&conn, 1), 3);
+        assert_eq!(face_count_of(&conn, 2), 1);
+    }
+
+    #[test]
+    fn split_moves_the_selected_faces_into_a_new_person() {
+        let conn = fixture();
+        let result = Person::split_on(&conn, 1, &[3], Some("Alice 2")).unwrap();
+
+        assert_eq!(result.source_person_id, 1);
+        assert!(!result.source_deleted);
+        assert_eq!(result.moved_faces, 1);
+        assert_ne!(result.new_person_id, 1);
+        assert_eq!(face_count_of(&conn, 1), 2);
+        assert_eq!(face_count_of(&conn, result.new_person_id), 1);
+        assert_eq!(owner_of_face(&conn, 3), Some(result.new_person_id));
+        assert_eq!(person_name(&conn, result.new_person_id).as_deref(), Some("Alice 2"));
+    }
+
+    #[test]
+    fn split_deletes_a_source_that_is_left_without_faces() {
+        let conn = fixture();
+        // Carol owns a single face - moving it away leaves an unreachable, invisible person
+        let result = Person::split_on(&conn, 3, &[5], None).unwrap();
+
+        assert!(result.source_deleted);
+        assert!(!person_ids(&conn).contains(&3));
+        assert_eq!(face_count_of(&conn, result.new_person_id), 1);
+        assert_eq!(person_name(&conn, result.new_person_id), None);
+    }
+
+    #[test]
+    fn split_clears_a_cover_face_and_thumbnail_that_were_moved_away() {
+        let conn = fixture();
+        let result = Person::split_on(&conn, 1, &[1], None).unwrap();
+        assert!(!result.source_deleted);
+
+        let cover: Option<i64> = conn
+            .query_row("SELECT cover_face_id FROM persons WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        let thumbnail: Option<Vec<u8>> = conn
+            .query_row("SELECT thumbnail FROM persons WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(cover, None, "the cover face now belongs to the new person");
+        assert_eq!(thumbnail, None);
+
+        // the new person keeps its cover unset here: Person::split (the public wrapper)
+        // is what regenerates covers/thumbnails after committing
+        let new_cover: Option<i64> = conn
+            .query_row(
+                "SELECT cover_face_id FROM persons WHERE id = ?1",
+                params![result.new_person_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(new_cover, None);
+    }
+
+    #[test]
+    fn split_rejects_faces_that_belong_to_somebody_else() {
+        let conn = fixture();
+        assert!(Person::split_on(&conn, 1, &[4], None).is_err(), "face 4 belongs to person 2");
+        assert!(Person::split_on(&conn, 1, &[1, 4], None).is_err(), "partially wrong selection");
+        assert!(Person::split_on(&conn, 1, &[], None).is_err());
+        assert!(Person::split_on(&conn, 99, &[1], None).is_err(), "unknown source");
+
+        assert_eq!(person_ids(&conn), vec![1, 2, 3, 4]);
+        assert_eq!(face_count_of(&conn, 1), 3);
+    }
+
+    #[test]
+    fn move_to_person_moves_only_the_requested_faces() {
+        let conn = fixture();
+        assert_eq!(Face::move_to_person_on(&conn, &[2], 2).unwrap(), 1);
+        assert_eq!(face_count_of(&conn, 1), 2);
+        assert_eq!(face_count_of(&conn, 2), 2);
+
+        // already there -> nothing changes
+        assert_eq!(Face::move_to_person_on(&conn, &[2], 2).unwrap(), 0);
+        // unknown faces / unknown target are errors, not silent no-ops
+        assert!(Face::move_to_person_on(&conn, &[777], 2).is_err());
+        assert!(Face::move_to_person_on(&conn, &[2], 99).is_err());
+        // an empty selection is a valid no-op
+        assert_eq!(Face::move_to_person_on(&conn, &[], 2).unwrap(), 0);
+    }
+
+    #[test]
+    fn owners_of_faces_ignores_faces_without_a_person() {
+        let conn = fixture();
+        let mut owners = Person::owners_of_faces_on(&conn, &[1, 4, 6]).unwrap();
+        owners.sort_unstable();
+        assert_eq!(owners, vec![1, 2], "face 6 has no person and must not appear");
+        assert!(Person::owners_of_faces_on(&conn, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn best_face_prefers_the_largest_face_and_reports_none_when_empty() {
+        let conn = fixture();
+        assert_eq!(Person::best_face_on(&conn, 1).unwrap(), Some(1));
+        assert_eq!(Person::best_face_on(&conn, 4).unwrap(), None);
+        assert_eq!(Person::best_face_on(&conn, 99).unwrap(), None);
+    }
+
+    #[test]
+    fn refresh_thumbnail_keeps_a_still_owned_cover_and_clears_one_that_was_moved() {
+        let conn = fixture();
+        // face 1 is still person 1's -> the cover survives (the thumbnail itself cannot be
+        // rendered in this fixture, so it is cleared instead of failing the operation)
+        Person::refresh_thumbnail_on(&conn, 1).unwrap();
+        let cover: Option<i64> = conn
+            .query_row("SELECT cover_face_id FROM persons WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(cover, Some(1));
+
+        // pretend the cover face moved to person 2
+        conn.execute("UPDATE faces SET person_id = 2 WHERE id = 1", []).unwrap();
+        Person::refresh_thumbnail_on(&conn, 1).unwrap();
+        let cover: Option<i64> = conn
+            .query_row("SELECT cover_face_id FROM persons WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(cover, Some(2), "the largest remaining face takes over");
     }
 }

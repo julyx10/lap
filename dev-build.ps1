@@ -21,13 +21,15 @@
 #   .\dev-build.ps1 -SkipFrontend   # only cargo build (src-vite/dist already exists)
 #   .\dev-build.ps1 -Task bootstrap # only prepare the portable tools / ORT import library
 #   .\dev-build.ps1 -Task run       # build, then start the app
+#   .\dev-build.ps1 -Task test      # run cargo test (add -Filter <name> for a subset)
 #   .\dev-build.ps1 -Task clean     # cargo clean (the ORT DLLs inside target/ go with it)
 
 param(
-    [ValidateSet('build', 'bootstrap', 'run', 'clean')]
+    [ValidateSet('build', 'bootstrap', 'run', 'test', 'clean')]
     [string]$Task = 'build',
     [switch]$Release,
-    [switch]$SkipFrontend
+    [switch]$SkipFrontend,
+    [string]$Filter
 )
 
 $ErrorActionPreference = 'Stop'
@@ -173,6 +175,18 @@ function Build-Frontend {
     finally { Pop-Location }
 }
 
+function Build-RustTests {
+    Write-Step 'Running the Rust test suite (cargo test)'
+    $env:PATH = "$PythonDir;$NasmDir;$env:PATH"
+    $env:ORT_LIB_LOCATION = $OrtDir
+    Push-Location $SrcTauri
+    try {
+        # e.g. .\dev-build.ps1 -Task test -Filter person_merge_split_tests
+        if ($Filter) { Invoke-Tool cargo test $Filter } else { Invoke-Tool cargo test }
+    }
+    finally { Pop-Location }
+}
+
 function Build-Rust {
     Write-Step 'Building the Rust app (cargo)'
     $env:PATH = "$PythonDir;$NasmDir;$env:PATH"
@@ -209,6 +223,12 @@ switch ($Task) {
         Initialize-OrtImportLib
         if (-not $SkipFrontend) { Build-Frontend }
         Build-Rust
+    }
+    'test' {
+        Initialize-Cmake
+        Initialize-Nasm
+        Initialize-OrtImportLib
+        Build-RustTests
     }
     'run' {
         Initialize-Cmake

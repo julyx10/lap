@@ -17,7 +17,7 @@ use crate::t_apple_sidecar::{
 use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
-    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, GroupedQueryResult, ImageSearchParams, Person,
+    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, Face, GroupedQueryResult, ImageSearchParams, Person,
     PersonPage, PersonPageRequest, QueryParams, SmartQueryParams,
 };
 use crate::t_storage;
@@ -3464,6 +3464,37 @@ pub fn delete_person(
     let keep_faces = keep_faces.unwrap_or(false);
     Person::delete(person_id, keep_faces)
         .map_err(|e| format!("Error while deleting person: {}", e))
+}
+
+/// merge persons into a target person
+#[tauri::command]
+pub fn merge_persons(
+    source_person_ids: Vec<i64>,
+    target_person_id: i64,
+) -> Result<t_sqlite::PersonMergeResult, String> {
+    Person::merge_into(&source_person_ids, target_person_id)
+        .map_err(|e| format!("Error while merging persons: {}", e))
+}
+
+/// move the given faces of a person into a newly created person
+#[tauri::command]
+pub fn split_person(
+    person_id: i64,
+    face_ids: Vec<i64>,
+    name: Option<String>,
+) -> Result<t_sqlite::PersonSplitResult, String> {
+    Person::split(person_id, &face_ids, name.as_deref())
+        .map_err(|e| format!("Error while splitting person: {}", e))
+}
+
+/// move faces to another person
+#[tauri::command]
+pub fn move_faces_to_person(
+    face_ids: Vec<i64>,
+    target_person_id: i64,
+) -> Result<usize, String> {
+    Face::move_to_person(&face_ids, target_person_id)
+        .map_err(|e| format!("Error while moving faces: {}", e))
 }
 
 /// get faces for a file
