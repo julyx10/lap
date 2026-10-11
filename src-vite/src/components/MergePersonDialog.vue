@@ -1,7 +1,7 @@
 <template>
   <ModalDialog
     :title="$t('person.merge.title')"
-    :width="500"
+    :width="dialogWidth"
     @cancel="close"
   >
     <section class="space-y-3">
@@ -28,58 +28,61 @@
 
       <div
         ref="listRef"
-        class="min-h-48 max-h-[50vh] overflow-y-auto rounded-box p-2 bg-base-100/30 border border-base-content/10 select-none"
+        class="min-h-64 max-h-[62vh] overflow-y-auto rounded-box p-2 bg-base-100/30 border border-base-content/10 select-none"
         @scroll="handleScroll"
       >
-        <div
-          v-for="person in persons"
-          :key="person.id"
-          class="group w-full p-2 flex items-center gap-2 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
-          :class="targetId === person.id ? 'bg-primary/10 text-primary' : ''"
-          tabindex="0"
-          @click="toggleChecked(person.id)"
-          @keydown.enter.prevent="toggleChecked(person.id)"
-          @keydown.space.prevent="toggleChecked(person.id)"
-        >
-          <!-- Clicking the row ticks it; the target is picked at the end of the row. -->
-          <input
-            type="checkbox"
-            class="checkbox checkbox-xs checkbox-primary shrink-0"
-            :checked="isChecked(person.id)"
-            tabindex="-1"
-            @click.stop
-            @change="toggleChecked(person.id)"
-          />
-          <!-- same face size as the people sidebar: picking a target means recognising faces -->
-          <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
-            <img
-              v-if="person.thumbnail"
-              :src="'data:image/jpeg;base64,' + person.thumbnail"
-              class="w-full h-full object-cover"
+        <!-- two columns: twice as many faces on screen while picking who to merge -->
+        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
+          <div
+            v-for="person in persons"
+            :key="person.id"
+            class="group w-full p-2 flex items-center gap-2 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
+            :class="targetId === person.id ? 'bg-primary/10 text-primary' : ''"
+            tabindex="0"
+            @click="toggleChecked(person.id)"
+            @keydown.enter.prevent="toggleChecked(person.id)"
+            @keydown.space.prevent="toggleChecked(person.id)"
+          >
+            <!-- Clicking the row ticks it; the target is picked at the end of the row. -->
+            <input
+              type="checkbox"
+              class="checkbox checkbox-xs checkbox-primary shrink-0"
+              :checked="isChecked(person.id)"
+              tabindex="-1"
+              @click.stop
+              @change="toggleChecked(person.id)"
             />
-            <IconPerson v-else class="w-7 h-7 text-base-content/30" />
+            <!-- bigger faces than the sidebar: here they decide who gets merged away -->
+            <div class="w-16 h-16 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
+              <img
+                v-if="person.thumbnail"
+                :src="'data:image/jpeg;base64,' + person.thumbnail"
+                class="w-full h-full object-cover"
+              />
+              <IconPerson v-else class="w-9 h-9 text-base-content/30" />
+            </div>
+            <span class="min-w-0 flex-1 truncate text-sm">{{ getPersonDisplayName(person) }}</span>
+            <!-- Everyone ticked takes part; the target is the one that survives. -->
+            <span
+              v-if="targetId === person.id"
+              class="shrink-0 rounded-box border border-primary/40 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide"
+            >
+              {{ $t('person.merge.target') }}
+            </span>
+            <button
+              v-else-if="isChecked(person.id)"
+              type="button"
+              class="shrink-0 rounded-box border border-base-content/20 px-1.5 py-0.5 text-[10px] text-base-content/50
+                     hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
+              :title="$t('person.merge.set_target')"
+              @click.stop="setTarget(person.id)"
+            >
+              {{ $t('person.merge.set_target') }}
+            </button>
+            <span v-if="person.count" class="sidebar-item-count shrink-0">
+              {{ person.count.toLocaleString() }}
+            </span>
           </div>
-          <span class="min-w-0 flex-1 truncate text-sm">{{ getPersonDisplayName(person) }}</span>
-          <!-- Everyone ticked takes part; the target is the one that survives. -->
-          <span
-            v-if="targetId === person.id"
-            class="shrink-0 rounded-box border border-primary/40 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide"
-          >
-            {{ $t('person.merge.target') }}
-          </span>
-          <button
-            v-else-if="isChecked(person.id)"
-            type="button"
-            class="shrink-0 rounded-box border border-base-content/20 px-1.5 py-0.5 text-[10px] text-base-content/50
-                   hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
-            :title="$t('person.merge.set_target')"
-            @click.stop="setTarget(person.id)"
-          >
-            {{ $t('person.merge.set_target') }}
-          </button>
-          <span v-if="person.count" class="sidebar-item-count shrink-0">
-            {{ person.count.toLocaleString() }}
-          </span>
         </div>
 
         <div v-if="isLoading" class="py-4 flex items-center justify-center text-sm text-base-content/30">
@@ -126,6 +129,9 @@ const { t } = useI18n();
 
 const persons = ref<any[]>([]);
 const query = ref('');
+// Two columns of 64px faces want ~800px; on a small screen stay inside the viewport
+// (ModalDialog positions the dialog but never clamps its width).
+const dialogWidth = Math.min(820, Math.max(480, window.innerWidth - 80));
 // The people taking part: clicking a row ticks it.
 const checkedIds = ref<number[]>([]);
 // The one that survives; every other ticked person is merged into it and deleted.
