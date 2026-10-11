@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Indexer visages",
       "reset_index": "Réinitialiser index",
+      "merge": "Fusionner avec…",
       "unnamed": "Personne sans nom",
       "search": "Rechercher des personnes"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Par nom",
       "sort_by_count": "Par nombre"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Fusionner la personne",
+      "hint": "Tous les visages de « {name} » seront fusionnés dans la personne sélectionnée ci-dessous, puis « {name} » sera supprimé.",
+      "hint_many": "Tous les visages de {count} personnes seront fusionnés dans la personne sélectionnée ci-dessous, puis ces {count} personnes seront supprimées.",
+      "ok": "Fusionner",
+      "failed": "Échec de la fusion des personnes"
     }
   },
   "msgbox": {

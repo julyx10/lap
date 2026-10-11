@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Indeksuj twarze",
       "reset_index": "Resetuj indeks",
+      "merge": "Scal z…",
       "unnamed": "Osoba bez nazwy",
       "search": "Szukaj osób"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Sortuj według nazwy",
       "sort_by_count": "Sortuj według liczby"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Scal osoby",
+      "hint": "Wszystkie twarze „{name}” zostaną scalone z wybraną poniżej osobą, a następnie „{name}” zostanie usunięta.",
+      "hint_many": "Wszystkie twarze {count} osób zostaną scalone z wybraną poniżej osobą, a następnie te {count} osoby zostaną usunięte.",
+      "ok": "Scal",
+      "failed": "Nie udało się scalić osób"
     }
   },
   "msgbox": {

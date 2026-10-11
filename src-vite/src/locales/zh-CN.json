@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "索引人脸",
       "reset_index": "重置索引",
+      "merge": "合并到…",
       "unnamed": "未命名人物",
       "search": "搜索人物"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "按名称排序",
       "sort_by_count": "按数量排序"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "合并人物",
+      "hint": "“{name}”的所有面孔将并入下方所选中的人物，“{name}”随后会被删除。",
+      "hint_many": "{count} 个人物的所有面孔将并入下方所选中的人物，这 {count} 个人物随后会被删除。",
+      "ok": "合并",
+      "failed": "合并人物失败"
     }
   },
   "msgbox": {

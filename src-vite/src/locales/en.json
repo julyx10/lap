@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Index faces",
       "reset_index": "Reset index",
+      "merge": "Merge into…",
       "unnamed": "Unnamed person",
       "search": "Search people"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Sort by name",
       "sort_by_count": "Sort by count"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Merge Person",
+      "hint": "All faces of “{name}” will be merged into the person selected below, then “{name}” will be deleted.",
+      "hint_many": "All faces of {count} persons will be merged into the person selected below, then those {count} persons will be deleted.",
+      "ok": "Merge",
+      "failed": "Failed to merge persons"
     }
   },
   "msgbox": {

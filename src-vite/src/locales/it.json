@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Indicizza i volti",
       "reset_index": "Reimposta indice",
+      "merge": "Unisci con…",
       "unnamed": "Persona senza nome",
       "search": "Cerca persone"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Ordina per nome",
       "sort_by_count": "Ordina per conteggio"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Unisci persona",
+      "hint": "Tutti i volti di «{name}» saranno uniti alla persona selezionata qui sotto, poi «{name}» verrà eliminata.",
+      "hint_many": "Tutti i volti di {count} persone saranno uniti alla persona selezionata qui sotto, poi queste {count} persone verranno eliminate.",
+      "ok": "Unisci",
+      "failed": "Impossibile unire le persone"
     }
   },
   "msgbox": {

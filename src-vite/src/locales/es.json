@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Indexar caras",
       "reset_index": "Reiniciar índice",
+      "merge": "Combinar con…",
       "unnamed": "Persona sin nombre",
       "search": "Buscar personas"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Por nombre",
       "sort_by_count": "Por cantidad"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Combinar persona",
+      "hint": "Todas las caras de «{name}» se combinarán con la persona seleccionada abajo y luego «{name}» se eliminará.",
+      "hint_many": "Todas las caras de {count} personas se combinarán con la persona seleccionada abajo y luego esas {count} personas se eliminarán.",
+      "ok": "Combinar",
+      "failed": "No se pudieron combinar las personas"
     }
   },
   "msgbox": {

@@ -2172,6 +2172,45 @@ export async function getPersonThumbnail(personId) {
   return null;
 }
 
+// merge persons
+// Move every face of `sourcePersonIds` onto `targetPersonId`, then delete the sources.
+// The target keeps its own name and cover; sources that had no name hand theirs to an
+// unnamed target. Returns { target_person_id, moved_faces, deleted_persons }.
+export async function mergePersons(sourcePersonIds, targetPersonId) {
+  try {
+    const result = await invoke('merge_persons', { sourcePersonIds, targetPersonId });
+    return result;
+  } catch (error) {
+    console.error('Failed to merge persons:', error);
+  }
+  return null;
+}
+
+// split a person
+// Move `faceIds` (which must all currently belong to `personId`) into a brand new person,
+// optionally named `name`. Returns { source_person_id, new_person_id, moved_faces, source_deleted }.
+export async function splitPerson(personId, faceIds, name = null) {
+  try {
+    const result = await invoke('split_person', { personId, faceIds, name });
+    return result;
+  } catch (error) {
+    console.error('Failed to split person:', error);
+  }
+  return null;
+}
+
+// move faces to another person
+// Reassign `faceIds` to `targetPersonId` without deleting anybody. Returns the moved count.
+export async function moveFacesToPerson(faceIds, targetPersonId) {
+  try {
+    const result = await invoke('move_faces_to_person', { faceIds, targetPersonId });
+    return result;
+  } catch (error) {
+    console.error('Failed to move faces to person:', error);
+  }
+  return null;
+}
+
 export async function listAlbumSubfolders(path) {
   return invoke('list_album_subfolders', { path });
 }

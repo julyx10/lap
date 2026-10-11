@@ -40,6 +40,7 @@ export { default as IconHistory } from '@/assets/icons/history.svg';
 export { default as IconLink } from '@/assets/icons/link.svg';
 export { default as IconLinkOff } from '@/assets/icons/link-off.svg';
 export { default as IconMove } from '@/assets/icons/arrow-move.svg';
+export { default as IconMerge } from '@/assets/icons/merge.svg';
 export { default as IconNewFolder } from '@/assets/icons/folder-plus.svg';
 export { default as IconRename } from '@/assets/icons/rename.svg';
 export { default as IconSimilar } from '@/assets/icons/similar.svg';

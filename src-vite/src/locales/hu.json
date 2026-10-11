@@ -750,6 +750,7 @@
     "person": {
       "index_faces": "Arcok indexelése",
       "reset_index": "Index alaphelyzetbe állítása",
+      "merge": "Egyesítés ezzel…",
       "unnamed": "Névtelen személy",
       "search": "Személyek keresése"
     },
@@ -782,6 +783,15 @@
     "sort": {
       "sort_by_name": "Rendezés név szerint",
       "sort_by_count": "Rendezés darabszám szerint"
+    }
+  },
+  "person": {
+    "merge": {
+      "title": "Személy egyesítése",
+      "hint": "„{name}” összes arca a lent kiválasztott szémélybe kerül, majd „{name}” törlődik.",
+      "hint_many": "{count} szémély összes arca a lent kiválasztott szémélybe kerül, majd ez a {count} szémély törlődik.",
+      "ok": "Egyesítés",
+      "failed": "Nem sikerült a személyek egyesítése"
     }
   },
   "msgbox": {
