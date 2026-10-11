@@ -7,10 +7,26 @@
   >
     <section class="space-y-3">
       <p class="text-xs text-base-content/60 leading-relaxed">
-        {{ sourceNames.length > 1
-          ? $t('person.merge.hint_many', { count: sourceNames.length.toLocaleString() })
-          : $t('person.merge.hint', { name: sourceNames[0] }) }}
+        {{ checkedIds.length > 1
+          ? $t('person.merge.hint_many', { count: checkedIds.length.toLocaleString(), name: keepName })
+          : $t('person.merge.hint', { name: keepName }) }}
       </p>
+
+      <!-- Who survives: the dialog is opened for this person, everyone ticked joins it. -->
+      <div class="flex items-center gap-2 rounded-box bg-primary/10 px-2 py-2 text-primary">
+        <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
+          <img
+            v-if="keepPerson?.thumbnail"
+            :src="'data:image/jpeg;base64,' + keepPerson.thumbnail"
+            class="w-full h-full object-cover"
+          />
+          <IconPerson v-else class="w-7 h-7 text-primary/50" />
+        </div>
+        <span class="min-w-0 flex-1 truncate text-sm">{{ keepName }}</span>
+        <span class="shrink-0 rounded-box border border-current/30 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+          {{ $t('person.merge.keep') }}
+        </span>
+      </div>
 
       <div class="flex items-center gap-2">
         <div class="grow h-8 flex items-center rounded-box overflow-hidden bg-base-100 border border-neutral-content/30 focus-within:border-primary">
@@ -36,18 +52,19 @@
           v-for="person in persons"
           :key="person.id"
           class="group w-full p-2 flex items-center gap-2 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
-          :class="targetId === person.id ? 'bg-primary/10 text-primary' : ''"
+          :class="isChecked(person.id) ? 'bg-primary/10 text-primary' : ''"
           tabindex="0"
-          @click="targetId = person.id"
-          @keydown.enter.prevent="targetId = person.id"
-          @keydown.space.prevent="targetId = person.id"
+          @click="toggleCheck(person.id)"
+          @keydown.enter.prevent="toggleCheck(person.id)"
+          @keydown.space.prevent="toggleCheck(person.id)"
         >
           <input
-            type="radio"
-            class="radio radio-xs shrink-0"
-            :checked="targetId === person.id"
+            type="checkbox"
+            class="checkbox checkbox-xs checkbox-primary shrink-0"
+            :checked="isChecked(person.id)"
             tabindex="-1"
             @click.stop
+            @change="toggleCheck(person.id)"
           />
           <!-- same face size as the people sidebar: picking a target means recognising faces -->
           <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
@@ -80,7 +97,7 @@
       <button class="t-button-default" @click="close">{{ $t('msgbox.cancel') }}</button>
       <button
         class="t-button-primary"
-        :disabled="targetId === null || applying || isLoading"
+        :disabled="checkedIds.length === 0 || applying || isLoading"
         @click="apply"
       >
         {{ $t('person.merge.ok') }}
@@ -101,8 +118,8 @@ import ModalDialog from '@/components/ModalDialog.vue';
 import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{
-  // The person(s) that will be dissolved into the selected target.
-  sourcePersons: any[];
+  // The person that survives: every ticked person is merged into this one, then deleted.
+  keepPerson: any;
   positionKey?: string;
 }>();
 
@@ -114,7 +131,8 @@ const { t } = useI18n();
 
 const persons = ref<any[]>([]);
 const query = ref('');
-const targetId = ref<number | null>(null);
+// Ticking several persons merges them all into `keepPerson` in one go.
+const checkedIds = ref<number[]>([]);
 const isLoading = ref(false);
 const isLoadingMore = ref(false);
 const hasMore = ref(false);
@@ -127,12 +145,23 @@ let requestId = 0;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let isMounted = true;
 
-const sourceIds = computed(() => new Set(props.sourcePersons.map(p => Number(p.id))));
 // Auto-generated person names ("Person 3") are stored untranslated and shown translated.
-const sourceNames = computed(() => props.sourcePersons.map(p => getPersonDisplayName(p)));
+const keepName = computed(() => (props.keepPerson ? getPersonDisplayName(props.keepPerson) : ''));
 
 function getPersonDisplayName(person: any) {
   return personDisplayName(person, t);
+}
+
+function isChecked(personId: number): boolean {
+  return checkedIds.value.includes(Number(personId));
+}
+
+function toggleCheck(personId: number) {
+  const id = Number(personId);
+  if (!(id > 0)) return;
+  checkedIds.value = isChecked(id)
+    ? checkedIds.value.filter(checkedId => checkedId !== id)
+    : [...checkedIds.value, id];
 }
 
 onMounted(async () => {
@@ -178,7 +207,6 @@ async function load(reset: boolean) {
     isLoading.value = true;
     persons.value = [];
     hasMore.value = false;
-    targetId.value = null;
   } else {
     isLoadingMore.value = true;
   }
@@ -194,7 +222,8 @@ async function load(reset: boolean) {
     if (!isMounted || id !== requestId) return;
     if (!page) return;
 
-    const next = (page.persons || []).filter((p: any) => !sourceIds.value.has(Number(p.id)));
+    // The kept person cannot merge into itself, so it is not a candidate.
+    const next = (page.persons || []).filter((p: any) => Number(p.id) !== Number(props.keepPerson?.id));
     persons.value = reset ? next : [...persons.value, ...next];
     hasMore.value = page.has_more;
   } finally {
@@ -212,11 +241,11 @@ function handleScroll(event: Event) {
 }
 
 async function apply() {
-  if (targetId.value === null || applying.value) return;
+  const ids = checkedIds.value.filter(id => id > 0);
+  if (ids.length === 0 || applying.value) return;
   applying.value = true;
   try {
-    const ids = props.sourcePersons.map(p => Number(p.id));
-    const result = await mergePersons(ids, targetId.value);
+    const result = await mergePersons(ids, Number(props.keepPerson.id));
     if (!result) {
       toast.error(t('person.merge.failed'));
       return;

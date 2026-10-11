@@ -759,7 +759,7 @@
       "lock": "Blocca persona",
       "unlock": "Sblocca persona",
       "recluster": "Raggruppa di nuovo",
-      "merge": "Unisci con…",
+      "merge": "Unisci altre persone…",
       "unnamed": "Persona senza nome",
       "search": "Cerca persone"
     },
@@ -812,8 +812,9 @@
     },
     "merge": {
       "title": "Unisci persona",
-      "hint": "Tutti i volti di «{name}» saranno uniti alla persona selezionata qui sotto, poi «{name}» verrà eliminata.",
-      "hint_many": "Tutti i volti di {count} persone saranno uniti alla persona selezionata qui sotto, poi queste {count} persone verranno eliminate.",
+      "hint": "Le persone selezionate vengono unite in «{name}» e poi eliminate.",
+      "hint_many": "Le {count} persone selezionate vengono unite in «{name}» e poi eliminate.",
+      "keep": "Mantieni",
       "ok": "Unisci",
       "failed": "Impossibile unire le persone"
     },

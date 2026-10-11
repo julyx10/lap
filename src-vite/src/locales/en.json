@@ -759,7 +759,7 @@
       "lock": "Lock person",
       "unlock": "Unlock person",
       "recluster": "Re-cluster",
-      "merge": "Merge into…",
+      "merge": "Merge other people…",
       "unnamed": "Unnamed person",
       "search": "Search people"
     },
@@ -812,8 +812,9 @@
     },
     "merge": {
       "title": "Merge Person",
-      "hint": "All faces of “{name}” will be merged into the person selected below, then “{name}” will be deleted.",
-      "hint_many": "All faces of {count} persons will be merged into the person selected below, then those {count} persons will be deleted.",
+      "hint": "The people you tick are merged into “{name}”, then deleted.",
+      "hint_many": "The {count} people you ticked are merged into “{name}”, then deleted.",
+      "keep": "Keep",
       "ok": "Merge",
       "failed": "Failed to merge persons"
     },

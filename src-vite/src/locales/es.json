@@ -759,7 +759,7 @@
       "lock": "Bloquear persona",
       "unlock": "Desbloquear persona",
       "recluster": "Reagrupar",
-      "merge": "Combinar con…",
+      "merge": "Combinar otras personas…",
       "unnamed": "Persona sin nombre",
       "search": "Buscar personas"
     },
@@ -812,8 +812,9 @@
     },
     "merge": {
       "title": "Combinar persona",
-      "hint": "Todas las caras de «{name}» se combinarán con la persona seleccionada abajo y luego «{name}» se eliminará.",
-      "hint_many": "Todas las caras de {count} personas se combinarán con la persona seleccionada abajo y luego esas {count} personas se eliminarán.",
+      "hint": "Las personas marcadas se combinan en «{name}» y luego se eliminan.",
+      "hint_many": "Las {count} personas marcadas se combinan en «{name}» y luego se eliminan.",
+      "keep": "Conservar",
       "ok": "Combinar",
       "failed": "No se pudieron combinar las personas"
     },

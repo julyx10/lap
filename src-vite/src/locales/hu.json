@@ -759,7 +759,7 @@
       "lock": "Személy zárolása",
       "unlock": "Személy zárolásának feloldása",
       "recluster": "Újracsoportosítás",
-      "merge": "Egyesítés ezzel…",
+      "merge": "Más személyek összevonása…",
       "unnamed": "Névtelen személy",
       "search": "Személyek keresése"
     },
@@ -812,8 +812,9 @@
     },
     "merge": {
       "title": "Személy egyesítése",
-      "hint": "„{name}” összes arca a lent kiválasztott szémélybe kerül, majd „{name}” törlődik.",
-      "hint_many": "{count} szémély összes arca a lent kiválasztott szémélybe kerül, majd ez a {count} szémély törlődik.",
+      "hint": "A bejelölt személyek beolvadnak ide: „{name}”, majd törlődnek.",
+      "hint_many": "A bejelölt {count} személy beolvad ide: „{name}”, majd törlődnek.",
+      "keep": "Megtartás",
       "ok": "Egyesítés",
       "failed": "Nem sikerült a személyek egyesítése"
     },

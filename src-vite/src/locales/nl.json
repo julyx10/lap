@@ -759,7 +759,7 @@
       "lock": "Persoon vergrendelen",
       "unlock": "Persoon ontgrendelen",
       "recluster": "Opnieuw groeperen",
-      "merge": "Samenvoegen met…",
+      "merge": "Andere personen samenvoegen…",
       "unnamed": "Naamloze persoon",
       "search": "Personen zoeken"
     },
@@ -812,8 +812,9 @@
     },
     "merge": {
       "title": "Persoon samenvoegen",
-      "hint": "Alle gezichten van ‘{name}’ worden samengevoegd met de hieronder geselecteerde persoon, daarna wordt ‘{name}’ verwijderd.",
-      "hint_many": "Alle gezichten van {count} personen worden samengevoegd met de hieronder geselecteerde persoon, daarna worden deze {count} personen verwijderd.",
+      "hint": "De aangevinkte personen worden samengevoegd in “{name}” en daarna verwijderd.",
+      "hint_many": "De {count} aangevinkte personen worden samengevoegd in “{name}” en daarna verwijderd.",
+      "keep": "Behouden",
       "ok": "Samenvoegen",
       "failed": "Personen samenvoegen mislukt"
     },
