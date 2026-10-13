@@ -676,7 +676,7 @@ import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB } from '@/common/constants';
+import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
 import {
   getDbStorageDir,
   changeDbStorageDir,
@@ -717,14 +717,13 @@ const settingsTabs = [
   { id: SETTINGS_TAB.ABOUT, label: 'settings.about.title' },
 ];
 const rawPreviewFields = [
-  { key: 'rawPreviewSource', hint: '', options: ['embedded', 'rendered'] },
+  { key: 'rawPreviewSource', hint: 'preview_source_hint', options: ['embedded', 'rendered'] },
   { key: 'rawRenderBrightness', hint: 'brightness_hint', options: ['original', 'brightened'] },
 ];
 
 const appWindow = getCurrentWebviewWindow()
 let unlistenCloseRequested: (() => void) | null = null;
-const SETTINGS_BASE_WIDTH = 600;
-const SETTINGS_BASE_HEIGHT = 620;
+
 const dbStorageDir = ref('');
 const isChangingDbStorage = ref(false);
 const hasCustomDbStorage = ref(false);

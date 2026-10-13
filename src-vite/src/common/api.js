@@ -1097,7 +1097,7 @@ export async function editImage(params) {
 
 // render a photo montage and save it (throws the backend error message)
 export async function renderMontage(params) {
-  return await invoke('render_montage', { params });
+  return await invoke('render_montage', { params: { ...params, rawDisplayOptions: getRawDisplayOptions() } });
 }
 
 // copy an edited image to clipboard
@@ -1290,6 +1290,16 @@ export async function updateFileInfo(fileId, filePath) {
     };
   } catch (error) {
     console.log('Failed to update file info:', error);
+  }
+  return null;
+}
+
+// refresh a file's info from disk; returns { file, size_delta, skipped }
+export async function refreshFileInfo(libraryId, fileId) {
+  try {
+    return await invoke('refresh_selected_file_info', { libraryId, fileId });
+  } catch (error) {
+    console.log('Failed to refresh file info:', error);
   }
   return null;
 }

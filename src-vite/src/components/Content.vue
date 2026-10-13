@@ -207,21 +207,25 @@
             showFilmstripLayout ? (config.settings.showStatusBar ? 'mt-12 mb-8' : 'mt-12 mb-1') : ''
           ]"
         >
-          <div v-if="selectMode && !selectionPanelOpen" class="absolute top-14 right-7 z-20 flex items-center gap-1 rounded-box border border-base-content/10 bg-base-200/80 backdrop-blur-md px-2 py-1 shadow-sm"
+          <Transition name="selection-bar" appear>
+          <div v-if="selectMode && !selectionPanelOpen" class="absolute top-16 right-4 z-20 flex items-center gap-1 rounded-box border border-base-content/10 bg-base-200/80 backdrop-blur-md px-2 py-1 shadow-sm"
             :class="{ 'pointer-events-none': uiStore.inputStack.length > 0 }"
             @pointerdown.stop @click.stop
           >
-            <span class="px-1 text-xs tabular-nums" aria-live="polite">
-              {{ selectedCount > 0 ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : $t('toolbar.filter.select_files') }}
-            </span>
-            <button class="btn btn-ghost btn-xs btn-square"
+            <button class="flex items-center gap-2 rounded-box px-1 py-1 text-primary/70 hover:text-primary cursor-pointer"
               :aria-label="$t('toolbar.filter.show_selection_panel')"
               :title="$t('toolbar.filter.show_selection_panel')" @click="openSelectionPanel"
-            ><IconPanelMax class="size-4" /></button>
+            >
+              <span class="text-sm tabular-nums" aria-live="polite">
+                {{ selectedCount > 0 ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : $t('toolbar.filter.select_files') }}
+              </span>
+              <IconPanelMax class="size-4" />
+            </button>
             <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_select_mode')"
               :title="`${$t('toolbar.filter.exit_select_mode')} (Esc)`" @click="handleSelectMode(false)"
             ><IconClose class="size-4" /></button>
           </div>
+          </Transition>
           <div class="relative" 
             :class="{ 'flex-1': !showFilmstripLayout }"
             :style="{ 
@@ -552,7 +556,6 @@
     />
   </div>
 
-
   <!-- rename -->
   <MessageBox
     v-if="showRenameMsgbox"
@@ -735,16 +738,7 @@
     </div>
   </div>
 
-  <Teleport to="body">
-    <div class="print-only">
-      <img
-        v-if="printImageSrc"
-        ref="printImageRef"
-        :src="printImageSrc"
-        alt=""
-      />
-    </div>
-  </Teleport>
+  <PrintImage ref="printImageView" />
 
   <!-- Pops a More-actions submenu parent's children (e.g. "Open in external
        app...") at the clicked toolbar button, reusing ContextMenu's submenu
@@ -764,10 +758,11 @@
 
 <script setup lang="ts">
 
+import PrintImage from '@/components/PrintImage.vue';
 import { defineAsyncComponent, ref, watch, computed, createVNode, onMounted, onBeforeUnmount, nextTick, render, markRaw } from 'vue';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { PREVIEW_WINDOW_FOCUS_RESTORED } from '@/common/previewWindow';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
@@ -777,7 +772,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum, getQueryTime
          copyImages, renameFile, moveFile, moveFileOutsideLibrary, copyFile, deleteFile, deleteFilePermanently, batchDeleteFiles, editFileComment, getFileThumb, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, getTagGroupName, searchSimilarImages, generateEmbedding,
          revealPath, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, getSupportedFormatExtensions, importFile, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, cancelIndexing as cancelIndexingApi, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished,
+         updateFileInfo, refreshFileInfo, getSupportedFormatExtensions, importFile, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, cancelIndexing as cancelIndexingApi, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished,
          openFilesWithApp, getAppConfig, getIndexRecoveryInfo, clearIndexRecoveryInfo, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition, getFolderSearchExcluded,
          splitPerson, setFacesLocked, getPersonFacesInFiles,
@@ -797,7 +792,7 @@ import { getSmartTagById } from '@/common/smartTags';
 import { clearFolderFileCounts, setFolderFileCount } from '@/composables/useAlbumSelection';
 import { createEmptyLibraryCounts } from '@/stores/libraryStore';
 import { getAlbumScanState, getAlbumScanIcon, shouldAnimateAlbumScanIcon } from '@/common/scanStatus';
-import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR } from '@/common/constants';
+import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, SELECTED_THUMBNAIL_LIMIT, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD } from '@/common/constants';
 import { isWin, isMac, isLinux, setTheme, separator,
          formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
          getCachedThumbnailDataUrl,
@@ -1049,7 +1044,7 @@ const selectedFileIds = markRaw(new Set<number>());
 const selectionVersion = ref(0);
 const selectedFilesVersion = ref(0);
 const selectionPreviewFiles = ref<any[]>([]);
-const SELECTION_PREVIEW_LIMIT = 19;
+
 let selectionPreviewRequestId = 0;
 type SelectionRestoreState = {
   selectedIds: Set<number>;
@@ -1094,7 +1089,7 @@ async function refreshSelectionPanelPreviews() {
     return;
   }
 
-  const previewIds = Array.from(selectedFileIds).slice(0, SELECTION_PREVIEW_LIMIT);
+  const previewIds = Array.from(selectedFileIds).slice(0, SELECTED_THUMBNAIL_LIMIT);
   const filesById = new Map(getActionableSelectedItems().map(file => [Number(file.id), file]));
   const missingIds = previewIds.filter(id => !filesById.has(id));
   if (missingIds.length > 0) {
@@ -1265,8 +1260,10 @@ function startSelectedFileRefresh() {
     groupSizes: new Map(Array.from(groupMetaMap, ([id, meta]) => [id, meta.size])),
   };
 }
-async function finishSelectedFileRefresh(results: Array<{ file: any; size_delta: number }>) {
+async function finishSelectedFileRefresh(results: Array<{ file: any; size_delta: number; skipped: boolean }>) {
   const selection = fileRefreshSelection.value;
+  // Skipped cloud-only files are unchanged; regenerating their thumbnails would download them.
+  results = results.filter(result => !result.skipped);
   if (!selection || selection.libraryId !== libConfig._libraryId || results.length === 0) return;
   for (const { file } of results) clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
   fileInfoRevision.value++;
@@ -1399,7 +1396,7 @@ const groupSelectedCounts = computed(() => groupSelectedCountMap.value);
 const groupSelectionLoading = ref<Record<string, boolean>>({});
 const fileIdToGroupId = new Map<number, string>();
 const groupMetaMap = new Map<string, { count: number; size: number }>();
-const LARGE_BATCH_CONFIRM_THRESHOLD = 1000;
+
 const FILE_OPERATION_CONCURRENCY = 8;
 
 function clearSelectionForFileListUpdate() {
@@ -2271,8 +2268,7 @@ const renderedRightPanelContent = ref(rightPanelContent.value);
 watch(rightPanelContent, (content) => {
   if (content) renderedRightPanelContent.value = content;
 });
-const RIGHT_PANEL_MIN_WIDTH = 160; // Keep aligned with left panel minimum width.
-const RIGHT_PANEL_ANIMATION_MS = 200;
+
 const activeRightPanelWidth = computed(() => Number(config.rightPanel.width || 360));
 const shouldShowRightPanel = computed(() => config.rightPanel.show || (selectMode.value && selectionPanelOpen.value));
 const rightPanelMounted = ref(shouldShowRightPanel.value);
@@ -2329,7 +2325,7 @@ watch(shouldShowRightPanel, async (visible) => {
       if (animationVersion !== rightPanelAnimationVersion) return;
       rightPanelMounted.value = false;
     });
-  }, RIGHT_PANEL_ANIMATION_MS);
+  }, PANEL_ANIMATION_MS);
 });
 
 function getRightPanelMaxWidth() {
@@ -3859,7 +3855,6 @@ let unlistenKeydown: () => void;
 let unlistenImageViewer: () => void;
 let unlistenImageEditor: (() => void) | null = null;
 let unlistenMontage: (() => void) | null = null;
-let unlistenMontageAdd: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
 let unlistenFaceIndexFinished: (() => void) | null = null;
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
@@ -4919,6 +4914,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
 
   if (matchesShortcut('file.rename', event, shortcutPlatform)) {
     event.preventDefault();
+    event.stopPropagation();
     clickRename();
     return;
   }
@@ -5879,12 +5875,6 @@ onMounted( async() => {
     }
   });
 
-  // "+ Add" in the montage window: send it the photos selected here
-  unlistenMontageAdd = await listen('montage-add-request', async () => {
-    const fileIds = await getMontageImageIds();
-    await (await WebviewWindow.getByLabel('montage'))?.emit('montage-add-files', { fileIds });
-  });
-
   unlistenImageEditor = await listen('message-from-image-editor', async (event: any) => {
     const { type, saveAsNew, filePath, sourceFileId } = event.payload as any;
     const sourceId = Number(sourceFileId || 0);
@@ -6186,7 +6176,6 @@ onBeforeUnmount(() => {
   unlistenImageViewer();
   if (unlistenImageEditor) unlistenImageEditor();
   if (unlistenMontage) unlistenMontage();
-  if (unlistenMontageAdd) unlistenMontageAdd();
   if (unlistenKeydown) unlistenKeydown();
   if (unlistenTriggerNextAlbum) unlistenTriggerNextAlbum();
   if (unlistenIndexProgress) unlistenIndexProgress();
@@ -6280,7 +6269,6 @@ watch(
 watch(() => libConfig._libraryId, () => {
   uiStore.clearCountUpdateRequest();
 });
-
 
 /// watch for file list changes
 watch(
@@ -8565,8 +8553,6 @@ const clickCopyImages = async (fallbackFile?: any) => {
 const appPathForMediaKind = (kind: 'image' | 'video') =>
   String(config.defaultExternalApp(kind)?.path || '');
 
-const EXTERNAL_OPEN_WARNING_THRESHOLD = 100;
-
 const launchInExternalApp = async (paths: string[], appPath: string) => {
   try {
     await openFilesWithApp(paths, appPath);
@@ -9404,11 +9390,18 @@ async function refreshGroupedRowsAfterDelete(fileIds: number[]) {
   await initializeGroupedFileList(currentContentRequestId);
 }
 
-// update the file info from the file
-const updateFile = async (file: any, showToast = false) => {
+// update the file info from the file; isRefresh = "Refresh file info" menu action
+const updateFile = async (file: any, isRefresh = false) => {
   if (!await requireOriginalFiles([file])) return;
   try {
-    const updatedFile = await updateFileInfo(file.id, file.file_path);
+    // The refresh command leaves an unchanged cloud-only file unread, so skip
+    // the forced thumbnail and image reload that would download it.
+    const refreshed = isRefresh ? await refreshFileInfo(libConfig._libraryId, file.id) : null;
+    if (refreshed?.skipped) {
+      toast.success(localeMsg.value.tooltip.update_image.success);
+      return;
+    }
+    const updatedFile = isRefresh ? refreshed?.file : await updateFileInfo(file.id, file.file_path);
     if (updatedFile) {
       Object.assign(file, updatedFile);
       await updateThumbForFile(file);
@@ -9424,15 +9417,15 @@ const updateFile = async (file: any, showToast = false) => {
       // Clear CSS filter adjustments after image reload is triggered
       uiStore.clearActiveAdjustments();
 
-      if (showToast) {
+      if (isRefresh) {
         toast.success(localeMsg.value.tooltip.update_image.success);
       }
-    } else if (showToast) {
+    } else if (isRefresh) {
       toast.error(localeMsg.value.tooltip.update_image.failed);
     }
   } catch (err) {
     console.error('Failed to update file info:', err);
-    if (showToast) {
+    if (isRefresh) {
       toast.error(localeMsg.value.tooltip.update_image.failed);
     }
   }
@@ -10876,17 +10869,12 @@ async function syncSelectionToImageViewer(index: number) {
   });
 }
 
-const MONTAGE_MAX_PHOTOS = 50;
 let montageSaveAsContext: SaveAsContext | null = null;
 let montageSourceFolder = '';
 
 // selected images, including the ones not loaded in the view yet
 async function getMontageImages() {
   return ((await getActionableSelectedItemsForAction()) || []).filter((item: any) => item.file_type !== 2);
-}
-
-async function getMontageImageIds() {
-  return (await getMontageImages()).map((item: any) => Number(item.id));
 }
 
 let montageOpening = false;
@@ -10924,16 +10912,20 @@ async function createMontageWindow() {
   montageSaveAsContext = getCurrentSaveAsContext(images[0]);
   montageSourceFolder = getFolderPath(images[0].file_path);
 
-  // the montage window grows itself if its settings panel does not fit
-  const width = Math.min(1280, window.screen.availWidth);
-  const height = Math.min(800, window.screen.availHeight);
+  const parentWindow = getCurrentWebviewWindow();
+  const [size, position, scaleFactor] = await Promise.all([
+    parentWindow.innerSize(), parentWindow.outerPosition(), parentWindow.scaleFactor(),
+  ]);
+  const { width, height } = size.toLogical(scaleFactor);
+  const { x, y } = position.toLogical(scaleFactor);
 
   const newWindow = new WebviewWindow('montage', {
     url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}`,
     title: t('msgbox.montage.title'),
     width,
     height,
-    center: true,
+    x,
+    y,
     minWidth: 800,
     minHeight: 500,
     resizable: true,
@@ -10951,7 +10943,7 @@ async function createMontageWindow() {
   // wait until the window exists, so a second click finds it
   await new Promise<void>(resolve => {
     newWindow.once('tauri://created', () => {
-      newWindow?.show();
+      newWindow.show();
       resolve();
     });
     newWindow.once('tauri://error', () => resolve());
@@ -11000,23 +10992,7 @@ async function openImageEditor(index: number) {
 
 }
 
-const printImageSrc = ref('');
-const printImageRef = ref<HTMLImageElement | null>(null);
-
-async function waitForPrintImage() {
-  await nextTick();
-  const image = printImageRef.value;
-  if (!image) throw new Error('Print image element was not rendered');
-  if (image.complete) {
-    if (image.naturalWidth > 0) return;
-    throw new Error('Print image failed to load');
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    image.addEventListener('load', () => resolve(), { once: true });
-    image.addEventListener('error', () => reject(new Error('Print image failed to load')), { once: true });
-  });
-}
+const printImageView = ref<InstanceType<typeof PrintImage> | null>(null);
 
 async function printImage(index: number) {
   const selectedFile = fileList.value[index];
@@ -11026,7 +11002,7 @@ async function printImage(index: number) {
   const fileType = Number(selectedFile.file_type || 1);
 
   try {
-    printImageSrc.value = shouldUseBackendPreview(selectedFile.file_path, fileType)
+    const source = shouldUseBackendPreview(selectedFile.file_path, fileType)
       ? getPreviewUrl(
         fileId,
         selectedFile.file_path,
@@ -11034,16 +11010,8 @@ async function printImage(index: number) {
         Number(selectedFile.modified_at || 0),
       )
       : getAssetSrc(selectedFile.file_path, Number(selectedFile.modified_at || 0));
-    await waitForPrintImage();
-    // Defer to let the context menu / UI close before the synchronous print dialog opens
-    setTimeout(() => {
-      window.addEventListener('afterprint', () => {
-        printImageSrc.value = '';
-      }, { once: true });
-      window.print();
-    }, 100);
+    await printImageView.value?.print(source);
   } catch (error) {
-    printImageSrc.value = '';
     console.error('Failed to prepare image for printing:', error);
   }
 }
@@ -11097,48 +11065,24 @@ defineExpose({
 </script>
 
 <style scoped>
-.print-only {
-  display: none;
+.selection-bar-enter-active,
+.selection-bar-leave-active {
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
 }
 
-@media print {
-  @page {
-    margin: 0;
-  }
+.selection-bar-enter-from,
+.selection-bar-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
 
-  :global(html),
-  :global(body) {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
+.selection-bar-leave-active {
+  pointer-events: none;
+}
 
-  :global(body > *:not(.print-only)) {
-    display: none !important;
-  }
-
-  .print-only {
-    position: absolute;
-    inset: 0;
-    box-sizing: border-box;
-    display: grid !important;
-    place-items: center;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: #fff;
-    break-inside: avoid;
-  }
-
-  .print-only img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    object-position: center;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar-enter-active,
+  .selection-bar-leave-active { transition: none; }
 }
 
 .drop-overlay {

@@ -27,6 +27,20 @@ const isMainWindow = currentWindowLabel === 'main'
 const isSettingsWindow = currentWindowLabel === 'settings'
 let settingsSyncRequest = 0
 
+listen('montage-config-changed', (event) => {
+  // Keep other windows current so their later writes preserve collage preferences.
+  if (currentWindowLabel !== 'montage') {
+    Object.assign(config.montage, event.payload)
+  }
+})
+
+listen('image-editor-config-changed', (event) => {
+  // Keep other windows current so their later writes preserve editor preferences.
+  if (currentWindowLabel !== 'imageeditor') {
+    Object.assign(config.imageEditor, event.payload)
+  }
+})
+
 // Fetch the OS locale once so "follow system" date/time formatting has a value.
 void getOsLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 
@@ -125,7 +139,6 @@ if (isMainWindow) {
   listen('settings-rawRenderBrightness-changed', (event) => {
     config.setRawRenderBrightness(event.payload)
   })
-
   listen('settings-mapProvider-changed', (event) => {
     config.setMapProvider(event.payload)
   })
