@@ -167,7 +167,21 @@
 验证：`cargo test`（**107 项全部通过**：新增 `t_cluster::clustering_tests` 7 项、`person_merge_split_tests` 新增 6 项）、
 `npx vite build`、`.\dev-build.ps1 -Task build` 均通过。
 
-## 8. 待优化 / 已知问题
+## 8. 改动记录（2026-10-14）
+
+主题：**把本地历史接到上游血缘上，并合并官方 v0.3.3**（官方 2026-10-12 发布；相对 v0.3.2
+共 88 个提交 / 199 个文件，其中 78 个提交本来就在这份代码里）。
+
+| 内容 | 说明 |
+| :-- | :-- |
+| 基线认定 | 本地快照（`70ab823`）的**内容**其实是上游 `214e66b`（2026-10-09，`fix: align multi-select panel controls and exit animation (#407)`）的树，只有三处版本号还写着 0.3.2 —— 上游要到发布提交 `f3e3de7` 才改版本号。依据：4 个未被本地改动的文件的 blob 哈希反查命中该提交、目录 mtime 与之相同、且 `git diff 214e66b <快照>` 只剩 11 个文件的本地化差异（新增 `.gitattributes`；改 `.gitignore` 与两个 `scripts/download_*.sh`；删除 `third_party` 子模块目录与 `src-vite/.vscode`；新增 `功能优化/` 两份自研文档） |
+| 历史重建 | 快照是孤根提交，直接合并没有共同祖先，会把 199 个文件全判成冲突。做法：用 `commit-tree` 造出「本地基线」提交 `D`（父 = `214e66b`，树 = 快照树），再 `git rebase --onto D 70ab823` 重放 17 个本地提交。重基后尖端树哈希与 `c392579` 完全相同（`e1f8bb2e…`），本地改动零丢失 |
+| 合并 v0.3.3 | 合并提交 `3e46206`：65 个文件、+1561/−839，即上游 `214e66b..f3e3de7` 的 10 个提交。冲突只有 3 处，且都在 import 行，按并集解决：`Content.vue`（上游加 `refreshFileInfo` ↔ 本地加 `listenFaceIndexFinished`）、`Image.vue`（上游加 `IconBrightnessUp`/`IconEmbedded` ↔ 本地加 `personEvents`）、`Person.vue`（上游把 `PERSON_PAGE_SIZE` 挪进 `constants.ts` ↔ 本地加 `setPersonLocked`/`reclusterFaces`）。15 个语言文件全部自动合并 |
+| 分支整理 | `main` 已重指到上游发布点 `f3e3de7`（与上游逐字节一致），成为干净的上游点，且已是 fix 分支的祖先——一条 `git merge --ff-only` 就能合回主线。`backup/pre-v033` 指向重基前的旧尖端 `c392579`，可随时退回 |
+| 验证 | 工作树内 `npx vite build` 与完整 `cargo build` 通过（只剩 §6 记录的那两条既有 warning），人工试用确认功能正常；主工作区 `.\dev-build.ps1 -Task build` 通过（4m44s） |
+| 新检出 / 新工作树的坑 | ① `src-tauri/third_party` 的 4 个子模块不会自动就位（`git submodule update --init`，或指向已有源码）；② `src-tauri/resources/`（模型 + ffmpeg，已被 gitignore）缺失时，`tauri.conf.json` 里 `resources/models/*`、`resources/ffmpeg/*` 两个 glob 匹配不到任何文件，而 tauri-utils 对此返回的是**硬错误** `GlobPathNotFound`：tauri-build 打印一行（走 stdout，混在 CMake 日志里几乎看不见）后 `exit(1)`。构建前先把 resources 补齐即可 |
+
+## 9. 待优化 / 已知问题
 
 - **「索引人脸」现在是纯增量**：已有归属不会被重排，改聚类阈值只影响后续新脸匹配，要重排得走「重新聚类」。
 - **批量拆分不会顺手命名**：新人物沿用 `split_person` 的默认行为（无名字 → 显示「未命名人物」）。
@@ -177,8 +191,12 @@
 - **macOS 原生菜单栏**（`t_menu.rs`，仅 macOS 生效）仍是英文，需要在启动时把语言设置传给 Rust。
 - **DedupPane 的两个 `aria-label`** 是英文（仅屏幕阅读器可见），以及 macOS 文件选择器的过滤器名 `Applications`。
 - **数据级默认名**只做了显示层本地化：数据库里仍是 `Person N` / `Default Library`。
-- **`delete_person` 的确认框文案**未补 i18n（沿用硬编码/默认文案），需要时补 15 个语言文件。
-- `fix/delete-person-orphan-faces` 分支尚未合并回 `main`。
+- ~~**`delete_person` 的确认框文案**未补 i18n~~：2026-10-14 核对，`msgbox.delete_person.{title,content,ok}`
+  在 15 个语言文件里都已存在，`Person.vue` 也确实走 i18n —— 该条不成立。
+- **上游 v0.3.3 对这些也没有改**（2026-10-14 逐条核对 v0.3.3 源码）：DedupPane 的两个 `aria-label`、
+  macOS 文件选择器的 `Applications` 过滤器名、macOS 原生菜单栏英文。
+- 本地改动仍只在 `fix/delete-person-orphan-faces` 上：`main` 现在是干净的上游 v0.3.3 点，
+  要合回主线就 `git checkout main && git merge --ff-only fix/delete-person-orphan-faces`。
 - **PowerShell 注意**：`$ErrorActionPreference='Stop'` 时原生程序写 stderr 会抛 `NativeCommandError`
   （`dev-build.ps1` 用 `Invoke-Tool` 包裹规避）；确认中文文件内容请用 Python 按 UTF-8 读取，
   并设 `$env:PYTHONIOENCODING='utf-8'`。
