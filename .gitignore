@@ -12,3 +12,17 @@ set_db_version.py
 set_version.py
 publish_release.sh
 release-downloads.sh
+
+# Node / Vite
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.log
+
+# Tauri generated / downloaded assets (ffmpeg sidecars + AI models, see scripts/)
+src-tauri/resources/
+src-tauri/gen/schemas/
+
+# OS
+Thumbs.db
