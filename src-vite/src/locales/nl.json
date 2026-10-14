@@ -752,6 +752,8 @@
       "clear_history": "Zoekgeschiedenis wissen"
     },
     "person": {
+      "pin": "Bovenaan vastmaken",
+      "unpin": "Losmaken",
       "index_faces": "Gezichten indexeren",
       "reset_index": "Index resetten",
       "rename": "Wijzig naam",

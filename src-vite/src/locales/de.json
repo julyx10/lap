@@ -752,6 +752,8 @@
       "clear_history": "Suchverlauf löschen"
     },
     "person": {
+      "pin": "Oben anheften",
+      "unpin": "Loslösen",
       "index_faces": "Gesichter indexieren",
       "reset_index": "Index zurücksetzen",
       "rename": "Umbenennen",

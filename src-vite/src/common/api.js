@@ -2221,6 +2221,16 @@ export async function moveFacesToPerson(faceIds, targetPersonId) {
   return null;
 }
 
+// Pin or unpin a person. New pins sort ahead of earlier ones.
+export async function setPersonPinned(personId, pinned) {
+  try {
+    return await invoke('set_person_pinned', { personId, pinned });
+  } catch (error) {
+    console.error('Failed to pin person:', error);
+    return null;
+  }
+}
+
 // lock or unlock every face of a person
 // Locked faces keep their owner when the library is re-clustered, which is how the user
 // protects the work already done on that person. Returns the number of changed faces.

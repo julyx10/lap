@@ -752,6 +752,8 @@
       "clear_history": "清除搜尋紀錄"
     },
     "person": {
+      "pin": "置頂",
+      "unpin": "取消置頂",
       "index_faces": "建立人臉索引",
       "reset_index": "重設索引",
       "rename": "重新命名",

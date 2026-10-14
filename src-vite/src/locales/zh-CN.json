@@ -752,6 +752,8 @@
       "clear_history": "清空搜索历史"
     },
     "person": {
+      "pin": "置顶",
+      "unpin": "取消置顶",
       "index_faces": "索引人脸",
       "reset_index": "重置索引",
       "rename": "重命名",

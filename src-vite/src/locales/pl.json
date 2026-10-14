@@ -752,6 +752,8 @@
       "clear_history": "Wyczyść historię wyszukiwania"
     },
     "person": {
+      "pin": "Przypnij na górze",
+      "unpin": "Odepnij",
       "index_faces": "Indeksuj twarze",
       "reset_index": "Resetuj indeks",
       "rename": "Zmień nazwę",

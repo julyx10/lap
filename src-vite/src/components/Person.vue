@@ -83,6 +83,7 @@
     <!-- Person List -->
     <div
       v-if="allPersons.length > 0"
+      ref="personListRef"
       class="grow overflow-x-hidden overflow-y-auto"
       @scroll="handlePersonListScroll"
     >
@@ -123,6 +124,11 @@
                 {{ getPersonDisplayName(person) }}
               </span>
               <div class="ml-auto flex flex-row items-center text-base-content/30">
+                <IconPin
+                  v-if="person.pin_order > 0"
+                  class="w-3.5 h-3.5 shrink-0 mr-1 text-primary/70"
+                  :title="$t('menu.person.pin')"
+                />
                 <IconLock
                   v-if="person.locked_faces"
                   class="w-3.5 h-3.5 shrink-0 mr-1"
@@ -139,7 +145,7 @@
                   <ContextMenu
                     :ref="(el: any) => { if (el) personContextMenus[person.id] = el }"
                     :iconMenu="IconMore"
-                    :menuItems="getMoreMenuItems()"
+                    :menuItems="() => getMoreMenuItems(person)"
                     :smallIcon="true"
                   />
                 </div>
@@ -234,7 +240,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
-import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, reclusterFaces } from '@/common/api';
+import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, setPersonPinned, reclusterFaces } from '@/common/api';
 import { SIDEBAR, PERSON_PAGE_SIZE } from '@/common/constants';
 import {
   IconPerson, 
@@ -248,6 +254,8 @@ import {
   IconLock,
   IconUnlock,
   IconGroup,
+  IconPin,
+  IconUnPin,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -294,6 +302,8 @@ const clusterProgress = ref({
 });
 const incompleteCount = ref(0);
 const personContextMenus = ref<Record<number, any>>({});
+const personListRef = ref<HTMLElement | null>(null);
+const isUpdatingPersonPin = ref(false);
 const isLoadingPersons = ref(true);
 const isLoadingMorePersons = ref(false);
 const hasMorePersons = ref(false);
@@ -384,50 +394,61 @@ const showMergePersonDialog = ref(false);
 const showReclusterMsgbox = ref(false);
 
 // more menuitems
-const getMoreMenuItems = () => [
-  {
-    label: localeMsg.value.menu?.person?.rename || 'Rename',
-    icon: IconRename,
-    action: () => {
-      isRenamingPerson.value = true;
-      originalPersonName.value = selectedPerson.value?.name || '';
-      // edit the name as it is displayed (auto names are translated)
-      if (selectedPerson.value) {
-        selectedPerson.value.name = getPersonDisplayName(selectedPerson.value);
-      }
-      nextTick(() => {
-        if (personInputRef.value && personInputRef.value[0]) {
-          personInputRef.value[0].focus();
+const getMoreMenuItems = (person: any) => {
+  // Resolve on open so the row's menu always acts on that person.
+  selectPerson(person);
+  return [
+    {
+      label: t(person.pin_order > 0 ? 'menu.person.unpin' : 'menu.person.pin'),
+      icon: person.pin_order > 0 ? IconUnPin : IconPin,
+      action: () => { void clickTogglePersonPin(person); },
+      disabled: isUpdatingPersonPin.value,
+    },
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.rename || 'Rename',
+      icon: IconRename,
+      action: () => {
+        isRenamingPerson.value = true;
+        originalPersonName.value = selectedPerson.value?.name || '';
+        // edit the name as it is displayed (auto names are translated)
+        if (selectedPerson.value) {
+          selectedPerson.value.name = getPersonDisplayName(selectedPerson.value);
         }
-      });
-    }
-  },
-  { label: "-", action: null },
-  {
-    label: localeMsg.value.menu?.person?.merge || 'Merge into…',
-    icon: IconMerge,
-    action: () => {
-      if (!selectedPerson.value) return;
-      showMergePersonDialog.value = true;
+        nextTick(() => {
+          if (personInputRef.value && personInputRef.value[0]) {
+            personInputRef.value[0].focus();
+          }
+        });
+      }
     },
-  },
-  { label: "-", action: null },
-  {
-    label: isPersonFullyLocked(selectedPerson.value)
-      ? localeMsg.value.menu?.person?.unlock || 'Unlock person'
-      : localeMsg.value.menu?.person?.lock || 'Lock person',
-    icon: isPersonFullyLocked(selectedPerson.value) ? IconUnlock : IconLock,
-    action: () => { void clickTogglePersonLock(); },
-  },
-  { label: "-", action: null },
-  {
-    label: localeMsg.value.menu?.person?.delete || 'Delete',
-    icon: IconTrash,
-    action: () => {
-      showDeletePersonMsgbox.value = true;
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.merge || 'Merge into…',
+      icon: IconMerge,
+      action: () => {
+        if (!selectedPerson.value) return;
+        showMergePersonDialog.value = true;
+      },
     },
-  },
-];
+    { label: "-", action: null },
+    {
+      label: isPersonFullyLocked(selectedPerson.value)
+        ? localeMsg.value.menu?.person?.unlock || 'Unlock person'
+        : localeMsg.value.menu?.person?.lock || 'Lock person',
+      icon: isPersonFullyLocked(selectedPerson.value) ? IconUnlock : IconLock,
+      action: () => { void clickTogglePersonLock(); },
+    },
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.delete || 'Delete',
+      icon: IconTrash,
+      action: () => {
+        showDeletePersonMsgbox.value = true;
+      },
+    },
+  ];
+};
 
 onMounted(async () => {
   loadPersons();
@@ -692,6 +713,28 @@ async function clickIndexFaces() {
   } catch (e) {
     console.error('indexFaces error:', e);
     isIndexing.value = false;
+  }
+}
+
+async function clickTogglePersonPin(person: any) {
+  if (isUpdatingPersonPin.value) return;
+  isUpdatingPersonPin.value = true;
+  try {
+    const pinned = !(person.pin_order > 0);
+    const changed = await setPersonPinned(person.id, pinned);
+    if (!changed) return;
+
+    // An unpinned person can move beyond the first page; keep its selection current.
+    if (!pinned) person.pin_order = 0;
+    await loadPersons();
+    const refreshed = allPersons.value.find(p => p.id === person.id);
+    if (selectedPerson.value?.id === person.id && refreshed) {
+      selectedPerson.value = refreshed;
+    }
+    await nextTick();
+    personListRef.value?.scrollTo({ top: 0 });
+  } finally {
+    isUpdatingPersonPin.value = false;
   }
 }
 

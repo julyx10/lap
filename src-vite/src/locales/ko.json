@@ -752,6 +752,8 @@
       "clear_history": "검색 기록 지우기"
     },
     "person": {
+      "pin": "맨 위에 고정",
+      "unpin": "고정 해제",
       "index_faces": "얼굴 인덱싱",
       "reset_index": "인덱스 초기화",
       "rename": "이름 변경",

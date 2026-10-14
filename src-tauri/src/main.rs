@@ -398,6 +398,7 @@ async fn main() {
             t_cmds::split_person,
             t_cmds::move_faces_to_person,
             t_cmds::set_person_locked,
+            t_cmds::set_person_pinned,
             t_cmds::set_faces_locked,
             t_cmds::get_person_faces_in_files,
             t_cmds::set_person_cover_from_file,

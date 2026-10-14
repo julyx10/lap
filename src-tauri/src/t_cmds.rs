@@ -3509,6 +3509,13 @@ pub fn move_faces_to_person(
         .map_err(|e| format!("Error while moving faces: {}", e))
 }
 
+/// Pin or unpin a person in the People list.
+#[tauri::command]
+pub fn set_person_pinned(person_id: i64, pinned: bool) -> Result<usize, String> {
+    Person::set_pinned(person_id, pinned)
+        .map_err(|e| format!("Error while pinning person: {}", e))
+}
+
 /// lock or unlock every face of a person
 ///
 /// Locked faces keep their owner when the library is re-clustered, which is how the user

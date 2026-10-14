@@ -752,6 +752,8 @@
       "clear_history": "Borrar historial"
     },
     "person": {
+      "pin": "Fijar arriba",
+      "unpin": "Desfijar",
       "index_faces": "Indexar caras",
       "reset_index": "Reiniciar índice",
       "rename": "Renombrar",

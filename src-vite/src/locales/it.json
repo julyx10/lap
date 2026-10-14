@@ -752,6 +752,8 @@
       "clear_history": "Cancella cronologia ricerche"
     },
     "person": {
+      "pin": "Fissa in alto",
+      "unpin": "Rimuovi fissaggio",
       "index_faces": "Indicizza i volti",
       "reset_index": "Reimposta indice",
       "rename": "Rinomina",
