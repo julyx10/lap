@@ -28,7 +28,7 @@
 
       <div
         ref="listRef"
-        class="min-h-64 max-h-[62vh] overflow-y-auto rounded-box p-2 bg-base-100/30 border border-base-content/10 select-none"
+        class="min-h-64 max-h-[min(62vh,calc(100vh-240px))] overflow-y-auto rounded-box p-2 bg-base-100/30 border border-base-content/10 select-none"
         @scroll="handleScroll"
       >
         <!-- two columns: twice as many faces on screen while picking who to merge -->

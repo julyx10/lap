@@ -70,6 +70,12 @@ const x = ref(0);
 const y = ref(0);
 const isDragging = ref(false);
 const visibleEdge = 96;
+// Auto-centered dialogs keep this much room to the window edge.
+const viewportMargin = 16;
+// True while the dialog is still positioning itself: it re-centers whenever its own
+// content or the window changes size. Dragging the dialog hands the position to the user.
+const keepCentered = ref(false);
+let sizeObserver: ResizeObserver | null = null;
 
 let startX = 0;
 let startY = 0;
@@ -90,6 +96,8 @@ const dragStart = (event: MouseEvent) => {
 const dragMove = (event: MouseEvent) => {
   if (isDragging.value) {
     event.preventDefault();
+    // The user is placing the dialog themselves; stop re-centering it.
+    keepCentered.value = false;
     
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
@@ -128,8 +136,14 @@ const centerDialog = () => {
   if (modalDialogRef.value) {
     const boxWidth = modalDialogRef.value.offsetWidth;
     const boxHeight = modalDialogRef.value.offsetHeight;
-    x.value = (window.innerWidth - boxWidth) / 2;
-    y.value = (window.innerHeight - boxHeight) / 2;
+    // Center, but never let the dialog hang off the window: content that is taller than
+    // the space we have (a long list, a small window) stays reachable from the top edge.
+    const maxY = Math.max(viewportMargin, window.innerHeight - boxHeight - viewportMargin);
+    x.value = Math.max(viewportMargin, (window.innerWidth - boxWidth) / 2);
+    y.value = Math.min(
+      Math.max((window.innerHeight - boxHeight) / 2, viewportMargin),
+      maxY
+    );
   }
 };
 
@@ -167,21 +181,34 @@ const savePosition = () => {
 };
 
 onMounted(() => {
-  window.addEventListener('resize', clampPosition);
+  window.addEventListener('resize', handleViewportResize);
   nextTick(() => {
     // Restore saved position if available, otherwise center.
     // Either way, clamp to viewport to handle resolution / display changes.
     if (!loadPosition()) {
       centerDialog();
+      keepCentered.value = true;
     } else {
       clampPosition();
     }
     positionReady = true;
+
+    // Content usually arrives after the first paint (lists load, text wraps), and the
+    // dialog grows downwards from a fixed `top`. Without this the bottom falls off the
+    // window - buttons and footers included - because it was centered while still small.
+    if (typeof ResizeObserver !== 'undefined' && modalDialogRef.value) {
+      sizeObserver = new ResizeObserver(() => {
+        if (keepCentered.value) centerDialog();
+      });
+      sizeObserver.observe(modalDialogRef.value);
+    }
   });
 });
 
 onUnmounted(() => {
-  window.removeEventListener('resize', clampPosition);
+  window.removeEventListener('resize', handleViewportResize);
+  sizeObserver?.disconnect();
+  sizeObserver = null;
 
   // In case component is unmounted while dragging
   if (isDragging.value) {
@@ -214,6 +241,13 @@ const clampPosition = () => {
     x.value = newX;
     y.value = newY;
   }
+};
+
+// The window changed size: follow it when the dialog is still ours, otherwise just keep
+// the user's placement inside the new viewport.
+const handleViewportResize = () => {
+  if (keepCentered.value) centerDialog();
+  else clampPosition();
 };
 
 const clickCancel = () => {
