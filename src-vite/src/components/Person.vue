@@ -82,7 +82,6 @@
 
     <!-- Gender filter: 全部 / 女生 / 男生 / 其他 -->
     <div class="mx-1 mb-2 flex items-center gap-1 px-1 shrink-0">
-      <span class="px-1 text-[10px] font-semibold tracking-wide text-base-content/40 uppercase">{{ $t('person.gender.menu_label') }}</span>
       <button
         v-for="option in genderFilterOptions"
         :key="option.value"

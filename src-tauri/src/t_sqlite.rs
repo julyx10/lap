@@ -9310,7 +9310,9 @@ impl Person {
         let gender: i64 = conn
             .query_row(
                 "SELECT gender FROM faces WHERE person_id = ?1 AND gender != ?2
-                 GROUP BY gender ORDER BY COUNT(*) DESC, gender ASC LIMIT 1",
+                 GROUP BY gender ORDER BY SUM(gender_confidence *
+                   MAX(1.0, json_extract(bbox, '$.width') * json_extract(bbox, '$.height'))) DESC,
+                   gender ASC LIMIT 1",
                 params![person_id, Self::GENDER_OTHER],
                 |row| row.get(0),
             )
@@ -9427,6 +9429,17 @@ pub struct ClusterFaceRow {
     pub embedding: Option<Vec<u8>>,
 }
 
+/// A labelled face sample for measuring gender model quality on a user's own library.
+#[derive(Debug, Serialize)]
+pub struct GenderEvaluationSample {
+    pub face_id: i64,
+    pub person_id: Option<i64>,
+    pub file_id: i64,
+    pub gender: i64,
+    pub confidence: f32,
+    pub bbox: String,
+}
+
 /// A face's identity inside a person, for the batch actions of the multi-selection panel.
 /// Deliberately free of bbox and embedding data - these rows only drive "split these off"
 /// and "lock these", and a multi-selection can hold thousands of faces.
@@ -9485,6 +9498,7 @@ impl Face {
         bbox: &str,
         embedding: &[f32],
         gender: i64,
+        gender_confidence: f32,
     ) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -9495,8 +9509,8 @@ impl Face {
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
         conn.execute(
-            "INSERT INTO faces (file_id, bbox, embedding, gender, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![file_id, bbox, embedding_bytes, gender.clamp(0, 2), now],
+            "INSERT INTO faces (file_id, bbox, embedding, gender, gender_confidence, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![file_id, bbox, embedding_bytes, gender.clamp(0, 2), gender_confidence.max(0.0), now],
         )
         .map_err(|e| e.to_string())?;
 
@@ -9613,6 +9627,21 @@ impl Face {
     pub fn set_locked(face_ids: &[i64], locked: bool) -> Result<usize, String> {
         let conn = open_conn()?;
         Self::set_locked_on(&conn, face_ids, locked)
+    }
+
+    /// Return random-ish face samples so the UI/tooling can manually label a small
+    /// validation set and compare it with the model output.
+    pub fn gender_evaluation_samples(limit: usize) -> Result<Vec<GenderEvaluationSample>, String> {
+        let conn = open_conn()?;
+        let limit = limit.clamp(1, 1000) as i64;
+        let mut stmt = conn.prepare(
+            "SELECT id, person_id, file_id, gender, gender_confidence, COALESCE(bbox, '{}')
+             FROM faces ORDER BY id DESC LIMIT ?1"
+        ).map_err(|e| e.to_string())?;
+        stmt.query_map(params![limit], |row| Ok(GenderEvaluationSample {
+            face_id: row.get(0)?, person_id: row.get(1)?, file_id: row.get(2)?,
+            gender: row.get(3)?, confidence: row.get(4)?, bbox: row.get(5)?,
+        })).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
     /// The faces of one person that sit in the given files.
@@ -10860,6 +10889,7 @@ fn create_db_internal() -> Result<(), String> {
             thumbnail BLOB,
             pin_order INTEGER NOT NULL DEFAULT 0,
             gender INTEGER NOT NULL DEFAULT 0,
+            gender_confidence REAL NOT NULL DEFAULT 0,
             created_at INTEGER
         )",
         [],
@@ -10870,6 +10900,7 @@ fn create_db_internal() -> Result<(), String> {
     let _ = conn.execute("ALTER TABLE persons ADD COLUMN thumbnail BLOB", []);
     // Gender: 0 = other/unknown, 1 = female, 2 = male. Added so the People
     // sidebar can group people by gender; existing libraries start unlabelled.
+    let _ = conn.execute("ALTER TABLE persons ADD COLUMN gender_confidence REAL NOT NULL DEFAULT 0", []);
     let _ = conn.execute(
         "ALTER TABLE persons ADD COLUMN gender INTEGER NOT NULL DEFAULT 0",
         [],
@@ -10895,6 +10926,7 @@ fn create_db_internal() -> Result<(), String> {
             person_id INTEGER,
             locked INTEGER NOT NULL DEFAULT 0,
             gender INTEGER NOT NULL DEFAULT 0,
+            gender_confidence REAL NOT NULL DEFAULT 0,
             created_at INTEGER,
             FOREIGN KEY (file_id) REFERENCES afiles(id) ON DELETE CASCADE,
             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
@@ -10916,6 +10948,7 @@ fn create_db_internal() -> Result<(), String> {
         "ALTER TABLE faces ADD COLUMN gender INTEGER NOT NULL DEFAULT 0",
         [],
     );
+    let _ = conn.execute("ALTER TABLE faces ADD COLUMN gender_confidence REAL NOT NULL DEFAULT 0", []);
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_faces_file_id ON faces(file_id)",
         [],
@@ -11349,14 +11382,14 @@ mod person_merge_split_tests {
             "CREATE TABLE persons (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  name TEXT, cover_face_id INTEGER, thumbnail BLOB,
-                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0,
+                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0, gender_confidence REAL NOT NULL DEFAULT 0,
                  created_at INTEGER
              );
              CREATE TABLE faces (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
                  person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0,
-                 gender INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
+                 gender INTEGER NOT NULL DEFAULT 0, gender_confidence REAL NOT NULL DEFAULT 0, created_at INTEGER,
                  FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
              );
              INSERT INTO persons (id, name, cover_face_id, created_at) VALUES
@@ -11810,14 +11843,14 @@ mod person_gender_tests {
             "CREATE TABLE persons (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  name TEXT, cover_face_id INTEGER, thumbnail BLOB,
-                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0,
+                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0, gender_confidence REAL NOT NULL DEFAULT 0,
                  created_at INTEGER
              );
              CREATE TABLE faces (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
                  person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0,
-                 gender INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
+                 gender INTEGER NOT NULL DEFAULT 0, gender_confidence REAL NOT NULL DEFAULT 0, created_at INTEGER,
                  FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
              );
              CREATE TABLE afiles (

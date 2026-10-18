@@ -2112,6 +2112,18 @@ export async function listenClusterProgress(callback) {
 
 // person (face recognition)
 
+// Return recent face samples for manually evaluating gender accuracy.
+export async function getGenderEvaluationSamples(limit = 200) {
+  try {
+    return await invoke('get_gender_evaluation_samples', { limit });
+  } catch (error) {
+    console.error('Failed to get gender evaluation samples:', error);
+    return [];
+  }
+}
+
+
+
 // get all persons
 export async function getPersons(sort = 0) {
   try {

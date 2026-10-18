@@ -3542,6 +3542,12 @@ pub fn set_person_gender(person_id: i64, gender: i64) -> Result<(), String> {
         .map_err(|e| format!("Error while setting person gender: {}", e))
 }
 
+/// Return recent face samples for manually evaluating gender accuracy.
+#[tauri::command]
+pub fn get_gender_evaluation_samples(limit: Option<usize>) -> Result<Vec<t_sqlite::GenderEvaluationSample>, String> {
+    t_sqlite::Face::gender_evaluation_samples(limit.unwrap_or(200))
+}
+
 /// the faces one person has inside the given files
 ///
 /// The People view filters the grid by person, so the multi-selection panel can act on

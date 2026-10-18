@@ -61,6 +61,8 @@ pub struct FaceData {
     pub embedding: Vec<f32>,
     /// 0 = other/unknown, 1 = female, 2 = male (from the optional genderage model).
     pub gender: i64,
+    /// Confidence margin between the two gender logits, used for person-level weighting.
+    pub gender_confidence: f32,
 }
 
 struct Anchor {
@@ -445,12 +447,12 @@ impl FaceEngine {
     /// 96x96 crop. Output is [gender_logit_female, gender_logit_male, age*100]; gender
     /// 0=女 1=男 maps to the stored 1=female / 2=male. Returns 0 (other/unknown) when no
     /// model is loaded, inference fails, or the two logits are too close to call.
-    fn get_face_gender(&mut self, img: &DynamicImage, bbox: &FaceBox) -> i64 {
+    fn get_face_gender(&mut self, img: &DynamicImage, bbox: &FaceBox) -> (i64, f32) {
         let Some(gender_model) = self.gender_model.as_mut() else {
-            return 0;
+            return (0, 0.0);
         };
-        let Some(face_crop) = Self::crop_face_to(img, bbox, 96) else {
-            return 0;
+        let Some(face_crop) = Self::crop_gender_face(img, bbox, 96) else {
+            return (0, 0.0);
         };
 
         // Raw 0-255 pixels, NCHW. The model's own Sub/Mul does the normalization.
@@ -469,34 +471,52 @@ impl FaceEngine {
 
         let input_value = match Value::from_array(array) {
             Ok(v) => v,
-            Err(_) => return 0,
+            Err(_) => return (0, 0.0),
         };
         let outputs = match gender_model.run(inputs!["data" => input_value]) {
             Ok(o) => o,
             Err(e) => {
                 eprintln!("Gender inference error: {}", e);
-                return 0;
+                return (0, 0.0);
             }
         };
         let Ok((_, data)) = outputs[0].try_extract_tensor::<f32>() else {
-            return 0;
+            return (0, 0.0);
         };
         let pred = data.to_vec();
         if pred.len() < 2 {
-            return 0;
+            return (0, 0.0);
         }
         let (female_logit, male_logit) = (pred[0], pred[1]);
         let spread = (female_logit - male_logit).abs();
         // Two nearly-equal logits carry no information; leave the face unlabelled so the
         // person's gender stays a majority vote of the faces that were clear.
         if spread < 0.5 {
-            return 0;
+            return (0, spread);
         }
+        let confidence = (spread / 4.0).min(1.0);
         if female_logit > male_logit {
-            1 // female
+            (1, confidence) // female
         } else {
-            2 // male
+            (2, confidence) // male
         }
+    }
+
+    /// Official InsightFace genderage crop: bbox center with a 1.5x square context.
+    fn crop_gender_face(img: &DynamicImage, bbox: &FaceBox, target_size: u32) -> Option<image::RgbImage> {
+        let side = bbox.width.max(bbox.height) * 1.5;
+        let cx = bbox.x + bbox.width * 0.5;
+        let cy = bbox.y + bbox.height * 0.5;
+        let left = (cx - side * 0.5).max(0.0);
+        let top = (cy - side * 0.5).max(0.0);
+        let right = (cx + side * 0.5).min(img.width() as f32);
+        let bottom = (cy + side * 0.5).min(img.height() as f32);
+        let x = left.floor() as u32;
+        let y = top.floor() as u32;
+        let w = (right.ceil() as u32).saturating_sub(x).min(img.width().saturating_sub(x));
+        let h = (bottom.ceil() as u32).saturating_sub(y).min(img.height().saturating_sub(y));
+        if w == 0 || h == 0 { return None; }
+        Some(img.crop_imm(x, y, w, h).resize_exact(target_size, target_size, image::imageops::FilterType::Triangle).into_rgb8())
     }
 
     /// Crop and letterbox a face to a square of `target_size` (shared by the embedding
@@ -590,11 +610,12 @@ impl FaceEngine {
 
             // Get embedding for quality face
             let embedding = self.get_face_embedding(img, &face)?;
-            let gender = self.get_face_gender(img, &face);
+            let (gender, gender_confidence) = self.get_face_gender(img, &face);
             results.push(FaceData {
                 bbox: face,
                 embedding,
                 gender,
+                gender_confidence,
             });
         }
 
@@ -896,6 +917,7 @@ pub fn run_face_indexing(
                                 &bbox_json,
                                 &face_data.embedding,
                                 face_data.gender,
+                                face_data.gender_confidence,
                             ) {
                                 Ok(_) => total_faces += 1,
                                 Err(e) => eprintln!("Failed to store face: {}", e),
@@ -1095,3 +1117,4 @@ pub fn run_face_recluster(
 
     Ok(())
 }
+
