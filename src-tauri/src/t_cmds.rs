@@ -3532,6 +3532,16 @@ pub fn set_faces_locked(face_ids: Vec<i64>, locked: bool) -> Result<usize, Strin
     Face::set_locked(&face_ids, locked).map_err(|e| format!("Error while locking faces: {}", e))
 }
 
+/// Set a person's gender explicitly (0 = other/unknown, 1 = female, 2 = male).
+///
+/// The choice is written to every face of the person as well, so the next clustering
+/// run - which derives each person's gender from its faces - keeps the user's answer.
+#[tauri::command]
+pub fn set_person_gender(person_id: i64, gender: i64) -> Result<(), String> {
+    Person::set_gender(person_id, gender)
+        .map_err(|e| format!("Error while setting person gender: {}", e))
+}
+
 /// the faces one person has inside the given files
 ///
 /// The People view filters the grid by person, so the multi-selection panel can act on

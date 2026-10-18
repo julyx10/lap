@@ -762,6 +762,11 @@
       "unlock": "Odblokuj osobę",
       "recluster": "Pogrupuj ponownie",
       "merge": "Scal z…",
+    "gender_all": "Wszystkie",
+    "gender_female": "Kobieta",
+    "gender_male": "Mężczyzna",
+    "gender_other": "Inna",
+    "gender_filter": "Płeć…",
       "unnamed": "Osoba bez nazwy",
       "search": "Szukaj osób"
     },
@@ -827,6 +832,12 @@
       "done": "Oddzielono jako nową osobę",
       "failed": "Nie udało się oddzielić twarzy"
     },
+  "gender": {
+    "menu_label": "Płeć",
+    "set_female": "Oznacz jako kobietę",
+    "set_male": "Oznacz jako mężczyznę",
+    "set_other": "Oznacz jako inną"
+  },
     "auto_name": "Osoba {n}",
     "lock": {
       "tip": "Zablokowane: zachowane przy ponownym grupowaniu",

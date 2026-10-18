@@ -762,6 +762,11 @@
       "unlock": "人物のロックを解除",
       "recluster": "再クラスタリング",
       "merge": "統合先…",
+    "gender_all": "すべて",
+    "gender_female": "女性",
+    "gender_male": "男性",
+    "gender_other": "その他",
+    "gender_filter": "性別…",
       "unnamed": "名前のない人物",
       "search": "人物を検索"
     },
@@ -827,6 +832,12 @@
       "done": "新しい人物に分離しました",
       "failed": "分離に失敗しました"
     },
+  "gender": {
+    "menu_label": "性別",
+    "set_female": "女性に設定",
+    "set_male": "男性に設定",
+    "set_other": "その他に設定"
+  },
     "auto_name": "人物 {n}",
     "lock": {
       "tip": "ロック済み：再クラスタリングしても保持されます",

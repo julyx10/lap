@@ -762,6 +762,11 @@
       "unlock": "Személy zárolásának feloldása",
       "recluster": "Újracsoportosítás",
       "merge": "Egyesítés ezzel…",
+    "gender_all": "Összes",
+    "gender_female": "Nő",
+    "gender_male": "Férfi",
+    "gender_other": "Egyéb",
+    "gender_filter": "Nem…",
       "unnamed": "Névtelen személy",
       "search": "Személyek keresése"
     },
@@ -827,6 +832,12 @@
       "done": "Új személyként kiemelve",
       "failed": "Nem sikerült az arc kiemelése"
     },
+  "gender": {
+    "menu_label": "Nem",
+    "set_female": "Megjelölés nőként",
+    "set_male": "Megjelölés férfiként",
+    "set_other": "Megjelölés egyébként"
+  },
     "auto_name": "Személy {n}",
     "lock": {
       "tip": "Zárolva: újracsoportosításkor is megmarad",

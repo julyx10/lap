@@ -80,6 +80,25 @@
       </div>
     </div>
 
+    <!-- Gender filter: 全部 / 女生 / 男生 / 其他 -->
+    <div class="mx-1 mb-2 flex items-center gap-1 px-1 shrink-0">
+      <span class="px-1 text-[10px] font-semibold tracking-wide text-base-content/40 uppercase">{{ $t('person.gender.menu_label') }}</span>
+      <button
+        v-for="option in genderFilterOptions"
+        :key="option.value"
+        type="button"
+        :class="[
+          'flex-1 h-6 rounded-box text-xs transition-colors',
+          personGenderFilter === option.value
+            ? 'bg-primary/15 text-primary font-semibold'
+            : 'text-base-content/50 hover:text-base-content/80 hover:bg-base-100/40',
+        ]"
+        @click="setGenderFilter(option.value)"
+      >
+        {{ $t(option.labelKey) }}
+      </button>
+    </div>
+
     <!-- Person List -->
     <div
       v-if="allPersons.length > 0"
@@ -240,7 +259,7 @@
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
-import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, setPersonPinned, reclusterFaces } from '@/common/api';
+import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, setPersonPinned, setPersonGender, reclusterFaces } from '@/common/api';
 import { SIDEBAR, PERSON_PAGE_SIZE } from '@/common/constants';
 import {
   IconPerson, 
@@ -310,6 +329,17 @@ const hasMorePersons = ref(false);
 const allPersonCount = ref(0);
 const personSearch = ref('');
 const isPersonSearchFocused = ref(false);
+// Gender filter: null = 全部, 1 = 女生, 2 = 男生, 0 = 其他（不区分男女、未标记）
+const personGenderFilter = ref<number | null>(null);
+const genderFilterOptions = [
+  { value: null, labelKey: 'menu.person.gender_all' },
+  { value: 1, labelKey: 'menu.person.gender_female' },
+  { value: 2, labelKey: 'menu.person.gender_male' },
+  { value: 0, labelKey: 'menu.person.gender_other' },
+];
+function setGenderFilter(value: number | null) {
+  personGenderFilter.value = value;
+}
 // Disable search only for a truly empty library; never lock it on a zero-match
 // search (allPersonCount now reflects the query), so the user can always clear it.
 const personSearchDisabled = computed(
@@ -433,6 +463,25 @@ const getMoreMenuItems = (person: any) => {
     },
     { label: "-", action: null },
     {
+      label: localeMsg.value.person?.gender?.menu_label || 'Gender',
+      icon: IconPerson,
+      children: [
+        {
+          label: localeMsg.value.person?.gender?.set_female || 'Mark as female',
+          action: () => { void clickSetPersonGender(1); },
+        },
+        {
+          label: localeMsg.value.person?.gender?.set_male || 'Mark as male',
+          action: () => { void clickSetPersonGender(2); },
+        },
+        {
+          label: localeMsg.value.person?.gender?.set_other || 'Mark as other',
+          action: () => { void clickSetPersonGender(0); },
+        },
+      ],
+    },
+    { label: "-", action: null },
+    {
       label: isPersonFullyLocked(selectedPerson.value)
         ? localeMsg.value.menu?.person?.unlock || 'Unlock person'
         : localeMsg.value.menu?.person?.lock || 'Lock person',
@@ -522,6 +571,15 @@ watch(personSearch, () => {
   }, 200);
 });
 
+watch(personGenderFilter, () => {
+  personLoadRequest++;
+  allPersons.value = [];
+  hasMorePersons.value = false;
+  isLoadingPersons.value = true;
+  isLoadingMorePersons.value = false;
+  void loadPersons();
+});
+
 onUnmounted(() => {
   isPersonMounted = false;
   personLoadRequest++;
@@ -552,6 +610,7 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
       offset: reset ? 0 : allPersons.value.length,
       limit: PERSON_PAGE_SIZE,
       search,
+      gender: personGenderFilter.value,
       refreshSummary: validateSelectedPerson
         ? { selectedPersonId: libConfig.person?.id ?? null }
         : null,
@@ -657,6 +716,21 @@ async function onMergePersonApplied(result: any) {
   // the content list would keep showing the photos it had before the merge.
   if (Number(libConfig.person?.id || 0) === previousId) {
     notifyPersonContentChanged();
+  }
+}
+
+async function clickSetPersonGender(gender: number) {
+  if (!selectedPerson.value) return;
+  const result = await setPersonGender(selectedPerson.value.id, gender);
+  if (result !== null) {
+    // update in place so the row reflects it immediately without a full reload
+    const person = allPersons.value.find(p => p.id === selectedPerson.value!.id);
+    if (person) {
+      person.gender = gender;
+    }
+    // If the active gender filter no longer shows this person (e.g. marking a
+    // female-filtered person as male), the reload drops it and clears the selection.
+    await loadPersons(true, true);
   }
 }
 

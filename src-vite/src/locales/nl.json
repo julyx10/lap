@@ -762,6 +762,11 @@
       "unlock": "Persoon ontgrendelen",
       "recluster": "Opnieuw groeperen",
       "merge": "Samenvoegen met…",
+    "gender_all": "Alle",
+    "gender_female": "Vrouw",
+    "gender_male": "Man",
+    "gender_other": "Anders",
+    "gender_filter": "Geslacht…",
       "unnamed": "Naamloze persoon",
       "search": "Personen zoeken"
     },
@@ -827,6 +832,12 @@
       "done": "Afgesplitst naar een nieuwe persoon",
       "failed": "Gezicht afsplitsen mislukt"
     },
+  "gender": {
+    "menu_label": "Geslacht",
+    "set_female": "Markeer als vrouw",
+    "set_male": "Markeer als man",
+    "set_other": "Markeer als anders"
+  },
     "auto_name": "Persoon {n}",
     "lock": {
       "tip": "Vergrendeld: blijft behouden bij opnieuw groeperen",

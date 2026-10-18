@@ -762,6 +762,11 @@
       "unlock": "Unlock person",
       "recluster": "Re-cluster",
       "merge": "Merge into…",
+    "gender_all": "All",
+    "gender_female": "Female",
+    "gender_male": "Male",
+    "gender_other": "Other",
+    "gender_filter": "Gender…",
       "unnamed": "Unnamed person",
       "search": "Search people"
     },
@@ -827,6 +832,12 @@
       "done": "Split into a new person",
       "failed": "Failed to split the face"
     },
+  "gender": {
+    "menu_label": "Gender",
+    "set_female": "Mark as female",
+    "set_male": "Mark as male",
+    "set_other": "Mark as other"
+  },
     "auto_name": "Person {n}",
     "lock": {
       "tip": "Locked: kept when faces are re-clustered",

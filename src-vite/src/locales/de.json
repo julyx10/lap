@@ -762,6 +762,11 @@
       "unlock": "Person entsperren",
       "recluster": "Neu gruppieren",
       "merge": "Zusammenführen mit…",
+    "gender_all": "Alle",
+    "gender_female": "Weiblich",
+    "gender_male": "Männlich",
+    "gender_other": "Andere",
+    "gender_filter": "Geschlecht…",
       "unnamed": "Unbenannte Person",
       "search": "Personen suchen"
     },
@@ -827,6 +832,12 @@
       "done": "Als neue Person abgetrennt",
       "failed": "Gesicht konnte nicht abgetrennt werden"
     },
+  "gender": {
+    "menu_label": "Geschlecht",
+    "set_female": "Als weiblich markieren",
+    "set_male": "Als männlich markieren",
+    "set_other": "Als andere markieren"
+  },
     "auto_name": "Person {n}",
     "lock": {
       "tip": "Gesperrt: bleibt beim Neu-Gruppieren erhalten",

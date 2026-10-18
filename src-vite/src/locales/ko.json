@@ -762,6 +762,11 @@
       "unlock": "인물 잠금 해제",
       "recluster": "다시 클러스터링",
       "merge": "병합 대상…",
+    "gender_all": "전체",
+    "gender_female": "여성",
+    "gender_male": "남성",
+    "gender_other": "기타",
+    "gender_filter": "성별…",
       "unnamed": "이름 없는 인물",
       "search": "인물 검색"
     },
@@ -827,6 +832,12 @@
       "done": "새 인물로 분리했습니다",
       "failed": "분리 실패"
     },
+  "gender": {
+    "menu_label": "성별",
+    "set_female": "여성으로 표시",
+    "set_male": "남성으로 표시",
+    "set_other": "기타로 표시"
+  },
     "auto_name": "인물 {n}",
     "lock": {
       "tip": "잠김: 다시 클러스터링해도 유지됩니다",

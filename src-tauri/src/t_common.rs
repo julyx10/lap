@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Common constants and shared types
  */
 
@@ -61,7 +61,7 @@ pub const AI_TOKENIZER: &str = "tokenizer.json";
 // models
 pub const DETECTION_MODEL: &str = "det_500m.onnx"; // RetinaFace
 pub const EMBEDDING_MODEL: &str = "w600k_mbf.onnx"; // MobileFaceNet
-
+pub const GENDER_MODEL: &str = "genderage.onnx"; // InsightFace buffalo_l gender+age attribute model (optional)
 // Quality thresholds - Recommended Values
 pub const MIN_CONFIDENCE: f32 = 0.65; // 0.6-0.7 is standard. 0.65 balances precision/recall.
 // pub const MIN_FACE_RATIO: f32 = 0.0; // Disabled. Rely on absolute pixel size instead (better for high-res photos).

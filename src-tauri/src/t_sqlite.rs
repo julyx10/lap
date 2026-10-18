@@ -8343,6 +8343,10 @@ pub struct Person {
     pub locked_faces: i64,
     /// Zero for unpinned persons; larger values were pinned more recently.
     pub pin_order: i64,
+    /// Gender summary: 0 = other/unknown, 1 = female, 2 = male.
+    /// Populated by the face indexer (majority vote over the person's faces) and
+    /// overridable by the user via `set_person_gender`.
+    pub gender: i64,
 }
 
 /// Outcome of [`Person::delete`], so callers can report what happened to the person's
@@ -8396,6 +8400,9 @@ pub struct PersonPageRequest {
     pub offset: usize,
     pub limit: usize,
     pub search: String,
+    /// Optional gender filter: None = all, Some(0) = other/unknown,
+    /// Some(1) = female, Some(2) = male.
+    pub gender: Option<i64>,
     pub refresh_summary: Option<PersonPageRefreshSummary>,
 }
 
@@ -8419,7 +8426,7 @@ impl Person {
         let query = "
             SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail,
                    COUNT(f.id) as face_count, COALESCE(SUM(f.locked), 0) as locked_faces,
-                   p.pin_order
+                   p.pin_order, p.gender
             FROM persons p
             LEFT JOIN faces f ON f.person_id = p.id
             GROUP BY p.id
@@ -8448,6 +8455,7 @@ impl Person {
                     face_count: row.get(4)?,
                     locked_faces: row.get(5)?,
                     pin_order: row.get(6)?,
+                    gender: row.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -8526,10 +8534,12 @@ impl Person {
             "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id{})",
             visible_file_conditions,
         );
+        let gender_filter = request.gender.map(|g| format!(" AND p.gender = {}", g.clamp(0, 2)));
+        let gender_filter_sql = gender_filter.as_deref().unwrap_or("");
         let total: i64 = conn
             .query_row(
                 &format!(
-                    "SELECT COUNT(*) FROM persons p WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {visible_person_condition}"
+                    "SELECT COUNT(*) FROM persons p WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {visible_person_condition}{gender_filter_sql}"
                 ),
                 params![search, search_pattern],
                 |row| row.get(0),
@@ -8541,7 +8551,7 @@ impl Person {
             } else {
                 Some(
                     conn.query_row(
-                        &format!("SELECT COUNT(*) FROM persons p WHERE {visible_person_condition}"),
+                        &format!("SELECT COUNT(*) FROM persons p WHERE {visible_person_condition}{gender_filter_sql}"),
                         [],
                         |row| row.get::<_, i64>(0),
                     )
@@ -8556,7 +8566,7 @@ impl Person {
             .map(|person_id| {
                 conn.query_row(
                     &format!(
-                        "SELECT EXISTS(SELECT 1 FROM persons p WHERE p.id = ?1 AND {visible_person_condition})"
+                        "SELECT EXISTS(SELECT 1 FROM persons p WHERE p.id = ?1 AND {visible_person_condition}{gender_filter_sql})"
                     ),
                     params![person_id],
                     |row| row.get::<_, i64>(0),
@@ -8576,12 +8586,12 @@ impl Person {
         let query = format!(
             "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
                     COUNT(f.id) as face_count, COALESCE(SUM(f.locked), 0) as locked_faces,
-                    p.pin_order
+                    p.pin_order, p.gender
              FROM persons p
              JOIN faces f ON f.person_id = p.id
              JOIN afiles a ON a.id = f.file_id
              JOIN afolders b ON b.id = a.folder_id
-             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}
+             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}{gender_filter_sql}
              GROUP BY p.id
              ORDER BY p.pin_order DESC, {order_clause}
              LIMIT ?3 OFFSET ?4",
@@ -8601,6 +8611,7 @@ impl Person {
                     face_count: row.get(4)?,
                     locked_faces: row.get(5)?,
                     pin_order: row.get(6)?,
+                    gender: row.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -9082,6 +9093,8 @@ impl Person {
             )
             .map_err(|e| e.to_string())?;
 
+        Self::refresh_gender_on(conn, target_id)?;
+
         Ok(PersonMergeResult {
             target_person_id: target_id,
             moved_faces,
@@ -9180,6 +9193,13 @@ impl Person {
             false
         };
 
+        // The new person inherits the gender vote of the faces it was split from; the
+        // source re-votes over whatever it kept.
+        Self::refresh_gender_on(conn, new_person_id)?;
+        if !source_deleted {
+            Self::refresh_gender_on(conn, person_id)?;
+        }
+
         Ok(PersonSplitResult {
             source_person_id: person_id,
             new_person_id,
@@ -9248,6 +9268,61 @@ impl Person {
             return Err(format!("Person {} does not exist", person_id));
         }
         Face::set_locked_on(conn, &Self::face_ids_on(conn, person_id)?, locked)
+    }
+
+    /// Gender values. `Other` also covers "not labelled yet": the People sidebar
+    /// filter "其他" is everything that is neither female nor male.
+    pub const GENDER_OTHER: i64 = 0;
+    pub const GENDER_FEMALE: i64 = 1;
+    pub const GENDER_MALE: i64 = 2;
+
+    /// Manually set a person's gender. The change is written to every face of the
+    /// person, so a later clustering run (which re-derives the person from the
+    /// majority vote of its faces) cannot silently undo the user's decision.
+    pub fn set_gender(person_id: i64, gender: i64) -> Result<(), String> {
+        let conn = open_conn()?;
+        Self::set_gender_on(&conn, person_id, gender)
+    }
+
+    pub fn set_gender_on(conn: &Connection, person_id: i64, gender: i64) -> Result<(), String> {
+        if !Self::exists_on(conn, person_id)? {
+            return Err(format!("Person {} does not exist", person_id));
+        }
+        if !matches!(gender, Self::GENDER_OTHER | Self::GENDER_FEMALE | Self::GENDER_MALE) {
+            return Err(format!("Invalid gender value: {}", gender));
+        }
+        conn.execute(
+            "UPDATE faces SET gender = ?1 WHERE person_id = ?2",
+            params![gender, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE persons SET gender = ?1 WHERE id = ?2",
+            params![gender, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Re-derive a person's gender as the majority vote of its faces. Faces with
+    /// gender 0 (unknown) do not vote; a person with no known face keeps gender 0.
+    pub fn refresh_gender_on(conn: &Connection, person_id: i64) -> Result<(), String> {
+        let gender: i64 = conn
+            .query_row(
+                "SELECT gender FROM faces WHERE person_id = ?1 AND gender != ?2
+                 GROUP BY gender ORDER BY COUNT(*) DESC, gender ASC LIMIT 1",
+                params![person_id, Self::GENDER_OTHER],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .unwrap_or(Self::GENDER_OTHER);
+        conn.execute(
+            "UPDATE persons SET gender = ?1 WHERE id = ?2",
+            params![gender, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// The ids of every face on a person.
@@ -9409,6 +9484,7 @@ impl Face {
         file_id: i64,
         bbox: &str,
         embedding: &[f32],
+        gender: i64,
     ) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -9419,8 +9495,8 @@ impl Face {
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
         conn.execute(
-            "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![file_id, bbox, embedding_bytes, now],
+            "INSERT INTO faces (file_id, bbox, embedding, gender, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![file_id, bbox, embedding_bytes, gender.clamp(0, 2), now],
         )
         .map_err(|e| e.to_string())?;
 
@@ -9712,8 +9788,9 @@ impl Face {
 
         affected.sort_unstable();
         affected.dedup();
-        for person_id in affected {
-            let _ = Person::refresh_thumbnail_on(conn, person_id);
+        for person_id in &affected {
+            let _ = Person::refresh_gender_on(conn, *person_id);
+            let _ = Person::refresh_thumbnail_on(conn, *person_id);
         }
 
         Ok(result)
@@ -9789,16 +9866,20 @@ impl Face {
 
         let mut args: Vec<i64> = face_ids.to_vec();
         args.push(target_person_id);
-        conn.execute(
-            &format!(
-                "UPDATE faces SET person_id = ?{} WHERE id IN ({}) AND person_id IS NOT ?{}",
-                face_ids.len() + 1,
-                placeholders,
-                face_ids.len() + 1
-            ),
-            params_from_iter(args.iter()),
-        )
-        .map_err(|e| e.to_string())
+        let moved = conn
+            .execute(
+                &format!(
+                    "UPDATE faces SET person_id = ?{} WHERE id IN ({}) AND person_id IS NOT ?{}",
+                    face_ids.len() + 1,
+                    placeholders,
+                    face_ids.len() + 1
+                ),
+                params_from_iter(args.iter()),
+            )
+            .map_err(|e| e.to_string())?;
+        // The target's gender re-votes over the faces it now holds.
+        Person::refresh_gender_on(conn, target_person_id)?;
+        Ok(moved)
     }
 
     /// Move faces to another person.
@@ -10778,6 +10859,7 @@ fn create_db_internal() -> Result<(), String> {
             cover_face_id INTEGER,
             thumbnail BLOB,
             pin_order INTEGER NOT NULL DEFAULT 0,
+            gender INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER
         )",
         [],
@@ -10786,6 +10868,12 @@ fn create_db_internal() -> Result<(), String> {
 
     // Migration: add thumbnail column if not exists (for existing databases)
     let _ = conn.execute("ALTER TABLE persons ADD COLUMN thumbnail BLOB", []);
+    // Gender: 0 = other/unknown, 1 = female, 2 = male. Added so the People
+    // sidebar can group people by gender; existing libraries start unlabelled.
+    let _ = conn.execute(
+        "ALTER TABLE persons ADD COLUMN gender INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
     // Existing persons keep their normal sort order until explicitly pinned.
     let _ = conn.execute(
         "ALTER TABLE persons ADD COLUMN pin_order INTEGER NOT NULL DEFAULT 0",
@@ -10806,6 +10894,7 @@ fn create_db_internal() -> Result<(), String> {
             embedding BLOB,
             person_id INTEGER,
             locked INTEGER NOT NULL DEFAULT 0,
+            gender INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER,
             FOREIGN KEY (file_id) REFERENCES afiles(id) ON DELETE CASCADE,
             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
@@ -10819,6 +10908,12 @@ fn create_db_internal() -> Result<(), String> {
     // user decision, so re-clustering is still allowed to change it.
     let _ = conn.execute(
         "ALTER TABLE faces ADD COLUMN locked INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
+    // Gender per face: 0 = unknown/other, 1 = female, 2 = male. The indexing
+    // pipeline fills it from the optional genderage.onnx model; old faces start at 0.
+    let _ = conn.execute(
+        "ALTER TABLE faces ADD COLUMN gender INTEGER NOT NULL DEFAULT 0",
         [],
     );
     conn.execute(
@@ -11254,12 +11349,14 @@ mod person_merge_split_tests {
             "CREATE TABLE persons (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  name TEXT, cover_face_id INTEGER, thumbnail BLOB,
-                 pin_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER
+                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER
              );
              CREATE TABLE faces (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
-                 person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
+                 person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0,
+                 gender INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
                  FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
              );
              INSERT INTO persons (id, name, cover_face_id, created_at) VALUES
@@ -11385,7 +11482,7 @@ mod person_merge_split_tests {
             let mut actual = Vec::new();
             for offset in 0..4 {
                 let page = Person::get_page_on(&conn, &PersonPageRequest {
-                    sort, offset, limit: 1, search: String::new(), refresh_summary: None,
+                    sort, offset, limit: 1, search: String::new(), gender: None, refresh_summary: None,
                 }).unwrap();
                 assert_eq!(page.total, 4);
                 assert_eq!(page.has_more, offset < 3);
@@ -11404,7 +11501,7 @@ mod person_merge_split_tests {
         Person::set_pinned_on(&conn, 3, true).unwrap();
         Person::set_pinned_on(&conn, 4, true).unwrap(); // Empty persons stay hidden.
         let request = PersonPageRequest {
-            sort: 0, offset: 0, limit: 100, search: "a".to_string(),
+            sort: 0, offset: 0, limit: 100, search: "a".to_string(), gender: None,
             refresh_summary: Some(PersonPageRefreshSummary { selected_person_id: Some(3) }),
         };
         let page = Person::get_page_on(&conn, &request).unwrap();
@@ -11697,5 +11794,155 @@ mod person_merge_split_tests {
             .query_row("SELECT cover_face_id FROM persons WHERE id = 1", [], |row| row.get(0))
             .unwrap();
         assert_eq!(cover, Some(2), "the largest remaining face takes over");
+    }
+}
+
+/// Gender grouping for the People sidebar: majority-vote refresh, manual override,
+/// and the `get_persons_page` gender filter. Uses a local fixture with `gender`
+/// columns so the tests do not depend on migration state.
+#[cfg(test)]
+mod person_gender_tests {
+    use super::*;
+
+    fn fixture() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE persons (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT, cover_face_id INTEGER, thumbnail BLOB,
+                 pin_order INTEGER NOT NULL DEFAULT 0, gender INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER
+             );
+             CREATE TABLE faces (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 file_id INTEGER NOT NULL, bbox TEXT, embedding BLOB,
+                 person_id INTEGER, locked INTEGER NOT NULL DEFAULT 0,
+                 gender INTEGER NOT NULL DEFAULT 0, created_at INTEGER,
+                 FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
+             );
+             CREATE TABLE afiles (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 folder_id INTEGER NOT NULL, name TEXT, width INTEGER, height INTEGER,
+                 file_type INTEGER DEFAULT 1, live_photo_video_id INTEGER
+             );
+             CREATE TABLE afolders (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 album_id INTEGER, path TEXT, is_excluded_from_search INTEGER DEFAULT 0
+             );
+             CREATE TABLE albums (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT, path TEXT, file_types INTEGER,
+                 small_image_filter INTEGER, excluded_folders TEXT
+             );
+             INSERT INTO albums (id, name, path, file_types) VALUES (1, 'Root', '/', 7);
+             INSERT INTO persons (id, name, created_at) VALUES
+                 (1, 'Alice', 0), (2, 'Bob', 0), (3, 'Nobody', 0);
+             INSERT INTO faces (id, file_id, bbox, person_id, gender, created_at) VALUES
+                 (1, 1, '{}', 1, 1, 0), (2, 2, '{}', 1, 1, 0), (3, 3, '{}', 1, 0, 0),
+                 (4, 4, '{}', 2, 2, 0), (5, 5, '{}', 2, 2, 0),
+                 (6, 6, '{}', 3, 0, 0);
+             INSERT INTO afiles (id, folder_id, name) VALUES
+                 (1, 1, 'a.jpg'), (2, 1, 'b.jpg'), (3, 1, 'c.jpg'),
+                 (4, 1, 'd.jpg'), (5, 1, 'e.jpg'), (6, 1, 'f.jpg');
+             INSERT INTO afolders (id, album_id, path) VALUES (1, 1, '/');",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn gender_of(conn: &Connection, person_id: i64) -> i64 {
+        conn.query_row("SELECT gender FROM persons WHERE id = ?1", params![person_id], |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn refresh_takes_the_majority_vote_of_known_faces() {
+        let conn = fixture();
+        // person 1: two female, one unknown -> female; person 2: all male -> male;
+        // person 3: all unknown -> stays 0.
+        Person::refresh_gender_on(&conn, 1).unwrap();
+        Person::refresh_gender_on(&conn, 2).unwrap();
+        Person::refresh_gender_on(&conn, 3).unwrap();
+        assert_eq!(gender_of(&conn, 1), Person::GENDER_FEMALE);
+        assert_eq!(gender_of(&conn, 2), Person::GENDER_MALE);
+        assert_eq!(gender_of(&conn, 3), Person::GENDER_OTHER);
+    }
+
+    #[test]
+    fn manual_override_writes_every_face_so_clustering_keeps_it() {
+        let conn = fixture();
+        Person::set_gender_on(&conn, 1, Person::GENDER_MALE).unwrap();
+        assert_eq!(gender_of(&conn, 1), Person::GENDER_MALE);
+        // the faces moved too, so a later refresh (majority vote) cannot undo the choice
+        let mut stmt = conn
+            .prepare("SELECT gender FROM faces WHERE person_id = 1")
+            .unwrap();
+        let face_genders: Vec<i64> = stmt
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<Vec<i64>, _>>()
+            .unwrap();
+        assert!(face_genders.iter().all(|&g| g == Person::GENDER_MALE));
+        Person::refresh_gender_on(&conn, 1).unwrap();
+        assert_eq!(gender_of(&conn, 1), Person::GENDER_MALE);
+    }
+
+    #[test]
+    fn page_filter_groups_by_female_male_other() {
+        let conn = fixture();
+        Person::refresh_gender_on(&conn, 1).unwrap();
+        Person::refresh_gender_on(&conn, 2).unwrap();
+
+        let page = |gender: Option<i64>| {
+            Person::get_page_on(&conn, &PersonPageRequest {
+                sort: 0,
+                offset: 0,
+                limit: 100,
+                search: String::new(),
+                gender,
+                refresh_summary: None,
+            })
+            .unwrap()
+        };
+
+        let all = page(None);
+        assert_eq!(all.total, 3);
+
+        let female = page(Some(Person::GENDER_FEMALE));
+        assert_eq!(female.total, 1);
+        assert_eq!(female.persons[0].id, 1);
+        assert_eq!(female.persons[0].gender, Person::GENDER_FEMALE);
+
+        let male = page(Some(Person::GENDER_MALE));
+        assert_eq!(male.total, 1);
+        assert_eq!(male.persons[0].id, 2);
+        assert_eq!(male.persons[0].gender, Person::GENDER_MALE);
+
+        // "other" = everyone that is neither female nor male (person 3 is unlabelled)
+        let other = page(Some(Person::GENDER_OTHER));
+        assert_eq!(other.total, 1);
+        assert_eq!(other.persons[0].id, 3);
+        assert_eq!(other.persons[0].gender, Person::GENDER_OTHER);
+    }
+
+    #[test]
+    fn merging_re_votes_the_targets_gender() {
+        let conn = fixture();
+        // person 1 (female) absorbs person 2 (male); the target becomes female
+        Person::refresh_gender_on(&conn, 1).unwrap();
+        Person::refresh_gender_on(&conn, 2).unwrap();
+        Person::merge_into_on(&conn, &[2], 1).unwrap();
+        assert_eq!(gender_of(&conn, 1), Person::GENDER_FEMALE);
+        assert_eq!(Person::exists_on(&conn, 2).unwrap(), false);
+    }
+
+    #[test]
+    fn splitting_keeps_gender_on_both_sides() {
+        let conn = fixture();
+        Person::refresh_gender_on(&conn, 1).unwrap();
+        // face 3 (unknown) moves out; person 1 stays female, new person votes over face 3 -> 0
+        let result = Person::split_on(&conn, 1, &[3], Some("Split")).unwrap();
+        assert_eq!(gender_of(&conn, 1), Person::GENDER_FEMALE);
+        assert_eq!(gender_of(&conn, result.new_person_id), Person::GENDER_OTHER);
     }
 }

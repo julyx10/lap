@@ -762,6 +762,11 @@
       "unlock": "Déverrouiller la personne",
       "recluster": "Regrouper",
       "merge": "Fusionner avec…",
+    "gender_all": "Tous",
+    "gender_female": "Femme",
+    "gender_male": "Homme",
+    "gender_other": "Autre",
+    "gender_filter": "Genre…",
       "unnamed": "Personne sans nom",
       "search": "Rechercher des personnes"
     },
@@ -827,6 +832,12 @@
       "done": "Séparé en une nouvelle personne",
       "failed": "Échec de la séparation"
     },
+  "gender": {
+    "menu_label": "Genre",
+    "set_female": "Marquer comme femme",
+    "set_male": "Marquer comme homme",
+    "set_other": "Marquer comme autre"
+  },
     "auto_name": "Personne {n}",
     "lock": {
       "tip": "Verrouillé : conservé lors du regroupement",

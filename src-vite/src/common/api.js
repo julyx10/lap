@@ -2221,6 +2221,17 @@ export async function moveFacesToPerson(faceIds, targetPersonId) {
   return null;
 }
 
+// Set a person's gender explicitly: 0 = other/unknown, 1 = female, 2 = male.
+// Written to every face of the person as well, so re-clustering keeps the answer.
+export async function setPersonGender(personId, gender) {
+  try {
+    return await invoke('set_person_gender', { personId, gender });
+  } catch (error) {
+    console.error('Failed to set person gender:', error);
+    return null;
+  }
+}
+
 // Pin or unpin a person. New pins sort ahead of earlier ones.
 export async function setPersonPinned(personId, pinned) {
   try {

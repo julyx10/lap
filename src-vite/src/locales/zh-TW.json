@@ -762,6 +762,11 @@
       "unlock": "解鎖人物",
       "recluster": "重新聚類",
       "merge": "合併至…",
+    "gender_all": "全部",
+    "gender_female": "女生",
+    "gender_male": "男生",
+    "gender_other": "其他",
+    "gender_filter": "性別…",
       "unnamed": "未命名人物",
       "search": "搜尋人物"
     },
@@ -827,6 +832,12 @@
       "done": "已拆分為新人物",
       "failed": "拆分失敗"
     },
+  "gender": {
+    "menu_label": "性別",
+    "set_female": "標記為女生",
+    "set_male": "標記為男生",
+    "set_other": "標記為其他"
+  },
     "auto_name": "人物 {n}",
     "lock": {
       "tip": "已鎖定：重新聚類時保留",
