@@ -1424,6 +1424,7 @@
         "Przestronne"
       ],
       "thumbnail_corners": "Narożniki miniatur",
+      "hover_info_tooltip": "Podpowiedź z informacjami po najechaniu",
       "thumbnail_corner_options": [
         "Zgodnie z motywem",
         "Kwadratowe"

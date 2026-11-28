@@ -13,6 +13,8 @@
     @click="(event: MouseEvent) => $emit('clicked', { shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey })"
     @dblclick="handleDoubleClick"
     @contextmenu="handleContextMenu"
+    @pointerenter="onThumbnailPointerEnter"
+    @pointerleave="onThumbnailPointerLeave"
   >
     <div
       ref="containerRef"
@@ -219,11 +221,44 @@
       </span>
     </div>
 
+    <!-- hover info tooltip (basic file info, issue #441) -->
+    <div
+      v-if="showHoverInfo"
+      ref="tooltipRef"
+      :class="['z-50 pointer-events-none w-max max-w-[480px] rounded-box border border-base-content/40 bg-base-100 px-2.5 py-1.5 shadow-xl', { 'hover-info-in': hoverInfoEntering }]"
+      :style="hoverInfoStyle"
+    >
+      <div class="text-xs leading-5 font-medium whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoName }}</div>
+      <div v-if="hoverInfoPath" class="text-xs leading-5 text-base-content/60 whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoPath }}</div>
+      <div v-if="hoverInfoSize" class="text-xs leading-5 text-base-content/70 whitespace-nowrap">{{ hoverInfoSize }}</div>
+      <div v-if="hoverInfoDate" class="text-xs leading-5 text-base-content/70 whitespace-nowrap">{{ hoverInfoDate }}</div>
+    </div>
+
   </div>
 </template>
 
+<style scoped>
+/* Tunable appearance: duration = how long the fade/zoom takes, start scale =
+   how small the tooltip begins (1.0 = no zoom, 0.9 = more zoom). No transform
+   remains after the animation, so the tooltip text stays as sharp as the rest
+   of the UI. */
+.hover-info-in {
+  --hover-info-duration: 200ms;
+  --hover-info-easing: cubic-bezier(0.2, 0, 0, 1);
+  --hover-info-start-scale: 0.5;
+  animation: hover-info-in var(--hover-info-duration) var(--hover-info-easing);
+}
+
+@keyframes hover-info-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--hover-info-start-scale));
+  }
+}
+</style>
+
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, type CSSProperties, type Component } from 'vue';
+import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, onMounted, type CSSProperties, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
@@ -511,6 +546,106 @@ function stopAnimatedImagePreview() {
   isAnimatedImagePreviewReady.value = false;
   showAnimatedImagePreview.value = false;
 }
+
+// --- Hover info tooltip (basic file info, issue #441) ---
+const HOVER_INFO_DELAY = 500;
+const showHoverInfo = ref(false);
+const hoverInfoEntering = ref(false);
+const hoverInfoStyle = ref<CSSProperties>({});
+let hoverInfoTimer: ReturnType<typeof setTimeout> | null = null;
+const tooltipRef = ref<HTMLElement | null>(null);
+
+const hoverInfoName = computed(() => String(props.file?.name || ''));
+const hoverInfoPath = computed(() => {
+  const path = String(props.file?.file_path || '');
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return slash > 0 ? path.slice(0, slash) : '';
+});
+const hoverInfoSize = computed(() => formatFileSize(getMediaItemSize(props.file)));
+const hoverInfoDate = computed(() => formatTimestamp(Number(props.file?.modified_at || 0), 'date_time'));
+
+async function updateHoverInfoPosition() {
+  // Render hidden first so the tooltip's real size can be measured before it
+  // is placed. Exact pixel coordinates are used instead of a CSS transform:
+  // transformed elements are rasterized on their own layer and the webview
+  // renders their text softer.
+  hoverInfoEntering.value = false;
+  hoverInfoStyle.value = { position: 'fixed', left: '0px', top: '0px', visibility: 'hidden' };
+  showHoverInfo.value = true;
+  await nextTick();
+  const el = containerRef.value;
+  const tip = tooltipRef.value;
+  if (!el || !tip) {
+    showHoverInfo.value = false;
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const width = tip.offsetWidth || 240;
+  const height = tip.offsetHeight || 96;
+  const left = Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 8), window.innerWidth - width - 8);
+  const belowTop = rect.bottom + 6;
+  const fitsBelow = belowTop + height <= window.innerHeight;
+  hoverInfoStyle.value = {
+    position: 'fixed',
+    left: `${left}px`,
+    top: `${fitsBelow ? belowTop : Math.max(8, rect.top - height - 6)}px`,
+    visibility: 'visible',
+  };
+  // Start the fade/zoom on the visible frame; the animation's transform is
+  // removed after it finishes, so text renders sharp once settled.
+  hoverInfoEntering.value = true;
+}
+
+function scheduleHoverInfo() {
+  if (!config.settings.grid.hoverInfoTooltip) return;
+  if (hoverInfoTimer || showHoverInfo.value) return;
+  hoverInfoTimer = setTimeout(() => {
+    hoverInfoTimer = null;
+    void updateHoverInfoPosition();
+  }, HOVER_INFO_DELAY);
+}
+
+function cancelHoverInfo() {
+  if (hoverInfoTimer) {
+    clearTimeout(hoverInfoTimer);
+    hoverInfoTimer = null;
+  }
+  showHoverInfo.value = false;
+  hoverInfoEntering.value = false;
+  hoverInfoStyle.value = {};
+}
+
+// A wheel scroll over the grid does not fire pointerleave; keep the tooltip pinned to its thumbnail.
+function onHoverInfoScroll() {
+  if (showHoverInfo.value || hoverInfoTimer) cancelHoverInfo();
+}
+
+const pointerInside = ref(false);
+
+function onThumbnailPointerEnter() {
+  pointerInside.value = true;
+  scheduleHoverInfo();
+}
+
+function onThumbnailPointerLeave() {
+  pointerInside.value = false;
+  cancelHoverInfo();
+}
+
+onMounted(() => window.addEventListener('scroll', onHoverInfoScroll, true));
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onHoverInfoScroll, true);
+  cancelHoverInfo();
+});
+
+watch(() => config.settings.grid.hoverInfoTooltip, (enabled) => {
+  if (!enabled) {
+    cancelHoverInfo();
+  } else if (pointerInside.value) {
+    // Re-enabled while hovering (e.g. via the H hotkey): show immediately, no dwell.
+    void updateHoverInfoPosition();
+  }
+});
 
 function handleDoubleClick(event: MouseEvent) {
   if (isGifFile.value) {

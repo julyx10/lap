@@ -1424,6 +1424,7 @@
         "Großzügig"
       ],
       "thumbnail_corners": "Miniaturansicht-Ecken",
+      "hover_info_tooltip": "Hover-Info-Tooltip",
       "thumbnail_corner_options": [
         "Dem Design folgen",
         "Eckig"

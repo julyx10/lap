@@ -5260,6 +5260,12 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     return;
   }
 
+  if (matchesShortcut('view.hoverInfoTooltip', event, shortcutPlatform)) {
+    event.preventDefault();
+    config.settings.grid.hoverInfoTooltip = !config.settings.grid.hoverInfoTooltip;
+    return;
+  }
+
   if (matchesShortcut('meta.favorite', event, shortcutPlatform)) {
     event.preventDefault();
     if (selectMode.value) {

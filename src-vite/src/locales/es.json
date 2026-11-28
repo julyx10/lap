@@ -1424,6 +1424,7 @@
         "Amplio"
       ],
       "thumbnail_corners": "Esquinas de miniaturas",
+      "hover_info_tooltip": "Tooltip de información al pasar el cursor",
       "thumbnail_corner_options": [
         "Seguir el tema",
         "Rectas"

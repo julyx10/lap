@@ -1424,6 +1424,7 @@
         "Amplo"
       ],
       "thumbnail_corners": "Cantos das miniaturas",
+      "hover_info_tooltip": "Dica de informação ao passar o mouse",
       "thumbnail_corner_options": [
         "Seguir o tema",
         "Quadrados"

@@ -1424,6 +1424,7 @@
         "Rộng"
       ],
       "thumbnail_corners": "Góc ảnh thu nhỏ",
+      "hover_info_tooltip": "Mục thông tin khi di chuột",
       "thumbnail_corner_options": [
         "Theo chủ đề",
         "Vuông"

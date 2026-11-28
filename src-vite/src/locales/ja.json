@@ -1424,6 +1424,7 @@
         "広め"
       ],
       "thumbnail_corners": "サムネイルの角",
+      "hover_info_tooltip": "ホバー情報ツールチップ",
       "thumbnail_corner_options": [
         "テーマに従う",
         "角丸なし"

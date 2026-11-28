@@ -1424,6 +1424,7 @@
         "寬鬆"
       ],
       "thumbnail_corners": "縮圖圓角",
+      "hover_info_tooltip": "懸停資訊提示",
       "thumbnail_corner_options": [
         "跟隨主題",
         "直角"

@@ -1424,6 +1424,7 @@
         "Ruim"
       ],
       "thumbnail_corners": "Hoeken van miniaturen",
+      "hover_info_tooltip": "Tooltip met informatie bij hoveren",
       "thumbnail_corner_options": [
         "Thema volgen",
         "Vierkant"
