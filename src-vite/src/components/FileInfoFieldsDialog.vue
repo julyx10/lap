@@ -1,18 +1,20 @@
 <template>
   <ModalDialog class="w-115" :title="$t('file_info.customize_fields')" position-key="file-info-fields" @cancel="emit('cancel')">
     <div class="overflow-y-auto max-h-[65vh] space-y-2 p-1 select-none">
-      <section aria-labelledby="info-fields-general-heading" class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5">
-        <h2 id="info-fields-general-heading" class="flex items-center font-bold uppercase text-xs tracking-widest text-base-content/30">{{ $t('file_info.general') }}</h2>
-        <label class="flex items-center justify-between gap-4 text-sm">
-          <span>{{ $t('file_info.field_preset') }}</span>
-          <select class="select select-bordered select-sm w-40 shrink-0" :value="preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
+      <section aria-labelledby="info-fields-general-heading" class="ui-section">
+        <div class="ui-section-header">
+          <span id="info-fields-general-heading" class="ui-section-title">{{ $t('file_info.general') }}</span>
+        </div>
+        <div class="ui-section-row">
+          <div class="flex flex-col gap-0.5 text-xs leading-5">{{ $t('file_info.field_preset') }}</div>
+          <select class="select select-bordered select-sm w-auto min-w-0 max-w-[65%]" :value="preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
             <option value="default">{{ $t('file_info.fields_default') }}</option>
             <option value="all">{{ $t('file_info.fields_all') }}</option>
             <option value="custom" disabled>{{ $t('file_info.fields_custom') }}</option>
           </select>
-        </label>
-        <label class="flex items-center justify-between gap-4 text-sm">
-          <span>{{ $t('file_info.hide_empty_fields') }}</span>
+        </div>
+        <label class="ui-section-row cursor-pointer">
+          <div class="flex flex-col gap-0.5 text-xs leading-5">{{ $t('file_info.hide_empty_fields') }}</div>
           <input v-model="config.infoPanel.hideEmptyFields" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
         </label>
       </section>
@@ -22,7 +24,7 @@
           <button
             v-if="group.key === 'cameraSettings'"
             type="button"
-            class="text-sm text-primary hover:underline cursor-pointer"
+            class="text-xs text-primary hover:underline cursor-pointer"
             @click="toggleVisibleCameraSettings"
           >
             {{ allVisibleCameraSettingsSelected ? $t('menu.select.none') : $t('menu.select.all') }}
@@ -33,7 +35,7 @@
             v-for="brand in cameraBrandFilterOptions"
             :key="brand.key"
             type="button"
-            class="px-2 py-0.5 rounded-full text-sm transition-colors cursor-pointer"
+            class="px-2 py-0.5 rounded-full text-xs transition-colors cursor-pointer"
             :class="selectedCameraBrand === brand.key
               ? 'bg-primary text-primary-content font-medium'
               : 'bg-base-content/10 text-base-content/70 hover:bg-base-content/15'"
@@ -43,8 +45,8 @@
           </button>
         </div>
         <div class="grid grid-cols-2 gap-x-3 gap-y-2">
-          <label v-for="field in visibleFieldsFor(group)" :key="field.key" class="flex items-center gap-2 text-sm">
-            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0"
+          <label v-for="field in visibleFieldsFor(group)" :key="field.key" class="flex items-center gap-2 text-xs">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-xs shrink-0"
               :checked="selected.includes(field.key)"
               @change="toggle(field.key, ($event.target as HTMLInputElement).checked)" />
             <span>{{ field.label === 'GPS' ? 'GPS' : $t(field.label) }}</span>

@@ -2,7 +2,7 @@
 
   <div class="sidebar-panel">
     <div class="sidebar-panel-header">
-      <div class="sidebar-header-tabs" role="tablist" :aria-label="props.titlebar">
+      <div class="sidebar-header-tabs flex-1" role="tablist" :aria-label="props.titlebar">
         <button
           v-for="tab in cameraTabs"
           :key="tab.value"

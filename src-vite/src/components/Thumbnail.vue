@@ -20,7 +20,7 @@
         : 'border-transparent',
       config.settings.grid.style === 0 && isSelected ? 'bg-base-100 hover:bg-base-100' : 'hover:bg-base-100/30 hover:text-base-content ',
     ]"
-    @click="(event: MouseEvent) => $emit('clicked', { shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey })"
+    @click="handleThumbnailClick"
     @dblclick="handleDoubleClick"
     @contextmenu="handleContextMenu"
         @pointerenter="onTooltipEnter(enter)"
@@ -31,7 +31,7 @@
       data-thumbnail-container
       :class="[
         thumbnailCornerClass,
-        'relative flex items-center justify-center overflow-hidden bg-base-200/70',
+        'relative flex items-center justify-center overflow-hidden bg-base-100/70',
       ]"
       :style="layoutStyle"
       @pointerenter="handlePointerEnter"
@@ -99,22 +99,22 @@
 
       <!-- Non-card hover treatment: bottom gradient instead of scaling the media. -->
       <div
-        v-if="showHoverOverlay"
-        class="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-1/2 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
+        v-if="config.settings.grid.style !== 0"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-5 h-1/2 bg-linear-to-t from-black/45 via-black/15 to-transparent transition-opacity duration-200 ease-out"
+        :class="showHoverOverlay ? 'opacity-100' : 'opacity-0'"
+        aria-hidden="true"
       ></div>
 
       <!-- Quick preview entry while selecting; unavailable/cloud-only files keep their warning. -->
-      <button
-        v-if="showPreviewButton"
-        type="button"
-        class="absolute right-0.5 bottom-0.5 z-30 flex size-6 cursor-pointer items-center justify-center rounded-full bg-base-100/80 text-base-content shadow-sm transition-colors hover:bg-base-100"
+      <IconZoomIn
+        class="absolute right-0.5 bottom-0.5 z-30 size-6 cursor-pointer rounded-full bg-base-100/30 p-0.5 text-base-content/70 shadow-sm transition-opacity duration-150 ease-out hover:bg-base-100/70 hover:text-base-content"
+        :class="showPreviewButton ? 'opacity-100' : 'pointer-events-none opacity-0'"
         :title="t('file_info.preview')"
         :aria-label="t('file_info.preview')"
+        role="button"
         @click.stop="$emit('preview')"
         @dblclick.stop
-      >
-        <IconZoomIn class="size-4" />
-      </button>
+      />
 
       <div v-if="originalUnavailable" class="pointer-events-none absolute right-0.5 bottom-0.5 z-20 thumb-badge" :aria-label="t('offline.original_unavailable')">
         <IconExclamation class="h-3.5 w-3.5 shrink-0 text-warning/70" />
@@ -237,14 +237,12 @@
       <span 
         class="w-full text-sm leading-5 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.primaryLineHeight / 16}rem` }"
-        :title="getGridLabelTooltip(file, config.settings.grid.labelPrimary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelPrimary) }}
       </span>
       <span 
         class="w-full text-xs leading-4 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.secondaryLineHeight / 16}rem` }"
-        :title="getGridLabelTooltip(file, config.settings.grid.labelSecondary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelSecondary) }}
       </span>
@@ -255,13 +253,12 @@
 
     <template #content>
       <div class="text-xs leading-5 font-medium whitespace-nowrap">{{ hoverInfoName }}</div>
-      <div v-if="hoverInfoPathItems.length" class="max-w-[32ch]">
-        <Breadcrumb :items="hoverInfoPathItems" :disabled="true" size="small" />
+      <div v-if="hoverInfoPathText" class="max-w-[32ch] truncate text-xs leading-5 text-base-content/70">
+        {{ hoverInfoPathText }}
       </div>
       <div v-if="hoverInfoMeta" class="text-xs leading-5 text-base-content/70 whitespace-normal wrap-break-word">{{ hoverInfoMeta }}</div>
-      <div v-if="hoverInfoTaken" class="mt-1 flex items-center gap-1 text-xs leading-5 text-base-content/70">
-        <span>{{ $t('file_info.taken_at') }}</span>
-        <span class="tabular-nums">{{ hoverInfoTaken }}</span>
+      <div v-if="hoverInfoTaken" class="text-xs leading-5 text-base-content/70">
+        {{ $t('file_info.taken_at') }} <span class="tabular-nums">{{ hoverInfoTaken }}</span>
       </div>
       <div v-if="hoverInfoCamera" class="text-xs leading-5 text-base-content/70 whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoCamera }}</div>
       <div v-if="hoverInfoExposure" class="text-xs leading-5 text-base-content/70 whitespace-normal wrap-break-word">{{ hoverInfoExposure }}</div>
@@ -284,7 +281,6 @@ import { THUMBNAIL_BADGE } from '@/common/constants';
 import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation } from '@/common/utils';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
-import Breadcrumb from '@/components/Breadcrumb.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
 import { isOriginalUnavailable } from '@/common/availability';
@@ -395,13 +391,15 @@ const selectedScale = computed(() =>
   isMultiSelected.value && config.settings.grid.style !== 0 ? 0.9 : 1,
 );
 const showHoverOverlay = computed(() =>
-  isHovered.value && !isMultiSelected.value && config.settings.grid.style !== 0,
+  isHovered.value && config.settings.grid.style !== 0,
 );
-const showPreviewButton = computed(() =>
+const canPreviewFromThumbnail = computed(() =>
   props.selectMode
-  && isHovered.value
   && !originalUnavailable.value
   && !props.file?.cloud_only,
+);
+const showPreviewButton = computed(() =>
+  canPreviewFromThumbnail.value && isHovered.value,
 );
 // Pair previews can have a different crop than the RAW dimensions used by layout.
 const fitRawPairPreview = computed(() => isGeometryGridStyle.value && isRawJpegPair.value
@@ -605,6 +603,9 @@ const hoverInfoPathItems = computed(() => {
   if (!parent || !albumPath.value) return [];
   return buildFolderBreadcrumbs(parent, albumPath.value);
 });
+const hoverInfoPathText = computed(() =>
+  hoverInfoPathItems.value.map(item => item.label).join('>'),
+);
 const hoverInfoSize = computed(() => formatFileSize(getMediaItemSize(props.file)));
 const hoverInfoDimension = computed(() => formatDimensionText(props.file?.width, props.file?.height));
 const hoverInfoType = computed(() => getThumbnailFormatLabel(props.file));
@@ -638,7 +639,23 @@ function onTooltipEnter(enter: () => void) {
   void loadHoverInfoAlbumPath();
 }
 
+function emitThumbnailClick(event: MouseEvent) {
+  emit('clicked', {
+    shiftKey: event.shiftKey,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+  });
+}
+
+function handleThumbnailClick(event: MouseEvent) {
+  // Keep selection instantaneous. For a double-click, ignore the second click
+  // and let handleDoubleClick suppress preview in selection mode.
+  if (props.selectMode && event.detail > 1) return;
+  emitThumbnailClick(event);
+}
+
 function handleDoubleClick(event: MouseEvent) {
+  if (props.selectMode) return;
   if (isGifFile.value) {
     // The hover preview and viewer must not share an animated GIF resource.
     // Tear down the thumbnail image first, then give the viewer a fresh asset
@@ -756,12 +773,6 @@ const getGridLabelText = (file: any, option: number) => {
     case 8: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
     default: return '';
   }
-};
-
-const getGridLabelTooltip = (file: any, option: number) => {
-  if (option === 1) return file.name;
-  const text = getGridLabelText(file, option);
-  return text === ' ' ? '' : text;
 };
 
 type ThumbnailBadge = {

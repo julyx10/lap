@@ -1635,12 +1635,13 @@
       "title": "Geavanceerd",
       "external_app": {
         "manage_external_apps": "Externe apps beheren",
-        "external_image_editor": "Foto openen in",
+        "external_image_editor": "Afbeelding openen in",
         "external_video_app": "Video openen in",
-        "external_app_not_selected": "Geen app gekozen",
-        "choose_app": "Kiezen",
-        "clear_app": "Wissen",
-        "default_app": "Standaard"
+        "no_apps_added": "Nog geen apps toegevoegd",
+        "add_app": "App toevoegen",
+        "remove_app": "Verwijderen",
+        "default_app": "Standaard",
+        "set_default": "Als standaard instellen"
       },
       "section_diagnostics": "Diagnose",
       "debug_mode": "Debugmodus",

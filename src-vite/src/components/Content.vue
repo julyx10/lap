@@ -454,6 +454,7 @@
             v-else-if="renderedRightPanelContent === 'selection'"
             :file-count="fileList.length"
             :selected-files="selectionPreviewFiles"
+            :active-file-id="selectionPreviewActiveFileId"
             @preview-capacity="selectionPreviewCapacity = $event"
             :selected-count="selectedCount"
             :originals-unavailable="selectionHasUnavailable"
@@ -1053,6 +1054,9 @@ const selectedFileIds = markRaw(new Set<number>());
 const selectionVersion = ref(0);
 const selectedFilesVersion = ref(0);
 const selectionPreviewFiles = ref<any[]>([]);
+const selectionPreviewActiveFileId = computed(() =>
+  Number(fileList.value[selectedItemIndex.value]?.id || 0),
+);
 const selectionPreviewCapacity = ref(4);
 
 let selectionPreviewRequestId = 0;
@@ -8346,7 +8350,11 @@ async function getImageSearchFileList(
     if (result) {
       clearSelectionForFileListUpdate();
       resetGroupingState();
-      fileList.value = preserveLoadedThumbnails(result.filter(passesAlbumFilters)
+      const searchMatches = result.filter(passesAlbumFilters);
+      // Semantic search does not go through browserQuery(); give the Filter
+      // panel a denominator even when no toolbar search is active.
+      searchBrowserFilterBaseline.value = searchMatches.length;
+      fileList.value = preserveLoadedThumbnails(searchMatches
         .filter((file: any) => !activeFavoritesOnly.value || file.is_favorite));
       contentCountIsAuthoritative.value = true;
       currentSearchFileIds.value = fileList.value

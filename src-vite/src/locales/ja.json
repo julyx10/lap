@@ -1635,12 +1635,13 @@
       "title": "詳細",
       "external_app": {
         "manage_external_apps": "外部アプリを管理",
-        "external_image_editor": "写真を次で開く",
+        "external_image_editor": "画像を次で開く",
         "external_video_app": "動画を開くアプリ",
-        "external_app_not_selected": "アプリが選択されていません",
-        "choose_app": "選択",
-        "clear_app": "クリア",
-        "default_app": "デフォルト"
+        "no_apps_added": "アプリはまだ追加されていません",
+        "add_app": "アプリを追加",
+        "remove_app": "削除",
+        "default_app": "デフォルト",
+        "set_default": "デフォルトに設定"
       },
       "section_diagnostics": "診断",
       "debug_mode": "デバッグモード",

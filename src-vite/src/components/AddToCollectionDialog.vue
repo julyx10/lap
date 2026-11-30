@@ -44,7 +44,7 @@
           v-for="collection in visibleCollections"
           :key="collection.id"
           :ref="element => setCollectionRowRef(Number(collection.id), element)"
-          class="group w-full p-2 flex items-center gap-1 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
+          class="group flex h-9 w-full items-center gap-1 rounded-box p-2 text-left cursor-pointer transition-colors hover:bg-base-content/5"
           :class="isSelected(collection.id) ? 'text-primary' : ''"
           tabindex="0"
           @click="toggle(collection.id)"

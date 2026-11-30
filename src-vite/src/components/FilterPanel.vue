@@ -3,13 +3,13 @@
     <TButton :tooltip="disabled ? tr('disabled') : filterTooltip">
       <button
         ref="trigger"
-        class="inline-flex h-8 items-center justify-center rounded-box border px-2 text-sm outline-none"
+        class="inline-flex h-8 items-center justify-center rounded-box border px-2 text-sm outline-none border-transparent transition-all duration-200"
         :class="[
           disabled
-            ? 'border-0! border-transparent text-base-content/30 cursor-default'
+            ? 'border-0! text-base-content/30 cursor-default'
             : count > 0
-              ? 'border-transparent bg-base-100 hover:bg-base-100 text-primary! cursor-pointer'
-              : 'border-transparent text-base-content/70 hover:text-base-content hover:bg-base-100/30 cursor-pointer',
+              ? 'mx-1 bg-base-100 hover:bg-base-100 text-primary! cursor-pointer'
+              : 'text-base-content/70 hover:text-base-content hover:bg-base-100/30 cursor-pointer',
         ]"
         :disabled="disabled"
         :aria-expanded="open"

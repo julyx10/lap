@@ -692,27 +692,28 @@ export function shortenFilename(fileName: string, maxLength = 16): string {
     return fileName;
   }
 
+  const ellipsis = '…';
   const extIndex = fileName.lastIndexOf('.');
   const hasExt = extIndex !== -1;
 
   if (!hasExt) {
-    const keep = maxLength - 3;
+    const keep = maxLength - ellipsis.length;
     const front = Math.ceil(keep / 2);
     const back = Math.floor(keep / 2);
-    return fileName.substring(0, front) + '...' + fileName.substring(fileName.length - back);
+    return fileName.substring(0, front) + ellipsis + fileName.substring(fileName.length - back);
   }
 
   const name = fileName.substring(0, extIndex);
   const ext = fileName.substring(extIndex);
 
-  const keep = maxLength - ext.length - 3;
+  const keep = maxLength - ext.length - ellipsis.length;
   if (keep <= 0) {
-    return fileName.substring(0, maxLength - 3) + '...';
+    return fileName.substring(0, maxLength - ellipsis.length) + ellipsis;
   }
 
   const front = Math.ceil(keep / 2);
   const back = Math.floor(keep / 2);
-  return name.substring(0, front) + '...' + name.substring(name.length - back) + ext;
+  return name.substring(0, front) + ellipsis + name.substring(name.length - back) + ext;
 }
 
 // validate the file or folder name

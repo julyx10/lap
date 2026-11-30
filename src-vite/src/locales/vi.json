@@ -1635,12 +1635,13 @@
       "title": "Nâng cao",
       "external_app": {
         "manage_external_apps": "Quản lý ứng dụng bên ngoài",
-        "external_image_editor": "Mở ảnh bằng",
+        "external_image_editor": "Mở hình ảnh bằng",
         "external_video_app": "Mở video bằng",
-        "external_app_not_selected": "Chưa chọn ứng dụng",
-        "choose_app": "Chọn",
-        "clear_app": "Xóa",
-        "default_app": "Mặc định"
+        "no_apps_added": "Chưa có ứng dụng nào được thêm",
+        "add_app": "Thêm ứng dụng",
+        "remove_app": "Xóa",
+        "default_app": "Mặc định",
+        "set_default": "Đặt làm mặc định"
       },
       "section_diagnostics": "Chẩn đoán",
       "debug_mode": "Chế độ gỡ lỗi",

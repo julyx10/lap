@@ -1635,12 +1635,13 @@
       "title": "進階",
       "external_app": {
         "manage_external_apps": "管理外部應用程式",
-        "external_image_editor": "開啟相片於",
+        "external_image_editor": "開啟圖片於",
         "external_video_app": "開啟影片於",
-        "external_app_not_selected": "未選擇應用程式",
-        "choose_app": "選擇",
-        "clear_app": "清除",
-        "default_app": "預設"
+        "no_apps_added": "尚未新增應用",
+        "add_app": "新增應用",
+        "remove_app": "移除",
+        "default_app": "預設",
+        "set_default": "設為預設"
       },
       "section_diagnostics": "診斷",
       "debug_mode": "除錯模式",

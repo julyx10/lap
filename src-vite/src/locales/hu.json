@@ -1635,12 +1635,13 @@
       "title": "Speciális",
       "external_app": {
         "manage_external_apps": "Külső alkalmazások kezelése",
-        "external_image_editor": "Fotó megnyitása ezzel",
+        "external_image_editor": "Kép megnyitása ezzel",
         "external_video_app": "Videó megnyitása ezzel",
-        "external_app_not_selected": "Nincs kijelölt alkalmazás",
-        "choose_app": "Kiválasztás",
-        "clear_app": "Törlés",
-        "default_app": "Alapértelmezett"
+        "no_apps_added": "Még nincsenek hozzáadott alkalmazások",
+        "add_app": "Alkalmazás hozzáadása",
+        "remove_app": "Eltávolítás",
+        "default_app": "Alapértelmezett",
+        "set_default": "Beállítás alapértelmezettként"
       },
       "section_diagnostics": "Diagnosztika",
       "debug_mode": "Hibakeresési mód",

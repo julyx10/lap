@@ -1635,12 +1635,13 @@
       "title": "Zaawansowane",
       "external_app": {
         "manage_external_apps": "Zarządzaj aplikacjami zewnętrznymi",
-        "external_image_editor": "Otwieraj zdjęcia w",
+        "external_image_editor": "Otwieraj obrazy w",
         "external_video_app": "Otwieraj filmy w",
-        "external_app_not_selected": "Nie wybrano aplikacji",
-        "choose_app": "Wybierz",
-        "clear_app": "Wyczyść",
-        "default_app": "Domyślna"
+        "no_apps_added": "Nie dodano jeszcze aplikacji",
+        "add_app": "Dodaj aplikację",
+        "remove_app": "Usuń",
+        "default_app": "Domyślna",
+        "set_default": "Ustaw jako domyślną"
       },
       "section_diagnostics": "Diagnostyka",
       "debug_mode": "Tryb debugowania",

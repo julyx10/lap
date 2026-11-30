@@ -65,6 +65,12 @@ const emit = defineEmits(['cancel']);
 
 const modalDialogRef = ref<HTMLDivElement | null>(null);
 const visible = ref(false);
+let resizeObserver: ResizeObserver | null = null;
+let sizeAnimation: Animation | null = null;
+let lastDialogWidth = 0;
+let lastDialogHeight = 0;
+let sizeAnimationReady = false;
+let sizeAnimationReadyTimer: ReturnType<typeof setTimeout> | null = null;
 onMounted(() => { visible.value = true; });
 
 let previousFocus: HTMLElement | null = null;
@@ -175,6 +181,53 @@ const savePosition = () => {
   }
 };
 
+function observeDialogSize() {
+  const dialog = modalDialogRef.value;
+  if (!dialog) return;
+  lastDialogWidth = dialog.offsetWidth;
+  lastDialogHeight = dialog.offsetHeight;
+  sizeAnimationReady = false;
+  sizeAnimationReadyTimer = setTimeout(() => {
+    sizeAnimationReady = true;
+    sizeAnimationReadyTimer = null;
+  }, 300);
+  resizeObserver = new ResizeObserver(([entry]) => {
+    const target = entry.target as HTMLElement;
+    if (sizeAnimation) return;
+    const width = target.offsetWidth;
+    const height = target.offsetHeight;
+    if (!sizeAnimationReady) {
+      // Ignore initial layout/content settling during the dialog's open transition.
+      lastDialogWidth = width;
+      lastDialogHeight = height;
+      return;
+    }
+    if (!lastDialogWidth || !lastDialogHeight || (width === lastDialogWidth && height === lastDialogHeight)) return;
+    const fromWidth = lastDialogWidth;
+    const fromHeight = lastDialogHeight;
+    lastDialogWidth = width;
+    lastDialogHeight = height;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Keep the top-left anchor fixed: dialogs with tabs should not shift their
+    // header while the body grows or shrinks.
+    sizeAnimation = target.animate(
+      [
+        { width: `${fromWidth}px`, height: `${fromHeight}px` },
+        { width: `${width}px`, height: `${height}px` },
+      ],
+      { duration: 180, easing: 'ease-out' },
+    );
+    sizeAnimation.onfinish = () => {
+      sizeAnimation = null;
+      if (modalDialogRef.value) {
+        lastDialogWidth = modalDialogRef.value.offsetWidth;
+        lastDialogHeight = modalDialogRef.value.offsetHeight;
+      }
+    };
+  });
+  resizeObserver.observe(dialog);
+}
+
 onMounted(() => {
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   window.addEventListener('resize', clampPosition);
@@ -190,11 +243,20 @@ onMounted(() => {
       clampPosition();
     }
     positionReady = true;
+    observeDialogSize();
   });
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', clampPosition);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (sizeAnimationReadyTimer) {
+    clearTimeout(sizeAnimationReadyTimer);
+    sizeAnimationReadyTimer = null;
+  }
+  sizeAnimation?.cancel();
+  sizeAnimation = null;
 
   // In case component is unmounted while dragging
   if (isDragging.value) {
@@ -247,7 +309,7 @@ const clickCancel = () => {
 }
 .modal-enter-active .modal-dialog,
 .modal-leave-active .modal-dialog {
-  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+  transition: opacity 0.2s ease-out;
 }
 
 .modal-enter-from,
@@ -257,6 +319,5 @@ const clickCancel = () => {
 .modal-enter-from .modal-dialog,
 .modal-leave-to .modal-dialog {
   opacity: 0;
-  transform: translateY(4px);
 }
 </style>

@@ -53,8 +53,12 @@
               <div
                 v-for="file in visibleSelectedFiles"
                 :key="file.id"
-                class="group/thumb relative h-20 min-w-0 cursor-pointer overflow-hidden rounded-box border border-base-content/5"
+                class="group/thumb relative h-20 min-w-0 cursor-pointer overflow-hidden rounded-box border"
+                :class="Number(file.id) === activeFileId
+                  ? 'border-primary ring-2 ring-primary ring-inset'
+                  : 'border-base-content/5'"
                 :title="file.name || file.file_path"
+                :aria-current="Number(file.id) === activeFileId ? 'true' : undefined"
                 @click="$emit('focusFile', file.id)"
               >
                 <img
@@ -240,6 +244,10 @@ const props = defineProps({
   clipboardUnavailable: { type: Boolean, default: false },
   originalsUnavailable: { type: Boolean, default: false },
   selectedCount: {
+    type: Number,
+    default: 0,
+  },
+  activeFileId: {
     type: Number,
     default: 0,
   },

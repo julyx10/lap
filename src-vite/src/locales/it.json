@@ -1635,12 +1635,13 @@
       "title": "Avanzate",
       "external_app": {
         "manage_external_apps": "Gestisci app esterne",
-        "external_image_editor": "Apri foto in",
+        "external_image_editor": "Apri immagine in",
         "external_video_app": "Apri video in",
-        "external_app_not_selected": "Nessuna app selezionata",
-        "choose_app": "Scegli",
-        "clear_app": "Cancella",
-        "default_app": "Predefinita"
+        "no_apps_added": "Nessuna app aggiunta",
+        "add_app": "Aggiungi app",
+        "remove_app": "Rimuovi",
+        "default_app": "Predefinita",
+        "set_default": "Imposta come predefinita"
       },
       "section_diagnostics": "Diagnostica",
       "debug_mode": "Modalità debug",

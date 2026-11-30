@@ -96,17 +96,12 @@
           <p v-if="noEligibleSimilarPhotos" class="mb-2 text-center text-sm text-base-content/60" role="status">
             {{ $t('info_panel.dedup.similar.no_eligible_photos') }}
           </p>
-          <section class="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-box border border-base-content/10 bg-base-100/40 px-3 py-2" :aria-label="$t('info_panel.dedup.tabs.similar')">
-            <div class="min-w-0">
-              <div class="text-xs font-bold uppercase tracking-widest text-base-content/30">
-                {{ $t('info_panel.dedup.similar.results') }}
-              </div>
-              <div class="text-xs text-base-content/60">
-                {{ $t('info_panel.dedup.similar_items_summary', {
-                  count: similarPhotoCount.toLocaleString(),
-                  size: formatFileSize(similarPhotoBytes),
-                }) }}
-              </div>
+          <section class="mb-2 flex shrink-0 items-center rounded-box border border-base-content/10 bg-base-100/40 px-3 py-2" :aria-label="$t('info_panel.dedup.tabs.similar')">
+            <div class="flex h-8 items-center text-sm text-base-content/70">
+              {{ $t('info_panel.dedup.similar_items_summary', {
+                count: similarPhotoCount.toLocaleString(),
+                size: formatFileSize(similarPhotoBytes),
+              }) }}
             </div>
           </section>
           <div ref="similarSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
@@ -123,12 +118,14 @@
                 </span>
               </div>
             <div ref="similarGroupsScrollRef" class="min-h-0 flex-1 overflow-y-auto py-1" @scroll="loadMoreSimilarGroups">
-            <div class="mx-2 grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
+            <div ref="similarGroupsGridRef" class="mx-2 grid gap-2" :style="{ gridTemplateColumns: `repeat(${similarThumbnailColumns}, 5rem)` }">
               <button
                 v-for="group in visibleSimilarGroups"
                 :key="group.id"
-                class="group/thumb relative h-20 min-w-0 overflow-hidden rounded-box cursor-pointer"
-                :class="selectedSimilarGroupId === group.id ? 'ring-2 ring-primary' : ''"
+                class="group/thumb relative h-20 min-w-0 overflow-hidden rounded-box border cursor-pointer"
+                :class="selectedSimilarGroupId === group.id
+                  ? 'border-primary ring-2 ring-primary ring-inset'
+                  : 'border-base-content/5'"
                 :data-similar-group-id="group.id"
                 @click="selectSimilarGroup(group)"
               >
@@ -210,7 +207,7 @@
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1 text-xs font-semibold text-base-content/70">
-                      <span class="truncate">{{ item.file?.name }}</span>
+                      <span class="truncate" :title="item.file?.name">{{ item.file?.name }}</span>
                       <span
                         v-if="dedupPairBadge(item)"
                         class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/60"
@@ -319,16 +316,11 @@
 
       <div v-else class="flex min-h-0 flex-1 flex-col">
         <section class="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-box border border-base-content/10 bg-base-100/40 px-3 py-2" aria-label="Bulk duplicate actions">
-          <div class="min-w-0">
-            <div class="text-xs font-bold uppercase tracking-widest text-base-content/30">
-              {{ $t('info_panel.dedup.reclaimable_size') }}
-            </div>
-            <div class="text-xs text-base-content/60">
-              {{ $t('info_panel.dedup.removable_copies_summary', {
-                count: totalDuplicateFileCount.toLocaleString(),
-                size: formatFileSize(totalReclaimableBytes),
-              }) }}
-            </div>
+          <div class="text-sm text-base-content/70">
+            {{ $t('info_panel.dedup.removable_copies_summary', {
+              count: totalDuplicateFileCount.toLocaleString(),
+              size: formatFileSize(totalReclaimableBytes),
+            }) }}
           </div>
           <PanelActionButton
             class="ml-auto"
@@ -361,13 +353,15 @@
             class="min-h-0 flex-1 overflow-y-auto py-1"
             @scroll="loadMoreDuplicateThumbnails"
           >
-            <div class="mx-2 grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
+            <div ref="duplicateGroupsGridRef" class="mx-2 grid gap-2" :style="{ gridTemplateColumns: `repeat(${duplicateThumbnailColumns}, 5rem)` }">
               <button
               v-for="group in visibleDuplicateGroups"
               :key="group.id"
               :data-duplicate-group-id="group.id"
-              class="group/thumb relative h-20 min-w-0 overflow-hidden rounded-box cursor-pointer"
-                :class="selectedGroupId === group.id ? 'ring-2 ring-primary' : ''"
+              class="group/thumb relative h-20 min-w-0 overflow-hidden rounded-box border cursor-pointer"
+                :class="selectedGroupId === group.id
+                  ? 'border-primary ring-2 ring-primary ring-inset'
+                  : 'border-base-content/5'"
                 @click="selectDuplicateGroup(group)"
               >
                 <img
@@ -385,15 +379,6 @@
                   class="absolute right-0.5 top-0.5 thumb-badge"
                 >
                   {{ dedupPairBadge(group.keepItem) }}
-                </div>
-                <div
-                  class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent px-1.5 pb-1 pt-4 text-left text-xs leading-tight text-white/90 opacity-0 transition-opacity group-hover/thumb:opacity-100"
-                  :class="{ 'opacity-100': selectedGroupId === group.id }"
-                >
-                  <div>{{ formatFileSize(group.keepItem ? getMediaItemSize(group.keepItem.file) : group.file_size) }}</div>
-                  <div v-if="group.keepItem?.file?.width && group.keepItem?.file?.height" class="text-white/70">
-                    {{ group.keepItem.file.width }} x {{ group.keepItem.file.height }}
-                  </div>
                 </div>
               </button>
             </div>
@@ -471,7 +456,7 @@
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1 text-xs font-semibold text-base-content/70">
-                    <span class="truncate">{{ item.file?.name }}</span>
+                    <span class="truncate" :title="item.file?.name">{{ item.file?.name }}</span>
                     <span
                       v-if="dedupPairBadge(item)"
                       class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/60"
@@ -526,7 +511,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onUnmounted, nextTick, PropType } from 'vue';
+import { computed, ref, watch, watchEffect, onMounted, onUnmounted, nextTick, PropType } from 'vue';
 import { listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import {
@@ -686,6 +671,10 @@ const isPollingDedupStatus = ref(false);
 const loadedDuplicateGroupCount = ref(DEDUP_THUMBNAIL_PAGE_SIZE);
 const duplicateGroupsScrollRef = ref<HTMLElement | null>(null);
 const similarGroupsScrollRef = ref<HTMLElement | null>(null);
+const duplicateGroupsGridRef = ref<HTMLElement | null>(null);
+const similarGroupsGridRef = ref<HTMLElement | null>(null);
+const duplicateThumbnailColumns = ref(1);
+const similarThumbnailColumns = ref(1);
 const dedupSplitPaneRef = ref<HTMLElement | null>(null);
 const similarSplitPaneRef = ref<HTMLElement | null>(null);
 const isDraggingDuplicateSplitter = ref(false);
@@ -1794,6 +1783,25 @@ watch(selectedGroupId, async (groupId, prevGroupId) => {
 watch(selectedSimilarGroupId, async (groupId, prevGroupId) => {
   if (!groupId || groupId === prevGroupId) return;
   await hydrateSimilarThumbnails(similarGroups.value, groupId);
+});
+
+
+watchEffect((onCleanup) => {
+  const observers: ResizeObserver[] = [];
+  const observe = (element: HTMLElement | null, columns: typeof similarThumbnailColumns) => {
+    if (!element) return;
+    const update = () => {
+      // 5rem thumbnail + 0.5rem gap; keep a fixed size and only change columns.
+      columns.value = Math.max(1, Math.floor((element.clientWidth + 8) / 88));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    observers.push(observer);
+  };
+  observe(similarGroupsGridRef.value, similarThumbnailColumns);
+  observe(duplicateGroupsGridRef.value, duplicateThumbnailColumns);
+  onCleanup(() => observers.forEach(observer => observer.disconnect()));
 });
 
 onMounted(async () => {

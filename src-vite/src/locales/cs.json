@@ -1635,12 +1635,13 @@
       "title": "Pokročilé",
       "external_app": {
         "manage_external_apps": "Spravovat externí aplikace",
-        "external_image_editor": "Otevřít fotografii v",
+        "external_image_editor": "Otevřít obrázek v",
         "external_video_app": "Otevřít video v",
-        "external_app_not_selected": "Není vybrána žádná aplikace",
-        "choose_app": "Vybrat",
-        "clear_app": "Vyprázdnit",
-        "default_app": "Výchozí"
+        "no_apps_added": "Zatím nebyly přidány žádné aplikace",
+        "add_app": "Přidat aplikaci",
+        "remove_app": "Odebrat",
+        "default_app": "Výchozí",
+        "set_default": "Nastavit jako výchozí"
       },
       "section_diagnostics": "Diagnostika",
       "debug_mode": "Režim ladění",

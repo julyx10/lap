@@ -1635,12 +1635,13 @@
       "title": "Erweitert",
       "external_app": {
         "manage_external_apps": "Externe Apps verwalten",
-        "external_image_editor": "Foto öffnen mit",
+        "external_image_editor": "Bild öffnen mit",
         "external_video_app": "Video öffnen mit",
-        "external_app_not_selected": "Keine App ausgewählt",
-        "choose_app": "Auswählen",
-        "clear_app": "Zurücksetzen",
-        "default_app": "Standard"
+        "no_apps_added": "Noch keine Apps hinzugefügt",
+        "add_app": "App hinzufügen",
+        "remove_app": "Entfernen",
+        "default_app": "Standard",
+        "set_default": "Als Standard festlegen"
       },
       "section_diagnostics": "Diagnose",
       "debug_mode": "Debug-Modus",

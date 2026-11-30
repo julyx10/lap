@@ -27,7 +27,7 @@
     <div
       v-else
       ref="inputBox"
-      class="flex items-center shrink-0 h-8 w-56 rounded-box transition-colors bg-base-100/40 px-2 gap-2"
+      class="flex items-center shrink-0 h-8 w-full min-w-0 rounded-box transition-colors bg-base-100/40 px-2 gap-2"
       :class="
         isSearchFocused || draft || modelValue
           ? 'border-2 border-primary'

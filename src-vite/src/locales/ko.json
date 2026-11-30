@@ -1635,12 +1635,13 @@
       "title": "고급",
       "external_app": {
         "manage_external_apps": "외부 앱 관리",
-        "external_image_editor": "사진을 다음으로 열기",
+        "external_image_editor": "이미지를 다음으로 열기",
         "external_video_app": "동영상 열기 앱",
-        "external_app_not_selected": "선택된 앱이 없습니다",
-        "choose_app": "선택",
-        "clear_app": "지우기",
-        "default_app": "기본값"
+        "no_apps_added": "아직 추가된 앱이 없습니다",
+        "add_app": "앱 추가",
+        "remove_app": "제거",
+        "default_app": "기본값",
+        "set_default": "기본값으로 설정"
       },
       "section_diagnostics": "진단",
       "debug_mode": "디버그 모드",

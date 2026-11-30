@@ -1635,12 +1635,13 @@
       "title": "高级",
       "external_app": {
         "manage_external_apps": "管理外部应用",
-        "external_image_editor": "使用以下应用打开照片",
+        "external_image_editor": "使用以下应用打开图片",
         "external_video_app": "使用以下应用打开视频",
-        "external_app_not_selected": "未选择应用",
-        "choose_app": "选择",
-        "clear_app": "清空",
-        "default_app": "默认"
+        "no_apps_added": "尚未添加应用",
+        "add_app": "添加应用",
+        "remove_app": "移除",
+        "default_app": "默认",
+        "set_default": "设为默认"
       },
       "section_diagnostics": "诊断",
       "debug_mode": "调试模式",

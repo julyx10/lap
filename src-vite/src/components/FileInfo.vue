@@ -348,6 +348,7 @@
             <Breadcrumb
               :icon="IconFolder"
               :items="generalFolderBreadcrumbs"
+              size="small"
               @navigate="(path: string) => emit('navigateFolder', path)"
             />
             </template>

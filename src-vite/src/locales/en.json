@@ -1635,12 +1635,13 @@
       "title": "Advanced",
       "external_app": {
         "manage_external_apps": "Manage external apps",
-        "external_image_editor": "Open photo in",
+        "external_image_editor": "Open image in",
         "external_video_app": "Open video in",
-        "external_app_not_selected": "No app selected",
-        "choose_app": "Choose",
-        "clear_app": "Clear",
-        "default_app": "Default"
+        "no_apps_added": "No apps added yet",
+        "add_app": "Add app",
+        "remove_app": "Remove",
+        "default_app": "Default",
+        "set_default": "Set as default"
       },
       "section_diagnostics": "Diagnostics",
       "debug_mode": "Debug mode",

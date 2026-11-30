@@ -1,43 +1,79 @@
 <template>
-  <ModalDialog class="w-120" :title="$t('settings.advanced.external_app.manage_external_apps')" @cancel="close">
-    <div class="space-y-4">
-      <section v-for="group in externalAppGroups" :key="group.kind" class="space-y-2">
-        <div class="flex items-center justify-between gap-3">
-          <span class="text-xs uppercase tracking-widest font-bold text-base-content/30">{{ group.label }}</span>
-          <TButton
-            :icon="IconAdd"
-            :buttonSize="'small'"
-            :tooltip="$t('settings.advanced.external_app.choose_app')"
-            :disabled="group.apps.length >= MAX_EXTERNAL_APPS"
-            @click="selectExternalApp(group.kind)"
-          />
-        </div>
+  <ModalDialog class="w-120 select-none" :title="$t('settings.advanced.external_app.manage_external_apps')" @cancel="close">
+    <template #title-actions>
+      <button
+        type="button"
+        class="t-button-default btn-outline gap-1.5"
+        :disabled="activeGroup.apps.length >= MAX_EXTERNAL_APPS"
+        @click="selectExternalApp(activeTab)"
+      >
+        <IconAdd class="w-4 h-4" aria-hidden="true" />
+        {{ $t('settings.advanced.external_app.add_app') }}
+      </button>
+    </template>
+    <div class="flex flex-col gap-3">
+      <div role="tablist" class="sidebar-header-tabs min-w-0" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
+        <button
+          v-for="group in externalAppGroups"
+          :key="group.kind"
+          type="button"
+          role="tab"
+          class="sidebar-header-tab cursor-pointer"
+          :class="{ 'tab-active': activeTab === group.kind }"
+          :aria-selected="activeTab === group.kind"
+          @click="activeTab = group.kind"
+        >
+          {{ group.label }}
+        </button>
+      </div>
 
-        <div v-if="group.apps.length" class="space-y-1 rounded-box p-1 bg-base-100/30 border border-base-content/5">
-          <div v-for="app in group.apps" :key="app.id" :title="app.path" class="flex items-center gap-2 px-2 py-1.5 rounded-box hover:bg-base-100/10">
-            <div class="min-w-0 flex-1 truncate text-sm">{{ app.name || app.path }}</div>
-            <label class="flex items-center gap-1.5 shrink-0 cursor-pointer text-xs text-base-content/50">
-              <input
-                type="radio"
-                class="radio radio-primary radio-xs"
-                :name="`external-app-${group.kind}`"
-                :checked="group.defaultId === app.id"
-                @change="setDefaultExternalApp(group.kind, app.id)"
-              />
+      <div v-if="activeGroup.apps.length" class="rounded-box p-1 bg-base-100/30 border border-base-content/5">
+        <div
+          v-for="app in activeGroup.apps"
+          :key="app.id"
+          class="group/app flex h-12 cursor-pointer items-center gap-2 rounded-box border border-transparent px-2 transition-colors"
+          :class="activeGroup.defaultId === app.id
+            ? 'bg-base-100 text-base-content'
+            : 'text-base-content/70 hover:bg-base-100/30 hover:text-base-content'"
+          tabindex="0"
+          @click="setDefaultExternalApp(activeTab, app.id)"
+          @keydown.enter.prevent="setDefaultExternalApp(activeTab, app.id)"
+          @keydown.space.prevent="setDefaultExternalApp(activeTab, app.id)"
+        >
+          <IconExternal class="size-4 shrink-0" :class="activeGroup.defaultId === app.id ? 'text-primary' : 'text-base-content/30'" aria-hidden="true" />
+          <div class="flex min-w-0 flex-1 items-center gap-2">
+            <span class="truncate text-sm">{{ app.name || app.path }}</span>
+            <span
+              v-if="activeGroup.defaultId === app.id"
+              class="shrink-0 rounded-box border border-base-content/5 px-1.5 text-xs font-bold tracking-wide text-base-content/30"
+            >
               {{ $t('settings.advanced.external_app.default_app') }}
-            </label>
-            <TButton
-              :icon="IconTrash"
-              :buttonSize="'small'"
-              :tooltip="$t('settings.advanced.external_app.clear_app')"
-              @click="removeExternalApp(group.kind, app.id)"
-            />
+            </span>
+          </div>
+
+          <div class="ml-auto flex h-full min-w-0 max-w-[48%] shrink-0 items-center justify-end text-right">
+            <span class="truncate text-xs text-base-content/30 group-hover/app:hidden group-focus-within/app:hidden">{{ app.path }}</span>
+            <div class="hidden shrink-0 items-center gap-0.5 group-hover/app:flex group-focus-within/app:flex" @click.stop @keydown.stop>
+              <TButton
+                :icon="IconChecked"
+                :buttonSize="'small'"
+                :tooltip="$t('settings.advanced.external_app.set_default')"
+                :disabled="activeGroup.defaultId === app.id"
+                @click="setDefaultExternalApp(activeTab, app.id)"
+              />
+              <TButton
+                :icon="IconTrash"
+                :buttonSize="'small'"
+                :tooltip="$t('settings.advanced.external_app.remove_app')"
+                @click="removeExternalApp(activeTab, app.id)"
+              />
+            </div>
           </div>
         </div>
-        <div v-else class="rounded-box px-2 py-3 text-xs text-base-content/30 bg-base-100/20 border border-base-content/5">
-          {{ $t('settings.advanced.external_app.external_app_not_selected') }}
-        </div>
-      </section>
+      </div>
+      <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/30">
+        {{ $t('settings.advanced.external_app.no_apps_added') }}
+      </div>
     </div>
 
     <div class="mt-4 flex justify-end">
@@ -48,13 +84,13 @@
 
 <script setup lang="ts">
 import { MAX_EXTERNAL_APPS } from '@/common/constants';
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { getExternalAppDisplayName } from '@/common/api';
 import { config } from '@/common/config';
 import { isMac } from '@/common/utils';
-import { IconAdd, IconTrash } from '@/common/icons';
+import { IconAdd, IconChecked, IconExternal, IconTrash } from '@/common/icons';
 import ModalDialog from '@/components/ModalDialog.vue';
 import TButton from '@/components/TButton.vue';
 import { useUIStore } from '@/stores/uiStore';
@@ -65,6 +101,7 @@ const emit = defineEmits(['cancel']);
 const { locale, messages } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
+const activeTab = ref<ExternalAppKind>('image');
 const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
   kind: kind as ExternalAppKind,
   label: kind === 'image'
@@ -73,6 +110,9 @@ const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
   apps: config.externalAppsFor(kind),
   defaultId: config.settings.externalApps?.[kind]?.defaultId || null,
 })));
+const activeGroup = computed(() =>
+  externalAppGroups.value.find(group => group.kind === activeTab.value)!,
+);
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);

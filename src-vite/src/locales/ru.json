@@ -1635,12 +1635,13 @@
       "title": "Дополнительно",
       "external_app": {
         "manage_external_apps": "Управление внешними приложениями",
-        "external_image_editor": "Открыть фото с помощью",
+        "external_image_editor": "Открыть изображение с помощью",
         "external_video_app": "Открыть видео с помощью",
-        "external_app_not_selected": "Не выбрано приложение",
-        "choose_app": "Выбрать",
-        "clear_app": "Очистить",
-        "default_app": "По умолчанию"
+        "no_apps_added": "Приложения ещё не добавлены",
+        "add_app": "Добавить приложение",
+        "remove_app": "Удалить",
+        "default_app": "По умолчанию",
+        "set_default": "Установить по умолчанию"
       },
       "section_diagnostics": "Диагностика",
       "debug_mode": "Режим отладки",

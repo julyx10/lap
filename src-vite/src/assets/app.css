@@ -130,7 +130,7 @@ select option {
 }
 
 @utility sidebar-header-tabs {
-  @apply tabs tabs-sm flex-1 flex-nowrap items-center gap-3;
+  @apply tabs tabs-sm flex-nowrap items-center gap-3;
 }
 
 @utility sidebar-header-tab {

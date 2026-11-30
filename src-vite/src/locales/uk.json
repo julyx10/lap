@@ -1635,12 +1635,13 @@
       "title": "Додатково",
       "external_app": {
         "manage_external_apps": "Керувати зовнішніми застосунками",
-        "external_image_editor": "Відкривати фотографію в",
+        "external_image_editor": "Відкривати зображення в",
         "external_video_app": "Відкривати відео в",
-        "external_app_not_selected": "Застосунок не вибрано",
-        "choose_app": "Вибрати",
-        "clear_app": "Очистити",
-        "default_app": "Типовий"
+        "no_apps_added": "Програми ще не додані",
+        "add_app": "Додати програму",
+        "remove_app": "Видалити",
+        "default_app": "Типовий",
+        "set_default": "Зробити типовим"
       },
       "section_diagnostics": "Діагностика",
       "debug_mode": "Режим налагодження",

@@ -31,8 +31,8 @@
             <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/30"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.id">
-                <td class="truncate" :title="item.oldName">{{ item.oldName }}</td>
-                <td class="truncate" :title="item.newName">{{ item.newName }}<span v-if="item.companions" class="text-base-content/40"> (+{{ item.companions }})</span></td>
+                <td class="text-sm" :title="item.oldName">{{ shortenFilename(String(item.oldName || ''), 32) }}</td>
+                <td class="text-sm" :title="item.newName">{{ shortenFilename(String(item.newName || ''), 32) }}<span v-if="item.companions"> (+{{ item.companions }})</span></td>
               </tr>
             </tbody>
           </table>
@@ -56,6 +56,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { batchRenameFiles, previewBatchRename } from '@/common/api';
+import { shortenFilename } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{ files: any[]; libraryId: string }>();
