@@ -1056,6 +1056,7 @@ const languages = [
   { label: 'Nederlands', value: 'nl' },
   { label: 'Polski', value: 'pl' },
   { label: 'Português', value: 'pt' },
+  { label: 'Türkçe', value: 'tr' },
   { label: 'Русский', value: 'ru' },
   { label: 'Українська', value: 'uk' },
   { label: 'Tiếng Việt', value: 'vi' },
