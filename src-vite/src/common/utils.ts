@@ -295,7 +295,7 @@ export function formatGpsCoordinates(latitude: number | string | null | undefine
   return `${format(lat, 'N', 'S')}, ${format(lon, 'E', 'W')}`;
 }
 
-/// format camera 
+/// format camera
 export function formatCameraInfo(make: string, model: string): string {
   if (!make && !model) return "";
 
@@ -307,6 +307,17 @@ export function formatCameraInfo(make: string, model: string): string {
   }
 
   return `${make} ${model}`;
+}
+
+/// format geographic location
+export function formatGeoLocation(file?: { geo_name?: string | null; geo_admin2?: string | null; geo_admin1?: string | null; geo_cc?: string | null } | null, lang = 'en'): string {
+  if (!file) return '';
+  return [
+    file.geo_name,
+    file.geo_admin2,
+    file.geo_admin1,
+    file.geo_cc ? getCountryName(file.geo_cc, lang) : file.geo_cc,
+  ].filter(Boolean).join(', ');
 }
 
 /// Format EXIF numeric values for display without reducing the precision stored in the database.
@@ -327,20 +338,21 @@ export function formatTakenDate(file?: { e_date_time?: string | null; taken_date
     : '';
 }
 
-export function formatCaptureSettings(focal_length: string, exposure_time: string, f_number: string, iso_speed: string, exposure_bias: string): string {
-  let result = '';
-  result += focal_length ? formatCaptureSettingValue(focal_length) : '';
-  result += exposure_time ? `, ${formatCaptureSettingValue(exposure_time)}` : '';
-  result += f_number ? `, ${formatCaptureSettingValue(f_number)}` : '';
-  result += iso_speed ? `, ISO ${formatCaptureSettingValue(iso_speed)}` : '';
-  result += exposure_bias ? `, ${formatCaptureSettingValue(exposure_bias)}` : '';
-
-  // remove the first ',' if it exists
-  if (result[0] === ',' && result.length > 1) {
-    result = result.substring(1);
-  }
-
-  return result;
+export function formatCaptureSettings(
+  focal_length: string,
+  exposure_time: string,
+  f_number: string,
+  iso_speed: string,
+  exposure_bias: string,
+  separator = ', ',
+): string {
+  return [
+    focal_length ? formatCaptureSettingValue(focal_length) : '',
+    exposure_time ? formatCaptureSettingValue(exposure_time) : '',
+    f_number ? formatCaptureSettingValue(f_number) : '',
+    iso_speed ? `ISO ${formatCaptureSettingValue(iso_speed)}` : '',
+    exposure_bias ? formatCaptureSettingValue(exposure_bias) : '',
+  ].filter(Boolean).join(separator);
 }
 
 // Resolve the physical files represented by a selected clipboard item.

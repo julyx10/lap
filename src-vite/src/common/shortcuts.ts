@@ -63,7 +63,6 @@ export type ShortcutActionId =
   | 'view.zoomInDirectional'
   | 'view.zoomOutDirectional'
   | 'view.zoomFit'
-  | 'view.hoverInfoTooltip'
   | 'view.cycleRawPreview'
   | 'view.toggleAfAreas'
   | 'view.toggleFullscreen'
@@ -455,11 +454,6 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'view.zoomFit',
     contexts: ['content', 'media-viewer', 'image-viewer'],
     defaultBindings: [{ code: 'KeyZ', label: 'Z' }],
-  },
-  {
-    id: 'view.hoverInfoTooltip',
-    contexts: ['content'],
-    defaultBindings: [{ code: 'KeyH', allowShift: true, label: 'H' }],
   },
   {
     id: 'view.cycleRawPreview',

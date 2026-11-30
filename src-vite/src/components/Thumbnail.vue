@@ -1,7 +1,17 @@
 <template>
-  <div
-    :class="[
-      'border-2 flex flex-col items-center cursor-pointer group',
+  <InfoTooltip
+    :label="hoverInfoName || $t('file_info.preview')"
+    :disabled="!config.settings.grid.hoverInfoTooltip"
+    :hover-delay="500"
+    :anchor="rootRef"
+    placement="bottom"
+  >
+    <template #trigger="{ enter, leave }">
+      <div
+        ref="rootRef"
+        v-bind="$attrs"
+        :class="[
+          'border-2 flex flex-col items-center cursor-pointer group',
       thumbnailCornerClass,
       isTransitionDisabled ? 'transition-none' : 'transition-[background-color,color] ease-in-out duration-150 ',
       config.settings.grid.style === 0 ? 'p-1 w-fit h-fit' : 'w-full h-full',
@@ -13,16 +23,19 @@
     @click="(event: MouseEvent) => $emit('clicked', { shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey })"
     @dblclick="handleDoubleClick"
     @contextmenu="handleContextMenu"
-    @pointerenter="onThumbnailPointerEnter"
-    @pointerleave="onThumbnailPointerLeave"
+        @pointerenter="onTooltipEnter(enter)"
+        @pointerleave="leave"
   >
     <div
       ref="containerRef"
       data-thumbnail-container
-      :class="[thumbnailCornerClass, 'relative flex items-center justify-center overflow-hidden bg-base-200/70']"
+      :class="[
+        thumbnailCornerClass,
+        'relative flex items-center justify-center overflow-hidden bg-base-200/70',
+      ]"
       :style="layoutStyle"
-      @pointerenter="startMediaPreview"
-      @pointerleave="stopMediaPreview"
+      @pointerenter="handlePointerEnter"
+      @pointerleave="handlePointerLeave"
     >
       <IconPhoto v-if="!isThumbnailLoaded" class="absolute size-8 text-base-content/25" />
       <!-- image -->
@@ -30,16 +43,15 @@
         v-if="thumbnailSrc"
         :src="thumbnailSrc"
         draggable="false"
-        :class="{
-          'group-hover:scale-115': shouldScaleThumbnail,
-          'scale-115': shouldScaleThumbnail && isSelected,
+        :class="[thumbnailCornerClass, {
           'object-contain': fitRawPairPreview || (!isGeometryGridStyle && config.settings.grid.scaling === 0),
           'object-cover': !fitRawPairPreview && (isGeometryGridStyle || config.settings.grid.scaling === 1),
           'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
           'transition-all': !isTransitionDisabled && normalizedRotate === 0,
+          'transition-transform': !isTransitionDisabled && normalizedRotate !== 0,
           'opacity-0': !isThumbnailLoaded,
           'opacity-100': isThumbnailLoaded,
-        }"
+        }]"
         :style="imgStyle"
         loading="eager"
         @load="handleThumbnailLoad"
@@ -48,15 +60,14 @@
       <video
         v-if="showVideoPreview"
         ref="previewVideoRef"
-        class="pointer-events-none absolute inset-0 transition-opacity duration-100"
-        :class="{
+        class="pointer-events-none absolute inset-0 transition-[transform,opacity] duration-200"
+        :class="[thumbnailCornerClass, {
           'object-contain': !isGeometryGridStyle && config.settings.grid.scaling === 0,
           'object-cover': isGeometryGridStyle || config.settings.grid.scaling === 1,
           'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
-          'scale-115': shouldScaleThumbnail,
           'opacity-100': isVideoPreviewReady,
           'opacity-0': !isVideoPreviewReady,
-        }"
+        }]"
         :style="imgStyle"
         :poster="thumbnailSrc"
         draggable="false"
@@ -73,19 +84,37 @@
         v-if="showAnimatedImagePreview"
         :src="animatedImagePreviewSrc"
         draggable="false"
-        class="pointer-events-none absolute inset-0 transition-opacity duration-100"
-        :class="{
+        class="pointer-events-none absolute inset-0 transition-[transform,opacity] duration-200"
+        :class="[thumbnailCornerClass, {
           'object-contain': !isGeometryGridStyle && config.settings.grid.scaling === 0,
           'object-cover': isGeometryGridStyle || config.settings.grid.scaling === 1,
           'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
-          'scale-115': shouldScaleThumbnail,
           'opacity-100': isAnimatedImagePreviewReady,
           'opacity-0': !isAnimatedImagePreviewReady,
-        }"
+        }]"
         :style="previewMediaStyle"
         @load="isAnimatedImagePreviewReady = true"
         @error="stopMediaPreview"
       />
+
+      <!-- Non-card hover treatment: bottom gradient instead of scaling the media. -->
+      <div
+        v-if="showHoverOverlay"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-1/2 bg-gradient-to-t from-black/45 via-black/15 to-transparent"
+      ></div>
+
+      <!-- Quick preview entry while selecting; unavailable/cloud-only files keep their warning. -->
+      <button
+        v-if="showPreviewButton"
+        type="button"
+        class="absolute right-0.5 bottom-0.5 z-30 flex size-6 cursor-pointer items-center justify-center rounded-full bg-base-100/80 text-base-content shadow-sm transition-colors hover:bg-base-100"
+        :title="t('file_info.preview')"
+        :aria-label="t('file_info.preview')"
+        @click.stop="$emit('preview')"
+        @dblclick.stop
+      >
+        <IconZoomIn class="size-4" />
+      </button>
 
       <div v-if="originalUnavailable" class="pointer-events-none absolute right-0.5 bottom-0.5 z-20 thumb-badge" :aria-label="t('offline.original_unavailable')">
         <IconExclamation class="h-3.5 w-3.5 shrink-0 text-warning/70" />
@@ -221,43 +250,29 @@
       </span>
     </div>
 
-    <!-- hover info tooltip (basic file info, issue #441) -->
-    <div
-      v-if="showHoverInfo"
-      ref="tooltipRef"
-      :class="['z-50 pointer-events-none w-max max-w-[480px] rounded-box border border-base-content/40 bg-base-100 px-2.5 py-1.5 shadow-xl', { 'hover-info-in': hoverInfoEntering }]"
-      :style="hoverInfoStyle"
-    >
-      <div class="text-xs leading-5 font-medium whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoName }}</div>
-      <div v-if="hoverInfoPath" class="text-xs leading-5 text-base-content/60 whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoPath }}</div>
-      <div v-if="hoverInfoSize" class="text-xs leading-5 text-base-content/70 whitespace-nowrap">{{ hoverInfoSize }}</div>
-      <div v-if="hoverInfoDate" class="text-xs leading-5 text-base-content/70 whitespace-nowrap">{{ hoverInfoDate }}</div>
-    </div>
+      </div>
+    </template>
 
-  </div>
+    <template #content>
+      <div class="text-xs leading-5 font-medium whitespace-nowrap">{{ hoverInfoName }}</div>
+      <div v-if="hoverInfoPathItems.length" class="max-w-[32ch]">
+        <Breadcrumb :items="hoverInfoPathItems" :disabled="true" size="small" />
+      </div>
+      <div v-if="hoverInfoMeta" class="text-xs leading-5 text-base-content/70 whitespace-normal wrap-break-word">{{ hoverInfoMeta }}</div>
+      <div v-if="hoverInfoTaken" class="mt-1 flex items-center gap-1 text-xs leading-5 text-base-content/70">
+        <span>{{ $t('file_info.taken_at') }}</span>
+        <span class="tabular-nums">{{ hoverInfoTaken }}</span>
+      </div>
+      <div v-if="hoverInfoCamera" class="text-xs leading-5 text-base-content/70 whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoCamera }}</div>
+      <div v-if="hoverInfoExposure" class="text-xs leading-5 text-base-content/70 whitespace-normal wrap-break-word">{{ hoverInfoExposure }}</div>
+      <div v-if="hoverInfoLocation" class="text-xs leading-5 text-base-content/70 whitespace-nowrap overflow-hidden text-ellipsis">{{ hoverInfoLocation }}</div>
+    </template>
+  </InfoTooltip>
 </template>
 
-<style scoped>
-/* Tunable appearance: duration = how long the fade/zoom takes, start scale =
-   how small the tooltip begins (1.0 = no zoom, 0.9 = more zoom). No transform
-   remains after the animation, so the tooltip text stays as sharp as the rest
-   of the UI. */
-.hover-info-in {
-  --hover-info-duration: 200ms;
-  --hover-info-easing: cubic-bezier(0.2, 0, 0, 1);
-  --hover-info-start-scale: 0.5;
-  animation: hover-info-in var(--hover-info-duration) var(--hover-info-easing);
-}
-
-@keyframes hover-info-in {
-  from {
-    opacity: 0;
-    transform: scale(var(--hover-info-start-scale));
-  }
-}
-</style>
-
 <script setup lang="ts">
+defineOptions({ inheritAttrs: false });
+
 import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, type CSSProperties, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
@@ -266,13 +281,16 @@ import { cardItemMetrics } from '@/common/thumbnailSpacing';
 
 const labelMetrics = computed(() => cardItemMetrics(1, true, true, config.settings.grid.spacing));
 import { THUMBNAIL_BADGE } from '@/common/constants';
-import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge } from '@/common/utils';
+import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation } from '@/common/utils';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
+import Breadcrumb from '@/components/Breadcrumb.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
+import InfoTooltip from '@/components/InfoTooltip.vue';
 import { isOriginalUnavailable } from '@/common/availability';
 import { isCloudOnlyFile } from '@/common/api';
 import { useFileMenuItems } from '@/common/fileMenu';
+import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
 
 import { 
   IconMore,
@@ -286,7 +304,8 @@ import {
   IconStarFilled,
   IconFlagFilled,
   IconFlagOff,
-  IconLivePhoto
+  IconLivePhoto,
+  IconZoomIn
 } from '@/common/icons';
 
 const props = defineProps({
@@ -327,11 +346,13 @@ const emit = defineEmits([
     'select-toggled',
     'action',
     'selection-context-menu',
+  'preview',
 ]);
 
 const isTransitionDisabled = ref(false);
 let transitionTimeout: NodeJS.Timeout | null = null;
 
+const rootRef = ref<HTMLElement | null>(null);
 const containerRef = ref<HTMLElement | null>(null);
 const contextMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null);
 const previewVideoRef = ref<HTMLVideoElement | null>(null);
@@ -367,12 +388,25 @@ const animatedImagePreviewSrc = computed(() => getAssetSrc(props.file?.file_path
 const canPreviewAnimatedImage = computed(() => !originalUnavailable.value && !props.file?.cloud_only
   && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
 const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
+const isHovered = ref(false);
+// In normal mode `isSelected` marks the active item, not a multi-selection.
+const isMultiSelected = computed(() => props.selectMode && props.isSelected);
+const selectedScale = computed(() =>
+  isMultiSelected.value && config.settings.grid.style !== 0 ? 0.9 : 1,
+);
+const showHoverOverlay = computed(() =>
+  isHovered.value && !isMultiSelected.value && config.settings.grid.style !== 0,
+);
+const showPreviewButton = computed(() =>
+  props.selectMode
+  && isHovered.value
+  && !originalUnavailable.value
+  && !props.file?.cloud_only,
+);
 // Pair previews can have a different crop than the RAW dimensions used by layout.
 const fitRawPairPreview = computed(() => isGeometryGridStyle.value && isRawJpegPair.value
   && config.settings.groupRawJpegPairs && config.settings.rawPairDisplaySource === 'jpeg'
   && !!props.file?.live_photo_video_path);
-const shouldScaleThumbnail = computed(() => !fitRawPairPreview.value
-  && (config.settings.grid.style === 1 || isGeometryGridStyle.value));
 const thumbnailCornerClass = computed(() => (
   config.settings.grid.thumbnailCorners === 1 ? 'rounded-none' : 'rounded-box'
 ));
@@ -455,6 +489,16 @@ watch(() => props.file.rotate, () => {
 watch(() => [props.file.file_path, props.file.live_photo_video_path], () => {
   stopMediaPreview();
 });
+
+function handlePointerEnter() {
+  isHovered.value = true;
+  startMediaPreview();
+}
+
+function handlePointerLeave() {
+  isHovered.value = false;
+  stopMediaPreview();
+}
 
 function startMediaPreview() {
   if (!canPreviewVideo.value && !canPreviewAnimatedImage.value) return;
@@ -548,118 +592,51 @@ function stopAnimatedImagePreview() {
 }
 
 // --- Hover info tooltip (basic file info, issue #441) ---
-const HOVER_INFO_DELAY = 500;
-const showHoverInfo = ref(false);
-const hoverInfoEntering = ref(false);
-const hoverInfoStyle = ref<CSSProperties>({});
-let hoverInfoTimer: ReturnType<typeof setTimeout> | null = null;
-const tooltipRef = ref<HTMLElement | null>(null);
+const { albumRootPath: albumPath, load: loadHoverInfoAlbumPath } = useAlbumRootPath(
+  computed(() => props.file?.album_id),
+  { immediate: false },
+);
 
-const hoverInfoName = computed(() => String(props.file?.name || ''));
-const hoverInfoPath = computed(() => {
+const hoverInfoName = computed(() => shortenFilename(String(props.file?.name || ''), 32));
+const hoverInfoPathItems = computed(() => {
   const path = String(props.file?.file_path || '');
   const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return slash > 0 ? path.slice(0, slash) : '';
+  const parent = slash > 0 ? path.slice(0, slash) : '';
+  if (!parent || !albumPath.value) return [];
+  return buildFolderBreadcrumbs(parent, albumPath.value);
 });
 const hoverInfoSize = computed(() => formatFileSize(getMediaItemSize(props.file)));
-const hoverInfoDate = computed(() => formatTimestamp(Number(props.file?.modified_at || 0), 'date_time'));
+const hoverInfoDimension = computed(() => formatDimensionText(props.file?.width, props.file?.height));
+const hoverInfoType = computed(() => getThumbnailFormatLabel(props.file));
+const hoverInfoMeta = computed(() => [hoverInfoDimension.value, hoverInfoSize.value, hoverInfoType.value].filter(Boolean).join(' · '));
 
-async function updateHoverInfoPosition() {
-  // Render hidden first so the tooltip's real size can be measured before it
-  // is placed. Exact pixel coordinates are used instead of a CSS transform:
-  // transformed elements are rasterized on their own layer and the webview
-  // renders their text softer.
-  hoverInfoEntering.value = false;
-  hoverInfoStyle.value = { position: 'fixed', left: '0px', top: '0px', visibility: 'hidden' };
-  showHoverInfo.value = true;
-  await nextTick();
-  const el = containerRef.value;
-  const tip = tooltipRef.value;
-  if (!el || !tip) {
-    showHoverInfo.value = false;
-    return;
-  }
-  const rect = el.getBoundingClientRect();
-  const width = tip.offsetWidth || 240;
-  const height = tip.offsetHeight || 96;
-  const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8));
-  const belowTop = rect.bottom + 6;
-  const fitsBelow = belowTop + height <= window.innerHeight;
-  hoverInfoStyle.value = {
-    position: 'fixed',
-    left: `${left}px`,
-    top: `${fitsBelow ? belowTop : Math.max(8, rect.top - height - 6)}px`,
-    visibility: 'visible',
-  };
-  // Start the fade/zoom on the visible frame; the animation's transform is
-  // removed after it finishes, so text renders sharp once settled.
-  hoverInfoEntering.value = true;
-}
+const hoverInfoTaken = computed(() => formatTakenDate(props.file));
 
-function scheduleHoverInfo() {
-  if (!config.settings.grid.hoverInfoTooltip) return;
-  if (hoverInfoTimer || showHoverInfo.value) return;
-  listenForHoverInfoScroll();
-  hoverInfoTimer = setTimeout(() => {
-    hoverInfoTimer = null;
-    void updateHoverInfoPosition();
-  }, HOVER_INFO_DELAY);
-}
-
-function cancelHoverInfo() {
-  if (hoverInfoTimer) {
-    clearTimeout(hoverInfoTimer);
-    hoverInfoTimer = null;
-  }
-  showHoverInfo.value = false;
-  hoverInfoEntering.value = false;
-  hoverInfoStyle.value = {};
-  stopHoverInfoScrollListener();
-}
-
-// A wheel scroll over the grid does not fire pointerleave; keep the tooltip pinned to its thumbnail.
-// The listener is installed only while this thumbnail is hovered/scheduled, not for every
-// mounted thumbnail in the virtualized grid.
-let hoverInfoScrollListening = false;
-function listenForHoverInfoScroll() {
-  if (hoverInfoScrollListening) return;
-  window.addEventListener('scroll', onHoverInfoScroll, true);
-  window.addEventListener('resize', onHoverInfoScroll, true);
-  hoverInfoScrollListening = true;
-}
-function stopHoverInfoScrollListener() {
-  if (!hoverInfoScrollListening) return;
-  window.removeEventListener('scroll', onHoverInfoScroll, true);
-  window.removeEventListener('resize', onHoverInfoScroll, true);
-  hoverInfoScrollListening = false;
-}
-function onHoverInfoScroll() {
-  if (showHoverInfo.value || hoverInfoTimer) cancelHoverInfo();
-}
-
-const pointerInside = ref(false);
-
-function onThumbnailPointerEnter() {
-  pointerInside.value = true;
-  scheduleHoverInfo();
-}
-
-function onThumbnailPointerLeave() {
-  pointerInside.value = false;
-  cancelHoverInfo();
-}
-
-onBeforeUnmount(cancelHoverInfo);
-
-watch(() => config.settings.grid.hoverInfoTooltip, (enabled) => {
-  if (!enabled) {
-    cancelHoverInfo();
-  } else if (pointerInside.value) {
-    // Re-enabled while hovering (e.g. via the H hotkey): show immediately, no dwell.
-    listenForHoverInfoScroll();
-    void updateHoverInfoPosition();
-  }
+const hoverInfoCamera = computed(() => {
+  const file = props.file;
+  const camera = formatCameraInfo(file?.e_make || '', file?.e_model || '');
+  const lens = String(file?.e_lens_model || '').trim();
+  return [camera, lens].filter(Boolean).join(' · ');
 });
+
+const hoverInfoExposure = computed(() => {
+  const file = props.file;
+  return formatCaptureSettings(
+    file?.e_focal_length,
+    file?.e_exposure_time,
+    file?.e_f_number,
+    file?.e_iso_speed,
+    file?.e_exposure_bias,
+    ' · ',
+  );
+});
+const hoverInfoLocation = computed(() => formatGeoLocation(props.file, locale.value));
+
+function onTooltipEnter(enter: () => void) {
+  enter();
+  if (!config.settings.grid.hoverInfoTooltip) return;
+  void loadHoverInfoAlbumPath();
+}
 
 function handleDoubleClick(event: MouseEvent) {
   if (isGifFile.value) {
@@ -727,7 +704,7 @@ const imgStyle = computed((): CSSProperties => {
         maxWidth: 'none',
         maxHeight: 'none',
         flex: 'none',
-        transform: `translate(-50%, -50%) rotate(${props.file.rotate}deg)`,
+        transform: `translate(-50%, -50%) rotate(${props.file.rotate}deg) scale(${selectedScale.value})`,
         opacity: 1,
       };
     }
@@ -739,7 +716,7 @@ const imgStyle = computed((): CSSProperties => {
   // Standard behavior for non-swapped rotations (0, 180, 360...)
   return {
     ...layoutStyle.value,
-    transform: `rotate(${props.file.rotate || 0}deg)`,
+    transform: `rotate(${props.file.rotate || 0}deg) scale(${selectedScale.value})`,
     opacity: 1,
   } as CSSProperties;
 });
@@ -776,7 +753,7 @@ const getGridLabelText = (file: any, option: number) => {
     case 5: return file.geo_name || ' ';
     case 6: return formatCameraInfo(file.e_make, file.e_model) || ' ';
     case 7: return file.e_lens_model || ' ';
-    case 8: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias) || ' ';
+    case 8: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
     default: return '';
   }
 };
@@ -801,18 +778,21 @@ const normalizedRotate = computed(() => {
 
 const videoDurationBadge = computed(() => formatVideoDurationBadge(props.file));
 
+function getThumbnailFormatLabel(file: any): string {
+  const formatLabel = String(file?.format_label || '').trim();
+  if (formatLabel) return formatLabel.toUpperCase();
+  const extension = getFileExtension(String(file?.name || file?.file_path || '')).trim();
+  return extension ? extension.toUpperCase() : '';
+}
+
 const thumbnailBadge = computed(() => {
   const summary = Number(config.settings.grid.thumbnailBadge || 0);
   if (summary === THUMBNAIL_BADGE.EMPTY) return '';
 
   const file = props.file || {};
   switch (summary) {
-    case THUMBNAIL_BADGE.FILE_FORMAT: {
-      const formatLabel = (file.format_label || '').trim();
-      if (formatLabel) return formatLabel.toUpperCase();
-      const extension = getFileExtension(file.name || file.file_path || '').trim();
-      return extension ? extension.toUpperCase() : '';
-    }
+    case THUMBNAIL_BADGE.FILE_FORMAT:
+      return getThumbnailFormatLabel(file);
     case THUMBNAIL_BADGE.ISO:
       return file.e_iso_speed ? `ISO ${formatCaptureSettingValue(file.e_iso_speed)}` : '';
     case THUMBNAIL_BADGE.SHUTTER_SPEED:

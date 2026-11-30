@@ -221,6 +221,7 @@
                 :selection-scroll-suppressed="dragMoveSelectionScrollSuppressed"
                 @item-clicked="handleItemClicked"
                 @item-dblclicked="handleItemDblClicked"
+                @item-preview="handleItemPreview"
                 @item-select-toggled="handleItemSelectToggled"
                 @item-action="handleItemAction"
                 @selection-context-menu="handleSelectionContextMenu"
@@ -4344,6 +4345,11 @@ function handleItemClicked(
   });
 }
 
+// Quick-preview click from the thumbnail overlay in multi-select mode.
+function handleItemPreview(index: number) {
+  handleItemDblClicked(index);
+}
+
 // Double click grid view item
 function handleItemDblClicked(
   index: number,
@@ -5257,14 +5263,6 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     if (!isContentInteractionActive()) return;
     event.preventDefault();
     setGridSize(gridSize.value - 10);
-    return;
-  }
-
-  if (!event.repeat && matchesShortcut('view.hoverInfoTooltip', event, shortcutPlatform)) {
-    event.preventDefault();
-    const enabled = !config.settings.grid.hoverInfoTooltip;
-    config.settings.grid.hoverInfoTooltip = enabled;
-    void tauriEmit('settings-gridHoverInfoTooltip-changed', enabled);
     return;
   }
 

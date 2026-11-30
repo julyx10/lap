@@ -485,13 +485,13 @@
           <span class="font-bold uppercase text-xs tracking-wide text-base-content/30">{{ $t('file_info.geo_location') }}</span>
         </button>
         <div v-if="showMapPanel" class="pt-3 pl-4 grid grid-cols-[84px_minmax(0,1fr)] gap-y-1.5 gap-x-4 text-xs">
-            <template v-if="displayField('location.geo_location', formatGeoLocation())">
+            <template v-if="displayField('location.geo_location', formatGeoLocation(props.fileInfo, locale.value))">
             <!-- Geo Location -->
             <div class="flex items-center text-xs text-base-content/30 h-6">{{ $t('file_info.geo_location') }}</div>
             <div
               :class="['flex items-center text-xs text-base-content/70', hasLocation ? 'cursor-pointer hover:text-base-content' : '']"
               @click.stop="navigateLocation"
-            >{{ formatGeoLocation() }}</div>
+            >{{ formatGeoLocation(props.fileInfo, locale.value) }}</div>
             </template>
 
             <template v-if="displayField('location.gps', hasCoordinates || hasAltitude ? 'gps' : '')">
@@ -565,9 +565,10 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
+import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { isOriginalUnavailable } from '@/common/availability';
-import { getTagsForFile, editFileMetadata, renameFile, editImage, getAlbum, getFileCollections, getFileInfo, getMotionPhotoVideoPath, revealPath, getFacesForFile, getPersonThumbnail, isCloudOnlyFile } from '@/common/api';
+import { getTagsForFile, editFileMetadata, renameFile, editImage, getFileCollections, getFileInfo, getMotionPhotoVideoPath, revealPath, getFacesForFile, getPersonThumbnail, isCloudOnlyFile } from '@/common/api';
 import { 
   copyFilePaths,
   extractFileName, 
@@ -583,7 +584,7 @@ import {
   formatTakenDate,
   formatCameraInfo,
   formatGpsCoordinates,
-  getCountryName,
+  formatGeoLocation,
   combineFileName,
   isValidFileName,
   getAssetSrc,
@@ -971,7 +972,7 @@ const hasCaptureInfo = computed(() => hideEmptyFields.value
     || captureDetailRows.value.length > 0
   : hasVisibleFields('capture'));
 const hasLocationInfo = computed(() => hideEmptyFields.value
-  ? displayField('location.geo_location', formatGeoLocation()) || displayField('location.gps', hasCoordinates.value || hasAltitude.value ? 'gps' : '')
+  ? displayField('location.geo_location', formatGeoLocation(props.fileInfo, locale.value)) || displayField('location.gps', hasCoordinates.value || hasAltitude.value ? 'gps' : '')
     || (fieldVisible('location.map') && hasCoordinates.value) || locationDetailRows.value.length > 0
   : hasVisibleFields('location'));
 const hasSourceMetadata = computed(() => sourceDetailRows.value.length > 0 || (!hideEmptyFields.value && hasVisibleFields('source')));
@@ -1451,8 +1452,7 @@ const isRenaming = ref(false);
 const renamingName = ref('');
 const renamingExt = ref('');
 const renameInputRef = ref<HTMLInputElement | null>(null);
-const albumRootPath = ref('');
-let albumRootRequestSeq = 0;
+const { albumRootPath } = useAlbumRootPath(computed(() => props.fileInfo?.album_id));
 
 const generalFolderBreadcrumbs = computed(() => {
   const folderPath = getFolderPath(generalFileInfo.value?.file_path);
@@ -1464,20 +1464,6 @@ function revealFileInFolder() {
     revealPath(props.fileInfo.file_path);
   }
 }
-
-watch(
-  () => props.fileInfo?.album_id,
-  async (albumId) => {
-    const requestSeq = ++albumRootRequestSeq;
-    albumRootPath.value = '';
-    if (!albumId) return;
-    const album = await getAlbum(albumId);
-    if (requestSeq !== albumRootRequestSeq) return;
-    if (props.fileInfo?.album_id !== albumId) return;
-    albumRootPath.value = album?.path || '';
-  },
-  { immediate: true }
-);
 
 watch(
   () => [props.fileInfo?.id, hasFileCompanion.value, props.fileInfo?.live_photo_video_id] as const,
@@ -1563,20 +1549,6 @@ const finishRename = async () => {
 
   cancelRename();
 };
-
-function formatGeoLocation() {
-  const info = props.fileInfo;
-  if (!info) return "";
-
-  const fields = [
-    info.geo_name,
-    info.geo_admin2,
-    info.geo_admin1,
-    info.geo_cc ? getCountryName(info.geo_cc, locale.value) : info.geo_cc,
-  ];
-
-  return fields.filter(Boolean).join(", ");
-}
 
 // Clickable metadata values: jump to the corresponding sidebar view.
 const hasCamera = computed(() => !!(props.fileInfo?.e_make || props.fileInfo?.e_model));

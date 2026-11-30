@@ -93,6 +93,7 @@
           :grid-size="gridSize"
           @clicked="(modifiers) => $emit('item-clicked', getFileIndex(item, index), modifiers)"
           @dblclicked="(modifiers) => $emit('item-dblclicked', getFileIndex(item, index), modifiers)"
+          @preview="$emit('item-preview', getFileIndex(item, index))"
           @select-toggled="(shiftKey) => $emit('item-select-toggled', getFileIndex(item, index), shiftKey)"
           @action="(actionName) => $emit('item-action', { action: actionName, index: getFileIndex(item, index) })"
           @selection-context-menu="(event) => $emit('selection-context-menu', getFileIndex(item, index), event)"
@@ -196,6 +197,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits([
   'item-clicked',
   'item-dblclicked',
+  'item-preview',
   'item-select-toggled',
   'item-action',
   'selection-context-menu',

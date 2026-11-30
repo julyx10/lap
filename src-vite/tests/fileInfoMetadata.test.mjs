@@ -275,7 +275,7 @@ test('auto-hide removes empty sections while retaining sections with selected co
     fieldVisible: key => selected.has(key), hasVisibleFields: () => true,
     cameraText: ref(''), captureTimeText: ref(''), exposureText: ref(''), props: { fileInfo: {} },
     captureDetailRows: ref([]), locationDetailRows: ref([]), sourceDetailRows: ref([]),
-    hasCoordinates: ref(false), hasAltitude: ref(false), formatGeoLocation: () => '',
+    hasCoordinates: ref(false), hasAltitude: ref(false), formatGeoLocation: () => '', locale: ref('en'),
   };
   const sections = new Function(...Object.keys(deps), `${source.slice(start, end)}; return [hasCaptureInfo, hasLocationInfo, hasSourceMetadata];`)(...Object.values(deps));
   assert.deepEqual(sections.map(section => section.value), [false, false, false]);
