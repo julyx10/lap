@@ -1424,6 +1424,7 @@
         "Aéré"
       ],
       "thumbnail_corners": "Coins des miniatures",
+      "hover_info_tooltip": "Info-bulle d'information au survol",
       "thumbnail_corner_options": [
         "Suivre le thème",
         "Carrés"

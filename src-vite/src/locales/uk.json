@@ -1424,6 +1424,7 @@
         "Просторий"
       ],
       "thumbnail_corners": "Кути мініатюр",
+      "hover_info_tooltip": "Інформаційна підказка при наведенні",
       "thumbnail_corner_options": [
         "Як у темі",
         "Квадратні"

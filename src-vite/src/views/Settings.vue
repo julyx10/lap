@@ -196,6 +196,12 @@
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 text-sm leading-5">
+                <div>{{ $t('settings.grid.hover_info_tooltip') }}</div>
+              </div>
+              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverInfoTooltip" />
+            </div>
           </div>
 
           <!-- filmstrip -->
@@ -844,7 +850,7 @@
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { emit } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
@@ -1032,6 +1038,7 @@ const isMultilingualModelAvailable = ref(false);
 const tiandituTokenInput = ref(String(config.settings.tiandituToken || ''));
 const tiandituTokenStatus = ref<'idle' | 'saved' | 'empty'>('idle');
 let unlistenImageSearchModelDownloadProgress: (() => void) | null = null;
+let unlistenGridHoverInfoTooltip: (() => void) | null = null;
 
 const onRestoreDone = () => {
   showRestoreDialog.value = false;
@@ -1709,6 +1716,9 @@ onMounted(async () => {
     multilingualModelDownloadedBytes.value = Math.max(0, Number(event?.payload?.downloadedBytes ?? 0));
     multilingualModelTotalBytes.value = Math.max(0, Number(event?.payload?.totalBytes ?? 0));
   });
+  unlistenGridHoverInfoTooltip = await listen('settings-gridHoverInfoTooltip-changed', (event) => {
+    config.settings.grid.hoverInfoTooltip = Boolean(event.payload);
+  });
   await syncImageSearchModelStatus();
   applyWindowScale(Number(config.settings.scale || 1));
   dbStorageDir.value = (await getDbStorageDir()) || '';
@@ -1753,6 +1763,10 @@ onUnmounted(() => {
   if (unlistenImageSearchModelDownloadProgress) {
     unlistenImageSearchModelDownloadProgress();
     unlistenImageSearchModelDownloadProgress = null;
+  }
+  if (unlistenGridHoverInfoTooltip) {
+    unlistenGridHoverInfoTooltip();
+    unlistenGridHoverInfoTooltip = null;
   }
   document.documentElement.style.fontSize = '';
   window.removeEventListener('keydown', handleKeyDown);
@@ -1855,6 +1869,9 @@ watch(() => config.settings.grid.labelSecondary, (newValue) => {
 });
 watch(() => config.settings.grid.thumbnailBadge, (newValue) => {
   emit('settings-gridThumbnailBadge-changed', newValue);
+});
+watch(() => config.settings.grid.hoverInfoTooltip, (newValue) => {
+  emit('settings-gridHoverInfoTooltip-changed', newValue);
 });
 watch(() => config.settings.grid.previewPosition, (newValue) => {
   emit('settings-filmStripViewPreviewPosition-changed', newValue);

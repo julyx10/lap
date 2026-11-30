@@ -208,6 +208,9 @@ if (isMainWindow) {
   listen('settings-gridThumbnailBadge-changed', (event) => {
     config.setGridThumbnailBadge(event.payload)
   })
+  listen('settings-gridHoverInfoTooltip-changed', (event) => {
+    config.setGridHoverInfoTooltip(event.payload)
+  })
   listen('settings-filmStripViewPreviewPosition-changed', (event) => {
     config.setFilmStripViewPreviewPosition(event.payload)
   })

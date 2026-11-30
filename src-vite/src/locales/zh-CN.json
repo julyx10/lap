@@ -1424,6 +1424,7 @@
         "宽松"
       ],
       "thumbnail_corners": "缩略图圆角",
+      "hover_info_tooltip": "悬停信息提示",
       "thumbnail_corner_options": [
         "跟随主题",
         "直角"

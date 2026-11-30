@@ -1424,6 +1424,7 @@
         "Spacious"
       ],
       "thumbnail_corners": "Thumbnail corners",
+      "hover_info_tooltip": "Hover info tooltip",
       "thumbnail_corner_options": [
         "Follow theme",
         "Square"

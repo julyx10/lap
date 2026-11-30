@@ -5260,6 +5260,14 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     return;
   }
 
+  if (!event.repeat && matchesShortcut('view.hoverInfoTooltip', event, shortcutPlatform)) {
+    event.preventDefault();
+    const enabled = !config.settings.grid.hoverInfoTooltip;
+    config.settings.grid.hoverInfoTooltip = enabled;
+    void tauriEmit('settings-gridHoverInfoTooltip-changed', enabled);
+    return;
+  }
+
   if (matchesShortcut('meta.favorite', event, shortcutPlatform)) {
     event.preventDefault();
     if (selectMode.value) {
