@@ -406,6 +406,9 @@ export const useConfigStore = defineStore('configStore', {
     setGridThumbnailBadge(thumbnailBadge) {
       this.settings.grid.thumbnailBadge = thumbnailBadge;
     },
+    setGridHoverInfoTooltip(hoverInfoTooltip) {
+      this.settings.grid.hoverInfoTooltip = hoverInfoTooltip;
+    },
 
     // image view settings
     setFilmStripViewPreviewPosition(filmStripViewPreviewPosition) {

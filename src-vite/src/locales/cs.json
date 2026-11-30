@@ -1424,7 +1424,7 @@
         "Prostorné"
       ],
       "thumbnail_corners": "Rohy miniatur",
-      "hover_info_tooltip": "Nástupní popis s informacemi",
+      "hover_info_tooltip": "Informační tip při najetí",
       "thumbnail_corner_options": [
         "Podle motivu",
         "Čtvercové"

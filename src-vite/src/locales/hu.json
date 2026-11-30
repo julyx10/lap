@@ -1424,7 +1424,7 @@
         "Tágas"
       ],
       "thumbnail_corners": "Bélyegkép sarkai",
-      "hover_info_tooltip": "Lebegő információs tooltip",
+      "hover_info_tooltip": "Információs buborék rámutatáskor",
       "thumbnail_corner_options": [
         "Téma szerint",
         "Négyzetes"

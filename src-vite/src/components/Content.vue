@@ -5260,9 +5260,11 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (matchesShortcut('view.hoverInfoTooltip', event, shortcutPlatform)) {
+  if (!event.repeat && matchesShortcut('view.hoverInfoTooltip', event, shortcutPlatform)) {
     event.preventDefault();
-    config.settings.grid.hoverInfoTooltip = !config.settings.grid.hoverInfoTooltip;
+    const enabled = !config.settings.grid.hoverInfoTooltip;
+    config.settings.grid.hoverInfoTooltip = enabled;
+    void tauriEmit('settings-gridHoverInfoTooltip-changed', enabled);
     return;
   }
 

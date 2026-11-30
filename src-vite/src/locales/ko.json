@@ -1424,7 +1424,7 @@
         "넓게"
       ],
       "thumbnail_corners": "미리보기 모서리",
-      "hover_info_tooltip": "호버 정보 툴팁",
+      "hover_info_tooltip": "마우스 오버 정보 툴팁",
       "thumbnail_corner_options": [
         "테마 따르기",
         "직각"

@@ -258,7 +258,7 @@
 </style>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, onMounted, type CSSProperties, type Component } from 'vue';
+import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, type CSSProperties, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
@@ -582,7 +582,7 @@ async function updateHoverInfoPosition() {
   const rect = el.getBoundingClientRect();
   const width = tip.offsetWidth || 240;
   const height = tip.offsetHeight || 96;
-  const left = Math.min(Math.max(rect.left + rect.width / 2 - width / 2, 8), window.innerWidth - width - 8);
+  const left = Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8));
   const belowTop = rect.bottom + 6;
   const fitsBelow = belowTop + height <= window.innerHeight;
   hoverInfoStyle.value = {
@@ -599,6 +599,7 @@ async function updateHoverInfoPosition() {
 function scheduleHoverInfo() {
   if (!config.settings.grid.hoverInfoTooltip) return;
   if (hoverInfoTimer || showHoverInfo.value) return;
+  listenForHoverInfoScroll();
   hoverInfoTimer = setTimeout(() => {
     hoverInfoTimer = null;
     void updateHoverInfoPosition();
@@ -613,9 +614,25 @@ function cancelHoverInfo() {
   showHoverInfo.value = false;
   hoverInfoEntering.value = false;
   hoverInfoStyle.value = {};
+  stopHoverInfoScrollListener();
 }
 
 // A wheel scroll over the grid does not fire pointerleave; keep the tooltip pinned to its thumbnail.
+// The listener is installed only while this thumbnail is hovered/scheduled, not for every
+// mounted thumbnail in the virtualized grid.
+let hoverInfoScrollListening = false;
+function listenForHoverInfoScroll() {
+  if (hoverInfoScrollListening) return;
+  window.addEventListener('scroll', onHoverInfoScroll, true);
+  window.addEventListener('resize', onHoverInfoScroll, true);
+  hoverInfoScrollListening = true;
+}
+function stopHoverInfoScrollListener() {
+  if (!hoverInfoScrollListening) return;
+  window.removeEventListener('scroll', onHoverInfoScroll, true);
+  window.removeEventListener('resize', onHoverInfoScroll, true);
+  hoverInfoScrollListening = false;
+}
 function onHoverInfoScroll() {
   if (showHoverInfo.value || hoverInfoTimer) cancelHoverInfo();
 }
@@ -632,17 +649,14 @@ function onThumbnailPointerLeave() {
   cancelHoverInfo();
 }
 
-onMounted(() => window.addEventListener('scroll', onHoverInfoScroll, true));
-onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onHoverInfoScroll, true);
-  cancelHoverInfo();
-});
+onBeforeUnmount(cancelHoverInfo);
 
 watch(() => config.settings.grid.hoverInfoTooltip, (enabled) => {
   if (!enabled) {
     cancelHoverInfo();
   } else if (pointerInside.value) {
     // Re-enabled while hovering (e.g. via the H hotkey): show immediately, no dwell.
+    listenForHoverInfoScroll();
     void updateHoverInfoPosition();
   }
 });

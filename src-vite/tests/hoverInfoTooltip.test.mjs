@@ -10,6 +10,7 @@ const thumbnailSource = await read('../src/components/Thumbnail.vue');
 const storeSource = await read('../src/stores/configStore.js');
 const settingsSource = await read('../src/views/Settings.vue');
 const contentSource = await read('../src/components/Content.vue');
+const mainSource = await read('../src/main.js');
 const utilsSource = await read('../src/common/utils.ts');
 
 const shortcutsExports = {};
@@ -256,6 +257,21 @@ test('tooltip fields show name, parent path, size and modified date', () => {
   assert.equal(noParent.hoverInfoPath.value, '');
 });
 
+test('the scroll listener is installed only while the tooltip is scheduled', () => {
+  const config = { settings: { grid: { hoverInfoTooltip: true } } };
+  const file = { name: 'a.jpg', file_path: '/photos/a.jpg' };
+  const window = { innerWidth: 800, innerHeight: 420, listeners: new Set() };
+  window.addEventListener = (type, fn, capture) => { window.listeners.add(`${type}:${capture}:${fn.name}`); };
+  window.removeEventListener = (type, fn, capture) => { window.listeners.delete(`${type}:${capture}:${fn.name}`); };
+  const state = tooltipState({ config, file, window });
+  state.containerRef.value = { getBoundingClientRect: () => ({ left: 10, top: 20, bottom: 120, width: 100 }) };
+  assert.equal(window.listeners.size, 0);
+  state.scheduleHoverInfo();
+  assert.equal(window.listeners.size, 2); // scroll + resize
+  state.cancelHoverInfo();
+  assert.equal(window.listeners.size, 0);
+});
+
 test('template renders the tooltip below the thumbnail and wires the pointer handlers', () => {
   assert.match(thumbnailSource, /@pointerenter="onThumbnailPointerEnter"/);
   assert.match(thumbnailSource, /@pointerleave="onThumbnailPointerLeave"/);
@@ -271,6 +287,13 @@ test('template renders the tooltip below the thumbnail and wires the pointer han
 });
 
 test('Content.vue toggles the setting on the H shortcut and Settings.vue exposes the toggle', () => {
-  assert.match(contentSource, /if \(matchesShortcut\('view\.hoverInfoTooltip', event, shortcutPlatform\)\) \{[\s\S]*?config\.settings\.grid\.hoverInfoTooltip = !config\.settings\.grid\.hoverInfoTooltip;/);
+  assert.match(contentSource, /if \(!event\.repeat && matchesShortcut\('view\.hoverInfoTooltip', event, shortcutPlatform\)\) \{[\s\S]*?config\.settings\.grid\.hoverInfoTooltip = enabled;[\s\S]*?tauriEmit\('settings-gridHoverInfoTooltip-changed', enabled\);/);
   assert.match(settingsSource, /<input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config\.settings\.grid\.hoverInfoTooltip" \/>/);
+});
+
+test('Settings and main window keep the hover info toggle in sync', () => {
+  assert.match(settingsSource, /watch\(\(\) => config\.settings\.grid\.hoverInfoTooltip, \(newValue\) => \{[\s\S]*?settings-gridHoverInfoTooltip-changed/);
+  assert.match(settingsSource, /listen\('settings-gridHoverInfoTooltip-changed'/);
+  assert.match(mainSource, /listen\('settings-gridHoverInfoTooltip-changed'/);
+  assert.match(mainSource, /config\.setGridHoverInfoTooltip\(event\.payload\)/);
 });
