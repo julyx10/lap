@@ -825,12 +825,16 @@ pub fn select_folder(
 
 /// fetch folder and build a FileNode
 #[tauri::command]
-pub fn fetch_folder(
-    path: &str,
+pub async fn fetch_folder(
+    path: String,
     is_recursive: bool,
     sort: i64,
 ) -> Result<t_utils::FileNode, String> {
-    t_utils::FileNode::build_nodes(path, is_recursive, sort)
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::FileNode::build_nodes(&path, is_recursive, sort)
+    })
+    .await
+    .map_err(|e| format!("Failed to fetch folder: {}", e))?
 }
 
 /// count all files in a folder (include all sub-folders)

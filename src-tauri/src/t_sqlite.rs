@@ -1429,6 +1429,33 @@ impl AFolder {
         Ok(result)
     }
 
+    pub fn get_flags_many(paths: &[String]) -> Result<HashMap<String, (bool, bool)>, String> {
+        let mut flags = HashMap::new();
+        if paths.is_empty() {
+            return Ok(flags);
+        }
+        let conn = open_conn()?;
+        for path_chunk in paths.chunks(500) {
+            let placeholders = vec!["?"; path_chunk.len()].join(", ");
+            let query = format!(
+                "SELECT path, COALESCE(is_favorite, 0), COALESCE(is_excluded_from_search, 0)
+                FROM afolders WHERE path IN ({})",
+                placeholders
+            );
+            let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(path_chunk.iter()), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0, row.get::<_, i64>(2)? != 0))
+                })
+                .map_err(|e| e.to_string())?;
+            for row in rows {
+                let (path, favorite, excluded) = row.map_err(|e| e.to_string())?;
+                flags.insert(path, (favorite, excluded));
+            }
+        }
+        Ok(flags)
+    }
+
     // get a folder's is_excluded_from_search status
     pub fn get_is_excluded_from_search(folder_path: &str) -> Result<Option<bool>, String> {
         let conn = open_conn()?;

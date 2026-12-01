@@ -369,6 +369,8 @@ pub struct FileNode {
     is_dir: bool, // is directory
     is_expanded: bool,
     has_subfolders: bool,
+    is_favorite: bool,
+    is_excluded_from_search: bool,
     children: Option<Vec<Self>>,
 }
 
@@ -390,6 +392,8 @@ impl FileNode {
             is_dir,
             is_expanded,
             has_subfolders: false,
+            is_favorite: false,
+            is_excluded_from_search: false,
             children: None,
         }
     }
@@ -430,6 +434,24 @@ impl FileNode {
             .children
             .as_ref()
             .is_some_and(|children| !children.is_empty());
+
+        if !is_recursive {
+            let mut paths = vec![root_node.path.clone()];
+            if let Some(children) = &root_node.children {
+                paths.extend(children.iter().map(|child| child.path.clone()));
+            }
+            let flags = AFolder::get_flags_many(&paths).unwrap_or_default();
+            let apply = |node: &mut Self| {
+                if let Some((favorite, excluded)) = flags.get(&node.path) {
+                    node.is_favorite = *favorite;
+                    node.is_excluded_from_search = *excluded;
+                }
+            };
+            apply(&mut root_node);
+            if let Some(children) = root_node.children.as_mut() {
+                children.iter_mut().for_each(apply);
+            }
+        }
 
         Ok(root_node)
     }

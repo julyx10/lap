@@ -755,10 +755,13 @@ export function localeComp(lang: string, str1: string, str2: string) {
 };
 
 // scroll to the folder
-export function scrollToFolder(folderId: number) {
-  const folderElement = document.getElementById(`folder-${folderId}`);
+export function scrollToFolder(folderPath: string, retries = 30) {
+  const folderElement = Array.from(document.querySelectorAll<HTMLElement>('[data-folder-path]'))
+    .find((element) => element.dataset.folderPath === folderPath);
   if (folderElement) {
-    folderElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    folderElement.scrollIntoView({ block: 'center' });
+  } else if (retries > 0) {
+    requestAnimationFrame(() => scrollToFolder(folderPath, retries - 1));
   }
 }
 
