@@ -435,25 +435,38 @@ impl FileNode {
             .as_ref()
             .is_some_and(|children| !children.is_empty());
 
-        if !is_recursive {
-            let mut paths = vec![root_node.path.clone()];
-            if let Some(children) = &root_node.children {
-                paths.extend(children.iter().map(|child| child.path.clone()));
-            }
-            let flags = AFolder::get_flags_many(&paths).unwrap_or_default();
-            let apply = |node: &mut Self| {
-                if let Some((favorite, excluded)) = flags.get(&node.path) {
-                    node.is_favorite = *favorite;
-                    node.is_excluded_from_search = *excluded;
-                }
-            };
-            apply(&mut root_node);
-            if let Some(children) = root_node.children.as_mut() {
-                children.iter_mut().for_each(apply);
-            }
+        let mut paths = vec![root_node.path.clone()];
+        if let Some(children) = &root_node.children {
+            Self::collect_paths(children, &mut paths);
         }
+        let flags = AFolder::get_flags_many(&paths).unwrap_or_else(|error| {
+            eprintln!("Failed to read folder flags: {}", error);
+            HashMap::new()
+        });
+        root_node.apply_flags(&flags);
 
         Ok(root_node)
+    }
+
+    fn collect_paths(nodes: &[Self], paths: &mut Vec<String>) {
+        for node in nodes {
+            paths.push(node.path.clone());
+            if let Some(children) = &node.children {
+                Self::collect_paths(children, paths);
+            }
+        }
+    }
+
+    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool)>) {
+        if let Some((favorite, excluded)) = flags.get(&self.path) {
+            self.is_favorite = *favorite;
+            self.is_excluded_from_search = *excluded;
+        }
+        if let Some(children) = self.children.as_mut() {
+            for child in children {
+                child.apply_flags(flags);
+            }
+        }
     }
 
     /// Recurse sub-folders
