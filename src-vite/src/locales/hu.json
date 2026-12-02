@@ -533,8 +533,8 @@
       "trash_selected": "Kijelöltek áthelyezése a kukába",
       "delete_selected": "Kijelöltek törlése",
       "keep_rules": {
+        "description": "A fájlok automatikusan megmaradnak az alábbi prioritási sorrend szerint.",
         "title": "Megtartási szabályok",
-        "priority_order": "Prioritási sorrend",
         "folders": "Előnyben részesített mappák",
         "subfolders": "Az almappák is számítanak. A listán előrébb állók élveznek elsőbbséget",
         "folders_skipped": "Nincs kiválasztva, kihagyva",

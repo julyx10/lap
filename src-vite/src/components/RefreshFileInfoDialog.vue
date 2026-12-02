@@ -1,8 +1,7 @@
 <template>
   <ModalDialog class="w-110" :title="$t('menu.file.refresh_file_info')" @cancel="closeOrCancel">
-    <section class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5 select-none">
-      <div class="font-bold uppercase text-xs tracking-widest text-base-content/30">{{ $t('msgbox.file_refresh.status') }}</div>
-      <div class="space-y-2 px-1 text-xs" role="status" aria-live="polite">
+    <section class="space-y-2 select-none">
+      <div class="space-y-2 px-1 text-sm" role="status" aria-live="polite">
         <div class="flex items-center justify-between gap-2 text-base-content/75">
           <span>{{ $t(running ? (cancelled ? 'msgbox.file_refresh.cancelling' : 'msgbox.file_refresh.running') : cancelled ? 'msgbox.file_refresh.cancelled' : 'msgbox.file_refresh.complete') }}</span>
           <span class="tabular-nums">{{ processed.toLocaleString() }} / {{ selectionIds.length.toLocaleString() }}</span>

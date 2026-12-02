@@ -533,8 +533,8 @@
       "trash_selected": "Przenieś wybrane do kosza",
       "delete_selected": "Usuń wybrane",
       "keep_rules": {
+        "description": "Pliki są automatycznie zachowywane zgodnie z poniższą kolejnością priorytetów.",
         "title": "Reguły zachowania",
-        "priority_order": "Kolejność priorytetów",
         "folders": "Preferowane foldery",
         "subfolders": "Obejmuje podfoldery. Wyższa pozycja na liście ma pierwszeństwo",
         "folders_skipped": "Nie ustawiono, pominięto",

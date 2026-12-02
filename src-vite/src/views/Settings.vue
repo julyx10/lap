@@ -761,9 +761,9 @@
       @close="showThemeEditor = false"
     />
     <ModalDialog class="w-110" v-if="cleanupOpen" :title="$t(cleanupKey + '.title')" hide-close>
-      <div class="space-y-2 text-sm" role="status">
+      <div class="p-1 space-y-2 text-sm" role="status">
         <template v-if="cleanupRunning">
-          <p class="break-words">{{ cleanupTotal
+          <p class="wrap-break-word">{{ cleanupTotal
             ? $t(cleanupKey + '.progress', { current: cleanupCompleted + 1, total: cleanupTotal, name: cleanupLibraryName })
             : $t('tooltip.loading') }}</p>
           <progress class="progress progress-primary w-full" :value="cleanupCompleted" :max="Math.max(cleanupTotal, 1)" :aria-label="$t(cleanupKey + '.title')"></progress>
@@ -790,20 +790,17 @@
       :title="$t('settings.advanced.thumbnail_cache.current_location')"
       @cancel="cancelThumbnailMigration"
     >
-      <div class="space-y-3">
-        <p class="text-xs text-base-content/60">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
-        <div class="text-xs text-base-content/75 break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
-        <section class="ui-section">
-          <div class="text-base-content/30">{{ $t('settings.advanced.thumbnail_cache.migration_progress') }}</div>
-          <div class="space-y-2 px-1 text-xs" role="status" aria-live="polite">
-            <div class="flex items-center justify-between gap-2 text-base-content/75">
-              <span>{{ thumbnailMigrationStatusText }}</span>
-              <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
-            </div>
-            <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
-            <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
+      <div class="p-1 space-y-4">
+        <p class="text-sm text-base-content/60">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
+        <div class="text-sm text-base-content/75 break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
+        <div class="space-y-2 text-sm" role="status" aria-live="polite">
+          <div class="flex items-center justify-between gap-2 text-base-content/75">
+            <span>{{ thumbnailMigrationStatusText }}</span>
+            <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
           </div>
-        </section>
+          <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
+          <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
+        </div>
       </div>
       <div class="mt-4 flex justify-end gap-4">
         <button class="t-button-default" :disabled="thumbnailMigrationCancelling" @click="cancelThumbnailMigration">{{ $t(thumbnailMigrationCancelled ? 'msgbox.close' : 'msgbox.cancel') }}</button>

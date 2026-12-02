@@ -533,8 +533,8 @@
       "trash_selected": "將選取項目移至垃圾桶",
       "delete_selected": "刪除選取項目",
       "keep_rules": {
+        "description": "將按下方優先順序自動保留檔案。",
         "title": "保留規則",
-        "priority_order": "優先順序",
         "folders": "優先保留資料夾",
         "subfolders": "包含子資料夾。清單中越靠前，優先順序越高",
         "folders_skipped": "未設定，已略過",

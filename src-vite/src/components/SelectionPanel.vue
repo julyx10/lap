@@ -48,10 +48,7 @@
         </div>
         <div
           ref="thumbnailArea"
-          class="min-h-20 flex items-center justify-center overflow-hidden"
-          :class="selectedFiles.length > 0
-            ? 'rounded-box border border-base-content/10 bg-base-100/30 p-1'
-            : ''"
+          class="min-h-20 flex items-center justify-center overflow-hidden rounded-box border border-base-content/10 bg-base-100/30 p-1"
         >
           <template v-if="selectedFiles.length > 0">
             <div class="grid gap-1.5 w-full"
@@ -95,7 +92,7 @@
               </div>
             </div>
           </template>
-          <span v-else class="text-sm text-base-content/30 select-none">
+          <span v-else class="flex h-20 w-full items-center justify-center text-sm text-base-content/30 select-none">
             {{ $t('info_panel.select_hint') }}
           </span>
         </div>

@@ -533,8 +533,8 @@
       "trash_selected": "Sposta selezionati nel cestino",
       "delete_selected": "Elimina selezionati",
       "keep_rules": {
+        "description": "I file vengono conservati automaticamente secondo l’ordine di priorità seguente.",
         "title": "Regole di conservazione",
-        "priority_order": "Ordine di priorità",
         "folders": "Cartelle preferite",
         "subfolders": "Include le sottocartelle. Le voci più in alto hanno la precedenza",
         "folders_skipped": "Nessuna cartella, regola ignorata",

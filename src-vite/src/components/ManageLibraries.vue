@@ -15,8 +15,8 @@
         {{ $t('msgbox.manage_libraries.add_new') }}
       </button>
     </template>
-    <p class="ui-section-label-desp mx-2 mb-2">{{ $t('msgbox.manage_libraries.description') }}</p>
-    <div class="mx-1 flex flex-col flex-1 min-h-0 border border-base-content/5 bg-base-300/30 rounded-box overflow-hidden relative">
+    <p class="m-2 ui-section-label">{{ $t('msgbox.manage_libraries.description') }}</p>
+    <div class="m-1 flex flex-col flex-1 min-h-0 border border-base-content/5 bg-base-300/30 rounded-box overflow-hidden relative">
       <!-- Anchor the fallback drag preview to the viewport, independently of the scroll offset. -->
       <div class="flex flex-1 min-h-0 transform-gpu overflow-hidden">
         <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto select-none">
@@ -147,22 +147,6 @@
       {{ inputErrorMessage }}
     </div>
 
-    <div class="px-1 flex justify-end items-center gap-2 shrink-0 pt-2 min-h-14 select-none">
-      <button
-        class="t-button-default shrink-0"
-        @click="clickCancel"
-      >
-        {{ $t('msgbox.close') }}
-      </button>
-      <button
-        class="t-button-primary shrink-0"
-        :disabled="showAddInput || isRenaming"
-        @click="clickOk"
-      >
-        {{ $t('msgbox.manage_libraries.switch_to') }}
-      </button>
-    </div>
-
     <MessageBox
       v-if="showDeleteConfirm"
       :title="$t('msgbox.remove_library.title')"
@@ -192,7 +176,6 @@ import {
   hideLibrary, 
   reorderLibraries, 
   getLibraryInfo,
-  switchLibrary,
 } from '@/common/api';
 import { isValidFileName, formatFileSize } from '@/common/utils';
 import ModalDialog from '@/components/ModalDialog.vue';
@@ -290,27 +273,6 @@ const onKeyDown = (e: KeyboardEvent) => {
     if (!showAddInput.value && !editingId.value && !showDeleteConfirm.value) {
       clickCancel();
     }
-  }
-
-  if (e.key === 'Enter') {
-    // Keep Enter as the dialog confirm shortcut when the user is not
-    // actively typing into an editable field inside the modal.
-    if (showDeleteConfirm.value) return;
-
-    const target = e.target as HTMLElement | null;
-    if (!target) return;
-
-    const tagName = target.tagName.toLowerCase();
-    const isEditable =
-      tagName === 'input' ||
-      tagName === 'textarea' ||
-      tagName === 'select' ||
-      target.isContentEditable;
-
-    if (isEditable || target.closest('button')) return;
-
-    e.preventDefault();
-    clickOk();
   }
 };
 
@@ -554,20 +516,6 @@ const doDeleteLibrary = async () => {
   } catch (error) {
     console.error(error);
   }
-};
-
-const clickOk = async () => {
-  if (selectedLibraryId.value && selectedLibraryId.value !== currentLibraryId.value) {
-    try {
-      await switchLibrary(selectedLibraryId.value);
-      emit('ok', { type: 'switch', id: selectedLibraryId.value });
-      return;
-    } catch (error) {
-      console.error(error);
-      return;
-    }
-  }
-  emit('cancel');
 };
 
 const clickCancel = () => {

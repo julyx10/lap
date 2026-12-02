@@ -533,8 +533,8 @@
       "trash_selected": "Mover seleccionados a la papelera",
       "delete_selected": "Eliminar seleccionados",
       "keep_rules": {
+        "description": "Los archivos se conservan automáticamente según el orden de prioridad siguiente.",
         "title": "Reglas de conservación",
-        "priority_order": "Orden de prioridad",
         "folders": "Carpetas preferidas",
         "subfolders": "Incluye subcarpetas. Los primeros de la lista tienen prioridad",
         "folders_skipped": "Sin carpetas, se omite",

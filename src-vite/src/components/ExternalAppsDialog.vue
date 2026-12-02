@@ -11,7 +11,7 @@
         {{ $t('settings.advanced.external_app.add_app') }}
       </button>
     </template>
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-3 mb-1">
       <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
         <button
           v-for="group in externalAppGroups"
@@ -76,10 +76,6 @@
       <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/30">
         {{ $t('settings.advanced.external_app.no_apps_added') }}
       </div>
-    </div>
-
-    <div class="p-1 mt-2 flex justify-end">
-      <button class="t-button-primary" @click="close">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>
 </template>

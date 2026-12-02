@@ -20,7 +20,7 @@ import AlbumList from './AlbumList.vue';
 import ModalDialog from './ModalDialog.vue';
 
 const props = defineProps<{ folders: (string | undefined)[] }>();
-const emit = defineEmits<{ add: [folder: { id: number; path: string }]; cancel: [] }>();
+const emit = defineEmits<{ add: [folder: { id: number; path: string; albumId: number }]; cancel: [] }>();
 const albumList = ref<InstanceType<typeof AlbumList> | null>(null);
 const folder = computed(() => albumList.value?.selectedFolder ?? null);
 const alreadyAdded = computed(() => !!folder.value && props.folders.includes(folder.value.path));
@@ -41,7 +41,7 @@ async function addFolder() {
   const record = await selectFolder(selected.albumId, selected.path);
   if (disposed) return;
   adding.value = false;
-  if (record?.id > 0) emit('add', { id: record.id, path: record.path });
+  if (record?.id > 0) emit('add', { id: record.id, path: record.path, albumId: selected.albumId });
   else if (folder.value === selected) selectionFailed.value = true;
 }
 </script>

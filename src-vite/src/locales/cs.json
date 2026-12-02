@@ -533,8 +533,8 @@
       "trash_selected": "Přesunout vybrané do koše",
       "delete_selected": "Smazat vybrané",
       "keep_rules": {
+        "description": "Soubory se automaticky zachovávají podle níže uvedeného pořadí priorit.",
         "title": "Pravidla pro zachování",
-        "priority_order": "Pořadí priorit",
         "folders": "Preferované složky",
         "subfolders": "Zahrnuje podsložky. Vyšší položka v seznamu vyhrává",
         "folders_skipped": "Nenastaveno, přeskočeno",

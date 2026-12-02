@@ -533,8 +533,8 @@
       "trash_selected": "Move selected to trash",
       "delete_selected": "Delete selected",
       "keep_rules": {
+        "description": "Files are kept automatically according to the priority order below.",
         "title": "Keep rules",
-        "priority_order": "Priority order",
         "folders": "Preferred folders",
         "subfolders": "Includes subfolders. Higher in the list wins",
         "folders_skipped": "None set, skipped",

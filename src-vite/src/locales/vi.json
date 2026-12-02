@@ -533,8 +533,8 @@
       "trash_selected": "Chuyển mục đã chọn vào thùng rác",
       "delete_selected": "Xóa mục đã chọn",
       "keep_rules": {
+        "description": "Các tệp được tự động giữ theo thứ tự ưu tiên bên dưới.",
         "title": "Quy tắc giữ lại",
-        "priority_order": "Thứ tự ưu tiên",
         "folders": "Thư mục ưu tiên",
         "subfolders": "Bao gồm thư mục con. Mục ở trên trong danh sách được ưu tiên",
         "folders_skipped": "Chưa đặt, bỏ qua",

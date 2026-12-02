@@ -533,8 +533,8 @@
       "trash_selected": "Ausgewählte in den Papierkorb verschieben",
       "delete_selected": "Ausgewählte löschen",
       "keep_rules": {
+        "description": "Dateien werden automatisch nach der untenstehenden Prioritätsreihenfolge behalten.",
         "title": "Behalten-Regeln",
-        "priority_order": "Prioritätsreihenfolge",
         "folders": "Bevorzugte Ordner",
         "subfolders": "Unterordner sind eingeschlossen. Weiter oben hat Vorrang",
         "folders_skipped": "Keine ausgewählt, übersprungen",

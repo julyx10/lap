@@ -533,8 +533,8 @@
       "trash_selected": "将选中项移到废纸篓",
       "delete_selected": "删除选中项",
       "keep_rules": {
+        "description": "将按下方优先级自动保留文件。",
         "title": "保留规则",
-        "priority_order": "优先顺序",
         "folders": "首选保留文件夹",
         "subfolders": "包含子文件夹。列表中越靠前，优先级越高",
         "folders_skipped": "未设置，已跳过",

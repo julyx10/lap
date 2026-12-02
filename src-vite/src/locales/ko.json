@@ -533,8 +533,8 @@
       "trash_selected": "선택 항목을 휴지통으로 이동",
       "delete_selected": "선택 항목 삭제",
       "keep_rules": {
+        "description": "아래 우선순위에 따라 파일이 자동으로 유지됩니다.",
         "title": "보존 규칙",
-        "priority_order": "우선순위",
         "folders": "우선 폴더",
         "subfolders": "하위 폴더를 포함합니다. 목록에서 위에 있는 폴더가 우선입니다",
         "folders_skipped": "설정 없음, 건너뜀",

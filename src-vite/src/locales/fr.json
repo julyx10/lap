@@ -533,8 +533,8 @@
       "trash_selected": "Déplacer la sélection dans la corbeille",
       "delete_selected": "Supprimer la sélection",
       "keep_rules": {
+        "description": "Les fichiers sont conservés automatiquement selon l’ordre de priorité ci-dessous.",
         "title": "Règles de conservation",
-        "priority_order": "Ordre de priorité",
         "folders": "Dossiers préférés",
         "subfolders": "Sous-dossiers inclus. Les premiers de la liste sont prioritaires",
         "folders_skipped": "Aucun dossier, règle ignorée",

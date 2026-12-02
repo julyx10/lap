@@ -533,8 +533,8 @@
       "trash_selected": "Geselecteerde naar prullenbak verplaatsen",
       "delete_selected": "Geselecteerde verwijderen",
       "keep_rules": {
+        "description": "Bestanden worden automatisch bewaard volgens de onderstaande prioriteitsvolgorde.",
         "title": "Bewaarregels",
-        "priority_order": "Prioriteitsvolgorde",
         "folders": "Voorkeursmappen",
         "subfolders": "Inclusief submappen. Hoger in de lijst krijgt voorrang",
         "folders_skipped": "Geen ingesteld, overgeslagen",

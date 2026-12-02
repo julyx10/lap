@@ -533,8 +533,8 @@
       "trash_selected": "選択項目をゴミ箱へ移動",
       "delete_selected": "選択項目を削除",
       "keep_rules": {
+        "description": "以下の優先順位に従ってファイルが自動的に保持されます。",
         "title": "保持ルール",
-        "priority_order": "優先順位",
         "folders": "優先フォルダー",
         "subfolders": "サブフォルダーも対象です。リストの上位が優先されます",
         "folders_skipped": "未設定のためスキップ",

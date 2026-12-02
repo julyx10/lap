@@ -99,6 +99,14 @@
                 :class="isSelectedFolder(child) ? 'opacity-100' : 'opacity-0 pointer-events-none'"
               >
                 <TButton
+                  :icon="IconNewFolder"
+                  buttonSize="small"
+                  buttonClasses="cursor-pointer"
+                  :tooltip="$t('msgbox.new_folder.title')"
+                  :disabled="unavailable || isFolderUnavailable(child.path)"
+                  @click.stop="startNewFolder(child)"
+                />
+                <TButton
                   :icon="IconRename"
                   buttonSize="small"
                   buttonClasses="cursor-pointer"

@@ -533,8 +533,8 @@
       "trash_selected": "Mover selecionados para a lixeira",
       "delete_selected": "Excluir selecionados",
       "keep_rules": {
+        "description": "Os arquivos são mantidos automaticamente conforme a ordem de prioridade abaixo.",
         "title": "Regras de retenção",
-        "priority_order": "Ordem de prioridade",
         "folders": "Pastas preferidas",
         "subfolders": "Inclui subpastas. As primeiras da lista têm prioridade",
         "folders_skipped": "Nenhuma pasta, regra ignorada",
