@@ -57,6 +57,15 @@ const sourceFiles = [
   "components/SelectionPanel.vue",
   "components/DedupPane.vue",
   "components/FileInfo.vue",
+  "components/ManageLibraries.vue",
+  "components/ModalDialog.vue",
+  "components/FileInfoFieldsDialog.vue",
+  "components/ExternalAppsDialog.vue",
+  "components/AlbumEdit.vue",
+  "components/BatchRenameDialog.vue",
+  "components/TButton.vue",
+  "components/InfoTooltip.vue",
+  "stores/configStore.js",
   "components/ImageHistogram.vue",
   "components/MediaViewer.vue",
   "assets/app.css",
@@ -97,7 +106,7 @@ await build({
         if (id.endsWith("/components/TButton.vue"))
           return code.replace(
             'role="button"',
-            'role="button" :aria-label="tooltip || text" :data-demo-tooltip="tooltip"',
+            'role="button" :data-demo-tooltip="tooltip"',
           );
         const component = id.match(
           /\/(Library|AlbumList|SmartAlbumList|ToolbarSearch|Tag|Calendar|Person|Location|Camera|SelectionPanel|DedupPane|FileInfo)\.vue$/,

@@ -135,7 +135,7 @@ const assert = require("node:assert/strict");
     await page.getByRole('button', { name: 'Clear search', exact: true }).click();
     await waitCount(20);
     console.log('PASS: toolbar search submission and clearing');
-    await page.locator('button[title="Filter"]').click();
+    await page.locator('.demo-workspace button[aria-expanded]').first().click();
     const filters = page.getByRole('dialog', { name: 'Filters', exact: true });
     await filters.getByRole('button', { name: 'Favorited', exact: true }).click();
     const favoriteCount = await page.evaluate(() => window.__lapDemoBackend.state.photos.filter(p => p.favorite && !p.deleted).length);
@@ -242,7 +242,7 @@ const assert = require("node:assert/strict");
     );
     console.log("PASS: filmstrip preview and all four placements");
     await page
-      .getByRole("button", { name: "Selection", exact: true })
+      .getByRole("button", { name: "Bulk actions", exact: true })
       .click();
     const selection = comp("SelectionPanel");
     await selection.waitFor();
@@ -332,7 +332,7 @@ const assert = require("node:assert/strict");
     );
     await dedup.locator('input[type="checkbox"]').check();
     await dedup
-      .getByRole("button", { name: "Move to trash", exact: true })
+      .getByRole("button", { name: "Move selected to trash", exact: true })
       .click();
     await page.waitForFunction(
       () =>
@@ -351,21 +351,15 @@ const assert = require("node:assert/strict");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await info.getByText("Edited demo title", { exact: true }).waitFor();
     const histogram = info.getByRole("button", { name: "Histogram", exact: true });
-    const thumbnail = info.getByRole("button", { name: "Thumbnail", exact: true });
     await histogram.click();
     const histogramPanel = info.locator('svg[viewBox="0 0 256 64"]');
     await histogramPanel.waitFor();
-    assert(await histogram.evaluate(el => el.classList.contains('tab-active')));
-    assert(await thumbnail.evaluate(el => el.classList.contains('tab-active')));
+    assert(await info.locator('img').first().isVisible());
     await shot("info-native");
-    await thumbnail.click();
-    await histogramPanel.waitFor();
-    assert(!(await thumbnail.evaluate(el => el.classList.contains('tab-active'))));
-    await thumbnail.click();
     await histogram.click();
     await histogramPanel.waitFor({ state: 'detached' });
-    assert(await thumbnail.evaluate(el => el.classList.contains('tab-active')));
-    console.log("PASS: actual FileInfo metadata and independent histogram/thumbnail panels");
+    assert(await info.locator('img').first().isVisible());
+    console.log("PASS: actual FileInfo metadata, persistent thumbnail and optional histogram");
     assert.deepEqual(errors, []);
     if (process.argv.includes("--site")) {
       await page.goto("http://127.0.0.1:4180/lap/", {

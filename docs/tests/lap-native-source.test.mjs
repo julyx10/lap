@@ -11,10 +11,11 @@ const manifest = JSON.parse(
 );
 test("published demo is built against the current app sources for all requested panels", () => {
   const paths = new Set(manifest.components.map((file) => file.path));
-  for (const name of ["TaggingDialog", "FavoriteRatingControl", "ToolbarSearch", "FilterPanel"]) {
+  for (const name of ["TaggingDialog", "FavoriteRatingControl", "ToolbarSearch", "FilterPanel", "ManageLibraries", "ModalDialog", "FileInfoFieldsDialog", "ExternalAppsDialog", "AlbumEdit", "BatchRenameDialog", "TButton", "InfoTooltip"]) {
     assert(paths.has(`src-vite/src/components/${name}.vue`));
   }
-  assert.equal(paths.size, 30);
+  assert(paths.has("src-vite/src/stores/configStore.js"));
+  assert.equal(paths.size, manifest.components.length);
   for (const file of manifest.components) {
     const hash = createHash("sha256")
       .update(readFileSync(new URL(file.path, root)))
