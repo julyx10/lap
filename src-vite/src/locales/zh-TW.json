@@ -521,6 +521,8 @@
     "type_video": "影片",
     "type_videos": "影片",
     "select_title": "選取",
+    "bulk_actions": "批量操作",
+    "selected_items": "選取項目",
     "favorite_all": "加入我的最愛",
     "unfavorite_all": "取消我的最愛",
     "file_actions": "檔案動作",
@@ -528,6 +530,8 @@
     "organize": "整理",
     "more_actions": "更多動作",
     "dedup": {
+      "trash_selected": "將選取項目移至垃圾桶",
+      "delete_selected": "刪除選取項目",
       "keep_rules": {
         "title": "保留規則",
         "priority_order": "優先順序",
@@ -588,7 +592,7 @@
       "trash_all": "全部移到垃圾桶",
       "delete_all": "全部刪除",
       "no_removable_files": "沒有可移到垃圾桶的可移除項目",
-      "removable_copies_summary": "{count} 個可移除複本 · {size}",
+      "removable_items_summary": "{count} 個可移除項目 · {size}",
       "similar_items_summary": "{count} 個相似項目 · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "沒有可匯入的檔案。請確認拖放的是支援的相片檔。"
     },
     "manage_libraries": {
+      "items": "項目",
+      "size": "大小",
+      "description": "使用不同的庫，分別管理工作、生活等照片和影片。",
       "title": "管理媒體庫",
       "libraries": "媒體庫",
       "default": "預設",
@@ -882,6 +889,7 @@
       "error": "無法重新命名檔案。"
     },
     "batch_rename": {
+      "rename": "重新命名",
       "title": "批次重新命名",
       "name": "名稱",
       "placeholder": "新名稱",

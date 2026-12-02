@@ -521,6 +521,8 @@
     "type_video": "Video",
     "type_videos": "Video's",
     "select_title": "Selectie",
+    "bulk_actions": "Bulkacties",
+    "selected_items": "Geselecteerde items",
     "favorite_all": "Favoriet",
     "unfavorite_all": "Geen favoriet",
     "file_actions": "Bestandsacties",
@@ -528,6 +530,8 @@
     "organize": "Ordenen",
     "more_actions": "Meer acties",
     "dedup": {
+      "trash_selected": "Geselecteerde naar prullenbak verplaatsen",
+      "delete_selected": "Geselecteerde verwijderen",
       "keep_rules": {
         "title": "Bewaarregels",
         "priority_order": "Prioriteitsvolgorde",
@@ -588,7 +592,7 @@
       "trash_all": "Alles naar de prullenmand verplaatsen",
       "delete_all": "Alles verwijderen",
       "no_removable_files": "Geen verwijderbare items om naar de prullenbak te verplaatsen",
-      "removable_copies_summary": "{count} verwijderbare kopieën · {size}",
+      "removable_items_summary": "{count} verwijderbare items · {size}",
       "similar_items_summary": "{count} vergelijkbare items · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Er konden geen bestanden worden geïmporteerd. Controleer of je ondersteunde fotobestanden sleept."
     },
     "manage_libraries": {
+      "items": "Items",
+      "size": "Grootte",
+      "description": "Beheer werk-, privé- en andere foto's en video's in aparte bibliotheken.",
       "title": "Bibliotheken beheren",
       "libraries": "Bibliotheken",
       "default": "Standaard",
@@ -882,6 +889,7 @@
       "error": "Kan de bestandsnaam niet wijzigen."
     },
     "batch_rename": {
+      "rename": "Wijzig naam",
       "title": "Batch hernoemen",
       "name": "Naam",
       "placeholder": "Nieuwe naam",

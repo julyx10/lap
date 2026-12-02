@@ -521,6 +521,8 @@
     "type_video": "Video",
     "type_videos": "Video",
     "select_title": "Selezione",
+    "bulk_actions": "Azioni di massa",
+    "selected_items": "Elementi selezionati",
     "favorite_all": "Preferito",
     "unfavorite_all": "Rimuovi preferito",
     "file_actions": "Azioni sui file",
@@ -528,6 +530,8 @@
     "organize": "Organizza",
     "more_actions": "Altre azioni",
     "dedup": {
+      "trash_selected": "Sposta selezionati nel cestino",
+      "delete_selected": "Elimina selezionati",
       "keep_rules": {
         "title": "Regole di conservazione",
         "priority_order": "Ordine di priorità",
@@ -588,7 +592,7 @@
       "trash_all": "Sposta tutto nel cestino",
       "delete_all": "Elimina tutti",
       "no_removable_files": "Nessun elemento rimovibile da spostare nel cestino",
-      "removable_copies_summary": "{count} copie rimovibili · {size}",
+      "removable_items_summary": "{count} elementi rimovibili · {size}",
       "similar_items_summary": "{count} elementi simili · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Nessun file importabile. Assicurati di trascinare file foto supportati."
     },
     "manage_libraries": {
+      "items": "Elementi",
+      "size": "Dimensione",
+      "description": "Gestisci foto e video di lavoro, personali e altri in librerie separate.",
       "title": "Gestisci librerie",
       "libraries": "Librerie",
       "default": "Predefinita",
@@ -882,6 +889,7 @@
       "error": "Impossibile rinominare il file."
     },
     "batch_rename": {
+      "rename": "Rinomina",
       "title": "Rinomina in gruppo",
       "name": "Nome",
       "placeholder": "Nuovo nome",

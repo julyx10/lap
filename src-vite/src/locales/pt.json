@@ -521,6 +521,8 @@
     "type_video": "Vídeo",
     "type_videos": "Vídeos",
     "select_title": "Seleção",
+    "bulk_actions": "Ações em massa",
+    "selected_items": "Itens selecionados",
     "favorite_all": "Favorito",
     "unfavorite_all": "Remover",
     "file_actions": "Ações de arquivo",
@@ -528,6 +530,8 @@
     "organize": "Organizar",
     "more_actions": "Mais ações",
     "dedup": {
+      "trash_selected": "Mover selecionados para a lixeira",
+      "delete_selected": "Excluir selecionados",
       "keep_rules": {
         "title": "Regras de retenção",
         "priority_order": "Ordem de prioridade",
@@ -588,7 +592,7 @@
       "trash_all": "Mover tudo para a lixeira",
       "delete_all": "Excluir tudo",
       "no_removable_files": "Não há itens removíveis para mover para a lixeira",
-      "removable_copies_summary": "{count} cópias removíveis · {size}",
+      "removable_items_summary": "{count} itens removíveis · {size}",
       "similar_items_summary": "{count} itens semelhantes · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Nenhum arquivo pôde ser importado. Certifique-se de soltar arquivos de foto compatíveis."
     },
     "manage_libraries": {
+      "items": "Itens",
+      "size": "Tamanho",
+      "description": "Gerencie fotos e vídeos de trabalho, pessoais e outros em bibliotecas separadas.",
       "title": "Gerenciar bibliotecas",
       "libraries": "Bibliotecas",
       "default": "Padrão",
@@ -882,6 +889,7 @@
       "error": "Falha ao renomear o arquivo."
     },
     "batch_rename": {
+      "rename": "Renomear",
       "title": "Renomear em lote",
       "name": "Nome",
       "placeholder": "Novo nome",

@@ -84,6 +84,7 @@ export { default as IconBookmark } from '@/assets/icons/bookmark.svg';
 export { default as IconBookmarkOff } from '@/assets/icons/bookmark-off.svg';
 export { default as IconBookmarks } from '@/assets/icons/bookmarks.svg';
 export { default as IconCalendar } from '@/assets/icons/calendar.svg';
+export { default as IconChartHistogram } from '@/assets/icons/chart-histrogram.svg';
 export { default as IconCalendarDay } from '@/assets/icons/calendar-day.svg';
 export { default as IconCalendarDown } from '@/assets/icons/calendar-down.svg';
 export { default as IconCalendarMonth } from '@/assets/icons/calendar-month.svg';

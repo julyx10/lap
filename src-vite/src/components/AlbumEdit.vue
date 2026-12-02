@@ -1,13 +1,15 @@
 <template>
   <ModalDialog class="w-115" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
-    <div role="tablist" class="sidebar-header-tabs shrink-0 select-none" :aria-label="$t('album.edit.title')">
+    <div role="tablist" class="mx-1 mb-2 flex gap-4 border-b border-base-content/10 select-none" :aria-label="$t('album.edit.title')">
       <button
         v-for="tab in ['general', 'exclusions']"
         :key="tab"
         type="button"
         role="tab"
-        class="sidebar-header-tab cursor-pointer"
-        :class="{ 'tab-active': activeTab === tab }"
+        class="-mb-px cursor-pointer border-b-2 pb-2 text-sm transition-colors"
+        :class="activeTab === tab
+          ? 'border-primary text-base-content/70'
+          : 'border-transparent text-base-content/50 hover:text-base-content/70'"
         :aria-selected="activeTab === tab"
         @click="activeTab = tab"
       >
@@ -15,17 +17,10 @@
       </button>
     </div>
     <section v-show="activeTab === 'general'" class="space-y-2 select-none">
-
-      <!-- General Information -->
       <div class="ui-section">
-        <div class="ui-section-header">
-          <span class="ui-section-title">{{ $t('album.edit.section_general') }}</span>
-        </div>
-        <div class="w-full grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 items-center px-1 text-sm">
-          <!-- Folder -->
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.folder') }}</div>
-          <div class="min-h-6 flex flex-col justify-center gap-0.5">
-            <div class="flex items-center justify-between gap-x-2">
+        <div class="ui-section-row gap-4">
+          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.folder') }}</div>
+          <div class="h-8 flex min-w-0 flex-1 items-center justify-end gap-2">
             <input v-if="selectedFolder !== ''"
               type="text"
               readonly
@@ -45,64 +40,58 @@
               :selected="true"
               @click="clickSelectFolder"
             />
-            </div>
           </div>
+        </div>
 
-          <!-- Name -->
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.name') }}</div>
-          <div class="flex min-h-6 items-center">
+        <div class="ui-section-row gap-4">
+          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.name') }}</div>
+          <div class="flex min-w-0 flex-1 items-center justify-end">
             <input
               ref="inputNameRef"
               v-model="inputNameValue"
               type="text"
               maxlength="255"
               :disabled="selectedFolder === ''"
-              class="w-full input input-xs h-6 px-1.5 text-sm font-medium"
+              class="input input-xs h-6 w-full px-1.5 text-sm font-medium"
             />
           </div>
+        </div>
 
-          <!-- Description -->
-          <div class="min-h-6 flex items-start pt-1 text-sm text-base-content/30">{{ $t('album.edit.description') }}</div>
-          <div>
+        <div class="ui-section-row items-start gap-4">
+          <div class="ui-section-label w-32 shrink-0 pt-1">{{ $t('album.edit.description') }}</div>
+          <div class="min-w-0 flex-1">
             <textarea
-              v-if="showDescription"
-              ref="descriptionRef"
               v-model="inputDescriptionValue"
               rows="2"
               maxlength="1024"
               :placeholder="$t('album.edit.description_placeholder')"
               :disabled="selectedFolder === ''"
-              class="w-full textarea textarea-sm min-h-14 max-h-50 px-1.5 text-sm font-medium"
+              class="textarea textarea-sm min-h-14 max-h-50 w-full px-1.5 text-sm font-medium"
             ></textarea>
-            <TButton
-              v-else
-              :icon="IconEdit"
-              :buttonSize="'small'"
-              :tooltip="$t('album.edit.description')"
-              :disabled="selectedFolder === ''"
-              @click="showDescriptionInput"
-            />
           </div>
-
-          <template v-if="!isNewAlbum">
-            <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.created_at') }}</div>
-            <div class="min-h-6 flex items-center text-sm text-base-content/70">{{ createdAt }}</div>
-            <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.modified_at') }}</div>
-            <div class="min-h-6 flex items-center text-sm text-base-content/70">{{ modifiedAt }}</div>
-          </template>
         </div>
+
+        <template v-if="!isNewAlbum">
+          <div class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.created_at') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ createdAt }}</div>
+          </div>
+          <div class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.modified_at') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ modifiedAt }}</div>
+          </div>
+        </template>
       </div>
 
-      <!-- Scan Status -->
       <div v-if="selectedFolder !== ''" class="ui-section">
         <div class="ui-section-header">
-          <span class="ui-section-title">{{ $t('album.edit.section_scan') }}</span>
+          <span >{{ $t('album.edit.section_scan') }}</span>
         </div>
-        <div class="w-full grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 items-center px-1 text-sm select-none">
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">
+        <div class="ui-section-row gap-4">
+          <div class="ui-section-label w-32 shrink-0">
             {{ isNewAlbum ? $t('album.edit.files_to_scan') : (isScanning ? $t('album.edit.scanning') : $t('album.edit.scanned_files')) }}
           </div>
-          <div class="min-h-6 flex items-center text-sm text-base-content/70" :class="{ 'animate-pulse': scanDisplayCount < 0 }">
+          <div class="min-w-0 flex-1 text-sm text-base-content/70" :class="{ 'animate-pulse': scanDisplayCount < 0 }">
             <template v-if="isScanning">
               {{ $t('album.edit.scanning_files', { current: scanDisplayCount.toLocaleString(), total: scanTotalCount.toLocaleString(), size: formatFileSize(scanTotalSize) }) }}
             </template>
@@ -114,70 +103,68 @@
               <span v-if="isNewAlbum && previewLoading && previewCount !== null" class="loading loading-spinner loading-xs ml-2" :aria-label="$t('album.edit.preview_updating')"></span>
             </template>
           </div>
-          <template v-if="!isNewAlbum || isScanning">
-          <div v-if="indexedSummaryCount > 0" class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.indexed_files') }}</div>
-          <div v-if="indexedSummaryCount > 0" class="min-h-6 flex items-center text-sm text-base-content/70">
-            {{ $t('album.edit.files_count', { count: indexedSummaryCount.toLocaleString(), size: formatFileSize(indexedSummarySize) }) }}
-          </div>
-          <div v-if="displaySkippedCount > 0" class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.skipped_files') }}</div>
-          <div v-if="displaySkippedCount > 0" class="min-h-6 flex items-center text-sm text-base-content/70">
-            {{ $t('album.edit.files_count', { count: displaySkippedCount.toLocaleString(), size: formatFileSize(displaySkippedSize) }) }}
-          </div>
-          <div v-if="!isScanning && mergedFileCount > 0" class="min-h-6 flex items-center gap-0.5 text-sm leading-4 text-base-content/30">
-            <span>{{ $t('album.edit.merged_files') }}</span>
-            <InfoTooltip v-if="activeTab === 'general'" :label="$t('album.edit.merged_files')" :text="$t('album.edit.merged_files_hint')" />
-          </div>
-          <div v-if="!isScanning && mergedFileCount > 0" class="min-h-6 flex items-center text-sm text-base-content/70">
-            {{ formatFileCount(mergedFileCount, mergedFileSize) }}
-          </div>
-          <div v-if="displayFailedCount > 0" class="min-h-6 flex items-center text-sm text-error/70">{{ $t('album.edit.failed_files') }}</div>
-          <div v-if="displayFailedCount > 0" class="min-h-6 flex items-center text-sm text-error/70">
-            {{ formatFileCount(displayFailedCount, displayFailedSize) }}
-          </div>
-          <div v-if="!isScanning" class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.last_scan_time') }}</div>
-          <div v-if="!isScanning" class="min-h-6 flex items-center text-sm text-base-content/70">{{ lastScanTime }}</div>
-          </template>
         </div>
+        <template v-if="!isNewAlbum || isScanning">
+          <div v-if="indexedSummaryCount > 0" class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.indexed_files') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">
+              {{ $t('album.edit.files_count', { count: indexedSummaryCount.toLocaleString(), size: formatFileSize(indexedSummarySize) }) }}
+            </div>
+          </div>
+          <div v-if="displaySkippedCount > 0" class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.skipped_files') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">
+              {{ $t('album.edit.files_count', { count: displaySkippedCount.toLocaleString(), size: formatFileSize(displaySkippedSize) }) }}
+            </div>
+          </div>
+          <div v-if="!isScanning && mergedFileCount > 0" class="ui-section-row gap-4">
+            <div class="ui-section-label flex w-32 shrink-0 items-center gap-0.5">
+              <span>{{ $t('album.edit.merged_files') }}</span>
+              <InfoTooltip v-if="activeTab === 'general'" :hover-delay="500" :label="$t('album.edit.merged_files')" :text="$t('album.edit.merged_files_hint')" />
+            </div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ formatFileCount(mergedFileCount, mergedFileSize) }}</div>
+          </div>
+          <div v-if="displayFailedCount > 0" class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.failed_files') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-error/70">{{ formatFileCount(displayFailedCount, displayFailedSize) }}</div>
+          </div>
+          <div v-if="!isScanning" class="ui-section-row gap-4">
+            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.last_scan_time') }}</div>
+            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ lastScanTime }}</div>
+          </div>
+        </template>
       </div>
     </section>
 
     <section v-show="activeTab === 'exclusions'" class="space-y-2 text-sm max-h-[60vh] overflow-y-auto pr-1 select-none">
       <fieldset :disabled="busy || !selectedFolder" class="space-y-2">
         <div class="ui-section">
-          <div class="flex flex-col gap-0.5">
-            <div class="ui-section-header">
-              <span class="ui-section-title">{{ $t('album.edit.file_types') }}</span>
-            </div>
-            <div id="album-file-types-hint" class="ui-section-hint">{{ $t('album.edit.file_types_hint') }}</div>
+          <div class="ui-section-header">
+            <span >{{ $t('album.edit.file_types') }}</span>
+            <InfoTooltip :hover-delay="500" :label="$t('album.edit.file_types')" :text="$t('album.edit.file_types_hint')" />
           </div>
           <div class="flex gap-5">
             <label v-for="type in fileTypeOptions" :key="type.value" class="flex items-center gap-2 cursor-pointer">
-              <input v-model="excludedFileTypes" aria-describedby="album-file-types-hint" type="checkbox" :value="type.value" class="checkbox checkbox-primary checkbox-xs" />
+              <input v-model="excludedFileTypes" type="checkbox" :value="type.value" class="checkbox checkbox-primary checkbox-xs" />
               {{ $t(type.label) }}
             </label>
           </div>
           <p v-if="fileTypes === 0" class="text-error">{{ $t('album.edit.file_types_required') }}</p>
         </div>
         <div class="ui-section">
-          <div class="flex items-center justify-between gap-4">
-            <div class="min-w-0 flex flex-col gap-0.5">
-              <div class="ui-section-header">
-                <label for="album-pixel-filter" class="ui-section-title">{{ $t('album.edit.pixel_filter') }}</label>
-              </div>
-              <div id="album-pixel-hint" class="ui-section-hint">{{ $t('album.edit.pixel_hint') }}</div>
-            </div>
-            <select id="album-pixel-filter" v-model="smallImageFilter" aria-describedby="album-pixel-hint" class="select select-bordered select-sm w-auto shrink-0">
-              <option :value="0">{{ $t('album.edit.filter_off') }}</option>
-              <option v-for="size in [160, 320, 640]" :key="size" :value="size">{{ size }} px</option>
-            </select>
+          <div class="ui-section-header">
+            <label for="album-pixel-filter" >{{ $t('album.edit.pixel_filter') }}</label>
+            <InfoTooltip :hover-delay="500" :label="$t('album.edit.pixel_filter')" :text="$t('album.edit.pixel_hint')" />
           </div>
+          <select id="album-pixel-filter" v-model="smallImageFilter" class="select select-bordered select-sm w-auto shrink-0">
+            <option :value="0">{{ $t('album.edit.filter_off') }}</option>
+            <option v-for="size in [160, 320, 640]" :key="size" :value="size">{{ size }} px</option>
+          </select>
         </div>
         <div class="ui-section">
-          <div class="flex flex-col gap-0.5">
-            <div class="ui-section-header">
-              <span class="ui-section-title">{{ $t('album.edit.excluded_folders') }}</span>
-            </div>
-            <p class="ui-section-hint">{{ $t('album.edit.excluded_hint') }}</p>
+          <div class="ui-section-header">
+            <span >{{ $t('album.edit.excluded_folders') }}</span>
+            <InfoTooltip :hover-delay="500" :label="$t('album.edit.excluded_folders')" :text="$t('album.edit.excluded_hint')" />
           </div>
           <div
             v-if="folderOptions.length > 8"
@@ -210,46 +197,53 @@
           <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
           <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
           <p v-else-if="!folderOptions.length" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
-          <div class="mt-2 max-h-40 overflow-y-auto space-y-1">
-            <label v-for="folder in visibleFolders" :key="folder" class="flex items-center gap-1 py-1 cursor-pointer">
+          <div class="mt-2 max-h-40 overflow-y-auto rounded-box border border-base-content/5 bg-base-100/30 p-1">
+            <label
+              v-for="folder in visibleFolders"
+              :key="folder"
+              class="group flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-box px-2 text-sm text-base-content/70 transition-colors hover:bg-base-content/5 hover:text-base-content"
+              :title="folder"
+            >
               <input v-model="excludedFolders" type="checkbox" :value="folder" class="checkbox checkbox-primary checkbox-xs shrink-0" />
-              <IconFolder class="ml-1 w-4 h-4 shrink-0" />
-              <span class="break-all">{{ folder }}</span>
+              <IconFolder class="size-4 shrink-0" />
+              <span class="min-w-0 flex-1 truncate">{{ folder }}</span>
             </label>
           </div>
         </div>
       </fieldset>
-    </section>
 
-    <div v-if="selectedFolder && activeTab === 'exclusions'" class="mt-2 ui-section select-none" role="status" aria-live="polite" :aria-busy="previewLoading">
-      <div class="ui-section-header">
-        <span class="ui-section-title">{{ $t('album.edit.section_scan_preview') }}</span>
-      </div>
-      <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 items-center px-1 text-sm">
-        <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.files_to_scan') }}</div>
-        <div class="min-h-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
-          <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
-          <template v-else>
-            <span v-if="previewCount !== null">{{ $t('album.edit.files_count', { count: previewCount.toLocaleString(), size: formatFileSize(previewSize) }) }}</span>
-            <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
-              <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-              {{ $t(previewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
-            </span>
-          </template>
+      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section select-none" role="status" aria-live="polite" :aria-busy="previewLoading">
+        <div class="ui-section-header">
+          <span >{{ $t('album.edit.section_scan_preview') }}</span>
         </div>
-        <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('album.edit.excluded_files') }}</div>
-        <div class="min-h-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
-          <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
-          <template v-else>
-            <span v-if="excludedPreviewCount !== null">{{ $t('album.edit.files_count', { count: excludedPreviewCount.toLocaleString(), size: formatFileSize(excludedPreviewSize) }) }}</span>
-            <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
-              <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-              {{ $t(excludedPreviewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
-            </span>
-          </template>
+        <div class="ui-section-row gap-4">
+          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.files_to_scan') }}</div>
+          <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
+            <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
+            <template v-else>
+              <span v-if="previewCount !== null">{{ $t('album.edit.files_count', { count: previewCount.toLocaleString(), size: formatFileSize(previewSize) }) }}</span>
+              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                {{ $t(previewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
+              </span>
+            </template>
+          </div>
+        </div>
+        <div class="ui-section-row gap-4">
+          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.excluded_files') }}</div>
+          <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
+            <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
+            <template v-else>
+              <span v-if="excludedPreviewCount !== null">{{ $t('album.edit.files_count', { count: excludedPreviewCount.toLocaleString(), size: formatFileSize(excludedPreviewSize) }) }}</span>
+              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
+                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                {{ $t(excludedPreviewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
+              </span>
+            </template>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- cancel and OK buttons -->
     <div class="mt-4 flex justify-end space-x-4 select-none">
@@ -275,7 +269,7 @@
 
 <script setup lang="ts">
 
-import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue';
+import { ref, watch, onMounted, onUnmounted, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { countFolder, getAlbum, getAllAlbums, listAlbumSubfolders, listenIndexProgress, listenIndexFinished } from '@/common/api';
 import { useToast } from '@/common/toast';
@@ -287,7 +281,7 @@ import { getAlbumScanState } from '@/common/scanStatus';
 import ModalDialog from '@/components/ModalDialog.vue';
 import TButton from '@/components/TButton.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
-import { IconEdit, IconNewFolder, IconFolder, IconSearch, IconClose, IconExclamation } from '@/common/icons';
+import { IconNewFolder, IconFolder, IconSearch, IconClose, IconExclamation } from '@/common/icons';
 
 const props = defineProps({
   busy: { type: Boolean, default: false },
@@ -424,10 +418,8 @@ watch([fileTypes, excludedFolders, smallImageFilter], () => schedulePreview(), {
 
 // input 
 const inputNameRef = ref<HTMLInputElement | null>(null);
-const descriptionRef = ref<HTMLTextAreaElement | null>(null);
 const inputNameValue = ref('');
 const inputDescriptionValue = ref('');
-const showDescription = ref(isNewAlbum.value);
 
 // total file count of the album (from disk probe)
 const totalImageCount = ref(-1);
@@ -501,7 +493,6 @@ watch(() => selectedFolder.value, async (newPath) => {
   if (isNewAlbum.value) {
     inputNameValue.value = getFolderName(newPath);
     inputDescriptionValue.value = '';
-    showDescription.value = true;
     excludedFolders.value = [];
   }
   schedulePreview(true);
@@ -558,7 +549,6 @@ onMounted(async () => {
     if (disposed || !album.value) return;
     inputNameValue.value = album.value.name || '';
     inputDescriptionValue.value = album.value.description || '';
-    showDescription.value = inputDescriptionValue.value.trim().length > 0;
     excludedFileTypes.value = [1, 4, 2].filter(type => (Number(album.value.file_types ?? 7) & type) === 0);
     smallImageFilter.value = Number(album.value.small_image_filter || 0);
     excludedFolders.value = [...(album.value.excluded_folders || [])];
@@ -595,12 +585,6 @@ const clickSelectFolder = async () => {
     }, 100);
   }
 };
-
-async function showDescriptionInput() {
-  showDescription.value = true;
-  await nextTick();
-  descriptionRef.value?.focus();
-}
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!uiStore.isInputActive('AlbumEdit')) return;

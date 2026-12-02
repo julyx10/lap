@@ -521,6 +521,8 @@
     "type_video": "本の動画",
     "type_videos": "本の動画",
     "select_title": "選択",
+    "bulk_actions": "一括操作",
+    "selected_items": "選択項目",
     "favorite_all": "お気に入り",
     "unfavorite_all": "お気に入り解除",
     "file_actions": "ファイル操作",
@@ -528,6 +530,8 @@
     "organize": "整理",
     "more_actions": "その他の操作",
     "dedup": {
+      "trash_selected": "選択項目をゴミ箱へ移動",
+      "delete_selected": "選択項目を削除",
       "keep_rules": {
         "title": "保持ルール",
         "priority_order": "優先順位",
@@ -588,7 +592,7 @@
       "trash_all": "すべてゴミ箱に移動",
       "delete_all": "すべて削除",
       "no_removable_files": "ゴミ箱に移動できる削除可能な項目はありません",
-      "removable_copies_summary": "削除可能なコピー {count} 件・{size}",
+      "removable_items_summary": "削除可能な項目 {count} 件・{size}",
       "similar_items_summary": "{count} 件の類似項目・{size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "ファイルをインポートできませんでした。対応している写真ファイルをドロップしてください。"
     },
     "manage_libraries": {
+      "items": "アイテム",
+      "size": "サイズ",
+      "description": "仕事用・プライベート用など、写真や動画を別々のライブラリで管理できます。",
       "title": "ライブラリ管理",
       "libraries": "ライブラリ",
       "default": "デフォルト",
@@ -882,6 +889,7 @@
       "error": "ファイル名を変更できませんでした。"
     },
     "batch_rename": {
+      "rename": "名前を変更",
       "title": "一括名前変更",
       "name": "名前",
       "placeholder": "新しい名前",

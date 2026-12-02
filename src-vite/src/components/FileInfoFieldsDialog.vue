@@ -1,12 +1,9 @@
 <template>
-  <ModalDialog class="w-115" :title="$t('file_info.customize_fields')" position-key="file-info-fields" @cancel="emit('cancel')">
-    <div class="overflow-y-auto max-h-[65vh] space-y-2 p-1 select-none">
-      <section aria-labelledby="info-fields-general-heading" class="ui-section">
-        <div class="ui-section-header">
-          <span id="info-fields-general-heading" class="ui-section-title">{{ $t('file_info.general') }}</span>
-        </div>
+  <ModalDialog class="w-120" :title="$t('file_info.customize_fields')" position-key="file-info-fields" @cancel="emit('cancel')">
+    <div class="overflow-y-auto max-h-[65vh] select-none">
+      <section :aria-label="$t('file_info.general')" class="ui-section">
         <div class="ui-section-row">
-          <div class="flex flex-col gap-0.5 text-xs leading-5">{{ $t('file_info.field_preset') }}</div>
+          <div>{{ $t('file_info.field_preset') }}</div>
           <select class="select select-bordered select-sm w-auto min-w-0 max-w-[65%]" :value="preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
             <option value="default">{{ $t('file_info.fields_default') }}</option>
             <option value="all">{{ $t('file_info.fields_all') }}</option>
@@ -14,17 +11,17 @@
           </select>
         </div>
         <label class="ui-section-row cursor-pointer">
-          <div class="flex flex-col gap-0.5 text-xs leading-5">{{ $t('file_info.hide_empty_fields') }}</div>
+          <div>{{ $t('file_info.hide_empty_fields') }}</div>
           <input v-model="config.infoPanel.hideEmptyFields" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
         </label>
       </section>
-      <section v-for="group in fileInfoFieldGroups" :key="group.key" class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5" :aria-labelledby="`info-fields-${group.key}`">
-        <div class="flex items-center justify-between gap-2">
-          <h2 :id="`info-fields-${group.key}`" class="flex items-center font-bold uppercase text-xs tracking-widest text-base-content/30">{{ $t(group.label) }}</h2>
+      <section v-for="group in fileInfoFieldGroups" :key="group.key" class="ui-section" :aria-labelledby="`info-fields-${group.key}`">
+        <div class="ui-section-header">
+          <h2 :id="`info-fields-${group.key}`">{{ $t(group.label) }}</h2>
           <button
             v-if="group.key === 'cameraSettings'"
             type="button"
-            class="text-xs text-primary hover:underline cursor-pointer"
+            class="ml-auto text-xs text-primary hover:underline cursor-pointer"
             @click="toggleVisibleCameraSettings"
           >
             {{ allVisibleCameraSettingsSelected ? $t('menu.select.none') : $t('menu.select.all') }}
@@ -54,7 +51,7 @@
         </div>
       </section>
     </div>
-    <div class="flex justify-end gap-2 pt-4 select-none">
+    <div class="flex justify-end gap-2 p-2 select-none">
       <button class="t-button-primary" @click="emit('cancel')">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>

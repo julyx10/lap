@@ -113,7 +113,7 @@
           <!-- toggle select mode -->
           <TButton
             :icon="IconMultiSelect"
-            :tooltip="$t('info_panel.select_title')"
+            :tooltip="$t('info_panel.bulk_actions')"
             :selected="selectionPanelOpen"
             :disabled="isScanStreamingMode || isMapVisible"
             @click="toggleSelectMode"
@@ -184,9 +184,9 @@
               {{ selectedCount > 0 ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : $t('info_panel.select_hint') }}
               <IconChevronsRight class="size-4" />
             </button>
-            <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_selection_mode')"
+            <!-- <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_selection_mode')"
               :title="`${$t('toolbar.filter.exit_selection_mode')} (Esc)`" @click="handleSelectMode(false)"
-            ><IconClose class="size-4" /></button>
+            ><IconClose class="size-4" /></button> -->
           </div>
           </Transition>
           <div class="relative" 
@@ -1660,13 +1660,6 @@ function createViewBackup() {
   };
 }
 
-function getActiveCustomSmartAlbum() {
-  if (libConfig.smartAlbum.type !== 'custom' || !libConfig.smartAlbum.id) return null;
-  return (libConfig.smartAlbums || []).find(
-    (item: any) => item.id === libConfig.smartAlbum.id
-  ) || null;
-}
-
 const toolbarSearchRef = ref<InstanceType<typeof ToolbarSearch>>();
 function focusToolbarSearch() { toolbarSearchRef.value?.focus(); }
 onMounted(() => window.addEventListener('focus-toolbar-search', focusToolbarSearch));
@@ -1682,28 +1675,15 @@ function createRandomSeed() {
   return values[0] % RANDOM_SEED_MODULUS;
 }
 
-const activeSmartAlbum = computed(() =>
-  !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
-    ? getActiveCustomSmartAlbum()
-    : null,
+const isRandomSort = computed(() =>
+  Number(config.search.sortType) === SORT_TYPE.RANDOM,
 );
 
-const isRandomSort = computed(() => {
-  const sortType = activeSmartAlbum.value
-    ? activeSmartAlbum.value.sort?.type ?? config.search.sortType
-    : config.search.sortType;
-  return Number(sortType) === SORT_TYPE.RANDOM;
-});
-
-const effectiveGroupBy = computed(() => {
-  if (isRandomSort.value) return GROUP.NONE;
-  const smartAlbum = getActiveCustomSmartAlbum();
-  return Number(
-    !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM && smartAlbum
-      ? smartAlbum.group?.type ?? config.search.groupBy ?? GROUP.NONE
-      : config.search.groupBy ?? GROUP.NONE
-  );
-});
+const effectiveGroupBy = computed(() =>
+  isRandomSort.value
+    ? GROUP.NONE
+    : Number(config.search.groupBy ?? GROUP.NONE),
+);
 
 const isSearchGroupingView = computed(() =>
   !!libConfig.search.searchText.trim() || config.main.sidebarIndex === SIDEBAR.SEARCH
@@ -2662,7 +2642,7 @@ const trashMsgboxMessage = computed(() => {
   if (!preview) return '';
   const action = deletePermanently.value ? 'permanent_delete' : 'move_to_trash';
   const message = t(`msgbox.${action}.${isDedupBulkTrash.value ? 'removable_files_content' : 'files_content'}`,
-    { count: preview.fileCount.toLocaleString() });
+    { count: preview.itemCount.toLocaleString() });
   return preview.bytes > 0
     ? `${message}\n${t('info_panel.dedup.reclaimable_size')}: ${formatFileSize(preview.bytes)}`
     : message;
@@ -8215,8 +8195,8 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
     favoritesOnly: Boolean(config.search.favoritesOnly),
     // Smart Albums own their rule set; toolbar filters are disabled here.
     fileType: 0,
-    sortType: Number(smartAlbum?.sort?.type ?? 0),
-    sortOrder: Number(smartAlbum?.sort?.order ?? 1),
+    sortType: Number(config.search.sortType ?? 0),
+    sortOrder: Number(config.search.sortOrder ?? 1),
     randomSeed: createRandomSeed(),
     folderSort: Number(config.settings.folderSort || 0),
     calendarSort: Number(config.settings.calendarSort || 0),
@@ -11022,28 +11002,14 @@ function setBrowserFileType(value: number) {
 const handleSortTypeSelect = (option: any, extendOption: any) => {
   if (isScanStreamingMode.value) return;
   rememberFocusedFileForPresentationRefresh();
-  if (isSmartAlbumView.value) {
-    const album = getActiveCustomSmartAlbum();
-    if (album) {
-      album.sort.type = option;
-      album.sort.order = extendOption;
-    }
-  } else {
-    config.search.sortType = option;
-    config.search.sortOrder = extendOption;
-  }
+  config.search.sortType = option;
+  config.search.sortOrder = extendOption;
 };
 
 const handleGroupSelect = (optionIndex: any) => {
   if (isScanStreamingMode.value) return;
   rememberFocusedFileForPresentationRefresh();
-  const nextGroupBy = Number(groupOptions.value[Number(optionIndex)]?.value ?? GROUP.NONE);
-  if (isSmartAlbumView.value) {
-    const album = getActiveCustomSmartAlbum();
-    if (album) album.group = { ...(album.group || {}), type: nextGroupBy };
-  } else {
-    config.search.groupBy = nextGroupBy;
-  }
+  config.search.groupBy = Number(groupOptions.value[Number(optionIndex)]?.value ?? GROUP.NONE);
 };
 
 const toggleInfoPanel = () => {
@@ -11246,18 +11212,11 @@ const toolbarGroupIndex = computed(() => {
   return Math.max(0, toolbarGroupOptions.value.findIndex(option => Number(option.value) === value));
 });
 
-const toolbarSortType = computed(() => {
-  if (isSimilaritySortedResultView.value) return 0;
-  return isSmartAlbumView.value
-    ? Number(getActiveCustomSmartAlbum()?.sort?.type ?? 0)
-    : Number(config.search.sortType || 0);
-});
-
-const toolbarSortOrder = computed(() => (
-  isSmartAlbumView.value
-    ? Number(getActiveCustomSmartAlbum()?.sort?.order ?? 1)
-    : Number(config.search.sortOrder || 0)
+const toolbarSortType = computed(() => (
+  isSimilaritySortedResultView.value ? 0 : Number(config.search.sortType || 0)
 ));
+
+const toolbarSortOrder = computed(() => Number(config.search.sortOrder || 0));
 
 const sortGroupTooltip = computed(() => {
   const sort = toolbarSortOptions.value[toolbarSortType.value]?.label || '';
@@ -11327,25 +11286,6 @@ const isGroupControlDisabled = computed(() =>
   !isGroupingControlAvailable.value ||
   isScanStreamingMode.value
 );
-
-const isSmartAlbumView = computed(() =>
-  !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
-);
-
-const isSmartAlbumSortOverride = computed(() => {
-  if (!isSmartAlbumView.value) return false;
-  const sort = getActiveCustomSmartAlbum()?.sort;
-  return !!sort && (
-    Number(sort.type) !== Number(config.search.sortType || 0) ||
-    Number(sort.order) !== Number(config.search.sortOrder || 0)
-  );
-});
-
-const isSmartAlbumGroupOverride = computed(() => {
-  if (!isSmartAlbumView.value || isRandomSort.value) return false;
-  const group = getActiveCustomSmartAlbum()?.group;
-  return !!group && Number(group.type) !== Number(config.search.groupBy ?? GROUP.NONE);
-});
 
 // update image when the select file is changed
 async function updateSelectedImage(index: number) {

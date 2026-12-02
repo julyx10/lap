@@ -239,7 +239,7 @@ const allTags = ref<LibraryTag[]>([]);
 const dialogTitle = computed(() => {
   const title = t('tag.edit_tag');
   if (props.fileIds.length === 1) {
-    return props.fileName ? `${title} - ${shortenFilename(props.fileName, 32)}` : title;
+    return props.fileName ? `${title} - ${shortenFilename(props.fileName, 16)}` : title;
   }
   return `${title} - ${t('tag.selected_files', { count: props.fileIds.length.toLocaleString() })}`;
 });

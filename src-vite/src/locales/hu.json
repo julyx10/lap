@@ -521,6 +521,8 @@
     "type_video": "Videó",
     "type_videos": "Videók",
     "select_title": "Kijelölés",
+    "bulk_actions": "Tömeges műveletek",
+    "selected_items": "Kijelölt elemek",
     "favorite_all": "Kedvenc",
     "unfavorite_all": "Kedvelés törlése",
     "file_actions": "Fájlműveletek",
@@ -528,6 +530,8 @@
     "organize": "Rendezés",
     "more_actions": "További műveletek",
     "dedup": {
+      "trash_selected": "Kijelöltek áthelyezése a kukába",
+      "delete_selected": "Kijelöltek törlése",
       "keep_rules": {
         "title": "Megtartási szabályok",
         "priority_order": "Prioritási sorrend",
@@ -588,7 +592,7 @@
       "trash_all": "Összes áthelyezése a kukába",
       "delete_all": "Összes törlése",
       "no_removable_files": "Nincs kukába helyezhető eltávolítható elem",
-      "removable_copies_summary": "{count} törölhető példány · {size}",
+      "removable_items_summary": "{count} törölhető elem · {size}",
       "similar_items_summary": "{count} hasonló elem · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Nem importálható fájl. Ellenőrizze, hogy támogatott fotófájlokat húzott-e ide."
     },
     "manage_libraries": {
+      "items": "Elemek",
+      "size": "Méret",
+      "description": "Kezelje a munkával, magánélettel stb. kapcsolatos fotókat és videókat külön könyvtárakban.",
       "title": "Könyvtárak kezelése",
       "libraries": "Könyvtárak",
       "default": "Alapértelmezett",
@@ -882,6 +889,7 @@
       "error": "Nem sikerült átnevezni a fájlt."
     },
     "batch_rename": {
+      "rename": "Átnevezés",
       "title": "Csoportos átnevezés",
       "name": "Név",
       "placeholder": "Új név",

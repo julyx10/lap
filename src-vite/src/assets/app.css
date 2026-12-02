@@ -33,7 +33,7 @@ html, body {
 }
 
 @utility select {
-  @apply h-8 w-fit rounded-box focus:outline-none focus-within:outline-none open:outline-none hover:bg-base-100 hover:text-base-content cursor-pointer transition-colors duration-200;
+  @apply h-8 w-fit rounded-box shadow-none! focus:outline-none focus-within:outline-none open:outline-none hover:bg-base-100 hover:text-base-content cursor-pointer transition-colors duration-200;
 }
 
 /* Keep native select options on one line in WebView dropdowns. */
@@ -43,7 +43,7 @@ select option {
 
 /* button */
 .t-button-default {
-  @apply btn btn-sm rounded-box min-w-20;
+  @apply btn btn-sm rounded-box min-w-20 text-base-content/70;
 }
 
 .t-button-primary {
@@ -96,23 +96,47 @@ select option {
 }
 
 @utility ui-section {
-  @apply rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5;
+  @apply p-2 space-y-2;
 }
 
 @utility ui-section-header {
-  @apply flex items-center gap-2 text-base-content/30;
+  @apply py-2 flex items-center text-sm text-base-content/70 border-b border-base-content/10;
 }
 
-@utility ui-section-title {
-  @apply text-xs font-bold uppercase tracking-widest;
-}
-
-@utility ui-section-hint {
-  @apply text-xs text-base-content/30;
+@utility ui-section-titlebar {
+  @apply w-full p-2 rounded-box flex items-center text-sm text-base-content/70 bg-base-100/70 hover:text-base-content hover:bg-base-100 gap-1 transition-all duration-200 ease-in-out cursor-pointer;
 }
 
 @utility ui-section-row {
-  @apply flex items-center justify-between px-2 rounded-box hover:bg-base-100/10 transition-colors duration-200;
+  @apply flex items-center justify-between;
+}
+
+@utility ui-section-label {
+  @apply text-sm;
+}
+
+@utility file-info-grid {
+  @apply grid grid-cols-[84px_minmax(0,1fr)] gap-y-1.5 gap-x-4 text-xs;
+}
+
+@utility file-info-label {
+  @apply flex items-center text-xs text-base-content/30 h-6;
+}
+
+@utility file-info-value {
+  @apply flex items-center text-xs text-base-content/70;
+}
+
+@utility file-info-detail-label {
+  @apply text-xs text-base-content/30 min-h-6 py-1;
+}
+
+@utility file-info-detail-value {
+  @apply text-xs text-base-content/70 wrap-break-word py-1;
+}
+
+@utility ui-section-label-desp {
+  @apply text-xs text-base-content/30;
 }
 
 /* sidebar layout */
@@ -130,11 +154,11 @@ select option {
 }
 
 @utility sidebar-header-tabs {
-  @apply tabs tabs-sm flex-nowrap items-center gap-3;
+  @apply tabs tabs-lift tabs-sm  flex-nowrap items-center gap-3;
 }
 
 @utility sidebar-header-tab {
-  @apply tab h-10 px-0 min-w-0 whitespace-nowrap font-bold uppercase text-xs tracking-wide leading-none cursor-pointer disabled:cursor-default;
+  @apply h-8 tabs tabs-lift tabs-xs whitespace-nowrap text-base cursor-pointer disabled:cursor-default;
 }
 
 .sidebar-header-tab.tab-active {

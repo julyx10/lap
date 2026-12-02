@@ -20,12 +20,28 @@ test('searchable source metadata displays the indexed values, including empty va
   assert.deepEqual(rows({}).map(row => row.value), keys.map(() => ''));
 });
 function section(key) {
-  const title = source.indexOf(`$t('file_info.${key}')`);
-  assert.ok(title > 0);
-  const start = key === 'organization' ? source.lastIndexOf('      <div class=', source.lastIndexOf('        <div class=', title) - 1) : source.lastIndexOf('      <div ', title);
-  const end = source.indexOf('\n      </div>', title) + '\n      </div>'.length;
-  assert.ok(start >= 0 && end > title);
-  return source.slice(start, end);
+  const markers = {
+    organization: '<!-- Organization -->',
+    camera_settings: '<!-- Camera Settings (MakerNotes) -->',
+    source_metadata: '<!-- Source Metadata -->',
+  };
+  const marker = markers[key];
+  assert.ok(marker, `unknown section: ${key}`);
+  const markerIndex = source.indexOf(marker);
+  assert.ok(markerIndex >= 0, `${key} marker not found`);
+  const start = source.indexOf('<div', markerIndex);
+  assert.ok(start >= 0, `${key} section start not found`);
+
+  const tagPattern = /<div\b[^>]*>|<\/div>/g;
+  tagPattern.lastIndex = start;
+  let depth = 0;
+  for (let match = tagPattern.exec(source); match; match = tagPattern.exec(source)) {
+    depth += match[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) {
+      return source.slice(start, tagPattern.lastIndex);
+    }
+  }
+  throw new Error(`${key} section is unbalanced`);
 }
 async function render(key, overrides = {}) {
   const context = {
@@ -448,7 +464,7 @@ test('metadata inline Enter is not forwarded to the global rename shortcut', asy
 });
 
 test('dynamic metadata inputs display their draft and update it on native input events', () => {
-  const start = source.indexOf('<component v-if="metadataEdit?.key === field.key"');
+  const start = source.indexOf('<component', source.indexOf('<!-- Metadata -->'));
   const end = source.indexOf('/>',start)+2;
   const render = compile(source.slice(start,end));
   for (const key of ['e_title','comments']) {

@@ -14,7 +14,7 @@
         >
         <!-- title bar -->
         <div
-          class="p-3 flex items-center justify-between select-none cursor-default shrink-0"
+          class="h-12 px-4 flex items-center justify-between select-none cursor-default shrink-0"
           @mousedown="dragStart"
         >
           <span class="min-w-0 flex-1 text-base">{{ title }}</span>
@@ -190,14 +190,13 @@ function observeDialogSize() {
   sizeAnimationReadyTimer = setTimeout(() => {
     sizeAnimationReady = true;
     sizeAnimationReadyTimer = null;
-  }, 300);
+  }, 500);
   resizeObserver = new ResizeObserver(([entry]) => {
     const target = entry.target as HTMLElement;
     if (sizeAnimation) return;
     const width = target.offsetWidth;
     const height = target.offsetHeight;
     if (!sizeAnimationReady) {
-      // Ignore initial layout/content settling during the dialog's open transition.
       lastDialogWidth = width;
       lastDialogHeight = height;
       return;

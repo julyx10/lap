@@ -521,6 +521,8 @@
     "type_video": "Vidéo",
     "type_videos": "Vidéos",
     "select_title": "Sélection",
+    "bulk_actions": "Actions groupées",
+    "selected_items": "Éléments sélectionnés",
     "favorite_all": "Favori",
     "unfavorite_all": "Retirer",
     "file_actions": "Actions sur les fichiers",
@@ -528,6 +530,8 @@
     "organize": "Organiser",
     "more_actions": "Autres actions",
     "dedup": {
+      "trash_selected": "Déplacer la sélection dans la corbeille",
+      "delete_selected": "Supprimer la sélection",
       "keep_rules": {
         "title": "Règles de conservation",
         "priority_order": "Ordre de priorité",
@@ -588,7 +592,7 @@
       "trash_all": "Tout placer dans la corbeille",
       "delete_all": "Tout supprimer",
       "no_removable_files": "Aucun élément supprimable à mettre à la corbeille",
-      "removable_copies_summary": "{count} copies supprimables · {size}",
+      "removable_items_summary": "{count} éléments supprimables · {size}",
       "similar_items_summary": "{count} éléments similaires · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Aucun fichier n'a pu être importé. Assurez-vous de déposer des fichiers photo pris en charge."
     },
     "manage_libraries": {
+      "items": "Éléments",
+      "size": "Taille",
+      "description": "Gérez les photos et vidéos professionnelles, personnelles, etc. dans des bibliothèques séparées.",
       "title": "Gérer bibliothèques",
       "libraries": "Bibliothèques",
       "default": "Par défaut",
@@ -882,6 +889,7 @@
       "error": "Impossible de renommer le fichier."
     },
     "batch_rename": {
+      "rename": "Renommer",
       "title": "Renommer par lot",
       "name": "Nom",
       "placeholder": "Nouveau nom",

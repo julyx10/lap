@@ -180,35 +180,34 @@
         class="w-[320px] flex flex-col gap-3 overflow-y-auto"
         :class="isProcessing ? 'pointer-events-none opacity-60' : ''"
       >
-        <div class="sticky top-0 z-10 bg-base-300 border-b border-base-content/5 pb-1">
-          <div role="tablist" class="sidebar-header-tabs">
+        <div class="sticky top-0 z-10 bg-base-300 pb-1">
+          <div role="tablist" class="mx-2 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('msgbox.image_editor.title')">
             <button
+              v-for="tab in [
+                { value: 'edit', label: $t('msgbox.image_editor.tab_edit') },
+                { value: 'adjust', label: $t('msgbox.image_editor.tab_adjust') },
+              ]"
+              :key="tab.value"
+              type="button"
               role="tab"
+              class="-mb-px cursor-pointer border-b-2 pb-2 text-sm transition-colors"
               :class="[
-                'sidebar-header-tab',
-                activeEditorTab === 'edit' ? 'tab-active' : '',
+                activeEditorTab === tab.value
+                  ? 'border-primary text-base-content'
+                  : 'border-transparent text-base-content/50 hover:text-base-content/70',
                 cropStatus === 1 || isProcessing ? 'opacity-50 cursor-default' : '',
               ]"
+              :aria-selected="activeEditorTab === tab.value"
               :disabled="cropStatus === 1 || isProcessing"
-              @click="setActiveEditorTab('edit')"
-            >{{ $t('msgbox.image_editor.tab_edit') }}</button>
-            <button
-              role="tab"
-              :class="[
-                'sidebar-header-tab',
-                activeEditorTab === 'adjust' ? 'tab-active' : '',
-                cropStatus === 1 || isProcessing ? 'opacity-50 cursor-default' : '',
-              ]"
-              :disabled="cropStatus === 1 || isProcessing"
-              @click="setActiveEditorTab('adjust')"
-            >{{ $t('msgbox.image_editor.tab_adjust') }}</button>
+              @click="setActiveEditorTab(tab.value as 'edit' | 'adjust')"
+            >{{ tab.label }}</button>
           </div>
         </div>
 
         <template v-if="activeEditorTab === 'edit'">
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <div class="ui-section-title">{{ $t('msgbox.image_editor.transform') }}</div>
+            <div >{{ $t('msgbox.image_editor.transform') }}</div>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -248,7 +247,7 @@
 
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <div class="ui-section-title">{{ $t('msgbox.image_editor.crop') }}</div>
+            <div >{{ $t('msgbox.image_editor.crop') }}</div>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -297,7 +296,7 @@
 
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <div class="ui-section-title">{{ $t('msgbox.image_editor.resize') }}</div>
+            <div >{{ $t('msgbox.image_editor.resize') }}</div>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -378,7 +377,7 @@
         <template v-else>
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <div class="ui-section-title">{{ $t('msgbox.image_editor.histogram') }}</div>
+            <div >{{ $t('msgbox.image_editor.histogram') }}</div>
           </div>
 
           <ImageHistogram
@@ -395,7 +394,7 @@
 
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <span class="ui-section-title">{{ $t('msgbox.image_editor.presets.title') }}</span>
+            <span >{{ $t('msgbox.image_editor.presets.title') }}</span>
             <div class="flex items-center gap-1">
               <TButton
                 buttonSize="small"
@@ -450,7 +449,7 @@
 
         <section class="ui-section">
           <div class="ui-section-header justify-between">
-            <span class="ui-section-title">{{ $t('msgbox.image_editor.adjustments') }}</span>
+            <span >{{ $t('msgbox.image_editor.adjustments') }}</span>
             <TButton
               buttonSize="small"
               :icon="IconRestore"

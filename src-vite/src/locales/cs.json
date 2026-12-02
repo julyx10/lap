@@ -521,6 +521,8 @@
     "type_video": "Video",
     "type_videos": "Videa",
     "select_title": "Výběr",
+    "bulk_actions": "Hromadné akce",
+    "selected_items": "Vybrané položky",
     "favorite_all": "Oblíbené",
     "unfavorite_all": "Odebrat z oblíbených",
     "file_actions": "Operace se soubory",
@@ -528,6 +530,8 @@
     "organize": "Uspořádat",
     "more_actions": "Další akce",
     "dedup": {
+      "trash_selected": "Přesunout vybrané do koše",
+      "delete_selected": "Smazat vybrané",
       "keep_rules": {
         "title": "Pravidla pro zachování",
         "priority_order": "Pořadí priorit",
@@ -588,7 +592,7 @@
       "trash_all": "Přesunout vše do koše",
       "delete_all": "Odstranit vše",
       "no_removable_files": "Nejsou zde žádné odstranitelné položky k přesunutí do koše",
-      "removable_copies_summary": "K odstranění {count} · {size} kopií",
+      "removable_items_summary": "K odstranění {count} položek · {size}",
       "similar_items_summary": "Podobných {count} · {size} položek"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Nepodařilo se importovat žádné soubory. Ujistěte se, že přetahujete podporované obrazové soubory."
     },
     "manage_libraries": {
+      "items": "Položky",
+      "size": "Velikost",
+      "description": "Spravujte pracovní, osobní a další fotografie a videa v samostatných knihovnách.",
       "title": "Správa knihoven",
       "libraries": "Knihovny",
       "default": "Výchozí",
@@ -882,6 +889,7 @@
       "error": "Nepodařilo se přejmenovat soubor."
     },
     "batch_rename": {
+      "rename": "Přejmenovat",
       "title": "Hromadné přejmenování",
       "name": "Název",
       "placeholder": "Nový název",

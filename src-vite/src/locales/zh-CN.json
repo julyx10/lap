@@ -521,6 +521,8 @@
     "type_video": "个视频",
     "type_videos": "个视频",
     "select_title": "选择",
+    "bulk_actions": "批量操作",
+    "selected_items": "选中项目",
     "favorite_all": "收藏",
     "unfavorite_all": "取消收藏",
     "file_actions": "文件操作",
@@ -528,6 +530,8 @@
     "organize": "整理",
     "more_actions": "更多操作",
     "dedup": {
+      "trash_selected": "将选中项移到废纸篓",
+      "delete_selected": "删除选中项",
       "keep_rules": {
         "title": "保留规则",
         "priority_order": "优先顺序",
@@ -588,7 +592,7 @@
       "trash_all": "全部移到废纸篓",
       "delete_all": "删除全部",
       "no_removable_files": "没有可移至废纸篓的可删除项目",
-      "removable_copies_summary": "{count} 个可删除副本 · {size}",
+      "removable_items_summary": "{count} 个可删除项目 · {size}",
       "similar_items_summary": "{count} 个相似项 · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "无法导入文件。请确保拖放的是受支持的照片文件。"
     },
     "manage_libraries": {
+      "items": "项目",
+      "size": "大小",
+      "description": "使用不同的库，分别管理工作、生活等照片和视频。",
       "title": "管理库",
       "libraries": "媒体库",
       "default": "默认",
@@ -882,6 +889,7 @@
       "error": "重命名文件失败。"
     },
     "batch_rename": {
+      "rename": "重命名",
       "title": "批量重命名",
       "name": "名称",
       "placeholder": "新名称",

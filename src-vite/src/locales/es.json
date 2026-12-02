@@ -521,6 +521,8 @@
     "type_video": "Vídeo",
     "type_videos": "Vídeos",
     "select_title": "Selección",
+    "bulk_actions": "Acciones masivas",
+    "selected_items": "Elementos seleccionados",
     "favorite_all": "Favorito",
     "unfavorite_all": "Quitar",
     "file_actions": "Acciones de archivo",
@@ -528,6 +530,8 @@
     "organize": "Organizar",
     "more_actions": "Más acciones",
     "dedup": {
+      "trash_selected": "Mover seleccionados a la papelera",
+      "delete_selected": "Eliminar seleccionados",
       "keep_rules": {
         "title": "Reglas de conservación",
         "priority_order": "Orden de prioridad",
@@ -588,7 +592,7 @@
       "trash_all": "Mover todo a la papelera",
       "delete_all": "Eliminar todo",
       "no_removable_files": "No hay elementos eliminables para mover a la papelera",
-      "removable_copies_summary": "{count} copias eliminables · {size}",
+      "removable_items_summary": "{count} elementos eliminables · {size}",
       "similar_items_summary": "{count} elementos similares · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "No se pudieron importar archivos. Asegúrate de soltar archivos de fotos compatibles."
     },
     "manage_libraries": {
+      "items": "Elementos",
+      "size": "Tamaño",
+      "description": "Gestiona fotos y vídeos de trabajo, personales, etc. en bibliotecas separadas.",
       "title": "Gestionar bibliotecas",
       "libraries": "Bibliotecas",
       "default": "Predeterminada",
@@ -882,6 +889,7 @@
       "error": "No se pudo renombrar el archivo."
     },
     "batch_rename": {
+      "rename": "Renombrar",
       "title": "Renombrar en lote",
       "name": "Nombre",
       "placeholder": "Nuevo nombre",

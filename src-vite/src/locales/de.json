@@ -521,6 +521,8 @@
     "type_video": "Video",
     "type_videos": "Videos",
     "select_title": "Auswahl",
+    "bulk_actions": "Massenaktionen",
+    "selected_items": "Ausgewählte Elemente",
     "favorite_all": "Favorit",
     "unfavorite_all": "Entfernen",
     "file_actions": "Dateiaktionen",
@@ -528,6 +530,8 @@
     "organize": "Organisieren",
     "more_actions": "Weitere Aktionen",
     "dedup": {
+      "trash_selected": "Ausgewählte in den Papierkorb verschieben",
+      "delete_selected": "Ausgewählte löschen",
       "keep_rules": {
         "title": "Behalten-Regeln",
         "priority_order": "Prioritätsreihenfolge",
@@ -588,7 +592,7 @@
       "trash_all": "Alles in den Papierkorb verschieben",
       "delete_all": "Alle löschen",
       "no_removable_files": "Keine entfernbaren Elemente zum Verschieben in den Papierkorb",
-      "removable_copies_summary": "{count} entfernbare Kopien · {size}",
+      "removable_items_summary": "{count} entfernbare Elemente · {size}",
       "similar_items_summary": "{count} ähnliche Elemente · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Keine Dateien konnten importiert werden. Stelle sicher, dass du unterstützte Fotodateien ablegst."
     },
     "manage_libraries": {
+      "items": "Elemente",
+      "size": "Größe",
+      "description": "Arbeit, Privates und andere Fotos und Videos in getrennten Bibliotheken verwalten.",
       "title": "Bibliotheken verwalten",
       "libraries": "Bibliotheken",
       "default": "Standard",
@@ -882,6 +889,7 @@
       "error": "Datei konnte nicht umbenannt werden."
     },
     "batch_rename": {
+      "rename": "Umbenennen",
       "title": "Stapelumbenennung",
       "name": "Name",
       "placeholder": "Neuer Name",

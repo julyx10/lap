@@ -1,6 +1,6 @@
 <template>
   <ModalDialog class="w-150 h-100"
-    :title="$t('msgbox.manage_libraries.title')"
+    :title="t('msgbox.manage_libraries.title')"
     position-key="manage-libraries"
     @cancel="clickCancel"
   >
@@ -15,11 +15,18 @@
         {{ $t('msgbox.manage_libraries.add_new') }}
       </button>
     </template>
-    <div class="flex flex-col flex-1 min-h-0 border border-base-content/5 bg-base-300/30 rounded-box overflow-hidden relative">
-
+    <p class="ui-section-label-desp mx-2 mb-2">{{ $t('msgbox.manage_libraries.description') }}</p>
+    <div class="mx-1 flex flex-col flex-1 min-h-0 border border-base-content/5 bg-base-300/30 rounded-box overflow-hidden relative">
       <!-- Anchor the fallback drag preview to the viewport, independently of the scroll offset. -->
       <div class="flex flex-1 min-h-0 transform-gpu overflow-hidden">
         <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto select-none">
+          <div class="sticky top-0 z-20 grid h-8 grid-cols-[1rem_minmax(0,1fr)_5rem_5rem_1rem] items-center gap-2 border-b border-base-content/5 bg-base-300 px-3 text-xs text-base-content/70">
+            <span></span>
+            <span>{{ $t('msgbox.manage_libraries.libraries') }} ({{ libraries.length.toLocaleString() }})</span>
+            <span class="text-right">{{ $t('msgbox.manage_libraries.items') }}</span>
+            <span class="text-right">{{ $t('msgbox.manage_libraries.size') }}</span>
+            <span></span>
+          </div>
           <VueDraggable
             v-model="libraries"
             class="p-1"
@@ -39,7 +46,7 @@
             v-for="lib in libraries"
             :key="lib.id"
             :ref="(el) => setLibraryItemRef(el, lib.id)"
-            class="flex items-center px-1 h-12 rounded-box group transition-[background-color,color,opacity] duration-200 ease-in-out"
+            class="group grid h-12 grid-cols-[1rem_minmax(0,1fr)_5rem_5rem_1rem] items-center gap-2 rounded-box px-2 transition-[background-color,color,opacity] duration-200 ease-in-out"
             :class="[
               selectedLibraryId === lib.id
                 ? 'text-base-content bg-base-100 hover:bg-base-100 selected-item'
@@ -48,7 +55,7 @@
             ]"
             @click="selectLibrary(lib)"
           >
-            <div class="flex w-4 shrink-0 items-center">
+            <div class="flex w-4 shrink-0 items-center justify-center">
               <IconDragHandle
                 v-if="!showAddInput && !isRenaming"
                 class="drag-handle size-4 cursor-grab text-base-content/30"
@@ -60,7 +67,7 @@
             </div>
 
             <!-- Name & Info -->
-            <div class="h-full p-1 min-w-0 flex-1 flex flex-col justify-center">
+            <div class="h-full min-w-0 flex-1 flex flex-col justify-center">
               <div class="flex items-center gap-2">
                 <input
                   v-if="editingId === lib.id"
@@ -75,10 +82,6 @@
                   @click.stop
                 />
                 <div v-else class="min-w-0 flex items-center">
-                  <IconPhotoAll
-                    class="w-4 h-4 mr-2 shrink-0"
-                    :class="lib.id === currentLibraryId ? 'text-primary' : lib.hidden ? 'text-base-content/30' : 'text-base-content/70'"
-                  />
                   <span class="truncate text-base font-normal"
                     :class="{
                       'text-primary': lib.id === currentLibraryId,
@@ -93,55 +96,48 @@
               </div>
             </div>
 
-            <!-- Right side: stats (always visible) + context menu (on hover/select) -->
-            <div class="ml-auto flex flex-row items-center gap-1 shrink-0 text-base-content/30">
-              <div class="text-right text-xs max-w-64">
-                <template v-if="libraryStats[lib.id]">
-                  <span class="block truncate leading-4">
-                    {{ $t('statusbar.items_summary', {
-                      count: libraryStats[lib.id].fileCount.toLocaleString(),
-                      size: formatFileSize(libraryStats[lib.id].totalSize),
-                    }) }}
-                  </span>
-                </template>
-                <span v-else-if="libraryStatsLoading[lib.id]" class="truncate leading-4">
-                  {{ $t('msgbox.manage_libraries.calculating_stats') }}
-                </span>
-                <span v-else-if="libraryStatsError[lib.id]" class="truncate leading-4">
-                  {{ $t('msgbox.manage_libraries.unable_to_load') }}
-                </span>
-              </div>
-              <div
-                :class="selectedLibraryId === lib.id
-                  ? 'w-6 shrink-0 opacity-100'
-                  : 'w-6 shrink-0 opacity-0 transition-all duration-200 delay-200 group-hover:opacity-100'"
-                @click.stop
-              >
-                <ContextMenu
-                  :iconMenu="IconMore"
-                  :menuItems="libraryMenuItems(lib)"
-                  :smallIcon="true"
-                  :disabled="showAddInput || isRenaming"
-                />
-              </div>
+            <div class="text-right text-xs font-normal tabular-nums">
+              <template v-if="libraryStats[lib.id]">{{ libraryStats[lib.id].fileCount.toLocaleString() }}</template>
+              <span v-else :title="libraryStatsTitle(lib.id)">—</span>
+            </div>
+            <div class="text-right text-xs font-normal tabular-nums">
+              <template v-if="libraryStats[lib.id]">{{ formatFileSize(libraryStats[lib.id].totalSize) }}</template>
+              <span v-else :title="libraryStatsTitle(lib.id)">—</span>
+            </div>
+            <div
+              class="flex w-4 shrink-0 justify-end"
+              :class="selectedLibraryId === lib.id
+                ? 'opacity-100'
+                : 'opacity-0 transition-all duration-200 delay-200 group-hover:opacity-100'"
+              @click.stop
+            >
+              <ContextMenu
+                :iconMenu="IconMore"
+                :menuItems="libraryMenuItems(lib)"
+                :smallIcon="true"
+                :disabled="showAddInput || isRenaming"
+              />
             </div>
             </div>
           </VueDraggable>
 
-          <div v-if="showAddInput" class="flex items-center h-12 px-2 gap-2">
-            <div class="w-4 shrink-0"></div>
-            <input
-              ref="addInputRef"
-              v-model="newLibraryName"
-              type="text"
-              class="input input-sm flex-1 min-w-0"
-              maxlength="64"
-              :placeholder="$t('msgbox.manage_libraries.placeholder')"
-              :disabled="isAddingLibrary"
-              @blur="onAddInputBlur"
-              @keydown.enter.prevent="doAddLibrary"
-              @keydown.esc.stop="cancelAddLibrary"
-            />
+          <div v-if="showAddInput" class="grid h-12 grid-cols-[1rem_minmax(0,1fr)_5rem_5rem_1rem] items-center gap-2 px-3">
+            <div class="col-span-2 flex min-w-0 items-center gap-2">
+              <div class="w-4 shrink-0"></div>
+              <input
+                ref="addInputRef"
+                v-model="newLibraryName"
+                type="text"
+                class="input input-sm min-w-0 flex-1"
+                maxlength="64"
+                :placeholder="$t('msgbox.manage_libraries.placeholder')"
+                :disabled="isAddingLibrary"
+                @blur="onAddInputBlur"
+                @keydown.enter.prevent="doAddLibrary"
+                @keydown.esc.stop="cancelAddLibrary"
+              />
+            </div>
+            <div class="col-span-3"></div>
           </div>
         </div>
       </div>
@@ -151,10 +147,7 @@
       {{ inputErrorMessage }}
     </div>
 
-    <div class="flex justify-end items-center gap-2 shrink-0 pt-2 min-h-14 select-none">
-      <span class="pl-1 mr-auto min-w-0 flex-1 text-sm text-base-content/30" role="status">
-        {{ librarySummary }}
-      </span>
+    <div class="px-1 flex justify-end items-center gap-2 shrink-0 pt-2 min-h-14 select-none">
       <button
         class="t-button-default shrink-0"
         @click="clickCancel"
@@ -212,7 +205,6 @@ import {
   IconHide,
   IconUnhide,
   IconAdd,
-  IconPhotoAll,
   IconMore,
 } from '@/common/icons';
 
@@ -236,33 +228,12 @@ const inputErrorMessage = ref('');
 const libraryStats = ref<Record<string, any>>({});
 const libraryStatsLoading = ref<Record<string, boolean>>({});
 const libraryStatsError = ref<Record<string, boolean>>({});
-const librariesLoaded = ref(false);
-const librarySummary = computed(() => {
-  const failed = libraries.value.some((lib) => libraryStatsError.value[lib.id]);
-  const pending =
-    !librariesLoaded.value || libraries.value.some((lib) => !libraryStats.value[lib.id]);
-  if (failed || pending) {
-    const status = t(`msgbox.manage_libraries.${failed ? 'unable_to_load' : 'calculating_stats'}`);
-    return librariesLoaded.value
-      ? `${libraries.value.length.toLocaleString()} ${t('msgbox.manage_libraries.libraries')} · ${status}`
-      : status;
-  }
-  const totals = libraries.value.reduce(
-    (sum, lib) => {
-      const stats = libraryStats.value[lib.id];
-      sum.items += Number(stats.fileCount || 0);
-      sum.size += Number(stats.totalSize || 0);
-      return sum;
-    },
-    { items: 0, size: 0 },
-  );
-  return t('msgbox.manage_libraries.summary', {
-    libraries: libraries.value.length.toLocaleString(),
-    items: totals.items.toLocaleString(),
-    size: formatFileSize(totals.size),
-  });
-});
 const isAddingLibrary = ref(false);
+const libraryStatsTitle = (id: string) => {
+  if (libraryStatsError.value[id]) return t('msgbox.manage_libraries.unable_to_load');
+  if (libraryStatsLoading.value[id]) return t('msgbox.manage_libraries.calculating_stats');
+  return '';
+};
 const selectedLibraryId = ref('');
 let statsLoadToken = 0;
 
@@ -365,7 +336,6 @@ const loadLibraries = async () => {
   if (!appConfig) return;
 
   libraries.value = appConfig.libraries || [];
-  librariesLoaded.value = true;
   currentLibraryId.value = appConfig.current_library_id;
   if (!selectedLibraryId.value || !libraries.value.some(lib => lib.id === selectedLibraryId.value)) {
     selectedLibraryId.value = currentLibraryId.value;

@@ -1,50 +1,69 @@
 <template>
   <ModalDialog class="w-160" :title="$t('msgbox.batch_rename.title')" position-key="batch-rename" @cancel="close">
-    <form class="space-y-3 select-none" @submit.prevent="submit">
-      <section class="rounded-box border border-base-content/10 bg-base-300/20 p-3">
-        <div class="grid grid-cols-[minmax(0,1fr)_7rem_7rem] gap-2">
-          <label class="min-w-0 space-y-1">
-            <span class="block text-sm text-base-content/30">{{ $t('msgbox.batch_rename.name') }}</span>
-            <input ref="nameInput" v-model="name" :disabled="saving" :placeholder="$t('msgbox.batch_rename.placeholder')" class="input input-sm text-sm w-full" />
-          </label>
-          <label class="min-w-0 space-y-1">
-            <span class="block text-sm text-base-content/30">{{ $t('msgbox.batch_rename.start') }}</span>
-            <input v-model.number="start" :disabled="saving" type="number" min="1" max="4294967295" step="1" class="input input-sm text-sm w-full" />
-          </label>
-          <label class="min-w-0 space-y-1">
-            <span class="block text-sm text-base-content/30">{{ $t('msgbox.batch_rename.digits') }}</span>
-            <select v-model.number="digits" :disabled="saving" class="select select-sm text-sm w-full">
-              <option :value="0">{{ $t('msgbox.batch_rename.no_padding') }}</option>
-              <option v-for="n in 6" :key="n" :value="n">{{ n }}</option>
-            </select>
-          </label>
+    <form class="min-h-0 space-y-2 overflow-y-auto pr-1 text-sm select-none" @submit.prevent="submit">
+      <section class="ui-section">
+        <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+          <label class="ui-section-label flex min-h-8 items-center" for="batch-rename-name">{{ $t('msgbox.batch_rename.name') }}</label>
+          <input
+            id="batch-rename-name"
+            ref="nameInput"
+            v-model="name"
+            :disabled="saving"
+            :placeholder="$t('msgbox.batch_rename.placeholder')"
+            class="input input-sm w-full text-sm"
+          />
+
+          <label class="ui-section-label flex min-h-8 items-center" for="batch-rename-start">{{ $t('msgbox.batch_rename.start') }}</label>
+          <input
+            id="batch-rename-start"
+            v-model.number="start"
+            :disabled="saving"
+            type="number"
+            min="1"
+            max="4294967295"
+            step="1"
+            class="input input-sm w-full text-sm"
+          />
+
+          <label class="ui-section-label flex min-h-8 items-center" for="batch-rename-digits">{{ $t('msgbox.batch_rename.digits') }}</label>
+          <select id="batch-rename-digits" v-model.number="digits" :disabled="saving" class="select select-sm w-full text-sm">
+            <option :value="0">{{ $t('msgbox.batch_rename.no_padding') }}</option>
+            <option v-for="n in 6" :key="n" :value="n">{{ n }}</option>
+          </select>
         </div>
       </section>
-      <section class="rounded-box border border-base-content/10 bg-base-300/20 p-3 space-y-2">
-        <div class="flex items-center justify-between min-h-4">
-          <span class="text-xs uppercase tracking-widest font-bold text-base-content/30">{{ $t('msgbox.batch_rename.preview') }}</span>
-          <span v-if="preview && !pending" class="text-sm text-base-content/40">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
+
+      <section class="px-2">
+        <div class="flex justify-between py-1">
+          <span class="flex items-center gap-1">
+            {{ $t('msgbox.batch_rename.preview') }}
+            <InfoTooltip
+              :label="$t('msgbox.batch_rename.preview')"
+              :text="$t('msgbox.batch_rename.preview_limit')"
+            />
+          </span>
+          <span v-if="preview && !pending" class="ml-auto text-sm text-base-content/40">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
           <span v-if="pending" class="loading loading-spinner loading-xs"></span>
         </div>
-        <div class="max-h-64 overflow-auto rounded-box border border-base-content/10">
-          <table class="table table-sm text-sm text-base-content/70 w-full table-fixed">
+        <div class="max-h-64 overflow-auto rounded-box border border-base-content/10 bg-base-100/30">
+          <table class="table table-sm w-full table-fixed text-xs text-base-content/70">
             <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/30"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.id">
-                <td class="text-sm" :title="item.oldName">{{ shortenFilename(String(item.oldName || ''), 32) }}</td>
-                <td class="text-sm" :title="item.newName">{{ shortenFilename(String(item.newName || ''), 32) }}<span v-if="item.companions"> (+{{ item.companions }})</span></td>
+                <td class="text-xs" :title="item.oldName">{{ shortenFilename(String(item.oldName || ''), 32) }}</td>
+                <td class="text-xs" :title="item.newName">{{ shortenFilename(String(item.newName || ''), 32) }}<span v-if="item.companions"> (+{{ item.companions }})</span></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-if="preview && preview.items.length > 100" class="text-xs text-base-content/40">{{ $t('msgbox.batch_rename.preview_limit') }}</p>
-        <p v-if="error" class="text-xs text-error whitespace-pre-wrap max-h-24 overflow-auto" role="alert">{{ error }}</p>
+        <p v-if="error" class="p-1 text-xs text-error whitespace-pre-wrap max-h-24 overflow-auto" role="alert">{{ error }}</p>
       </section>
-      <div class="flex justify-end gap-2 pt-1">
+
+      <div class="flex justify-end gap-2 p-2">
         <button type="button" class="t-button-default" :disabled="saving" @click="close">{{ $t('msgbox.cancel') }}</button>
         <button type="submit" class="t-button-primary" :disabled="!canSubmit">
           <span v-if="saving" class="loading loading-spinner loading-xs"></span>
-          {{ $t('menu.file.rename') }}
+          {{ $t('msgbox.batch_rename.rename') }}
         </button>
       </div>
     </form>
@@ -55,6 +74,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ModalDialog from '@/components/ModalDialog.vue';
+import InfoTooltip from '@/components/InfoTooltip.vue';
 import { batchRenameFiles, previewBatchRename } from '@/common/api';
 import { shortenFilename } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';

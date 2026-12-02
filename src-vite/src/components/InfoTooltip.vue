@@ -29,7 +29,7 @@
       :id="tooltipId"
       ref="tooltip"
       role="tooltip"
-      class="fixed z-900 w-max max-w-[min(420px,calc(100vw-16px))] rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md px-3 py-2 text-xs leading-5 text-base-content shadow-lg"
+      class="fixed z-900 w-max max-w-[min(420px,calc(100vw-16px))] rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md px-3 py-2 text-xs leading-5 text-base-content/70 shadow-lg"
       :style="position"
       @mouseenter="enter"
       @mouseleave="leave"
@@ -65,7 +65,7 @@ const props = withDefaults(defineProps<{
   anchor?: HTMLElement | null;
 }>(), {
   text: '',
-  hoverDelay: 0,
+  hoverDelay: 500,
   placement: 'top',
   disabled: false,
   anchor: null,

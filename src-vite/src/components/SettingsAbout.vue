@@ -8,38 +8,30 @@
       </div>
       <div class="flex flex-col text-left">
         <h3 class="text-xl">{{ packageInfo.name }}</h3>
-        <p class="mt-2 text-sm">{{ $t('settings.about.package.app_description') }}</p>
+        <p class="mt-2 ui-section-label">{{ $t('settings.about.package.app_description') }}</p>
       </div>
     </div>
 
     <!-- package info -->
-    <div class="w-full rounded-box border border-base-content/5 bg-base-300/30 p-4">
-      <div class="space-y-3 text-left">
+    <div class="w-full px-1">
+      <div class="space-y-3 py-4 text-left border-t border-base-content/10 ">
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.version') }}
-          </div>
+          <div>{{ $t('settings.about.package.version') }}</div>
           <div>{{ displayVersion }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.build_time') }}
-          </div>
+          <div>{{ $t('settings.about.package.build_time') }}</div>
           <div>{{ buildTime }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.license') }}
-          </div>
+          <div>{{ $t('settings.about.package.license') }}</div>
           <div>{{ packageInfo.license }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-center gap-1 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.link') }}
-          </div>
+          <div>{{ $t('settings.about.package.link') }}</div>
           <div class="flex flex-wrap items-center justify-start">
             <!-- <a
               :href="packageInfo.homepage"
@@ -81,7 +73,7 @@
     <!-- updates -->
     <div class="w-full ui-section">
       <div class="ui-section-header">
-        <span class="ui-section-title">{{ $t('settings.about.section_updates') }}</span>
+        <span >{{ $t('settings.about.section_updates') }}</span>
       </div>
       <div class="ui-section-row gap-4">
         <div class="min-w-0 flex-1 flex flex-col gap-0.5 text-sm leading-5">

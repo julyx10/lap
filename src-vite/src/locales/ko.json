@@ -521,6 +521,8 @@
     "type_video": "개 비디오",
     "type_videos": "개 비디오",
     "select_title": "선택",
+    "bulk_actions": "일괄 작업",
+    "selected_items": "선택 항목",
     "favorite_all": "즐겨찾기",
     "unfavorite_all": "즐겨찾기 해제",
     "file_actions": "파일 작업",
@@ -528,6 +530,8 @@
     "organize": "정리",
     "more_actions": "추가 작업",
     "dedup": {
+      "trash_selected": "선택 항목을 휴지통으로 이동",
+      "delete_selected": "선택 항목 삭제",
       "keep_rules": {
         "title": "보존 규칙",
         "priority_order": "우선순위",
@@ -588,7 +592,7 @@
       "trash_all": "모두 휴지통으로 이동",
       "delete_all": "모두 삭제",
       "no_removable_files": "휴지통으로 이동할 삭제 가능한 항목이 없습니다",
-      "removable_copies_summary": "삭제 가능한 사본 {count}개 · {size}",
+      "removable_items_summary": "삭제 가능한 항목 {count}개 · {size}",
       "similar_items_summary": "유사 항목 {count}개 · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "파일을 가져올 수 없습니다. 지원되는 사진 파일을 드롭하세요."
     },
     "manage_libraries": {
+      "items": "항목",
+      "size": "크기",
+      "description": "업무용, 개인용 등 사진과 동영상을 라이브러리별로 관리하세요.",
       "title": "라이브러리 관리",
       "libraries": "라이브러리",
       "default": "기본",
@@ -882,6 +889,7 @@
       "error": "파일 이름을 변경하지 못했습니다."
     },
     "batch_rename": {
+      "rename": "이름 변경",
       "title": "일괄 이름 변경",
       "name": "이름",
       "placeholder": "새 이름",

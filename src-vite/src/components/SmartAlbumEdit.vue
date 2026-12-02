@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog class="w-140" :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" position-key="smart-album-edit" @cancel="clickCancel">
+  <ModalDialog class="w-160" :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" position-key="smart-album-edit" @cancel="clickCancel">
     <section
       class="@container min-h-0 overflow-y-auto pr-1"
       @dragenter.stop
@@ -7,139 +7,92 @@
       @dragleave.stop
       @drop.stop
     >
-      <div class="space-y-2 text-sm select-none">
-        <section class="ui-section">
-          <div class="ui-section-header">
-            <h2 class="ui-section-title">{{ $t('album.edit.section_general') }}</h2>
-          </div>
-          <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-2 px-2">
-            <label for="smart-album-name" class="min-h-8 flex items-center text-base-content/70">{{ $t('album.smart_edit.name') }}</label>
-            <input id="smart-album-name" ref="inputNameRef" v-model="name" type="text" maxlength="255" class="w-full input input-sm text-sm" :placeholder="$t('album.smart_edit.validation_name')" />
+      <div class="px-2 space-y-2 text-sm select-none">
+        <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-start mb-4">
+          <label for="smart-album-name" class="min-h-8 flex items-center text-base-content/70">{{ $t('album.smart_edit.name') }}</label>
+          <input id="smart-album-name" ref="inputNameRef" v-model="name" type="text" maxlength="255" class="w-full input input-sm text-sm" :placeholder="$t('album.smart_edit.validation_name')" />
+        </div>
 
-            <label :for="showDescription ? 'smart-album-description' : undefined" class="min-h-8 flex items-start pt-1.5 text-base-content/70">{{ $t('album.smart_edit.description') }}</label>
-            <textarea
-              v-if="showDescription"
-              id="smart-album-description"
-              ref="descriptionRef"
-              v-model="description"
-              rows="2"
-              maxlength="1024"
-              class="w-full textarea textarea-sm min-h-14 max-h-30 text-sm"
-            ></textarea>
-            <TButton
-              v-else
-              :icon="IconEdit"
-              :buttonSize="'small'"
-              :tooltip="$t('album.smart_edit.description')"
-              @click="showDescriptionInput"
-            />
+        <div class="flex items-center justify-between">
+          <span>{{ $t('album.smart_edit.match') }}</span>
+          <div class="flex items-center gap-4">
+          <div role="group" :aria-label="$t('album.smart_edit.match')" class="tabs tabs-box tabs-xs bg-base-100/5">
+            <button
+              type="button"
+              :aria-pressed="matchMode === 'all'"
+              :class="['tab', matchMode === 'all' ? 'tab-active text-primary' : '']"
+              @click="matchMode = 'all'"
+            >
+              {{ $t('album.smart_edit.match_all') }}
+            </button>
+            <button
+              type="button"
+              :aria-pressed="matchMode === 'any'"
+              :class="['tab', matchMode === 'any' ? 'tab-active text-primary' : '']"
+              @click="matchMode = 'any'"
+            >
+              {{ $t('album.smart_edit.match_any') }}
+            </button>
           </div>
-        </section>
-
-        <section class="ui-section">
-          <div class="ui-section-header">
-            <h2 class="ui-section-title">{{ $t('album.smart_edit.match') }}</h2>
+          <button class="btn btn-sm rounded-box" :disabled="rules.length >= maxRules" @click="addRule">
+            <IconAdd class="w-4 h-4" />
+            {{ $t('album.smart_edit.add_rule') }}
+          </button>
           </div>
-          <div class="space-y-2">
-            <div ref="rulesListRef" :class="['pr-1', rules.length > 4 ? 'max-h-59 overflow-y-auto' : '']">
-              <template v-for="(rule, index) in rules" :key="rule.id">
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box px-2 py-1 transition-colors hover:bg-base-100/30">
-                  <select v-model="rule.field" class="select select-sm text-sm w-full" @change="resetRule(rule)">
-                    <option v-for="field in fieldOptions" :key="field.value" :value="field.value">{{ field.label }}</option>
-                  </select>
-                  <select v-model="rule.operator" class="select select-sm text-sm w-full!" @change="resetRuleValue(rule)">
-                    <option v-for="operator in getOperatorOptions(rule.field)" :key="operator.value" :value="operator.value">{{ operator.label }}</option>
-                  </select>
-                  <div class="col-span-2 col-start-1 row-start-2 min-w-0 @[28rem]:col-span-1 @[28rem]:col-start-3 @[28rem]:row-start-1">
-                    <RuleValueControl
-                      :rule="rule"
-                      :tag-options="tagOptions"
-                      :person-options="personOptions"
-                      :album-options="albumOptions"
-                      :collection-options="collectionOptions"
-                      :camera-options="cameraOptions"
-                      :lens-options="lensOptions"
-                      :location-options="locationOptions"
-                      :file-type-options="fileTypeOptions"
-                      :culling-options="cullingOptions"
-                      :media-subtype-options="mediaSubtypeOptions"
-                      :extension-options="extensionOptions"
-                    />
-                  </div>
-                  <div class="col-start-3 row-start-2 justify-self-end @[28rem]:col-start-4 @[28rem]:row-start-1">
-                    <TButton
-                      :icon="IconRemove"
-                      :buttonSize="'small'"
-                      :tooltip="$t('album.smart_edit.remove_rule')"
-                      :disabled="rules.length <= 1"
-                      @click="removeRule(index)"
-                    />
-                  </div>
-                </div>
-                <div v-if="index < rules.length - 1" class="ui-section-header h-4 px-2">
-                  <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
-                  <span class="shrink-0 text-xs text-base-content/30 font-semibold uppercase">{{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}</span>
-                  <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
-                </div>
-              </template>
-            </div>
-            <div class="border-t border-base-content/5 pt-2 flex flex-wrap items-center gap-2">
-              <button class="btn btn-sm rounded-box" :disabled="rules.length >= maxRules" @click="addRule">
-                <IconAdd class="w-4 h-4" />
-                {{ $t('album.smart_edit.add_rule') }}
-              </button>
-              <div role="group" :aria-label="$t('album.smart_edit.match')" class="tabs tabs-box tabs-xs bg-base-100/5 shadow-inner">
-                <button
-                  type="button"
-                  :aria-pressed="matchMode === 'all'"
-                  :class="['tab', matchMode === 'all' ? 'tab-active text-primary' : '']"
-                  @click="matchMode = 'all'"
-                >
-                  {{ $t('album.smart_edit.match_all') }}
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="matchMode === 'any'"
-                  :class="['tab', matchMode === 'any' ? 'tab-active text-primary' : '']"
-                  @click="matchMode = 'any'"
-                >
-                  {{ $t('album.smart_edit.match_any') }}
-                </button>
+        </div>
+        <div
+          ref="rulesListRef"
+          class="rounded-box border border-base-content/10 bg-base-100/30 p-1 select-none"
+          :class="rules.length > 4 ? 'max-h-59 overflow-y-auto' : ''"
+        >
+          <template v-for="(rule, index) in rules" :key="rule.id">
+            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box p-2 transition-colors hover:bg-base-content/5">
+              <select v-model="rule.field" class="select select-sm text-sm w-full" @change="resetRule(rule)">
+                <option v-for="field in fieldOptions" :key="field.value" :value="field.value">{{ field.label }}</option>
+              </select>
+              <select v-model="rule.operator" class="select select-sm text-sm w-full!" @change="resetRuleValue(rule)">
+                <option v-for="operator in getOperatorOptions(rule.field)" :key="operator.value" :value="operator.value">{{ operator.label }}</option>
+              </select>
+              <div class="col-span-2 col-start-1 row-start-2 min-w-0 @[28rem]:col-span-1 @[28rem]:col-start-3 @[28rem]:row-start-1">
+                <RuleValueControl
+                  :rule="rule"
+                  :tag-options="tagOptions"
+                  :person-options="personOptions"
+                  :album-options="albumOptions"
+                  :collection-options="collectionOptions"
+                  :camera-options="cameraOptions"
+                  :lens-options="lensOptions"
+                  :location-options="locationOptions"
+                  :file-type-options="fileTypeOptions"
+                  :culling-options="cullingOptions"
+                  :media-subtype-options="mediaSubtypeOptions"
+                  :extension-options="extensionOptions"
+                />
               </div>
-              <!-- <span class="ml-auto text-xs text-base-content/30 tabular-nums">{{ $t('album.smart_edit.rules_count', { count: rules.length, max: maxRules }) }}</span> -->
+              <div class="col-start-3 row-start-2 justify-self-end @[28rem]:col-start-4 @[28rem]:row-start-1">
+                <TButton
+                  :icon="IconTrash"
+                  :buttonSize="'small'"
+                  :tooltip="$t('album.smart_edit.remove_rule')"
+                  :disabled="rules.length <= 1"
+                  @click="removeRule(index)"
+                />
+              </div>
             </div>
-          </div>
-        </section>
-
-        <section class="ui-section">
-          <div class="grid grid-cols-1 gap-2 px-2 @[24rem]:grid-cols-3">
-            <label class="min-w-0 space-y-1">
-              <span class="block text-base-content/70">{{ $t('album.smart_edit.sort') }}</span>
-              <select v-model.number="sortType" class="select select-sm text-sm w-full">
-                <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <label class="min-w-0 space-y-1">
-              <span class="block text-base-content/70">{{ $t('album.smart_edit.order') }}</span>
-              <select v-model.number="sortOrder" class="select select-sm text-sm w-full" :disabled="isRandomSort">
-                <option v-for="option in sortOrderOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <label class="min-w-0 space-y-1">
-              <span class="block text-base-content/70">{{ $t('album.smart_edit.group') }}</span>
-              <select v-model.number="displayedGroupType" class="select select-sm text-sm w-full" :disabled="isRandomSort">
-                <option v-for="option in groupOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-          </div>
-        </section>
+            <div v-if="index < rules.length - 1" class="flex h-4 items-center px-2">
+              <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
+              <span class="shrink-0 text-xs text-base-content/30 font-semibold uppercase">{{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}</span>
+              <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
+            </div>
+          </template>
+        </div>
 
       </div>
     </section>
 
     <div v-if="validationMessage" class="mt-3 text-xs text-warning">{{ validationMessage }}</div>
 
-    <div class="mt-4 flex justify-end space-x-4">
+    <div class="mt-2 p-2 flex justify-end space-x-4">
       <button class="t-button-default" @click="clickCancel">{{ $t('msgbox.cancel') }}</button>
       <button class="t-button-primary" :disabled="!canSave" @click="clickOk">{{ $t('msgbox.ok') }}</button>
     </div>
@@ -150,10 +103,8 @@
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersons, getSupportedFormatExtensions, listAlbums, listCollections } from '@/common/api';
-import { IconAdd, IconEdit, IconRemove } from '@/common/icons';
+import { IconAdd, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
-import { config } from '@/common/config';
-import { GROUP } from '@/common/constants';
 import ModalDialog from '@/components/ModalDialog.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import TButton from '@/components/TButton.vue';
@@ -170,23 +121,12 @@ const { t, locale, messages } = useI18n();
 const uiStore = useUIStore();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const inputNameRef = ref<HTMLInputElement | null>(null);
-const descriptionRef = ref<HTMLTextAreaElement | null>(null);
 const rulesListRef = ref<HTMLElement | null>(null);
 const maxRules = 20;
 
 const isNew = computed(() => !props.smartAlbum);
 const name = ref(props.smartAlbum?.name || '');
-const description = ref(props.smartAlbum?.description || '');
-const showDescription = ref(description.value.trim().length > 0);
 const matchMode = ref(props.smartAlbum?.query?.match === 'any' ? 'any' : 'all');
-const sortType = ref(Number(props.smartAlbum?.sort?.type ?? config.search.sortType ?? 0));
-const sortOrder = ref(Number(props.smartAlbum?.sort?.order ?? config.search.sortOrder ?? 1));
-const groupType = ref(Number(props.smartAlbum?.group?.type ?? config.search.groupBy ?? 0));
-const isRandomSort = computed(() => sortType.value === 7);
-const displayedGroupType = computed({
-  get: () => isRandomSort.value ? GROUP.NONE : groupType.value,
-  set: (value: number) => { groupType.value = Number(value); },
-});
 
 const tagOptions = ref<any[]>([]);
 const personOptions = ref<any[]>([]);
@@ -222,23 +162,6 @@ function indexedOptions(labels: unknown, fallbacks: string[]) {
     label: String(values[value] || fallback),
   }));
 }
-
-const sortOptions = computed(() => indexedOptions(
-  localeMsg.value.toolbar.filter?.sort_type_options,
-  ['Taken Date', 'Created Date', 'Modified Date', 'Name', 'Size', 'Dimension', 'Duration', 'Random'],
-));
-
-const sortOrderOptions = computed(() => indexedOptions(
-  localeMsg.value.toolbar.filter?.sort_order_options,
-  ['Ascending', 'Descending'],
-));
-
-const groupOptions = computed(() => {
-  const labels = localeMsg.value.toolbar.filter?.group_type_options || [];
-  return [GROUP.NONE, GROUP.FOLDER, GROUP.DAY, GROUP.MONTH, GROUP.YEAR, GROUP.FILE_TYPE, GROUP.CULLING, GROUP.RATING, GROUP.CAMERA, GROUP.LENS, GROUP.LOCATION]
-    .map(value => ({ value, label: String(labels[value] || '') }))
-    .filter(option => option.label);
-});
 
 const fieldOptions = computed(() => [
   // Source
@@ -417,12 +340,6 @@ function removeRule(index: number) {
   rules.value.splice(index, 1);
 }
 
-async function showDescriptionInput() {
-  showDescription.value = true;
-  await nextTick();
-  descriptionRef.value?.focus();
-}
-
 function clickCancel() {
   emit('cancel');
 }
@@ -453,7 +370,6 @@ function clickOk() {
   emit('ok', {
     id: props.smartAlbum?.id || crypto.randomUUID?.() || `${Date.now()}`,
     name: name.value.trim(),
-    description: description.value.trim(),
     source: 'rules',
     query: {
       version: 1,
@@ -465,8 +381,6 @@ function clickOk() {
         value: normalizeRuleValue(rule),
       })),
     },
-    group: { type: groupType.value },
-    sort: { type: sortType.value, order: sortOrder.value },
     coverFileId: props.smartAlbum?.coverFileId || null,
     // Editing rules changes the result set, so its lazily populated count
     // must be requested again rather than carried over from the old query.
@@ -924,7 +838,7 @@ const RuleValueControl = defineComponent({
       return '';
     };
     return () => {
-      if (['empty', 'not_empty'].includes(props.rule.operator) && !isDateRuleField(props.rule.field)) return h('span', { class: 'text-xs text-base-content/30' }, '-');
+      if (['empty', 'not_empty'].includes(props.rule.operator) && !isDateRuleField(props.rule.field)) return null;
       if (props.rule.field === 'file_type') return fileTypeInput();
       if (props.rule.field === 'culling') return selectInput(props.cullingOptions);
       if (props.rule.field === 'media_subtype') return mediaSubtypeInput();

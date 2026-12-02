@@ -3,7 +3,7 @@
     <div class="space-y-2 select-none">
       <section class="ui-section">
         <div class="ui-section-header">
-          <h2 class="ui-section-title">{{ $t('import_organize.section_folders') }}</h2>
+          <h2 >{{ $t('import_organize.section_folders') }}</h2>
         </div>
         <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 items-start px-1 text-sm">
           <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.source') }}</div>
@@ -37,7 +37,7 @@
 
       <section class="ui-section">
         <div class="ui-section-header">
-          <h2 class="ui-section-title">{{ $t('import_organize.section_status') }}</h2>
+          <h2 >{{ $t('import_organize.section_status') }}</h2>
         </div>
         <div v-if="!running && !completed" class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 items-center px-1 text-sm">
           <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.to_import') }}</div>

@@ -114,8 +114,10 @@
 
       <!-- Right: Settings -->
       <div class="w-80 shrink-0 flex flex-col gap-3 overflow-y-auto text-xs">
-        <section class="rounded-box p-3 space-y-2 border border-base-content/5 bg-base-300/30">
-          <div class="font-semibold text-base-content/80">{{ $t('msgbox.montage.layout') }}</div>
+        <section class="ui-section">
+          <div class="ui-section-header">
+            <span >{{ $t('msgbox.montage.layout') }}</span>
+          </div>
           <div class="flex items-center gap-1">
             <TButton
               v-for="option in modeOptions"
@@ -145,8 +147,10 @@
           </button>
         </section>
 
-        <section class="rounded-box p-3 space-y-2 border border-base-content/5 bg-base-300/30">
-          <div class="font-semibold text-base-content/80">{{ $t('msgbox.montage.page') }}</div>
+        <section class="ui-section">
+          <div class="ui-section-header">
+            <span >{{ $t('msgbox.montage.page') }}</span>
+          </div>
           <div class="flex items-center justify-between gap-2">
             <span>{{ $t('msgbox.montage.page_size') }}</span>
             <select v-model="pageKey" class="select select-bordered select-xs w-40">
@@ -163,8 +167,10 @@
           <div class="text-xs text-base-content/30">{{ $t('msgbox.montage.export', { size: exportLabel }) }}</div>
         </section>
 
-        <section class="rounded-box p-3 space-y-3 border border-base-content/5 bg-base-300/30">
-          <div class="font-semibold text-base-content/80">{{ $t('msgbox.montage.style') }}</div>
+        <section class="ui-section">
+          <div class="ui-section-header">
+            <span >{{ $t('msgbox.montage.style') }}</span>
+          </div>
           <div class="flex items-center justify-between gap-2">
             <span>{{ $t('msgbox.montage.background') }}</span>
             <MontageColorSwatches v-model="background" v-model:recent="config.montage.lastCustomBackground" :presets="MONTAGE_BACKGROUND_PRESETS" />
@@ -234,32 +240,37 @@
 
     <!-- Save dialog: destination folder and file name -->
     <ModalDialog class="w-120" v-if="showSaveDialog" :title="$t('msgbox.montage.save_title')" @cancel="closeSaveDialog">
-      <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-3 items-center text-sm">
-        <div>{{ $t('msgbox.montage.folder') }}</div>
-        <div class="flex items-center gap-1">
-          <input v-model="saveFolder" type="text" class="px-2 py-1 flex-1 min-w-0 input" @input="saveError = ''" />
-          <TButton :icon="IconFolder" :tooltip="$t('msgbox.montage.browse')" @click="browseFolder" />
+      <div class="space-y-2 text-sm">
+        <section class="ui-section">
+          <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+            <div class="ui-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.folder') }}</div>
+            <div class="flex min-w-0 items-center gap-1">
+              <input v-model="saveFolder" type="text" class="input input-sm min-w-0 flex-1 text-sm" @input="saveError = ''" />
+              <TButton :icon="IconFolder" :tooltip="$t('msgbox.montage.browse')" @click="browseFolder" />
+            </div>
+
+            <div class="ui-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.file_name') }}</div>
+            <div class="flex min-w-0 items-center">
+              <input
+                ref="saveNameRef"
+                v-model="saveName"
+                type="text"
+                maxlength="255"
+                class="input input-sm min-w-0 flex-1 text-sm"
+                @input="saveError = ''"
+                @keydown.enter.prevent="confirmSave"
+              />
+              <span class="label px-2 text-sm">.{{ outputFormat }}</span>
+            </div>
+          </div>
+        </section>
+        <p class="min-h-6 px-1 text-xs text-error wrap-break-word">{{ saveError }}</p>
+        <div class="flex justify-end space-x-4">
+          <button class="t-button-default" :disabled="isProcessing" @click="closeSaveDialog">{{ $t('msgbox.image_editor.cancel') }}</button>
+          <button class="t-button-primary" :disabled="isProcessing" @click="confirmSave">
+            <span v-if="isProcessing" class="loading loading-spinner loading-xs mr-2"></span>{{ $t('msgbox.image_editor.save_as_new') }}
+          </button>
         </div>
-        <div>{{ $t('msgbox.montage.file_name') }}</div>
-        <div class="flex items-center">
-          <input
-            ref="saveNameRef"
-            v-model="saveName"
-            type="text"
-            maxlength="255"
-            class="px-2 py-1 flex-1 min-w-0 input"
-            @input="saveError = ''"
-            @keydown.enter.prevent="confirmSave"
-          />
-          <span class="label px-2 text-sm">.{{ outputFormat }}</span>
-        </div>
-      </div>
-      <p class="p-1 min-h-6 text-error text-xs wrap-break-word">{{ saveError }}</p>
-      <div class="mt-2 flex justify-end space-x-4">
-        <button class="t-button-default" :disabled="isProcessing" @click="closeSaveDialog">{{ $t('msgbox.image_editor.cancel') }}</button>
-        <button class="t-button-primary" :disabled="isProcessing" @click="confirmSave">
-          <span v-if="isProcessing" class="loading loading-spinner loading-xs mr-2"></span>{{ $t('msgbox.image_editor.save_as_new') }}
-        </button>
       </div>
     </ModalDialog>
   </div>

@@ -1,15 +1,12 @@
 <template>
   <div class="w-full h-full rounded-box bg-base-200 flex flex-col overflow-hidden">
-    <div class="my-2 px-2 flex items-center w-full shrink-0">
-      <div class="min-w-0 pl-1">
-        <span class="text-sm font-semibold text-primary/70">
-          {{ $t('info_panel.select_title') }}
+    <div class="my-2 px-3 flex h-8 items-center w-full shrink-0">
+      <div class="min-w-0 flex-1 p-1">
+        <span class="text-sm">
+          {{ $t('info_panel.bulk_actions') }}
         </span>
       </div>
-      <span class="ml-auto min-w-0 truncate pl-2 text-xs text-base-content/70" :title="selectionSummaryText" aria-live="polite">
-        {{ selectionSummaryText }}
-      </span>
-      <div class="ml-1 flex shrink-0 items-center gap-1">
+      <div class="flex shrink-0 items-center gap-1">
         <TButton
           :icon="IconClose"
           :tooltip="$t('msgbox.close')"
@@ -20,7 +17,13 @@
     </div>
 
     <div class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
-      <div class="border-t border-base-content/5 px-1 py-3 space-y-3">
+      <section class="ui-section">
+        <div class="ui-section-header">
+          <span>{{ $t('info_panel.selected_items') }}</span>
+          <span class="ml-auto text-xs text-base-content/70" :title="selectionSummaryText" aria-live="polite">
+            {{ selectionSummaryText }}
+          </span>
+        </div>
         <div class="flex flex-wrap items-center gap-1">
           <PanelActionButton
             :icon="IconSelectAll"
@@ -46,6 +49,9 @@
         <div
           ref="thumbnailArea"
           class="min-h-20 flex items-center justify-center overflow-hidden"
+          :class="selectedFiles.length > 0
+            ? 'rounded-box border border-base-content/10 bg-base-100/30 p-1'
+            : ''"
         >
           <template v-if="selectedFiles.length > 0">
             <div class="grid gap-1.5 w-full"
@@ -94,12 +100,12 @@
           </span>
         </div>
 
-      </div>
+      </section>
 
       <!-- Organize -->
-      <div class="border-t border-base-content/5 px-1 py-4 space-y-3">
-        <div class="text-xs uppercase tracking-widest font-bold text-base-content/30">
-          {{ $t('info_panel.organize') }}
+      <section class="ui-section">
+        <div class="ui-section-header">
+          <h2 >{{ $t('info_panel.organize') }}</h2>
         </div>
         <FavoriteRatingControl
           :favorite="multiSelectFavorite"
@@ -130,12 +136,12 @@
             {{ $t('menu.meta.collection') }}
           </PanelActionButton>
         </div>
-      </div>
+      </section>
 
       <!-- file actions -->
-      <div class="border-t border-base-content/5 px-1 py-4 space-y-3">
-        <div class="text-xs uppercase tracking-widest font-bold text-base-content/30">
-          {{ $t('info_panel.file_actions') }}
+      <section class="ui-section">
+        <div class="ui-section-header">
+          <h2 >{{ $t('info_panel.file_actions') }}</h2>
         </div>
         <div class="flex flex-wrap items-center gap-1">
           <PanelActionButton
@@ -180,13 +186,12 @@
             {{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'menu.file.delete' : 'msgbox.move_to_trash.title') }}
           </PanelActionButton>
         </div>
-
-      </div>
+      </section>
 
       <!-- more actions mirrored from the multi-select context menu -->
-      <div v-if="visibleMoreActions.length > 0 || querySource === 'collection'" class="border-t border-base-content/5 px-1 py-4 space-y-3">
-        <div class="text-xs uppercase tracking-widest font-bold text-base-content/30">
-          {{ $t('info_panel.more_actions') }}
+      <section v-if="visibleMoreActions.length > 0 || querySource === 'collection'" class="ui-section">
+        <div class="ui-section-header">
+          <h2 >{{ $t('info_panel.more_actions') }}</h2>
         </div>
         <div class="flex flex-wrap items-center gap-1">
           <PanelActionButton
@@ -207,7 +212,7 @@
             {{ $t('menu.file.remove_from_collection') }}
           </PanelActionButton>
         </div>
-      </div>
+      </section>
     </div>
   </div>
 </template>

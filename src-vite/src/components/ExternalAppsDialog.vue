@@ -12,14 +12,16 @@
       </button>
     </template>
     <div class="flex flex-col gap-3">
-      <div role="tablist" class="sidebar-header-tabs min-w-0" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
+      <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
         <button
           v-for="group in externalAppGroups"
           :key="group.kind"
           type="button"
           role="tab"
-          class="sidebar-header-tab cursor-pointer"
-          :class="{ 'tab-active': activeTab === group.kind }"
+          class="-mb-px cursor-pointer border-b-2 pb-2 text-sm transition-colors"
+          :class="activeTab === group.kind
+            ? 'border-primary text-base-content/70'
+            : 'border-transparent text-base-content/50 hover:text-base-content/70'"
           :aria-selected="activeTab === group.kind"
           @click="activeTab = group.kind"
         >
@@ -27,18 +29,18 @@
         </button>
       </div>
 
-      <div v-if="activeGroup.apps.length" class="rounded-box p-1 bg-base-100/30 border border-base-content/5">
+      <div v-if="activeGroup.apps.length" class="rounded-box p-1 mx-1 bg-base-100/30 border border-base-content/5">
         <div
           v-for="app in activeGroup.apps"
           :key="app.id"
           class="group/app flex h-12 cursor-pointer items-center gap-2 rounded-box border border-transparent px-2 transition-colors"
-          :class="activeGroup.defaultId === app.id
+          :class="selectedAppId === app.id
             ? 'bg-base-100 text-base-content'
             : 'text-base-content/70 hover:bg-base-100/30 hover:text-base-content'"
           tabindex="0"
-          @click="setDefaultExternalApp(activeTab, app.id)"
-          @keydown.enter.prevent="setDefaultExternalApp(activeTab, app.id)"
-          @keydown.space.prevent="setDefaultExternalApp(activeTab, app.id)"
+          @click="selectedAppId = app.id"
+          @keydown.enter.prevent="selectedAppId = app.id"
+          @keydown.space.prevent="selectedAppId = app.id"
         >
           <IconExternal class="size-4 shrink-0" :class="activeGroup.defaultId === app.id ? 'text-primary' : 'text-base-content/30'" aria-hidden="true" />
           <div class="flex min-w-0 flex-1 items-center gap-2">
@@ -76,7 +78,7 @@
       </div>
     </div>
 
-    <div class="mt-4 flex justify-end">
+    <div class="p-1 mt-2 flex justify-end">
       <button class="t-button-primary" @click="close">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>
@@ -84,7 +86,7 @@
 
 <script setup lang="ts">
 import { MAX_EXTERNAL_APPS } from '@/common/constants';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { getExternalAppDisplayName } from '@/common/api';
@@ -102,6 +104,7 @@ const { locale, messages } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 const activeTab = ref<ExternalAppKind>('image');
+const selectedAppId = ref<string | null>(null);
 const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
   kind: kind as ExternalAppKind,
   label: kind === 'image'
@@ -113,6 +116,9 @@ const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
 const activeGroup = computed(() =>
   externalAppGroups.value.find(group => group.kind === activeTab.value)!,
 );
+watch(activeTab, () => {
+  selectedAppId.value = activeGroup.value.defaultId || null;
+}, { immediate: true });
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyDown);
@@ -170,11 +176,13 @@ async function selectExternalApp(kind: ExternalAppKind) {
 
 function setDefaultExternalApp(kind: ExternalAppKind, id: string) {
   config.settings.externalApps[kind].defaultId = id;
+  selectedAppId.value = id;
 }
 
 function removeExternalApp(kind: ExternalAppKind, id: string) {
   const group = config.settings.externalApps[kind];
   group.apps = group.apps.filter((app: any) => app.id !== id);
   if (group.defaultId === id) group.defaultId = group.apps[0]?.id || null;
+  if (selectedAppId.value === id) selectedAppId.value = group.defaultId || null;
 }
 </script>

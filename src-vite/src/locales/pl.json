@@ -521,6 +521,8 @@
     "type_video": "Film",
     "type_videos": "Filmy",
     "select_title": "Zaznaczenie",
+    "bulk_actions": "Działania masowe",
+    "selected_items": "Wybrane elementy",
     "favorite_all": "Dodaj do ulubionych",
     "unfavorite_all": "Usuń z ulubionych",
     "file_actions": "Akcje plików",
@@ -528,6 +530,8 @@
     "organize": "Organizuj",
     "more_actions": "Więcej akcji",
     "dedup": {
+      "trash_selected": "Przenieś wybrane do kosza",
+      "delete_selected": "Usuń wybrane",
       "keep_rules": {
         "title": "Reguły zachowania",
         "priority_order": "Kolejność priorytetów",
@@ -588,7 +592,7 @@
       "trash_all": "Przenieś wszystko do kosza",
       "delete_all": "Usuń wszystkie",
       "no_removable_files": "Brak elementów do przeniesienia do kosza",
-      "removable_copies_summary": "{count} kopii do usunięcia · {size}",
+      "removable_items_summary": "{count} elementów do usunięcia · {size}",
       "similar_items_summary": "{count} podobnych elementów · {size}"
     }
   },
@@ -806,6 +810,9 @@
       "no_files": "Nie udało się zaimportować plików. Upewnij się, że upuszczasz obsługiwane pliki zdjęć."
     },
     "manage_libraries": {
+      "items": "Elementy",
+      "size": "Rozmiar",
+      "description": "Zarządzaj zdjęciami i filmami służbowymi, prywatnymi itp. w osobnych bibliotekach.",
       "title": "Zarządzaj bibliotekami",
       "libraries": "Biblioteki",
       "default": "Domyślna",
@@ -882,6 +889,7 @@
       "error": "Nie udało się zmienić nazwy pliku."
     },
     "batch_rename": {
+      "rename": "Zmień nazwę",
       "title": "Zmiana nazw grupowo",
       "name": "Nazwa",
       "placeholder": "Nowa nazwa",
