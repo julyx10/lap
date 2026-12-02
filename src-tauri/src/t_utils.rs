@@ -369,6 +369,8 @@ pub struct FileNode {
     is_dir: bool, // is directory
     is_expanded: bool,
     has_subfolders: bool,
+    is_favorite: bool,
+    is_excluded_from_search: bool,
     children: Option<Vec<Self>>,
 }
 
@@ -390,6 +392,8 @@ impl FileNode {
             is_dir,
             is_expanded,
             has_subfolders: false,
+            is_favorite: false,
+            is_excluded_from_search: false,
             children: None,
         }
     }
@@ -431,7 +435,38 @@ impl FileNode {
             .as_ref()
             .is_some_and(|children| !children.is_empty());
 
+        let mut paths = vec![root_node.path.clone()];
+        if let Some(children) = &root_node.children {
+            Self::collect_paths(children, &mut paths);
+        }
+        let flags = AFolder::get_flags_many(&paths).unwrap_or_else(|error| {
+            eprintln!("Failed to read folder flags: {}", error);
+            HashMap::new()
+        });
+        root_node.apply_flags(&flags);
+
         Ok(root_node)
+    }
+
+    fn collect_paths(nodes: &[Self], paths: &mut Vec<String>) {
+        for node in nodes {
+            paths.push(node.path.clone());
+            if let Some(children) = &node.children {
+                Self::collect_paths(children, paths);
+            }
+        }
+    }
+
+    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool)>) {
+        if let Some((favorite, excluded)) = flags.get(&self.path) {
+            self.is_favorite = *favorite;
+            self.is_excluded_from_search = *excluded;
+        }
+        if let Some(children) = self.children.as_mut() {
+            for child in children {
+                child.apply_flags(flags);
+            }
+        }
     }
 
     /// Recurse sub-folders

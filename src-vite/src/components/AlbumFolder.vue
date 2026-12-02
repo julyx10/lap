@@ -14,6 +14,7 @@
       :class="{ 'pl-4': child.path !== rootPath }"
     >
       <div v-if="shouldRenderFolder(child)"
+        :data-folder-path="child.path"
         :data-file-drop-path="folderPicker || unavailable || isFolderUnavailable(child.path) ? undefined : child.path"
         :data-file-drop-album-id="folderPicker || unavailable || isFolderUnavailable(child.path) ? undefined : albumId"
         class="group/folder p-1 h-8 flex items-center rounded-box whitespace-nowrap cursor-pointer border-2 border-transparent"
