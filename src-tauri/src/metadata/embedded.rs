@@ -1643,6 +1643,53 @@ mod camera_settings_tests {
     }
 
     #[test]
+    fn fujifilm_drange_priority_modes_override_standard_fallback() {
+        // DRP Auto (chose Weak) — exiftool-rs emits DRangePriorityFixed="Weak"
+        let drp_auto = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Auto"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityFixed", "Weak"),
+        ]);
+        assert_eq!(
+            drp_auto["dynamicRange"].values,
+            vec!["D-Range Priority Auto (Weak)"]
+        );
+        assert_eq!(drp_auto["dynamicRange"].source, "MakerNotes:DRangePriority");
+
+        // DRP Fixed Strong — exiftool-rs emits DRangePriorityAuto="Strong"
+        let drp_strong = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Fixed"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityAuto", "Strong"),
+        ]);
+        assert_eq!(
+            drp_strong["dynamicRange"].values,
+            vec!["D-Range Priority Strong"]
+        );
+
+        // DRP Fixed Weak
+        let drp_weak = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Fixed"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityAuto", "Weak"),
+        ]);
+        assert_eq!(
+            drp_weak["dynamicRange"].values,
+            vec!["D-Range Priority Weak"]
+        );
+
+        // DRP Auto without strength tag
+        let drp_auto_only = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Auto"),
+        ]);
+        assert_eq!(
+            drp_auto_only["dynamicRange"].values,
+            vec!["D-Range Priority Auto"]
+        );
+    }
+
+    #[test]
     fn camera_settings_excluded_from_stored_scan_and_disjoint_from_capture() {
         let tags = vec![
             make_tag("EXIF", "ExifIFD", "WhiteBalance", "Auto"),
@@ -1998,6 +2045,11 @@ fn format_fuji_dynamic_range(tags: &[Tag]) -> Option<DetailValue> {
     let setting = find_fuji_maker_tag(tags, "DynamicRangeSetting");
     let auto_dr = find_fuji_maker_tag(tags, "AutoDynamicRange");
     let dev_dr = find_fuji_maker_tag(tags, "DevelopmentDynamicRange");
+    let drp = find_fuji_maker_tag(tags, "DRangePriority");
+    // ExifTool/exiftool-rs swaps DRangePriorityAuto (0x1444) and DRangePriorityFixed (0x1445)
+    // relative to exiv2, so accept whichever strength tag is present.
+    let drp_level = find_fuji_maker_tag(tags, "DRangePriorityAuto")
+        .or_else(|| find_fuji_maker_tag(tags, "DRangePriorityFixed"));
     let base_dr = find_fuji_maker_tag(tags, "DynamicRange");
 
     let (formatted, source) = if let Some(s) = setting {
@@ -2039,6 +2091,24 @@ fn format_fuji_dynamic_range(tags: &[Tag]) -> Option<DetailValue> {
             normalize_fuji_dr_level(level),
             "MakerNotes:AutoDynamicRange",
         )
+    } else if let Some(p) = drp {
+        let label = if p.eq_ignore_ascii_case("Auto") {
+            match drp_level {
+                Some(level) => format!("D-Range Priority Auto ({})", level),
+                None => "D-Range Priority Auto".to_string(),
+            }
+        } else if p.eq_ignore_ascii_case("Fixed") {
+            match drp_level {
+                Some(level) => format!("D-Range Priority {}", level),
+                None => "D-Range Priority Fixed".to_string(),
+            }
+        } else {
+            match drp_level {
+                Some(level) => format!("D-Range Priority {} ({})", p, level),
+                None => format!("D-Range Priority {}", p),
+            }
+        };
+        (label, "MakerNotes:DRangePriority")
     } else if let Some(base) = base_dr {
         (base.to_string(), "MakerNotes:DynamicRange")
     } else {
