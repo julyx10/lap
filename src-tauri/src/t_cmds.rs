@@ -1411,13 +1411,124 @@ pub fn open_files_with_app(file_paths: Vec<String>, app_path: &str) -> Result<()
 
     #[cfg(not(target_os = "macos"))]
     {
-        Command::new(app_path)
-            .args(&file_paths)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut command = Command::new(app_path);
+        command.args(&file_paths);
+
+        // An AppImage exports its own library paths. Passing those to a system
+        // application makes the dynamic loader mix Lap's bundled libraries
+        // with the system's, which can fail before the external app starts.
+        #[cfg(target_os = "linux")]
+        sanitize_linux_external_app_env(&mut command);
+
+        command.spawn().map_err(|e| e.to_string())?;
     }
 
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn sanitize_linux_external_app_env(command: &mut Command) {
+    let app_dir = std::env::var_os("APPDIR").map(PathBuf::from);
+
+    for key in ["APPIMAGE", "APPDIR", "ARGV0", "OWD"] {
+        command.env_remove(key);
+    }
+
+    for key in ["LD_LIBRARY_PATH", "LD_PRELOAD", "GIO_EXTRA_MODULES"] {
+        let Some(value) = std::env::var_os(key) else { continue };
+        let filtered = filter_external_app_paths(&value, app_dir.as_deref(), key == "LD_PRELOAD", key == "LD_LIBRARY_PATH");
+
+        if let Some(filtered) = filtered {
+            command.env(key, filtered);
+        } else {
+            command.env_remove(key);
+        }
+    }
+}
+
+// Work on Unix bytes so valid non-UTF-8 paths survive unchanged. LD_PRELOAD
+// accepts spaces as separators. preserve_empty selects LD_LIBRARY_PATH
+// semantics, including current-directory entries.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn filter_external_app_paths(
+    value: &std::ffi::OsStr,
+    app_dir: Option<&Path>,
+    preload: bool,
+    preserve_empty: bool,
+) -> Option<std::ffi::OsString> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let mut filtered = Vec::new();
+    let mut retained = false;
+    for entry in value.as_bytes().split(|byte| *byte == b':' || (preload && *byte == b' ')) {
+        if entry.is_empty() && !preserve_empty {
+            continue;
+        }
+        let path = Path::new(std::ffi::OsStr::from_bytes(entry));
+        if app_dir.is_some_and(|dir| path == dir || path.starts_with(dir))
+            || entry.windows(b"/.mount_".len()).any(|part| part == b"/.mount_")
+        {
+            continue;
+        }
+        if retained {
+            filtered.push(b':');
+        }
+        retained = true;
+        filtered.extend_from_slice(entry);
+    }
+    retained.then(|| std::ffi::OsString::from_vec(filtered))
+}
+
+#[cfg(all(test, unix))]
+mod external_app_env_tests {
+    use super::filter_external_app_paths;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[test]
+    fn preserves_spaces_and_non_utf8_search_paths() {
+        let value = OsStr::from_bytes(b"/tmp/.mount_Lap_123/usr/lib:/opt/Photo Tools/lib:/opt/\xff/lib");
+        let filtered = filter_external_app_paths(value, None, false, false).unwrap();
+        assert_eq!(filtered.as_bytes(), b"/opt/Photo Tools/lib:/opt/\xff/lib");
+    }
+
+    #[test]
+    fn removes_only_bundle_paths_and_respects_path_boundaries() {
+        let value = OsStr::new("/opt/Lap/usr/lib:/opt/Lap-tools/lib:/usr/lib");
+        assert_eq!(filter_external_app_paths(value, Some(Path::new("/opt/Lap")), false, false).unwrap(),
+            OsStr::new("/opt/Lap-tools/lib:/usr/lib"));
+        assert!(filter_external_app_paths(OsStr::new("/opt/Lap/lib"), Some(Path::new("/opt/Lap")), false, false).is_none());
+    }
+
+    #[test]
+    fn library_search_preserves_empty_entries_and_order() {
+        for (input, expected) in [
+            (":/opt/custom/lib", ":/opt/custom/lib"),
+            ("/opt/Lap/lib:/usr/local/lib", "/usr/local/lib"),
+            (":/opt/Lap/lib::/usr/lib:", "::/usr/lib:"),
+            ("/usr/lib::/opt/custom/lib:", "/usr/lib::/opt/custom/lib:"),
+            ("/opt/Lap/lib:", ""),
+            ("", ""),
+        ] {
+            assert_eq!(filter_external_app_paths(OsStr::new(input), Some(Path::new("/opt/Lap")), false, true),
+                Some(OsStr::new(expected).to_os_string()));
+        }
+        assert_eq!(filter_external_app_paths(OsStr::new("/opt/Lap/lib"), Some(Path::new("/opt/Lap")), false, true), None);
+    }
+
+    #[test]
+    fn semicolons_are_literal_in_external_app_paths() {
+        let value = OsStr::new("/opt/custom;name/lib");
+        assert_eq!(filter_external_app_paths(value, None, false, false), Some(value.to_os_string()));
+        assert_eq!(filter_external_app_paths(value, None, true, false), Some(value.to_os_string()));
+        assert_eq!(filter_external_app_paths(value, None, false, true), Some(value.to_os_string()));
+    }
+
+    #[test]
+    fn preload_accepts_both_space_and_colon_separators() {
+        let value = OsStr::new("/tmp/.mount_Lap_123/lib/hook.so /usr/lib/a.so:/usr/lib/b.so");
+        assert_eq!(filter_external_app_paths(value, None, true, false).unwrap(), OsStr::new("/usr/lib/a.so:/usr/lib/b.so"));
+    }
 }
 
 // file
