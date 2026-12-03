@@ -79,10 +79,8 @@
                 />
               </div>
             </div>
-            <div v-if="index < rules.length - 1" class="flex h-4 items-center px-2">
-              <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
-              <span class="shrink-0 text-xs text-base-content/30 font-semibold uppercase">{{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}</span>
-              <span class="h-px flex-1 bg-base-content/5" aria-hidden="true"></span>
+            <div v-if="index < rules.length - 1" class="px-2 divider my-0 text-xs">
+              {{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}
             </div>
           </template>
         </div>

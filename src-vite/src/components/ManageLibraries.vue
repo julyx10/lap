@@ -81,7 +81,7 @@
                   @keydown.esc.stop="cancelRename"
                   @click.stop
                 />
-                <div v-else class="min-w-0 flex items-center">
+                <div v-else class="min-w-0 flex items-center gap-2">
                   <span class="truncate text-base font-normal"
                     :class="{
                       'text-primary': lib.id === currentLibraryId,
@@ -90,8 +90,8 @@
                   >
                     {{ lib.name }}
                   </span>
-                  <span v-if="lib.id === 'default'" class="ml-2 shrink-0 rounded-box border border-base-content/5 px-1.5 text-xs font-bold tracking-wide text-base-content/30">{{ $t('msgbox.manage_libraries.default') }}</span>
-                  <span v-if="lib.hidden" class="ml-2 shrink-0 rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase tracking-wide text-base-content/30">{{ $t('msgbox.manage_libraries.hidden') }}</span>
+                  <span v-if="lib.id === 'default'" class="badge badge-ghost badge-sm text-base-content/70">{{ $t('msgbox.manage_libraries.default') }}</span>
+                  <span v-if="lib.hidden" class="badge badge-ghost badge-sm text-base-content/30">{{ $t('msgbox.manage_libraries.hidden') }}</span>
                 </div>
               </div>
             </div>

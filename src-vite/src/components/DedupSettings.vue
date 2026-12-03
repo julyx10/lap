@@ -1,32 +1,34 @@
 <template>
   <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
     <div class="space-y-2 max-h-[65vh] overflow-y-auto select-none">
-      <p class="ui-section-label-desp mx-2">{{ $t('info_panel.dedup.keep_rules.description') }}</p>
+      <p class="ui-section-label mx-2">{{ $t('info_panel.dedup.keep_rules.description') }}</p>
       <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="p-2 space-y-3">
         <div class="space-y-2">
-          <div class="min-w-0 flex items-start gap-1.5 ui-section-label">
-            <span class="shrink-0" aria-hidden="true">①</span>
-            <span class="min-w-0 flex flex-col gap-0.5">
-              <span>{{ $t('info_panel.dedup.keep_rules.folders') }}</span>
-              <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
-            </span>
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex items-start gap-1.5 ui-section-label">
+              <span class="shrink-0" aria-hidden="true">①</span>
+              <span class="min-w-0 flex flex-col gap-0.5">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  {{ $t('info_panel.dedup.keep_rules.folders') }}
+                  <span class="rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50">
+                    {{ $t('msgbox.manage_libraries.current') }}
+                  </span>
+                </span>
+                <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
+              </span>
+            </div>
+            <PanelActionButton
+              class="shrink-0"
+              :icon="IconAdd"
+              :title="$t('info_panel.dedup.keep_rules.add_folder')"
+              :disabled="!folderPathsReady"
+              @click="showFolderPicker = true"
+            >
+              {{ $t('info_panel.dedup.keep_rules.add_folder') }}
+            </PanelActionButton>
           </div>
           <div class="ml-4 rounded-box bg-base-100/30 border border-base-content/10 text-sm">
-            <div class="relative flex shrink-0 items-center px-2 py-2 pr-9">
-              <span class="min-w-0 flex-1 truncate font-bold uppercase text-xs tracking-widest text-base-content/30">
-                {{ $t('msgbox.manage_libraries.current') }}<template v-if="folderPathsReady && preferredFolderIds.length"> ({{ preferredFolderIds.length.toLocaleString() }})</template>
-              </span>
-              <div class="absolute right-2 top-1/2 flex -translate-y-1/2">
-                <TButton
-                  :icon="IconAdd"
-                  buttonSize="small"
-                  :tooltip="$t('info_panel.dedup.keep_rules.add_folder')"
-                  :disabled="!folderPathsReady"
-                  @click="showFolderPicker = true"
-                />
-              </div>
-            </div>
-            <div class="mx-1 mb-1 min-h-8 transform-gpu overflow-hidden rounded-box">
+            <div class="m-1 min-h-8 transform-gpu overflow-hidden rounded-box">
               <VueDraggable
                 v-if="folderPathsReady && preferredFolderIds.length"
                 :key="libConfig._libraryId"
@@ -143,6 +145,7 @@ import { IconAdd, IconDragHandle, IconFolder, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import Breadcrumb from './Breadcrumb.vue';
 import ModalDialog from './ModalDialog.vue';
+import PanelActionButton from './PanelActionButton.vue';
 import PreferredFolderDialog from './PreferredFolderDialog.vue';
 import TButton from './TButton.vue';
 

@@ -63,7 +63,7 @@
           :aria-pressed="favoriteFoldersOnly"
           class="cursor-pointer disabled:cursor-default"
           :class="[
-            'p-1 rounded-box disabled:opacity-30',
+            'p-2 rounded-box disabled:opacity-30',
             favoriteFoldersOnly ? 'text-primary!' : 'text-base-content/30 hover:text-base-content/70',
           ]"
           :disabled="!isLoading && albums.length === 0"

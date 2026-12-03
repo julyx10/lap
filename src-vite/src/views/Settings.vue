@@ -729,13 +729,13 @@
                   >
                     <div class="min-w-0 ui-section-label">{{ row.label }}</div>
                     <div class="shrink-0 flex items-center gap-1">
-                      <span
+                      <kbd
                         v-for="(key, keyIndex) in row.keys"
                         :key="keyIndex"
-                        class="min-w-7 h-7 px-2 inline-flex items-center justify-center rounded-box border border-base-content/10 bg-base-100/40 text-xs font-semibold text-base-content/50 shadow-sm"
+                        class="kbd text-base-content/70"
                       >
                         {{ key }}
-                      </span>
+                      </kbd>
                     </div>
                   </div>
                 </div>

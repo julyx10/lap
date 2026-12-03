@@ -21,7 +21,7 @@
           {{ $t('info_panel.dedup.tabs.similar') }}
         </button>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="mr-1 flex items-center gap-1">
         <TButton
           v-if="activeTab === 'duplicates'"
           :icon="IconRefresh"
@@ -88,7 +88,7 @@
                 : 'info_panel.dedup.similar.empty_title') }}
             </p>
             <PanelActionButton v-if="!similarHasScanned && viewHasFiles && !noEligibleSimilarPhotos" primary :disabled="!canRequestSimilarAnalysis" @click="requestSimilarAnalysis()">
-              {{ $t('info_panel.dedup.similar.analyze_images') }}
+              <span class="px-4">{{ $t('info_panel.dedup.similar.analyze_images') }}</span>
             </PanelActionButton>
           </div>
         </div>
