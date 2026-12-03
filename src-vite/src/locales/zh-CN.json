@@ -1160,6 +1160,7 @@
     "capture": "拍摄信息",
     "source_metadata": "其他信息",
     "detail_fields": {
+      "highlightCorrection": "高光修正",
       "title": "标题",
       "headline": "内容标题",
       "creator": "作者",
@@ -1220,6 +1221,8 @@
     "true_north": "真北",
     "magnetic_north": "磁北",
     "camera_settings": "相机设置",
+    "show_camera_parameters": "显示相机参数",
+    "camera_settings_hint": "显示照片中记录的相机参数，字段因相机厂商而异。",
     "all_brands": "全部"
   },
   "map": {

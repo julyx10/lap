@@ -1160,6 +1160,7 @@
     "capture": "Captura",
     "source_metadata": "Otra información",
     "detail_fields": {
+      "highlightCorrection": "Corrección de luces altas",
       "title": "Título",
       "headline": "Titular",
       "creator": "Autor",
@@ -1220,6 +1221,8 @@
     "true_north": "Norte verdadero",
     "magnetic_north": "Norte magnético",
     "camera_settings": "Ajustes de cámara",
+    "show_camera_parameters": "Mostrar parámetros de la cámara",
+    "camera_settings_hint": "Muestra los parámetros de la cámara guardados en la foto. Los campos disponibles varían según el fabricante.",
     "all_brands": "Todas"
   },
   "map": {

@@ -1160,6 +1160,7 @@
     "capture": "拍攝資訊",
     "source_metadata": "其他資訊",
     "detail_fields": {
+      "highlightCorrection": "高光修正",
       "title": "標題",
       "headline": "內容標題",
       "creator": "作者",
@@ -1220,6 +1221,8 @@
     "true_north": "真北",
     "magnetic_north": "磁北",
     "camera_settings": "相機設定",
+    "show_camera_parameters": "顯示相機參數",
+    "camera_settings_hint": "顯示照片中記錄的相機參數，欄位因相機廠商而異。",
     "all_brands": "全部"
   },
   "map": {

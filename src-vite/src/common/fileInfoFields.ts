@@ -8,16 +8,6 @@ export const editableMetadataFields = [
 
 export type CameraSettingsBrand = 'fujifilm' | 'canon' | 'nikon' | 'sony' | 'panasonic' | 'olympus' | 'pentax';
 
-export const cameraSettingsBrands: ReadonlyArray<{ key: CameraSettingsBrand; label: string }> = [
-  { key: 'fujifilm', label: 'Fujifilm' },
-  { key: 'canon', label: 'Canon' },
-  { key: 'nikon', label: 'Nikon' },
-  { key: 'sony', label: 'Sony' },
-  { key: 'panasonic', label: 'Panasonic / Leica' },
-  { key: 'olympus', label: 'Olympus / OM System' },
-  { key: 'pentax', label: 'Ricoh / Pentax' },
-];
-
 const ALL_CAMERA_BRANDS: readonly CameraSettingsBrand[] = [
   'fujifilm', 'canon', 'nikon', 'sony', 'panasonic', 'olympus', 'pentax',
 ];
@@ -41,6 +31,7 @@ const cameraSettingsFieldDefs: ReadonlyArray<{ key: string; brands: readonly Cam
   { key: 'intelligentDRange', brands: ['panasonic'] },
   { key: 'gradation', brands: ['olympus'] },
   { key: 'dynamicRangeExpansion', brands: ['pentax'] },
+  { key: 'highlightCorrection', brands: ['pentax'] },
   { key: 'shadowCorrection', brands: ['pentax'] },
   { key: 'highlightTone', brands: ['fujifilm'] },
   { key: 'shadowTone', brands: ['fujifilm'] },
@@ -59,16 +50,25 @@ const cameraSettingsFieldDefs: ReadonlyArray<{ key: string; brands: readonly Cam
   { key: 'shutterCount', brands: ['nikon', 'sony', 'pentax'] },
 ];
 
-export const cameraSettingsFields = cameraSettingsFieldDefs.map(({ key, brands }) => ({
-  key: `cameraSettings.${key}`,
-  label: `file_info.detail_fields.${key}`,
-  brands,
-}));
+export function cameraSettingsFieldApplies(key: string, make: unknown, value: string): boolean {
+  const name = String(make || '').toLowerCase();
+  const aliases: Array<[RegExp, CameraSettingsBrand]> = [
+    [/fuji/, 'fujifilm'], [/canon/, 'canon'], [/nikon/, 'nikon'], [/sony/, 'sony'],
+    [/panasonic|leica/, 'panasonic'], [/olympus|om[ -]?system|om digital/, 'olympus'], [/pentax|ricoh/, 'pentax'],
+  ];
+  const brand = aliases.find(([pattern]) => pattern.test(name))?.[1];
+  return brand
+    ? !!cameraSettingsFieldDefs.find(field => field.key === key)?.brands.includes(brand)
+    : value.trim() !== '';
+}
 
-export function filterCameraSettingsFields(brand: 'all' | CameraSettingsBrand) {
-  return brand === 'all'
-    ? cameraSettingsFields
-    : cameraSettingsFields.filter(field => field.brands.includes(brand));
+export const cameraSettingsFields = [{
+  key: 'cameraSettings.parameters', label: 'file_info.show_camera_parameters',
+  sources: cameraSettingsFieldDefs.map(field => field.key),
+}];
+export function cameraSettingsSelectionKey(key: string): string {
+  const source = key.replace(/^cameraSettings\./, '');
+  return cameraSettingsFields.find(field => (field.sources as readonly string[]).includes(source))?.key || key;
 }
 
 // Field choices are independent of section expansion.

@@ -1160,6 +1160,7 @@
     "capture": "撮影情報",
     "source_metadata": "その他の情報",
     "detail_fields": {
+      "highlightCorrection": "ハイライト補正",
       "title": "タイトル",
       "headline": "見出し",
       "creator": "作成者",
@@ -1220,6 +1221,8 @@
     "true_north": "真北",
     "magnetic_north": "磁北",
     "camera_settings": "カメラ設定",
+    "show_camera_parameters": "カメラの設定値を表示",
+    "camera_settings_hint": "写真に記録されたカメラの設定値を表示します。表示できる項目はメーカーによって異なります。",
     "all_brands": "すべて"
   },
   "map": {

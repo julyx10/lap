@@ -1160,6 +1160,7 @@
     "capture": "Pořízení",
     "source_metadata": "Další informace",
     "detail_fields": {
+      "highlightCorrection": "Korekce světel",
       "title": "Název",
       "headline": "Titulek",
       "creator": "Autor",
@@ -1220,6 +1221,8 @@
     "true_north": "Zeměpisný sever",
     "magnetic_north": "Magnetický sever",
     "camera_settings": "Nastavení fotoaparátu",
+    "show_camera_parameters": "Zobrazit parametry fotoaparátu",
+    "camera_settings_hint": "Zobrazí parametry fotoaparátu uložené ve fotografii. Dostupná pole se liší podle výrobce.",
     "all_brands": "Vše"
   },
   "map": {

@@ -1160,6 +1160,7 @@
     "capture": "Съёмка",
     "source_metadata": "Прочие сведения",
     "detail_fields": {
+      "highlightCorrection": "Коррекция светов",
       "title": "Название",
       "headline": "Заголовок материала",
       "creator": "Автор",
@@ -1220,6 +1221,8 @@
     "true_north": "Истинный север",
     "magnetic_north": "Магнитный север",
     "camera_settings": "Настройки камеры",
+    "show_camera_parameters": "Показывать параметры камеры",
+    "camera_settings_hint": "Показывает параметры камеры, записанные в фотографии. Доступные поля зависят от производителя.",
     "all_brands": "Все"
   },
   "map": {

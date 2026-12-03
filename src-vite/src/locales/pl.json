@@ -1160,6 +1160,7 @@
     "capture": "Fotografowanie",
     "source_metadata": "Inne informacje",
     "detail_fields": {
+      "highlightCorrection": "Korekcja świateł",
       "title": "Tytuł",
       "headline": "Nagłówek",
       "creator": "Autor",
@@ -1220,6 +1221,8 @@
     "true_north": "Północ geograficzna",
     "magnetic_north": "Północ magnetyczna",
     "camera_settings": "Ustawienia aparatu",
+    "show_camera_parameters": "Pokaż parametry aparatu",
+    "camera_settings_hint": "Pokazuje parametry aparatu zapisane w zdjęciu. Dostępne pola zależą od producenta.",
     "all_brands": "Wszystkie"
   },
   "map": {

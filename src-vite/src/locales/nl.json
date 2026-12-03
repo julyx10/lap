@@ -1160,6 +1160,7 @@
     "capture": "Opname",
     "source_metadata": "Overige informatie",
     "detail_fields": {
+      "highlightCorrection": "Hooglichtcorrectie",
       "title": "Titel",
       "headline": "Koptekst",
       "creator": "Maker",
@@ -1220,6 +1221,8 @@
     "true_north": "Ware noorden",
     "magnetic_north": "Magnetische noorden",
     "camera_settings": "Camera-instellingen",
+    "show_camera_parameters": "Cameraparameters tonen",
+    "camera_settings_hint": "Toont de cameraparameters die in de foto zijn opgeslagen. De beschikbare velden verschillen per fabrikant.",
     "all_brands": "Alle"
   },
   "map": {

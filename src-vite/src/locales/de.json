@@ -1160,6 +1160,7 @@
     "capture": "Aufnahme",
     "source_metadata": "Weitere Informationen",
     "detail_fields": {
+      "highlightCorrection": "Lichterkorrektur",
       "title": "Titel",
       "headline": "Überschrift",
       "creator": "Urheber",
@@ -1220,6 +1221,8 @@
     "true_north": "Geografischer Norden",
     "magnetic_north": "Magnetischer Norden",
     "camera_settings": "Kameraeinstellungen",
+    "show_camera_parameters": "Kameraparameter anzeigen",
+    "camera_settings_hint": "Zeigt die im Foto gespeicherten Kameraparameter an. Die verfügbaren Felder variieren je nach Hersteller.",
     "all_brands": "Alle"
   },
   "map": {

@@ -1160,6 +1160,7 @@
     "capture": "Felvétel",
     "source_metadata": "Egyéb információk",
     "detail_fields": {
+      "highlightCorrection": "Csúcsfénykorrekció",
       "title": "Cím",
       "headline": "Főcím",
       "creator": "Szerző",
@@ -1220,6 +1221,8 @@
     "true_north": "Földrajzi észak",
     "magnetic_north": "Mágneses észak",
     "camera_settings": "Kamera beállítások",
+    "show_camera_parameters": "Fényképezőgép-paraméterek megjelenítése",
+    "camera_settings_hint": "Megjeleníti a fényképen rögzített fényképezőgép-paramétereket. Az elérhető mezők gyártónként eltérnek.",
     "all_brands": "Mind"
   },
   "map": {

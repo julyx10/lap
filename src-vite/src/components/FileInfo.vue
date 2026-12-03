@@ -757,7 +757,7 @@
 import AssignTagsPanel from './AssignTagsPanel.vue';
 import FileInfoFieldsDialog from '@/components/FileInfoFieldsDialog.vue';
 import { getShortcutLabel } from '@/common/shortcuts';
-import { editableMetadataFields, normalizeFileInfoFields } from '@/common/fileInfoFields';
+import { editableMetadataFields, normalizeFileInfoFields, cameraSettingsSelectionKey, cameraSettingsFieldApplies } from '@/common/fileInfoFields';
 import ImageNavigator from '@/components/ImageNavigator.vue';
 import { invoke } from '@tauri-apps/api/core';
 import { navigatorLayout } from '@/common/imageNavigator';
@@ -856,7 +856,7 @@ const emit = defineEmits([
 
 const showFieldSettings = ref(false);
 const visibleFields = computed(() => new Set(normalizeFileInfoFields(config.infoPanel.fields)));
-const fieldVisible = (key: string) => visibleFields.value.has(key);
+const fieldVisible = (key: string) => visibleFields.value.has(key.startsWith('cameraSettings.') ? cameraSettingsSelectionKey(key) : key);
 const hideEmptyFields = computed(() => config.infoPanel.hideEmptyFields === true);
 const displayField = (key: string, value: unknown) => fieldVisible(key)
   && (!hideEmptyFields.value || (value != null && String(value).trim() !== ''));
@@ -958,7 +958,7 @@ const detailKeys: Record<DetailSection, string[]> = {
     'pictureMode', 'artFilter', 'imageTone',
     'dynamicRange', 'autoLightingOptimizer', 'highlightTonePriority', 'activeDLighting', 'dynamicRangeOptimizer', 'intelligentDRange',
     'gradation', 'dynamicRangeExpansion', 'shadowCorrection',
-    'highlightTone', 'shadowTone', 'contrast', 'saturation', 'sharpness', 'noiseReduction', 'clarity',
+    'highlightTone', 'highlightCorrection', 'shadowTone', 'contrast', 'saturation', 'sharpness', 'noiseReduction', 'clarity',
     'whiteBalanceShift', 'grainEffect', 'colorChromeEffect', 'colorChromeFxBlue',
     'focusMode', 'driveMode', 'imageStabilization', 'shutterCount',
   ],
@@ -997,14 +997,15 @@ const imageDetailRows = computed(() => [
 ].filter(row => displayField(`file.${row.key}`, row.value))
   .map(row => ({ ...row, label: t(`file_info.detail_fields.${row.key}`) })));
 const locationDetailRows = computed(() => detailRows('location'));
-const cameraSettingsDetailRows = computed(() => detailRows('cameraSettings'));
+const cameraSettingsDetailRows = computed(() => detailRows('cameraSettings').filter(row =>
+  cameraSettingsFieldApplies(row.key, props.fileInfo?.e_make, row.value)));
 function sectionOpen(section: DetailSection) {
   const expanded = section === 'source'
     ? showSourceMetadataPanel.value
     : section === 'capture'
       ? showMetadataPanel.value
       : section === 'cameraSettings'
-        ? showCameraSettingsPanel.value
+        ? true // Read selected settings even while collapsed to determine section visibility.
         : showMapPanel.value;
   return expanded && detailKeys[section].some(key => !sourceFallbacks[key] && fieldVisible(`${section}.${key}`));
 }
@@ -1141,11 +1142,7 @@ onBeforeUnmount(() => clearTimeout(loadingTimer));
 const showOrganizationPanel = computed(() => config.infoPanel.showOrganization ?? true);
 const showSourceMetadataPanel = computed(() => config.infoPanel.showSourceMetadata ?? false);
 const showCameraSettingsPanel = computed(() => config.infoPanel.showCameraSettings ?? false);
-const hasCameraSettings = computed(() => (
-  cameraSettingsDetailRows.value.length > 0
-  || (!hideEmptyFields.value && hasVisibleFields('cameraSettings'))
-  || (!showCameraSettingsPanel.value && !detailSections.value.cameraSettings.loaded && hasVisibleFields('cameraSettings'))
-));
+const hasCameraSettings = computed(() => cameraSettingsDetailRows.value.some(row => row.value.trim() !== ''));
 const hasCoordinates = computed(() => {
   const lat = props.fileInfo?.gps_latitude;
   const lon = props.fileInfo?.gps_longitude;

@@ -1160,6 +1160,7 @@
     "capture": "Зйомка",
     "source_metadata": "Інші відомості",
     "detail_fields": {
+      "highlightCorrection": "Корекція світлих ділянок",
       "title": "Назва",
       "headline": "Заголовок матеріалу",
       "creator": "Автор",
@@ -1220,6 +1221,8 @@
     "true_north": "Істинна північ",
     "magnetic_north": "Магнітна північ",
     "camera_settings": "Налаштування камери",
+    "show_camera_parameters": "Показувати параметри камери",
+    "camera_settings_hint": "Показує параметри камери, записані у фотографії. Доступні поля залежать від виробника.",
     "all_brands": "Усі"
   },
   "map": {

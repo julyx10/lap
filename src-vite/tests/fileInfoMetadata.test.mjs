@@ -133,7 +133,7 @@ test('altitude accepts sea level and negative elevations but not missing or inva
   for (const altitude of [null, undefined, '', ' ', NaN, Infinity, 'bad']) assert.equal(valid(altitude), false);
 });
 
-function detailsFixture(file = { id: 1, file_path: '/1.jpg', e_title: 'DB title' }, fieldVisible = () => true) {
+function detailsFixture(file = { id: 1, file_path: '/1.jpg', e_title: 'DB title' }, fieldVisible = key => !key.startsWith('cameraSettings.')) {
   const props = reactive({ fileInfo: file });
   const pending = [], calls = [], timers = [];
   const deps = {
@@ -509,66 +509,20 @@ test('failed inline metadata saves restore the original draft for retry', async 
   assert.deepEqual(calls[1],['library',[10],{e_title:'Draft'}]);
 });
 
-test('camera settings fields are excluded from defaults and filter cleanly by brand', async () => {
-  const fieldsSource = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
-  const transpiled = ts.transpile(fieldsSource.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 });
-  const {
-    allFileInfoFields,
-    defaultFileInfoFields,
-    fileInfoFieldGroups,
-    filterCameraSettingsFields,
-  } = new Function(
-    `${transpiled}; return { allFileInfoFields, defaultFileInfoFields, fileInfoFieldGroups, filterCameraSettingsFields };`
-  )();
-  const cameraGroup = fileInfoFieldGroups.find(group => group.key === 'cameraSettings');
-  assert.ok(cameraGroup, 'cameraSettings field group should exist');
-  for (const key of [
-    'cameraSettings.filmSimulation',
-    'cameraSettings.dynamicRange',
-    'cameraSettings.pictureStyle',
-    'cameraSettings.pictureControl',
-    'cameraSettings.creativeStyle',
-    'cameraSettings.photoStyle',
-    'cameraSettings.shutterCount',
-  ]) {
-    assert.ok(cameraGroup.fields.some(f => f.key === key), `missing ${key}`);
-    assert.ok(allFileInfoFields.includes(key), `missing ${key} in allFileInfoFields`);
-  }
+test('camera concepts cover raw fields, remain off by default and share controls', async () => {
+  const source = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
+  const code = ts.transpile(source.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 });
+  const { cameraSettingsFields, cameraSettingsSelectionKey, defaultFileInfoFields, normalizeFileInfoFields } = new Function(`${code}; return { cameraSettingsFields, cameraSettingsSelectionKey, defaultFileInfoFields, normalizeFileInfoFields };`)();
+  assert.equal(cameraSettingsFields.length, 1);
   assert.equal(defaultFileInfoFields.some(key => key.startsWith('cameraSettings.')), false);
-
-  const allKeys = filterCameraSettingsFields('all').map(f => f.key);
-  assert.equal(allKeys.length, cameraGroup.fields.length);
-
-  const sonyKeys = filterCameraSettingsFields('sony').map(f => f.key);
-  assert.ok(sonyKeys.includes('cameraSettings.creativeStyle'));
-  assert.ok(sonyKeys.includes('cameraSettings.shutterCount'));
-  assert.ok(sonyKeys.includes('cameraSettings.contrast'));
-  assert.equal(sonyKeys.includes('cameraSettings.filmSimulation'), false);
-  assert.equal(sonyKeys.includes('cameraSettings.pictureStyle'), false);
-
-  const fujiKeys = filterCameraSettingsFields('fujifilm').map(f => f.key);
-  assert.ok(fujiKeys.includes('cameraSettings.filmSimulation'));
-  assert.ok(fujiKeys.includes('cameraSettings.clarity'));
-  assert.equal(fujiKeys.includes('cameraSettings.shutterCount'), false);
-
-  const panasonicKeys = filterCameraSettingsFields('panasonic').map(f => f.key);
-  assert.ok(panasonicKeys.includes('cameraSettings.photoStyle'));
-  assert.ok(panasonicKeys.includes('cameraSettings.whiteBalanceShift'));
-  assert.equal(panasonicKeys.includes('cameraSettings.driveMode'), false);
-
-  const olympusKeys = filterCameraSettingsFields('olympus').map(f => f.key);
-  assert.ok(olympusKeys.includes('cameraSettings.pictureMode'));
-  assert.ok(olympusKeys.includes('cameraSettings.artFilter'));
-  assert.ok(olympusKeys.includes('cameraSettings.gradation'));
-  assert.ok(olympusKeys.includes('cameraSettings.grainEffect'));
-  assert.equal(olympusKeys.includes('cameraSettings.shutterCount'), false);
-
-  const pentaxKeys = filterCameraSettingsFields('pentax').map(f => f.key);
-  assert.ok(pentaxKeys.includes('cameraSettings.imageTone'));
-  assert.ok(pentaxKeys.includes('cameraSettings.dynamicRangeExpansion'));
-  assert.ok(pentaxKeys.includes('cameraSettings.shadowCorrection'));
-  assert.ok(pentaxKeys.includes('cameraSettings.shutterCount'));
-  assert.equal(pentaxKeys.includes('cameraSettings.pictureMode'), false);
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.filmSimulation'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.pictureProfile'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.dynamicRangeExpansion'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.shadowCorrection'), 'cameraSettings.parameters');
+  const raw = cameraSettingsFields.flatMap(field => field.sources);
+  assert.equal(raw.length, 35);
+  assert.equal(new Set(raw).size, 35);
+  assert.deepEqual(normalizeFileInfoFields(['cameraSettings.filmSimulation']), []);
 });
 
 test('camera settings section is collapsed by default and renders rows when expanded', async () => {
@@ -602,4 +556,24 @@ test('camera settings section is collapsed by default and renders rows when expa
     cameraSettingsDetailRows: [],
   });
   assert.doesNotMatch(hidden, /file_info\.camera_settings/);
+});
+
+test('selected camera settings load even when their section is collapsed', () => {
+  const f = detailsFixture(undefined, key => key.startsWith('cameraSettings.'));
+  f.state.changeFile(['test', 1], undefined);
+  assert.equal(f.pending.length, 1);
+  assert.equal(f.pending[0].args.section, 'cameraSettings');
+});
+
+test('camera fields follow manufacturer scope and unknown makes show only actual values', async () => {
+  const source = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
+  const code = ts.transpile(source.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 });
+  const applies = new Function(`${code}; return cameraSettingsFieldApplies;`)();
+  assert.equal(applies('filmSimulation', 'FUJIFILM', ''), true);
+  assert.equal(applies('pictureStyle', 'FUJIFILM', ''), false);
+  assert.equal(applies('pictureStyle', 'Canon', ''), true);
+  assert.equal(applies('grainEffect', 'OM Digital Solutions', ''), true);
+  assert.equal(applies('highlightCorrection', 'RICOH', ''), true);
+  assert.equal(applies('filmSimulation', null, ''), false);
+  assert.equal(applies('filmSimulation', null, 'Classic Chrome'), true);
 });

@@ -1160,6 +1160,7 @@
     "capture": "촬영 정보",
     "source_metadata": "기타 정보",
     "detail_fields": {
+      "highlightCorrection": "하이라이트 보정",
       "title": "제목",
       "headline": "헤드라인",
       "creator": "작성자",
@@ -1220,6 +1221,8 @@
     "true_north": "진북",
     "magnetic_north": "자북",
     "camera_settings": "카메라 설정",
+    "show_camera_parameters": "카메라 설정값 표시",
+    "camera_settings_hint": "사진에 기록된 카메라 설정값을 표시합니다. 사용 가능한 항목은 제조사에 따라 다릅니다.",
     "all_brands": "전체"
   },
   "map": {

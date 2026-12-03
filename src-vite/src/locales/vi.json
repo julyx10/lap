@@ -1160,6 +1160,7 @@
     "capture": "Thông tin chụp",
     "source_metadata": "Thông tin khác",
     "detail_fields": {
+      "highlightCorrection": "Hiệu chỉnh vùng sáng",
       "title": "Tiêu đề gốc",
       "headline": "Tiêu đề phụ",
       "creator": "Người tạo",
@@ -1220,6 +1221,8 @@
     "true_north": "Bắc thực",
     "magnetic_north": "Bắc từ",
     "camera_settings": "Cài đặt máy ảnh",
+    "show_camera_parameters": "Hiển thị thông số máy ảnh",
+    "camera_settings_hint": "Hiển thị các thông số máy ảnh được ghi trong ảnh. Các trường có sẵn tùy thuộc vào nhà sản xuất.",
     "all_brands": "Tất cả"
   },
   "map": {

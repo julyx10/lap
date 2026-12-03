@@ -617,6 +617,15 @@ pub(super) const DETAIL_FIELDS: &[DetailField] = &[
         section: Some(DetailSection::CameraSettings),
         maker_sources: Some(&[("MakerNotes", "Pentax", "ShadowCorrection")]),
     },
+    DetailField {
+        key: "highlightCorrection",
+        backend_names: &[],
+        xmp: None,
+        stored: false,
+        descriptive: false,
+        section: Some(DetailSection::CameraSettings),
+        maker_sources: Some(&[("MakerNotes", "Pentax", "HighlightCorrection")]),
+    },
     // --- Shared cross-brand Camera Settings ---
     DetailField {
         key: "contrast",
