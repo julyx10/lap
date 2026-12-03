@@ -1771,8 +1771,10 @@
         "license": "Ліцензія",
         "link": "Посилання",
         "website": "Вебсайт",
-        "github": "Підтримати на GitHub",
+        "github": "GitHub",
         "feedback": "Відгук",
+        "sponsor": "Підтримка",
+        "sponsor_action": "Допоможіть Lap ставати кращим",
         "privacy": "Конфіденційність"
       },
       "section_updates": "Оновлення",

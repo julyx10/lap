@@ -1771,8 +1771,10 @@
         "license": "Licenc",
         "link": "Hivatkozás",
         "website": "Webhely",
-        "github": "Csillagozás a GitHubon",
+        "github": "GitHub",
         "feedback": "Visszajelzés",
+        "sponsor": "Támogatás",
+        "sponsor_action": "Segítsen a Lap folyamatos fejlesztésében",
         "privacy": "Adatvédelem"
       },
       "section_updates": "Frissítések",

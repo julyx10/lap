@@ -1771,8 +1771,10 @@
         "license": "授權",
         "link": "連結",
         "website": "網站",
-        "github": "在 GitHub 上給星",
+        "github": "GitHub",
         "feedback": "意見回饋",
+        "sponsor": "贊助",
+        "sponsor_action": "幫助 Lap 持續改進",
         "privacy": "隱私"
       },
       "section_updates": "更新",

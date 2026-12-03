@@ -1771,8 +1771,10 @@
         "license": "Licence",
         "link": "Lien",
         "website": "Site web",
-        "github": "Mettre une etoile sur GitHub",
+        "github": "GitHub",
         "feedback": "Retour",
+        "sponsor": "Soutien",
+        "sponsor_action": "Aidez Lap à continuer de s’améliorer",
         "privacy": "Confidentialite"
       },
       "section_updates": "Mises à jour",

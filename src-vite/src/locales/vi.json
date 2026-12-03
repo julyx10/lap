@@ -1771,8 +1771,10 @@
         "license": "Giấy phép",
         "link": "Liên kết",
         "website": "Trang web",
-        "github": "Gắn sao trên GitHub",
+        "github": "GitHub",
         "feedback": "Phản hồi",
+        "sponsor": "Tài trợ",
+        "sponsor_action": "Giúp Lap ngày càng hoàn thiện",
         "privacy": "Quyền riêng tư"
       },
       "section_updates": "Cập nhật",

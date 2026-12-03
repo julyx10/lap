@@ -1771,8 +1771,10 @@
         "license": "Lizenz",
         "link": "Link",
         "website": "Webseite",
-        "github": "Auf GitHub einen Stern geben",
+        "github": "GitHub",
         "feedback": "Feedback",
+        "sponsor": "Unterstützung",
+        "sponsor_action": "Hilf Lap, sich weiter zu verbessern",
         "privacy": "Datenschutz"
       },
       "section_updates": "Aktualisierungen",

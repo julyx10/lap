@@ -1771,8 +1771,10 @@
         "license": "ライセンス",
         "link": "リンク",
         "website": "ウェブサイト",
-        "github": "GitHub でスター",
+        "github": "GitHub",
         "feedback": "フィードバック",
+        "sponsor": "スポンサー",
+        "sponsor_action": "Lap の継続的な改善を支援",
         "privacy": "プライバシー"
       },
       "section_updates": "更新",

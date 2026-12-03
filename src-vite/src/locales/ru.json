@@ -1771,8 +1771,10 @@
         "license": "Лицензия",
         "link": "Ссылки",
         "website": "Сайт",
-        "github": "Поставить звезду на GitHub",
+        "github": "GitHub",
         "feedback": "Обратная связь",
+        "sponsor": "Поддержка",
+        "sponsor_action": "Помогите Lap становиться лучше",
         "privacy": "Конфиденциальность"
       },
       "section_updates": "Обновления",

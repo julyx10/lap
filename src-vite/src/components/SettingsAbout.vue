@@ -13,7 +13,7 @@
     </div>
 
     <!-- package info -->
-    <div class="w-full px-1">
+    <div class="w-full px-2">
       <div class="space-y-3 py-4 text-left border-t border-base-content/10 ">
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
           <div>{{ $t('settings.about.package.version') }}</div>
@@ -67,6 +67,20 @@
             </a>
           </div>
         </div>
+        <div class="grid grid-cols-[84px_1fr] items-center gap-1 text-sm">
+          <div>{{ $t('settings.about.package.sponsor') }}</div>
+          <div class="flex items-center justify-start">
+            <a
+              href="https://ko-fi.com/julyx10"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-xs transition-colors hover:bg-base-100/50 hover:text-primary"
+            >
+              <IconHeart class="t-icon-size-sm" />
+              <span>{{ $t('settings.about.package.sponsor_action') }}</span>
+            </a>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -110,7 +124,7 @@ import { useI18n } from 'vue-i18n';
 import { getPackageInfo, getBuildTime } from '@/common/api';
 import { useAppUpdater } from '@/common/updater';
 import { config } from '@/common/config';
-import { IconGithub, IconLink, IconLock, IconFocus } from '@/common/icons';
+import { IconGithub, IconLink, IconLock, IconFocus, IconHeart } from '@/common/icons';
 import iconLogo from '@/assets/images/icon.png';
 
 const packageInfo = ref<any>({

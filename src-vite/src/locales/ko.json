@@ -1771,8 +1771,10 @@
         "license": "라이선스",
         "link": "링크",
         "website": "웹사이트",
-        "github": "GitHub 에서 스타",
+        "github": "GitHub",
         "feedback": "피드백",
+        "sponsor": "후원",
+        "sponsor_action": "Lap이 계속 발전할 수 있도록 도와주세요",
         "privacy": "개인정보"
       },
       "section_updates": "업데이트",

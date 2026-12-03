@@ -1771,8 +1771,10 @@
         "license": "许可证",
         "link": "链接",
         "website": "网站",
-        "github": "去 GitHub 点赞",
+        "github": "GitHub",
         "feedback": "问题反馈",
+        "sponsor": "赞助",
+        "sponsor_action": "帮助 Lap 持续改进",
         "privacy": "隐私"
       },
       "section_updates": "更新",

@@ -1771,8 +1771,10 @@
         "license": "Licence",
         "link": "Propojit",
         "website": "Webová stránka",
-        "github": "Označit projekt hvězdičkou na GitHubu",
+        "github": "GitHub",
         "feedback": "Zpětná vazba",
+        "sponsor": "Podpora",
+        "sponsor_action": "Pomozte aplikaci Lap se dále zlepšovat",
         "privacy": "Soukromí"
       },
       "section_updates": "Aktualizace",

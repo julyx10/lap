@@ -1771,8 +1771,10 @@
         "license": "Licentie",
         "link": "Link",
         "website": "Website",
-        "github": "Ster geven op GitHub",
+        "github": "GitHub",
         "feedback": "Feedback",
+        "sponsor": "Sponsoring",
+        "sponsor_action": "Help Lap steeds beter te worden",
         "privacy": "Privacy"
       },
       "section_updates": "Updates",
