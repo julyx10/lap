@@ -31,6 +31,11 @@ html, body {
   @apply h-8 w-fit rounded-box focus:outline-none focus:rounded-box hover:bg-base-100 hover:text-base-content cursor-pointer transition-colors duration-200;
 }
 
+/* Keep native select options on one line in WebView dropdowns. */
+select option {
+  white-space: nowrap;
+}
+
 /* button */
 .t-button-default {
   @apply btn btn-sm rounded-box min-w-20;
@@ -42,6 +47,25 @@ html, body {
 
 .t-button-error {
   @apply btn btn-sm rounded-box min-w-20 btn-error;
+}
+
+.preview-press-icon {
+  transition: transform 100ms ease-out;
+}
+
+.preview-press-button:enabled:active {
+  @apply bg-base-100/90;
+}
+
+.preview-press-button:enabled:active > .preview-press-icon {
+  transform: translateY(1px);
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-press-icon {
+    transition: none;
+  }
 }
 
 /* icon */
@@ -143,27 +167,22 @@ html, body {
   @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/30;
 }
 
+@utility album-tree-chevron {
+  @apply p-1 w-6 h-6 shrink-0 text-base-content/60 transition-transform;
+}
+
+.sidebar-reorder-placeholder {
+  visibility: hidden;
+}
+
 /* sidebar empty state */
 @utility sidebar-empty {
   @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/30;
 }
 
-/* thumbnail badges */
+/* Thumbnail and viewer badges share the per-file More button surface. */
 @utility thumb-badge {
-  @apply inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] font-semibold tracking-[0.02em] shadow-sm backdrop-blur-sm;
-  border-color: color-mix(in srgb, white 22%, transparent);
-  background: color-mix(in srgb, black 54%, transparent);
-  color: rgba(255, 255, 255, 0.94);
-}
-
-@utility thumb-badge-muted {
-  background: color-mix(in srgb, black 40%, transparent);
-}
-
-@utility thumb-badge-highlight {
-  border-color: color-mix(in srgb, var(--color-warning) 50%, white 16%);
-  background: color-mix(in srgb, var(--color-warning) 22%, black 48%);
-  color: color-mix(in srgb, white 88%, var(--color-warning) 12%);
+  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1.5 text-[10px] font-semibold tracking-[0.02em] text-base-content/70 shadow-none;
 }
 
 .map-photo-marker-wrapper {

@@ -1,5 +1,5 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
 import { appendRawDisplayParams, rawDisplayKey } from './rawDisplay';
@@ -83,6 +83,11 @@ export function getSelectOptions(options: string[]): { label: string, value: num
 /// get the file extension
 export function getFileExtension(fileName: string): string {
   return fileName.split('.').pop() || '';
+}
+
+export function formatRawPairBadge(companionPath?: string | null): string {
+  const extension = getFileExtension(companionPath || '').toLowerCase();
+  return ['heic', 'heif', 'hif'].includes(extension) ? 'RAW+HEIC' : 'RAW+JPEG';
 }
 
 /// get the seconds of slide show interval
@@ -215,6 +220,11 @@ export function getCalendarDateRange(year: number, month: number, date: number) 
   return [startDate, endDate];
 }
 
+/// Total size of a displayed item, including a paired companion.
+export function getMediaItemSize(file: { size?: number | null; companion_size?: number | null } | null | undefined): number {
+  return Number(file?.size ?? 0) + Number(file?.companion_size ?? 0);
+}
+
 /// format file size to string
 export function formatFileSize(bytes: number): string {
   if (bytes == null) return '';
@@ -292,6 +302,14 @@ function formatAspectRatio(width: number, height: number): string | null {
   return `${actualRatio.toFixed(2)}:1`;
 }
 
+/// Duration badge text for video items.
+export function formatVideoDurationBadge(file?: { file_type?: number | null; duration?: number | null } | null): string {
+  const duration = Number(file?.duration);
+  return file?.file_type === 2 && Number.isFinite(duration) && duration > 0
+    ? formatDuration(duration)
+    : '';
+}
+
 /// format duration to string
 export function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600);
@@ -303,6 +321,22 @@ export function formatDuration(seconds: number): string {
   } else {
     return `${minutes}:${String(secs).padStart(2, '0')}`;
   }
+}
+
+/** Display latitude first in DMS; rounding total seconds handles minute/degree carry. */
+export function formatGpsCoordinates(latitude: number | string | null | undefined, longitude: number | string | null | undefined): string {
+  if (latitude == null || longitude == null || String(latitude).trim() === '' || String(longitude).trim() === '') return '';
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return '';
+  const format = (value: number, positive: string, negative: string) => {
+    const hundredths = Math.round(Math.abs(value) * 360000);
+    const degrees = Math.floor(hundredths / 360000);
+    const minutes = Math.floor((hundredths % 360000) / 6000);
+    const seconds = ((hundredths % 6000) / 100).toFixed(2);
+    return `${degrees}°${String(minutes).padStart(2, '0')}′${seconds.padStart(5, '0')}″ ${value < 0 ? negative : positive}`;
+  };
+  return `${format(lat, 'N', 'S')}, ${format(lon, 'E', 'W')}`;
 }
 
 /// format camera 
@@ -331,6 +365,12 @@ export function formatCaptureSettingValue(value: string | null | undefined): str
 }
 
 /// format capture settings to string
+export function formatTakenDate(file?: { e_date_time?: string | null; taken_date?: number | null } | null): string {
+  return file?.e_date_time?.trim() && file.taken_date != null
+    ? formatTimestamp(file.taken_date, 'date_time')
+    : '';
+}
+
 export function formatCaptureSettings(focal_length: string, exposure_time: string, f_number: string, iso_speed: string, exposure_bias: string): string {
   let result = '';
   result += focal_length ? formatCaptureSettingValue(focal_length) : '';
@@ -345,6 +385,37 @@ export function formatCaptureSettings(focal_length: string, exposure_time: strin
   }
 
   return result;
+}
+
+// Resolve the physical files represented by a selected clipboard item.
+export function getClipboardItemPaths(file: {
+  file_path?: string;
+  media_subtype?: string;
+  live_photo_video_path?: string | null;
+} | null | undefined, groupRawPairs: boolean): string[] {
+  if (!file?.file_path) return [];
+  const grouped = file.media_subtype === 'live_photo'
+    || (groupRawPairs && file.media_subtype === 'raw_jpeg_pair');
+  if (!grouped) return [file.file_path];
+  if (!file.live_photo_video_path) throw new Error('Companion path is unavailable');
+  return [file.file_path, file.live_photo_video_path];
+}
+
+// With no grouping argument, File Info copies exactly the file it shows.
+export async function copyFilePaths(
+  files: Array<Parameters<typeof getClipboardItemPaths>[0]>,
+  groupRawPairs?: boolean,
+) {
+  const paths = new Set<string>();
+  for (const file of files) {
+    const itemPaths = groupRawPairs === undefined
+      ? (file?.file_path ? [file.file_path] : [])
+      : getClipboardItemPaths(file, groupRawPairs);
+    for (const path of itemPaths) paths.add(path);
+  }
+  if (!paths.size) return 0;
+  await invoke('copy_file_paths', { filePaths: [...paths] });
+  return paths.size;
 }
 
 /// get full path
@@ -577,6 +648,13 @@ export function getPreviewUrl(
   return query ? `${base}?${query}` : base;
 }
 
+const affinityExtensions = ['af', 'afphoto', 'afdesign', 'afpub'];
+
+export function isPreviewOnlyDocument(filePath = ''): boolean {
+  const extension = getFileExtension(filePath).toLowerCase();
+  return extension === 'psd' || affinityExtensions.includes(extension);
+}
+
 export function shouldUseBackendPreview(filePath = '', fileType = 0): boolean {
   if (!filePath) return false;
   if (Number(fileType) === 3) return true;
@@ -586,6 +664,7 @@ export function shouldUseBackendPreview(filePath = '', fileType = 0): boolean {
     return true;
   }
   return [
+    ...affinityExtensions,
     'tif', 'tiff', 'jxl', 'heic', 'heif', 'hif',
     'exr', 'hdr', 'rgbe', 'psd', 'jp2', 'j2k', 'j2c', 'jpc', 'jpf', 'jpx',
     'dpx', 'dds', 'tga', 'qoi', 'fits', 'fit', 'fts'
@@ -597,15 +676,10 @@ export function getThumbnailDataUrl(
   placeholder = '',
   bustCache = false,
   thumbnailSize = 0,
-  filePath?: string | null,
   fileVersion = 0,
 ): string {
   if (!thumb || thumb.file_id == null || thumb.file_id <= 0) {
     return placeholder;
-  }
-  if (thumb.error_code === 2) {
-    if (filePath) return getAssetSrc(filePath, fileVersion);
-    return getThumbUrl(thumb.file_id, bustCache, thumbnailSize, fileVersion) || placeholder;
   }
   if (thumb.error_code !== 0) {
     return placeholder;
@@ -719,14 +793,18 @@ export function scrollToFolder(folderId: number) {
   }
 }
 
+let originalMediaBaseUrl = '';
+
+export async function initializeOriginalMedia() {
+  originalMediaBaseUrl = await invoke<string>('original_media_base_url');
+}
+
 // get image file asset source url with version number
 export function getAssetSrc(filePath: string, fileVersion = 0): string {
-  if (!filePath) {
-    return '';
-  }
+  if (!filePath || !originalMediaBaseUrl) return '';
   const uiStore = useUIStore();
   const localVersion = uiStore.getFileVersion(filePath);
-  const assetUrl = convertFileSrc(filePath);
+  const assetUrl = `${originalMediaBaseUrl}${encodeURIComponent(filePath)}`;
   const params = new URLSearchParams();
   if (fileVersion > 0) params.set('v', String(fileVersion));
   if (localVersion > 0) params.set('u', String(localVersion));

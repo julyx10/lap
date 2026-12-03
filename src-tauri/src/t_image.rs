@@ -119,6 +119,13 @@ fn format_little_exif_shutter_speed(value: f64) -> Option<String> {
 
 /// Quick probing of image dimensions without loading the entire file
 pub fn get_image_dimensions(file_path: &str) -> Result<(u32, u32), String> {
+    if t_utils::is_cloud_only_path(file_path) {
+        return Err(t_utils::online_only_message(Path::new(file_path)));
+    }
+    if crate::t_affinity::is_affinity_path(file_path) {
+        // The embedded preview dimensions do not describe the document canvas.
+        return Ok((0, 0));
+    }
     if t_jxl::is_jxl_path(file_path) {
         return t_jxl::get_jxl_dimensions(file_path);
     }
@@ -275,6 +282,9 @@ pub fn scan_orientation_binary(data: &[u8]) -> Option<i32> {
 }
 
 pub fn read_exif_permissive(file_path: &str) -> Option<exif::Exif> {
+    if !t_utils::content_readable(file_path) {
+        return None;
+    }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         use std::io::{Read, Seek};
         let mut file = File::open(file_path).ok()?;
@@ -339,6 +349,9 @@ pub fn read_exif_permissive(file_path: &str) -> Option<exif::Exif> {
 }
 
 pub fn get_image_orientation(file_path: &str) -> i32 {
+    if !t_utils::content_readable(file_path) {
+        return 1;
+    }
     let data = match File::open(file_path) {
         Ok(mut f) => {
             let mut buf = vec![0u8; 128 * 1024];
@@ -474,6 +487,9 @@ fn resize_rgba_image_to_png(
 }
 
 pub(crate) fn should_use_png_thumbnail(file_path: &str) -> bool {
+    if crate::t_affinity::is_affinity_path(file_path) {
+        return true;
+    }
     Path::new(file_path)
         .extension()
         .and_then(|ext| ext.to_str())
@@ -625,6 +641,27 @@ pub fn get_image_thumbnail(
     orientation: i32,
     thumbnail_size: u32,
 ) -> Result<Option<Vec<u8>>, String> {
+    get_image_thumbnail_with_encoding(file_path, orientation, thumbnail_size, false)
+}
+
+pub(crate) fn get_image_thumbnail_with_encoding(
+    file_path: &str,
+    orientation: i32,
+    thumbnail_size: u32,
+    force_jpeg: bool,
+) -> Result<Option<Vec<u8>>, String> {
+    t_utils::require_local_content(Path::new(file_path)).map_err(|e| e.to_string())?;
+    if crate::t_affinity::is_affinity_path(file_path) {
+        return crate::t_affinity::decode_preview(file_path)
+            .map(|img| {
+                if force_jpeg {
+                    resize_dynamic_image_to_jpeg(img, 1, thumbnail_size)
+                } else {
+                    resize_rgba_image_to_png(img.to_rgba8(), thumbnail_size)
+                }
+            })
+            .transpose();
+    }
     if t_jxl::is_jxl_path(file_path) {
         return t_jxl::get_jxl_thumbnail(file_path, thumbnail_size);
     }
@@ -675,7 +712,7 @@ pub fn get_image_thumbnail(
                     }
                 }
             };
-        if should_use_png_thumbnail(file_path) {
+        if !force_jpeg && should_use_png_thumbnail(file_path) {
             resize_rgba_image_to_png(
                 apply_orientation(img, orientation).to_rgba8(),
                 thumbnail_size,
@@ -1243,20 +1280,44 @@ pub(crate) fn is_ffmpeg_backed_image_path(file_path: &str) -> bool {
     })
 }
 
+fn is_preview_only_document(file_path: &str) -> bool {
+    crate::t_affinity::is_affinity_path(file_path)
+        || Path::new(file_path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("psd"))
+}
+
 fn should_generate_preview_for_file(file_path: &str, file_type: i64) -> bool {
     file_type == 3
         || crate::t_libraw::is_tiff_path(file_path)
         || t_jxl::is_jxl_path(file_path)
+        || crate::t_affinity::is_affinity_path(file_path)
         || is_heic_path(file_path)
         || is_ffmpeg_backed_image_path(file_path)
         || is_avif_path(file_path)
 }
 
-pub(crate) async fn get_generated_preview_bytes(file_path: &str) -> Result<Option<Vec<u8>>, String> {
+pub(crate) async fn get_editable_preview_bytes(file_path: &str) -> Result<Option<Vec<u8>>, String> {
+    if is_preview_only_document(file_path) {
+        return Ok(None);
+    }
+    get_generated_preview_bytes(file_path).await
+}
+
+async fn get_generated_preview_bytes(file_path: &str) -> Result<Option<Vec<u8>>, String> {
+    t_utils::require_local_content(Path::new(file_path)).map_err(|e| e.to_string())?;
     let file_type = t_utils::get_file_type(file_path).unwrap_or(0);
 
     if file_type == 3 {
         return get_raw_preview_image(file_path, RawDisplayOptions::rendered_bright());
+    }
+
+    if crate::t_affinity::is_affinity_path(file_path) {
+        let path = file_path.to_string();
+        return tauri::async_runtime::spawn_blocking(move || crate::t_affinity::preview_png(&path))
+            .await
+            .map_err(|e| e.to_string());
     }
 
     if t_jxl::is_jxl_path(file_path) {
@@ -1300,6 +1361,9 @@ pub(crate) async fn get_generated_preview_bytes(file_path: &str) -> Result<Optio
 
 async fn clipboard_preview_png(file_paths: &[String]) -> Option<Vec<u8>> {
     for file_path in file_paths {
+        if !t_utils::content_readable(file_path) {
+            continue;
+        }
         let file_type = t_utils::get_file_type(file_path).unwrap_or(0);
         if file_type != 1 && file_type != 3 {
             continue;
@@ -1329,10 +1393,10 @@ async fn clipboard_preview_png(file_paths: &[String]) -> Option<Vec<u8>> {
 pub async fn copy_files_to_clipboard(
     app_handle: &tauri::AppHandle,
     file_paths: Vec<String>,
+    files_only: bool,
 ) -> Result<usize, String> {
     let file_paths = file_paths
         .into_iter()
-        .filter(|path| Path::new(path).is_file())
         // The UI limits copying to 10 content items. RAW+JPEG pairs expand
         // one item into two physical files, so retain both components.
         .take(20)
@@ -1340,7 +1404,13 @@ pub async fn copy_files_to_clipboard(
     if file_paths.is_empty() {
         return Err("No valid files to copy".to_string());
     }
-    let preview = clipboard_preview_png(&file_paths).await;
+    // Do not silently copy only part of a RAW pair or multi-file selection.
+    if let Some(path) = file_paths.iter().find(|path| !Path::new(path).is_file()) {
+        return Err(format!("File is unavailable: {}", path));
+    }
+    // A single-image representation lets paste targets pick pixels instead of
+    // the file list. Copy a complete RAW pair as files only.
+    let preview = if files_only { None } else { clipboard_preview_png(&file_paths).await };
     crate::t_pasteboard::copy_files_and_image(app_handle, &file_paths, preview.as_deref()).await?;
     Ok(file_paths.len())
 }
@@ -1421,7 +1491,17 @@ pub(crate) async fn load_oriented_image(
     file_path: &str,
     orientation: i32,
 ) -> Result<DynamicImage, String> {
+    t_utils::require_local_content(Path::new(file_path)).map_err(|e| e.to_string())?;
     let file_type = t_utils::get_file_type(file_path).unwrap_or(0);
+    if crate::t_affinity::is_affinity_path(file_path) {
+        let path = file_path.to_string();
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::t_affinity::decode_preview(&path)
+                .ok_or_else(|| "Missing embedded Affinity preview".to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     // decoding is CPU-bound: keep it off the async runtime threads
     if should_generate_preview_for_file(file_path, file_type) {
         let preview = get_generated_preview_bytes(file_path)
@@ -1436,7 +1516,12 @@ pub(crate) async fn load_oriented_image(
     } else {
         let path = file_path.to_string();
         tauri::async_runtime::spawn_blocking(move || {
-            let img = image::open(Path::new(&path)).map_err(|e| e.to_string())?;
+            // Prefer the file signature, as File Info does for its format label.
+            let img = ImageReader::open(&path)
+                .and_then(|reader| reader.with_guessed_format())
+                .map_err(|e| e.to_string())?
+                .decode()
+                .map_err(|e| e.to_string())?;
             Ok(apply_orientation(img, orientation))
         })
         .await
@@ -1446,6 +1531,9 @@ pub(crate) async fn load_oriented_image(
 
 /// get an edited image
 async fn get_edited_image(params: &EditParams) -> Result<DynamicImage, String> {
+    if is_preview_only_document(&params.source_file_path) {
+        return Err("This document format only supports preview".to_string());
+    }
     let mut img = load_oriented_image(&params.source_file_path, params.orientation).await?;
 
     // 1. Flip
@@ -1807,9 +1895,19 @@ pub async fn get_file_image_bytes_cached(
         }
     }
 
+    t_utils::require_local_content(Path::new(file_path)).map_err(|e| e.to_string())?;
     let image_data = if file_type == 3 {
         get_raw_preview_image(file_path, prefer_embedded_raw_preview)?
             .ok_or_else(|| format!("Failed to resolve RAW preview image: {}", file_path))?
+    } else if crate::t_affinity::is_affinity_path(file_path) {
+        let path = file_path.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::t_affinity::preview_png(&path).unwrap_or_else(|| {
+                include_bytes!("../../src-vite/src/assets/images/image-file.png").to_vec()
+            })
+        })
+        .await
+        .map_err(|e| e.to_string())?
     } else if t_jxl::is_jxl_path(file_path) {
         t_jxl::get_jxl_preview_image(file_path, 4096)?
             .ok_or_else(|| format!("Failed to resolve JXL preview image: {}", file_path))?
@@ -1924,7 +2022,7 @@ pub fn register_raw_preview_request(viewer: &str) -> std::sync::Arc<std::sync::a
 }
 
 fn raw_preview_disk_path(path: &str, signature: (u64, u128), options: RawDisplayOptions, full_size: bool) -> Result<std::path::PathBuf, String> {
-    let key = blake3::hash(format!("raw-preview-v6:{path}:{signature:?}:{options:?}:{full_size}").as_bytes());
+    let key = blake3::hash(format!("raw-preview-v6:{}:{path}:{signature:?}:{options:?}:{full_size}", options.cache_tag()).as_bytes());
     Ok(crate::t_config::get_app_cache_dir()?.join("raw-previews").join(key.to_hex().as_str()))
 }
 
@@ -1983,6 +2081,7 @@ pub async fn get_raw_preview_cached(path: &str, options: RawDisplayOptions, full
         let path = path.to_string();
         tauri::async_runtime::spawn_blocking(move || {
             let _permit = permit;
+            t_utils::require_local_content(Path::new(&path)).map_err(|e| e.to_string())?;
             let result = get_raw_preview_with_source(&path, options, full_size)?;
             if options.embedded() || result.1 != "embedded" {
                 if let Some(disk) = disk { write_raw_preview_disk(&disk, &result); }
@@ -2004,6 +2103,64 @@ mod offline_preview_tests {
     use super::*;
 
     #[test]
+    fn raw_preview_disk_cache_invalidates_legacy_orientation_results() {
+        let path = "/fixture/pentax/sample.pef";
+        let signature = (123, 456);
+        let options = RawDisplayOptions::default();
+        let legacy = blake3::hash(format!("raw-preview-v6:{path}:{signature:?}:{options:?}:false").as_bytes());
+        let current = raw_preview_disk_path(path, signature, options, false).unwrap();
+        assert_ne!(current.file_name().unwrap().to_str().unwrap(), legacy.to_hex().as_str());
+        assert_ne!(current, raw_preview_disk_path(path, signature, options, true).unwrap());
+        assert_ne!(current, raw_preview_disk_path(path, signature, RawDisplayOptions::rendered_bright(), false).unwrap());
+    }
+
+    #[test]
+    #[ignore = "requires LAP_RAW_ORIENTATION_MANIFEST listing local RAW samples"]
+    fn raw_fixture_batch_orientation() {
+        let manifest = std::env::var("LAP_RAW_ORIENTATION_MANIFEST").unwrap();
+        let output = std::env::temp_dir().join("lap-raw-orientation");
+        fs::create_dir_all(&output).unwrap();
+        for path in fs::read_to_string(manifest).unwrap().lines() {
+            let name = Path::new(path).file_name().unwrap().to_str().unwrap();
+            println!("FILE {name}, type={:?}, EXIF={}", t_utils::get_file_type(path), get_image_orientation(path));
+            t_libraw::inspect_raw_fixture_orientation(path);
+            for mode in [crate::t_raw_display::RawPreviewMode::Embedded, crate::t_raw_display::RawPreviewMode::Rendered] {
+                let options = RawDisplayOptions { mode, prefer_pair: false, auto_bright: false };
+                let thumb = if t_utils::get_file_type(path) == Some(3) {
+                    get_raw_thumbnail(path, get_image_orientation(path), 512, options)
+                } else { get_image_thumbnail(path, get_image_orientation(path), 512) }.unwrap().unwrap();
+                let (preview, source) = if t_utils::get_file_type(path) == Some(3) {
+                    let (data, source, _) = get_raw_preview_with_source(path, options, false).unwrap();
+                    (data, source)
+                } else { (tauri::async_runtime::block_on(get_file_image_bytes_cached(path, options)).unwrap(), "tiff") };
+                let a = image::load_from_memory(&thumb).unwrap();
+                let b = image::load_from_memory(&preview).unwrap();
+                println!("  {mode:?}: thumb={}x{} preview={}x{} source={source}",a.width(),a.height(),b.width(),b.height());
+                assert_eq!(a.width() > a.height(), b.width() > b.height(), "{name}: {mode:?} orientation differs");
+                fs::write(output.join(format!("{name}-{mode:?}-thumb.jpg")), thumb).unwrap();
+                fs::write(output.join(format!("{name}-{mode:?}-preview.jpg")), preview).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires LAP_RAW_PREVIEW_FIXTURE pointing to a portrait Nikon E5700 NEF"]
+    fn nikon_e5700_thumbnail_matches_preview_orientation() {
+        let path = std::env::var("LAP_RAW_PREVIEW_FIXTURE").unwrap();
+        for mode in [crate::t_raw_display::RawPreviewMode::Embedded, crate::t_raw_display::RawPreviewMode::Rendered] {
+            let options = RawDisplayOptions { mode, prefer_pair: false, auto_bright: false };
+            let thumbnail = get_raw_thumbnail(&path, get_image_orientation(&path), 512, options).unwrap().unwrap();
+            let thumbnail_image = image::load_from_memory(&thumbnail).unwrap();
+            let (preview, source, _) = get_raw_preview_with_source(&path, options, false).unwrap();
+            let preview_image = image::load_from_memory(&preview).unwrap();
+            println!("{mode:?}: thumbnail {}x{}, preview {}x{} ({source})",
+                thumbnail_image.width(), thumbnail_image.height(), preview_image.width(), preview_image.height());
+            assert!(preview_image.height() > preview_image.width());
+            assert!(thumbnail_image.height() > thumbnail_image.width());
+        }
+    }
+
+    #[test]
     #[ignore = "requires LAP_RAW_PREVIEW_FIXTURE pointing to an unsupported RAW file"]
     fn editable_raw_preview_falls_back_to_embedded_pixels() {
         let path = std::env::var("LAP_RAW_PREVIEW_FIXTURE").unwrap();
@@ -2017,6 +2174,19 @@ mod offline_preview_tests {
         // Export/crop must decode the same oriented pixels as the editing preview.
         let export = tauri::async_runtime::block_on(load_oriented_image(&path, 1)).unwrap();
         assert_eq!(export.to_rgb8(), image.to_rgb8());
+    }
+
+    #[test]
+    fn editable_png_with_jpeg_extension_uses_file_signature() {
+        let dir = std::env::temp_dir().join(format!("lap-edit-format-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sample.jpg");
+        let pixels = image::RgbaImage::from_pixel(4, 3, image::Rgba([60, 120, 180, 128]));
+        pixels.save_with_format(&path, ImageFormat::Png).unwrap();
+
+        let result = tauri::async_runtime::block_on(load_oriented_image(path.to_str().unwrap(), 1));
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(result.unwrap().into_rgba8(), pixels);
     }
 
     #[test]

@@ -66,7 +66,7 @@
                 <button
                   class="absolute top-1 right-1 size-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer disabled:cursor-default"
                   :disabled="files.length <= 2 || isProcessing"
-                  :aria-label="$t('tooltip.album.remove')"
+                  :aria-label="$t('menu.album.remove')"
                   @pointerdown.stop
                   @click.stop="removePhoto(item.fileId)"
                 ><IconClose class="size-3" /></button>
@@ -160,7 +160,7 @@
               <TButton buttonSize="small" :icon="IconCropPortrait" :selected="!landscape" :tooltip="$t('msgbox.montage.portrait')" @click="landscape = false" />
             </div>
           </div>
-          <div class="text-[11px] text-base-content/45">{{ $t('msgbox.montage.export', { size: exportLabel }) }}</div>
+          <div class="text-[11px] text-base-content/30">{{ $t('msgbox.montage.export', { size: exportLabel }) }}</div>
         </section>
 
         <section class="rounded-box p-3 space-y-3 border border-base-content/5 shadow-sm bg-base-300/30">
@@ -190,16 +190,16 @@
           <div v-if="mode === 'pile'" class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-rotation">{{ $t('msgbox.montage.random_rotation') }}</label>
-              <span class="text-base-content/45 tabular-nums">± {{ maxRotation }}°</span>
+              <span class="text-base-content/30 tabular-nums">± {{ maxRotation }}°</span>
             </div>
-            <SliderInput id="montage-rotation" v-model="maxRotation" :min="0" :max="30" :step="1" class="!w-full" />
+            <SliderInput id="montage-rotation" v-model="maxRotation" :min="0" :max="30" :step="1" class="w-full!" />
           </div>
           <div v-else class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-spacing">{{ $t('msgbox.montage.spacing') }}</label>
-              <span class="text-base-content/45 tabular-nums whitespace-nowrap">{{ toExportPx(spacing) }} px</span>
+              <span class="text-base-content/30 tabular-nums whitespace-nowrap">{{ toExportPx(spacing) }} px</span>
             </div>
-            <SliderInput id="montage-spacing" v-model="spacing" :min="0" :max="5" :step="0.25" class="!w-full" />
+            <SliderInput id="montage-spacing" v-model="spacing" :min="0" :max="5" :step="0.25" class="w-full!" />
           </div>
 
           <label class="flex items-center justify-between gap-2 cursor-pointer">
@@ -209,9 +209,9 @@
           <div :class="{ 'opacity-50': !borderOn }" class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-border">{{ $t('msgbox.montage.border_width') }}</label>
-              <span class="text-base-content/45 tabular-nums whitespace-nowrap">{{ toExportPx(border) }} px</span>
+              <span class="text-base-content/30 tabular-nums whitespace-nowrap">{{ toExportPx(border) }} px</span>
             </div>
-            <SliderInput id="montage-border" v-model="border" :min="0" :max="4" :step="0.25" class="!w-full" :disabled="!borderOn" />
+            <SliderInput id="montage-border" v-model="border" :min="0" :max="4" :step="0.25" class="w-full!" :disabled="!borderOn" />
           </div>
 
           <label class="flex items-center justify-between gap-2 cursor-pointer">
@@ -285,7 +285,7 @@ import { ref, toRefs, computed, onMounted, onUnmounted, watch, nextTick } from '
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
-import { isWin, isLinux, setTheme, getFolderPath, getFullPath, combineFileName, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
+import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
 import { getFileInfo, checkFileExists, renderMontage } from '@/common/api';
 import { computeMontageLayout, shuffled, type MontageItem } from '@/common/montageLayout';
 import { getAspectRatio } from '@/common/layout';
@@ -786,15 +786,6 @@ function handleWindowFocus() {
 
 watch(() => config.settings.language, (newLanguage) => {
   locale.value = newLanguage;
-});
-watch(() => config.settings.appearance, (newAppearance) => {
-  setTheme(newAppearance, newAppearance === 0 ? config.settings.lightTheme : config.settings.darkTheme);
-});
-watch(() => config.settings.lightTheme, (newLightTheme) => {
-  setTheme(config.settings.appearance, newLightTheme);
-});
-watch(() => config.settings.darkTheme, (newDarkTheme) => {
-  setTheme(config.settings.appearance, newDarkTheme);
 });
 
 onMounted(async () => {

@@ -44,7 +44,6 @@
             :tooltip="!canSlideShow
               ? $t('image_viewer.toolbar.slide_show')
               : (isSlideShow ? $t('image_viewer.toolbar.pause') : $t('image_viewer.toolbar.slide_show'))"
-            :shortcut="shortcut('slideshow.toggle')"
             @click="handleToggleSlideShow"
           />
           <ContextMenu v-if="isSlideShow && canSlideShow"
@@ -55,11 +54,11 @@
           >
             <template #trigger="{ toggle }">
               <button
-                class="h-7 min-w-[38px] px-1.5 inline-flex items-center justify-center gap-0.5 rounded-box text-[11px] font-medium tabular-nums transition-colors"
+                class="h-8 min-w-8 px-1 inline-flex items-center justify-center gap-0.5 rounded-box text-xs cursor-pointer"
                 :class="[
                   fileIndex < 0 || !canSlideShow || !canInteract
                     ? 'cursor-default text-base-content/30'
-                    : 'text-base-content/30 hover:bg-base-100/30 hover:text-base-content/70'
+                    : 'text-base-content/70 hover:bg-base-100/30'
                 ]"
                 :disabled="fileIndex < 0 || !canSlideShow || !canInteract"
                 :title="$t('settings.image_view.slide_show_interval', { second: getSlideShowInterval(effectiveSlideShowIntervalIndex) })"
@@ -91,6 +90,23 @@
           :tooltip="!isZoomFit ? $t('image_viewer.toolbar.zoom_fit') : $t('image_viewer.toolbar.zoom_actual')"
           :shortcut="shortcut('view.zoomFit')"
           @click="$emit('update:isZoomFit', !isZoomFit)"
+        />
+        <TButton
+          :icon="IconRotate"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract"
+          :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
+          :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
+          :tooltip="$t('menu.meta.rotate')"
+          :shortcut="shortcut('meta.rotate')"
+          @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
+        />
+        <TButton
+          :icon="IconAutoFocus"
+          :selected="showAfAreas"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t('image_viewer.toolbar.af_area')"
+          :shortcut="shortcut('view.toggleAfAreas')"
+          @click="toggleAfAreas"
         />
         <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
@@ -144,35 +160,18 @@
             @click="$emit('item-action', { action: 'tag', index: fileIndex })"
           />
           <TButton
-            :icon="IconBookmark"
+            :icon="IconCollection"
             :disabled="fileIndex < 0 || isSlideShow || !canInteract"
             :selected="file?.has_collections && !isSlideShow"
             :tooltip="$t('menu.meta.collection')"
             :shortcut="shortcut('meta.collection')"
             @click="$emit('item-action', { action: 'add-to-collection', index: fileIndex })"
           />
-          <TButton
-            :icon="IconComment"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-            :selected="!!file?.comments && !isSlideShow"
-            :tooltip="$t('menu.meta.comment')"
-            :shortcut="shortcut('meta.comment')"
-            @click="$emit('item-action', { action: 'comment', index: fileIndex })"
-          />
-          <TButton
-            :icon="IconRotate"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-            :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
-            :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
-            :tooltip="$t('menu.meta.rotate')"
-            :shortcut="shortcut('meta.rotate')"
-            @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
-          />
           <!-- <TButton
             v-if="mode !== 2"
             :icon="IconFileInfo"
             :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-            :tooltip="$t('menu.meta.info')"
+            :tooltip="$t('menu.file.show_info')"
             :shortcut="shortcut('meta.info')"
             @click="$emit('item-action', { action: 'info', index: fileIndex })"
           /> -->
@@ -200,6 +199,7 @@
           :icon="!isFullScreen ? IconFullScreen : IconRestoreScreen"
           :tooltip="!isFullScreen ? $t('image_viewer.toolbar.fullscreen') : $t('image_viewer.toolbar.exit_fullscreen')"
           :disabled="!canInteract"
+          :shortcut="shortcut('view.toggleFullscreen')"
           @click="toggleFullScreen"
         />
         <TButton v-if="mode !== 2 && !isFullScreen"
@@ -239,11 +239,11 @@
     <!-- Close Button (Top Right) -->
     <button 
       v-if="mode === 0 && !config.mediaViewer.isPinned && !isFullScreen"
-      class="absolute right-2 top-2 z-90 p-2 rounded-full text-base-content/70 bg-base-100/30 hover:text-base-content hover:bg-base-100/70 cursor-pointer"
+      class="preview-press-button absolute right-2 top-2 z-90 p-2 rounded-full text-base-content/70 bg-base-100/30 hover:text-base-content hover:bg-base-100/70 cursor-pointer"
       @click.stop="$emit('close')"
       @dblclick.stop
     >
-      <IconClose class="w-5 h-5" />
+      <span class="preview-press-icon flex pointer-events-none"><IconClose class="w-5 h-5" /></span>
     </button>
 
     <div
@@ -252,18 +252,20 @@
       @dblclick="$emit('media-dblclick')"
       @contextmenu.prevent="handleBackgroundContextMenu"
     >
+      <Transition name="fade">
       <div
-        v-if="showStatusBadges && quickViewStatusBadges.length > 0"
-        class="pointer-events-none absolute inset-x-0 top-0 z-80 h-16"
-      ></div>
-      <div
-        v-if="showStatusBadges && quickViewStatusBadges.length > 0"
+        v-if="showStatusBadges && (quickViewStatusBadges.length > 0 || statusFeedbackVisible)"
         class="pointer-events-none absolute left-4 top-4 z-30 flex max-w-[calc(100%-2.5rem)] flex-wrap gap-1"
       >
+        <div v-if="unfavoriteFeedback && !file?.is_favorite" class="thumb-badge"
+          role="status" :aria-label="$t('menu.meta.unfavorite')">
+          <IconHeart class="h-3.5 w-3.5" />
+        </div>
+        <div v-else-if="statusFeedbackVisible && quickViewStatusBadges.length === 0" class="thumb-badge">—</div>
         <div
           v-for="badge in quickViewStatusBadges"
           :key="badge.key"
-          class="thumb-badge thumb-badge-muted"
+          class="thumb-badge"
         >
           <template v-if="badge.icons?.length">
             <div class="flex items-center gap-0.5">
@@ -272,7 +274,6 @@
                 v-for="(entry, index) in badge.icons"
                 :key="`${badge.key}-${index}`"
                 class="h-3.5 w-3.5 shrink-0"
-                :style="entry.style"
               />
             </div>
           </template>
@@ -290,11 +291,12 @@
           />
         </div>
       </div>
+      </Transition>
 
       <!-- Previous Button (Overlay, media-area anchored) -->
       <button
         v-if="!isSlideShow && (showOverlayNav || previewFullScreen)"
-        class="absolute left-2 top-1/2 -translate-y-1/2 z-70 p-2 rounded-full bg-base-100/30 backdrop-blur-md transition-opacity duration-200"
+        class="preview-press-button absolute left-2 top-1/2 -translate-y-1/2 z-70 p-2 rounded-full bg-base-100/30 backdrop-blur-md transition-opacity duration-200"
         :class="[
           isHoverLeft ? (hasPrevious ? 'opacity-100 pointer-events-auto hover:text-base-content hover:bg-base-100/80 cursor-pointer' : 'opacity-30 cursor-default') : 'opacity-0 pointer-events-none'
         ]"
@@ -302,13 +304,13 @@
         @click.stop="triggerPrev"
         @dblclick.stop
       >
-        <IconLeft class="w-8 h-8" />
+        <span class="preview-press-icon flex pointer-events-none"><IconLeft class="w-8 h-8" /></span>
       </button>
 
       <!-- Next Button (Overlay, media-area anchored) -->
       <button
         v-if="!isSlideShow && (showOverlayNav || previewFullScreen)"
-        class="absolute right-2 top-1/2 -translate-y-1/2 z-70 p-2 rounded-full bg-base-100/30 backdrop-blur-md transition-opacity duration-200"
+        class="preview-press-button absolute right-2 top-1/2 -translate-y-1/2 z-70 p-2 rounded-full bg-base-100/30 backdrop-blur-md transition-opacity duration-200"
         :class="[
           isHoverRight ? (hasNext ? 'opacity-100 pointer-events-auto hover:text-base-content hover:bg-base-100/80 cursor-pointer' : 'opacity-30 cursor-default') : 'opacity-0 pointer-events-none'
         ]"
@@ -316,7 +318,7 @@
         @click.stop="triggerNext"
         @dblclick.stop
       >
-        <IconRight class="w-8 h-8" />
+        <span class="preview-press-icon flex pointer-events-none"><IconRight class="w-8 h-8" /></span>
       </button>
 
       <div
@@ -357,6 +359,8 @@
       >
         <Image
           ref="mediaRef"
+          :showAfAreas="showAfAreas"
+          :afAreaFeedbackRequest="afAreaFeedbackRequest"
           :filePath="file?.file_path"
           :fileId="file?.id"
           :fileType="file?.file_type"
@@ -454,6 +458,7 @@ import { isOriginalUnavailable, setFileAccessibility } from '@/common/availabili
 import { getMotionPhotoVideoPath, checkFileAccessibility } from '@/common/api';
 
 import Image from '@/components/Image.vue';
+import { emit as tauriEmit } from '@tauri-apps/api/event';
 import TButton from '@/components/TButton.vue';
 import { 
   IconLeft, 
@@ -481,7 +486,7 @@ import {
   IconFlagOff,
   IconStar,
   IconStarFilled,
-  IconBookmark,
+  IconCollection,
   IconTag,
   IconComment,
   IconRotate,
@@ -495,6 +500,7 @@ import {
   IconVideoPlay,
   IconLivePhoto,
   IconExclamation,
+  IconAutoFocus,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
@@ -674,6 +680,7 @@ const emit = defineEmits([
   'viewport-change',
   'view-background-change',
   'activate',
+  'toggle-af-areas',
 ]);
 
 const { locale, messages, t } = useI18n();
@@ -685,6 +692,29 @@ const containerRef = ref<HTMLElement | null>(null);
 const mediaAreaRef = ref<HTMLElement | null>(null);
 const mediaRef = ref<any>(null);
 const toast = useToast();
+const showAfAreas = computed({
+  get: () => Boolean(config.mediaViewer.showAfAreas),
+  set: (value: boolean) => {
+    config.mediaViewer.showAfAreas = value;
+    void tauriEmit('af-area-display-changed', value).catch(console.error);
+  },
+});
+const afAreaFeedbackRequest = ref<{ filePath: string; fileVersion: number } | null>(null);
+function toggleAfAreas() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-af-areas');
+    return;
+  }
+  const enabled = !showAfAreas.value;
+  // Only the clicked pane may notify, and only for the file present at this click.
+  afAreaFeedbackRequest.value = enabled ? {
+    filePath: props.file?.file_path || '',
+    fileVersion: props.file?.modified_at || 0,
+  } : null;
+  showAfAreas.value = enabled;
+}
+
 const isHoverLeft = ref(false);
 const isHoverRight = ref(false);
 const isHoverTop = ref(false);
@@ -975,7 +1005,6 @@ type StatusBadge = {
   icon?: Component;
   icons?: Array<{
     icon: Component;
-    style?: CSSProperties;
   }>;
   label?: string;
   iconClass?: string;
@@ -983,11 +1012,6 @@ type StatusBadge = {
   trailingIcon?: Component;
   trailingIconClass?: string;
 };
-
-const normalizedFileRotate = computed(() => {
-  const rotate = Number(props.file?.rotate || 0) % 360;
-  return rotate < 0 ? rotate + 360 : rotate;
-});
 
 const quickViewStatusBadges = computed<StatusBadge[]>(() => {
   const badges: StatusBadge[] = [];
@@ -1031,14 +1055,8 @@ const quickViewStatusBadges = computed<StatusBadge[]>(() => {
     });
   }
   if (props.file?.has_tags) metaIcons.push({ icon: IconTag });
-  if (props.file?.has_collections) metaIcons.push({ icon: IconBookmark });
+  if (props.file?.has_collections) metaIcons.push({ icon: IconCollection });
   if (props.file?.comments?.length > 0) metaIcons.push({ icon: IconComment });
-  if (normalizedFileRotate.value > 0) {
-    metaIcons.push({
-      icon: IconRotate,
-      style: { transform: `rotate(${normalizedFileRotate.value}deg)` },
-    });
-  }
   if (metaIcons.length > 0) {
     badges.push({
       key: 'meta',
@@ -1052,9 +1070,47 @@ const quickViewStatusBadges = computed<StatusBadge[]>(() => {
   return badges;
 });
 
-const showStatusBadges = computed(() => {
-  return !isFullScreen.value && (props.mode === 0 || props.mode === 2);
-});
+const statusFeedbackVisible = ref(false);
+const unfavoriteFeedback = ref(false);
+let statusFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+function sameStatusBadges(badges: StatusBadge[], previous: StatusBadge[]) {
+  return badges.length === previous.length && badges.every((badge, index) => {
+    const other = previous[index];
+    return badge.key === other.key && badge.icon === other.icon && badge.label === other.label
+      && badge.iconClass === other.iconClass && badge.trailingIcon === other.trailingIcon
+      && badge.trailingIconClass === other.trailingIconClass
+      && badge.icons?.length === other.icons?.length
+      && (badge.icons || []).every((entry, i) => entry.icon === other.icons![i].icon);
+  });
+}
+function clearStatusFeedback() {
+  clearTimeout(statusFeedbackTimer);
+  statusFeedbackVisible.value = false;
+  unfavoriteFeedback.value = false;
+}
+watch(
+  [quickViewStatusBadges, () => props.file?.id, () => libConfig._libraryId, isFullScreen],
+  ([badges, fileId, libraryId, fullscreen], [previousBadges, previousId, previousLibrary, wasFullscreen]) => {
+    if (!fullscreen || !wasFullscreen || fileId !== previousId || libraryId !== previousLibrary) {
+      clearStatusFeedback();
+      return;
+    }
+    if (sameStatusBadges(badges, previousBadges)) return;
+    clearStatusFeedback();
+    statusFeedbackVisible.value = true;
+    unfavoriteFeedback.value = previousBadges.some(badge => badge.key === 'favorite')
+      && !badges.some(badge => badge.key === 'favorite');
+    statusFeedbackTimer = setTimeout(clearStatusFeedback, 1200);
+  },
+);
+
+const fullScreenToolbarVisible = computed(() =>
+  props.forceToolbarVisible || (props.showToolbar && (isHoverTop.value || hasOpenMenu.value)),
+);
+const showStatusBadges = computed(() => isFullScreen.value
+  ? fullScreenToolbarVisible.value || statusFeedbackVisible.value
+  : props.mode === 0 || props.mode === 2,
+);
 
 const showWindowControlsBar = computed(() => {
   return props.showToolbar && !(showDesktopWindowControls && props.mode === 2 && props.isFullScreen);
@@ -1087,6 +1143,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearStatusFeedback();
   previewDisposed = true;
   stopPreviewResizeListener();
   void exitPreviewFullScreen();
@@ -1174,7 +1231,7 @@ const computedToolbarClass = computed(() => {
 
   if (isFullScreen.value) {
     const floatingClasses = 'left-1/2 top-4 -translate-x-1/2 px-2 rounded-box bg-base-100/30 hover:bg-base-100/70 transition-[opacity,transform] duration-300 ease-in-out';
-    return `${commonClasses} ${floatingClasses} ${(props.forceToolbarVisible || isHoverTop.value || hasOpenMenu.value) ? 'opacity-100' : 'opacity-0'}`;
+    return `${commonClasses} ${floatingClasses} ${fullScreenToolbarVisible.value ? 'opacity-100' : 'opacity-0'}`;
   }
 
   const isPinned = props.mode === 2 ? true : config.mediaViewer.isPinned;
@@ -1242,7 +1299,7 @@ const triggerPrev = () => {
   if (props.hasPrevious) {
     emit('prev');
   } else {
-    // showMessage((localeMsg.value as any).tooltip.image_viewer.first_image);
+    showMessage((localeMsg.value as any).tooltip.image_viewer.first_image);
   }
 }
 
@@ -1250,7 +1307,7 @@ const triggerNext = () => {
   if (props.hasNext) {
     emit('next');
   } else {
-    // showMessage((localeMsg.value as any).tooltip.image_viewer.last_image);
+    showMessage((localeMsg.value as any).tooltip.image_viewer.last_image);
   }
 }
 
@@ -1294,11 +1351,11 @@ const isOverlayBackdropTarget = (event: PointerEvent) => {
   const currentTarget = event.currentTarget;
 
   if (!(currentTarget instanceof HTMLElement)) return false;
-  if (!(target instanceof HTMLElement)) return target === currentTarget;
+  if (!(target instanceof Element)) return false;
   if (target === currentTarget) return true;
 
   if (target.closest(
-    'img, video, button, a, input, select, textarea, label, [role="button"], [data-image-navigator], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
+    'img, video, button, a, input, select, textarea, label, [role="button"], [data-raw-preview-controls], [data-image-navigator], [data-video-play-overlay], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
   )) {
     return false;
   }
@@ -1353,11 +1410,14 @@ const handleMessageFromImageViewer = (payload: { message: string }) => {
 defineExpose({
   isFullScreen,
   exitPreviewFullScreen,
+  toggleFullScreen,
   zoomIn,
   zoomOut,
   zoomActual,
   rotateView,
   togglePlay,
+  toggleAfAreas,
+  cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,
   applyViewportState,
   navigateImage: (point: { normX: number; normY: number }) => mediaRef.value?.navigateImage?.(point),

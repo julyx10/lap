@@ -1,10 +1,12 @@
 /**
  * Config Store - Global application configuration
- */
+*/
 import { defineStore } from 'pinia';
 import { i18n, loadLanguage } from '@/common/i18n';
 let languageRequest = 0;
+let pendingUserLanguageRequest = 0;
 import { SIDEBAR, MAP_MARKER_SIZES } from '@/common/constants';
+import { defaultFileInfoFields } from '@/common/fileInfoFields';
 
 export const useConfigStore = defineStore('configStore', {
   state: () => ({
@@ -36,15 +38,20 @@ export const useConfigStore = defineStore('configStore', {
     },
 
     dedup: {
+      keepRules: { preferFormat: 'raw', preferredDate: 'modifiedEarliest', preferredSize: 'largestDimensions' },
       activeTab: 'duplicates',   // active dedup tab ('duplicates' | 'similar')
       duplicateSetsHeight: 50,   // duplicate sets section height as a percentage
     },
 
     infoPanel: {
+      fields: [...defaultFileInfoFields],
+      hideEmptyFields: false,
       showPreview: true,         // show preview thumbnail
       previewMode: 'thumbnail',  // preview section mode ('thumbnail' | 'histogram')
       previewScale: 1,           // preview thumbnail scale (1, 0.5, 0.25)
       histogramChannels: 15,     // histogram channel mask (L=1, R=2, G=4, B=8; 0=none, 15=all)
+      showOrganization: true,   // show catalog organization
+      showSourceMetadata: false, // show original file metadata
       showBasicInfo: true,       // show basic info
       showMetadata: true,        // show metadata
       showMap: true,             // show map
@@ -53,6 +60,7 @@ export const useConfigStore = defineStore('configStore', {
 
     search: {
       maxSearchHistory: 20,     // max search history
+      favoritesOnly: false,    // limit the current view to favorite files
       fileType: 0,              // filter file type bitmask (0: all, 1: image, 2: video, 4: raw)
       sortType: 0,              // sort type (default to time)
       sortOrder: 0,             // sort order(0: ascending, 1: descending)
@@ -68,6 +76,7 @@ export const useConfigStore = defineStore('configStore', {
     },
 
     mediaViewer: {
+      showAfAreas: false,   // remember AF overlay visibility across viewer sessions
       isFullScreen: false,  // remember preview fullscreen independently of ImageViewer
       isZoomFit: true,      // true: zoom to fit container; false: original size(scale = 1)
       isPinned: true,       // pinned mode
@@ -120,23 +129,26 @@ export const useConfigStore = defineStore('configStore', {
 
     libraryChangedVersion: 0,
 
-    // System locale (BCP-47, e.g. "en-GB"), fetched once at startup via plugin-os.
+    // Regional locale (BCP-47, e.g. "en-GB"), fetched once at startup.
     // Used when dateTimeFormat follows the system region.
     systemLocale: '',
 
     settings: {
-      tabIndex: 0,               // settings tab index (0: general, 2: grid, 3: viewer, 4: RAW, 5: search, 6: advanced, 7: shortcuts, 8: about; 1 reserved)
+      tabIndex: 0,               // settings tab index (0: general, 2: grid, 3: viewer, 4: RAW, 5: search, 6: advanced, 7: shortcuts, 8: about, 9: metadata; 1 reserved)
 
       // general settings
       language: 'en',             // default language
+      languageInitialized: false, // match system language once, then preserve the saved choice
       dateTimeFormat: 0,          // date/time locale source (0: follow system region, 1: follow app language)
-      appearance: 1,              // appearance (0: light; 1: dark)
+      appearance: 1,              // appearance (0: light; 1: dark; 2: follow system)
       lightTheme: 0,              // light theme color index
       darkTheme: 0,               // dark theme color index
       scale: 1,                   // root font-size scale
       showToolTip: true,          // show button tooltip
+      statusBarFields: null,
       showStatusBar: true,        // show status bar
       autoCheckUpdates: true,      // automatically check for updates
+      fileDeleteBehavior: 'trash',
       debugMode: false,           // debug mode
 
       // navigation settings
@@ -153,8 +165,7 @@ export const useConfigStore = defineStore('configStore', {
       // RAW display settings
       groupRawJpegPairs: false,   // group matching RAW and JPEG/HEIC files
       rawPairDisplaySource: 'jpeg', // jpeg | raw (used when pairs are grouped)
-      rawPreviewSource: 'embedded', // embedded | rendered
-      rawRenderBrightness: 'original', // original | brightened
+      rawPreviewSource: 'embedded', // embedded | rendered | brightened
       
       // grid view settings
       thumbnailSize: 512,         // gallery thumbnail quality: 256, 512, or 1024
@@ -207,6 +218,7 @@ export const useConfigStore = defineStore('configStore', {
         // Cluster threshold index: 0=Very High, 1=High, 2=Medium, 3=Low
         clusterThresholdIndex: 2, // Default: Medium
       },
+      importXmpSidecars: true,
     },
   }),
 
@@ -276,8 +288,14 @@ export const useConfigStore = defineStore('configStore', {
         video: normalizeGroup('video'),
       };
     },
-    async setLanguage(language) {
+    async setLanguage(language, { fromUser = false } = {}) {
+      if (!fromUser && pendingUserLanguageRequest) return;
       const request = ++languageRequest;
+      if (fromUser) {
+        // Protect user intent before loading, including while startup probes the OS.
+        this.settings.languageInitialized = true;
+        pendingUserLanguageRequest = request;
+      }
       try {
         await loadLanguage(language);
         if (request !== languageRequest) return;
@@ -285,6 +303,8 @@ export const useConfigStore = defineStore('configStore', {
         i18n.global.locale.value = language;
       } catch (error) {
         console.error('Failed to switch language:', error);
+      } finally {
+        if (pendingUserLanguageRequest === request) pendingUserLanguageRequest = 0;
       }
     },
     setDateTimeFormat(dateTimeFormat) {
@@ -331,10 +351,7 @@ export const useConfigStore = defineStore('configStore', {
       this.settings.rawPairDisplaySource = source === 'raw' ? 'raw' : 'jpeg';
     },
     setRawPreviewSource(source) {
-      this.settings.rawPreviewSource = source === 'rendered' ? 'rendered' : 'embedded';
-    },
-    setRawRenderBrightness(brightness) {
-      this.settings.rawRenderBrightness = brightness === 'brightened' ? 'brightened' : 'original';
+      this.settings.rawPreviewSource = source === 'rendered' || source === 'brightened' ? source : 'embedded';
     },
     setMapProvider(mapProvider) {
       this.settings.mapProvider = mapProvider === 'tianditu' ? 'tianditu' : 'global';
@@ -436,9 +453,17 @@ export const useConfigStore = defineStore('configStore', {
         const state = JSON.parse(value);
         const settings = state?.settings;
         if (settings) {
-          settings.rawPreviewSource = settings.rawPreviewSource === 'rendered' ? 'rendered' : 'embedded';
-          settings.rawRenderBrightness = settings.rawRenderBrightness === 'brightened' ? 'brightened' : 'original';
+          // Existing installations already have a language choice; do not replace it.
+          if (typeof settings.languageInitialized !== 'boolean' && typeof settings.language === 'string' && settings.language) {
+            settings.languageInitialized = true;
+          }
+          settings.rawPreviewSource = ['rendered', 'brightened'].includes(settings.rawPreviewSource) ? settings.rawPreviewSource : 'embedded';
           settings.rawPairDisplaySource = settings.rawPairDisplaySource === 'raw' ? 'raw' : 'jpeg';
+          delete settings.rawPairClipboardMode;
+          if (settings.fileDeleteBehavior !== 'trash' && settings.fileDeleteBehavior !== 'permanent') {
+            settings.fileDeleteBehavior = settings.deletePermanently === true ? 'permanent' : 'trash';
+          }
+          delete settings.deletePermanently;
         }
         return state;
       },

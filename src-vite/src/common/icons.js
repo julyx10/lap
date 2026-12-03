@@ -3,6 +3,8 @@
 // ======================
 export { default as IconArrowDown } from '@/assets/icons/arrow-down.svg';
 export { default as IconArrowUp } from '@/assets/icons/arrow-up.svg';
+export { default as IconChevronsLeft } from '@/assets/icons/chevrons-left.svg';
+export { default as IconChevronsRight } from '@/assets/icons/chevrons-right.svg';
 export { default as IconLeft } from '@/assets/icons/arrow-left.svg';
 export { default as IconNext } from '@/assets/icons/nav-next.svg';
 export { default as IconPrev } from '@/assets/icons/nav-prev.svg';
@@ -13,7 +15,9 @@ export { default as IconScrollUp } from '@/assets/icons/scroll-up.svg';
 // ======================
 // FILE/FOLDER OPERATIONS
 // ======================
+export { default as IconBrackets } from '@/assets/icons/brackets.svg';
 export { default as IconClipboard } from '@/assets/icons/clipboard.svg';
+export { default as IconCollection } from '@/assets/icons/collection.svg';
 export { default as IconCopy } from '@/assets/icons/copy.svg';
 export { default as IconDragDrop } from '@/assets/icons/drag-drop.svg';
 export { default as IconFile } from '@/assets/icons/file.svg';
@@ -65,6 +69,7 @@ export { default as IconMapOff } from '@/assets/icons/map-off.svg';
 export { default as IconMapSatellite } from '@/assets/icons/map-satellite.svg';
 export { default as IconMonitor } from '@/assets/icons/monitor.svg';
 export { default as IconRestoreScreen } from '@/assets/icons/full-screen-min.svg';
+export { default as IconShield } from '@/assets/icons/shield.svg';
 export { default as IconSideBarOff } from '@/assets/icons/sidebar-off.svg';
 export { default as IconSideBarOn } from '@/assets/icons/sidebar-on.svg';
 export { default as IconSplitOff } from '@/assets/icons/layout-split-off.svg';
@@ -92,6 +97,7 @@ export { default as IconWinRestore } from '@/assets/icons/window-restore.svg';
 // ======================
 export { default as IconAdd } from '@/assets/icons/plus.svg';
 export { default as IconArrowUpDown } from '@/assets/icons/arrow-up-down.svg';
+export { default as IconAutoFocus } from '@/assets/icons/auto-focus.svg';
 export { default as IconBrightness } from '@/assets/icons/brightness.svg';
 export { default as IconBrightnessUp } from '@/assets/icons/brightness-up.svg';
 export { default as IconCalendarDay } from '@/assets/icons/calendar-day.svg';
@@ -100,6 +106,7 @@ export { default as IconCalendarMonth } from '@/assets/icons/calendar-month.svg'
 export { default as IconCalendarUp } from '@/assets/icons/calendar-up.svg';
 export { default as IconClock } from '@/assets/icons/icon-clock.svg';
 export { default as IconClose } from '@/assets/icons/close.svg';
+export { default as IconCloud } from '@/assets/icons/cloud.svg';
 export { default as IconComment } from '@/assets/icons/comment.svg';
 export { default as IconDot } from '@/assets/icons/dot.svg';
 export { default as IconDownload } from '@/assets/icons/download.svg';
@@ -121,6 +128,7 @@ export { default as IconPanelMax } from '@/assets/icons/panel-max.svg';
 export { default as IconPanelMin } from '@/assets/icons/panel-min.svg';
 export { default as IconPrint } from '@/assets/icons/print.svg';
 export { default as IconRefresh } from '@/assets/icons/refresh.svg';
+export { default as IconRender } from '@/assets/icons/render.svg';
 export { default as IconRepeat } from '@/assets/icons/repeat.svg';
 export { default as IconRemove } from '@/assets/icons/minus.svg';
 export { default as IconSave } from '@/assets/icons/save.svg';
@@ -169,8 +177,11 @@ export { default as IconFlagFilled } from '@/assets/icons/flag-fill.svg';
 export { default as IconFlagOff } from '@/assets/icons/flag-off.svg';
 export { default as IconHeart } from '@/assets/icons/heart.svg';
 export { default as IconHeartFilled } from '@/assets/icons/heart-fill.svg';
+export { default as IconMultiSelect } from '@/assets/icons/multi-select.svg';
 export { default as IconPin } from '@/assets/icons/pin-filled.svg';
 export { default as IconSelection } from '@/assets/icons/selection.svg';
+export { default as IconSelectAll } from '@/assets/icons/select-all.svg';
+export { default as IconDeselect } from '@/assets/icons/deselect.svg';
 export { default as IconStar } from '@/assets/icons/star.svg';
 export { default as IconStarFilled } from '@/assets/icons/star-filled.svg';
 export { default as IconUnChecked } from '@/assets/icons/checkbox-unchecked.svg';
@@ -213,5 +224,6 @@ export { default as IconVideoSlash } from '@/assets/icons/video-slash.svg';
 export { default as IconPause } from '@/assets/icons/pause.svg';
 export { default as IconPlay } from '@/assets/icons/play.svg';
 export { default as IconVideoFill } from '@/assets/icons/video-fill.svg';
+export { default as IconVideoPause } from '@/assets/icons/video-pause.svg';
 export { default as IconVideoPlay } from '@/assets/icons/video-play.svg';
 export { default as IconVideoReplay } from '@/assets/icons/video-replay.svg';

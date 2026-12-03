@@ -3,16 +3,22 @@
   <h1>Lap – Gestore fotografico locale e privato</h1>
   <h3>Gestore fotografico desktop open source per macOS, Windows e Linux.</h3>
   <p>
+    <a href="https://trendshift.io/repositories/24497?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-24497" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/24497" alt="julyx10%2Flap | Trendshift" width="250" height="55"/></a>
+  </p>
+  <p>
     <a href="https://github.com/julyx10/lap/releases"><img src="https://img.shields.io/github/v/release/julyx10/lap" alt="GitHub release"></a>
     <a href="https://github.com/julyx10/lap/releases"><img src="https://img.shields.io/github/downloads/julyx10/lap/total" alt="GitHub all releases"></a>
     <a href="https://github.com/julyx10/lap/stargazers"><img src="https://img.shields.io/github/stars/julyx10/lap" alt="GitHub stars"></a>
   </p>
 </div>
 
-[English](../README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | Italiano | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | Italiano | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
-Lap è un gestore fotografico open source e local-first, pensato per sfogliare album di famiglia, ritrovare rapidamente vecchie foto e gestire offline ampie raccolte multimediali personali.
-È un'alternativa attenta alla privacy ai servizi fotografici cloud: nessun caricamento forzato, ricerca IA locale, flusso di lavoro incentrato sulle cartelle e utilizzo gratuito.
+Lap è un gestore di foto gratuito, open source e basato sui dati locali per macOS, Windows e Linux. Organizza le cartelle esistenti, cerca con IA locale e gestisci grandi librerie senza account cloud o abbonamenti.
+
+<div align="center">
+  <p><strong><a href="https://julyx10.github.io/lap/">SITO UFFICIALE</a> | <a href="https://julyx10.github.io/lap/demos/lap/index.html">DEMO</a></strong></p>
+</div>
 
 ## Scaricare Lap
 
@@ -21,78 +27,92 @@ Aprire la pagina dell'[ultima release](https://github.com/julyx10/lap/releases/l
 | Piattaforma | Pacchetto | Nota |
 | :-- | :-- | :-- |
 | **macOS (Apple Silicon / Intel)** | `_aarch64.dmg` / `_x64.dmg` | Notarizzato da Apple |
-| **Windows 10/11 (x64 / ARM64)** | `_x64_en-US.msi` / `_arm64_en-US.msi` | Non firmato — se SmartScreen blocca il download, fare clic su **Mantieni comunque** |
+| **Windows 10/11 (x64 / ARM64)** | `_x64_en-US.msi` / `_arm64_en-US.msi` | Non firmato. Se il browser blocca il download, scegliere **Mantieni comunque**; se SmartScreen blocca il programma di installazione, scegliere **Ulteriori informazioni** → **Esegui comunque**. |
 | **Linux (x64 / ARM64)** | `_amd64.deb` / `_arm64.deb` | Per distribuzioni basate su Debian (Ubuntu, Debian, Linux Mint, ecc.) |
 | **Linux (x64 / ARM64)** | `_amd64.AppImage` / `_aarch64.AppImage` | Rendere il file eseguibile, quindi fare doppio clic per avviarlo |
 
 ### macOS con Homebrew
 
 ```bash
-brew tap julyx10/lap
 brew install --cask lap
 ```
+
+Installato tramite il tap `julyx10/lap`? Consultare le [istruzioni di migrazione](https://github.com/julyx10/lap/discussions/567).
 
 ## Screenshot
 
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Gestore locale di raccolte fotografiche Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Vista mappa di Lap" width="900">
-  <img src="../docs/public/screenshots/lap_montage.png" alt="Collage fotografico di Lap" width="900">
+  <img src="../docs/public/screenshots/lap_preview.png" alt="Anteprima di una foto in Lap" width="900">
 </p>
 
 ## Perché Lap
 
-- **Local-first per progettazione**: le foto restano sul proprio disco, senza account cloud o caricamenti obbligatori.
-- **Nessun vincolo sulla raccolta**: si lavora direttamente sulle cartelle esistenti invece di importare tutto in un database chiuso.
-- **Strumenti IA privati**: ricerca, similarità, tag intelligenti e funzioni per i volti vengono eseguiti localmente sul proprio dispositivo.
-- **Pensato per ampie raccolte**: ottimizzato per una navigazione e un'organizzazione fluide anche su raccolte con oltre 100.000 file.
-- **Open source e gratuito**: nessun abbonamento, nessun ecosistema forzato e codice liberamente verificabile.
+- **IA privata sul dispositivo.** Descrivi una foto, trova scatti simili o sfoglia per volto. Tutto viene elaborato sul dispositivo.
+- **Le tue cartelle, sotto il tuo controllo.** Apri le cartelle esistenti direttamente in Lap. I file conservano posizione e formato originali.
+- **Metadati utilizzabili tra applicazioni.** Lap legge EXIF, IPTC e XMP incorporati e i sidecar (valutazioni, tag, preferiti, stati di selezione, GPS e date). È possibile salvare i metadati modificati nei sidecar XMP, lasciando invariati i file originali.
+- **Selezione fotografica.** Anteprima con la barra spaziatrice, avanzamento dopo la valutazione, aree AF, confronto a quattro riquadri e regole per conservare i duplicati.
+- **Per librerie con oltre 100.000 foto e video.** Un nucleo nativo in Rust gestisce navigazione, ricerca e scansione.
+- **Gratuito e open source.** Senza abbonamento o account, in 17 lingue per macOS, Windows e Linux.
 
 ## Funzionalità
 
 - **Navigazione flessibile della raccolta** per data, cartella, posizione, fotocamera, obiettivo, tag, valutazioni e volti, con ordinamento e ricerca.
-- **Flusso di lavoro incentrato sulle cartelle** con raccolte multiple, importazione/esportazione tramite trascinamento, importazione/esportazione con copia-incolla, sincronizzazione del file system e operazioni sicure di spostamento, copia ed eliminazione.
+- **Flusso di lavoro incentrato sulle cartelle.** Più librerie, importazione ed esportazione tramite trascinamento o appunti, rinomina in blocco e sincronizzazione, spostamento, copia ed eliminazione sicuri.
 - **Ricerca IA locale** con prompt di testo, similarità visiva, soggetti, raggruppamento dei volti e ricerca multilingue facoltativa in oltre 50 lingue.
-- **Album intelligenti** che salvano viste basate su regole, con raggruppamento e ordinamento personalizzati.
+- **Importazione dei metadati e scrittura in XMP** · Lap legge EXIF, IPTC e XMP incorporati e i sidecar (valutazioni, tag, preferiti, stati di selezione, GPS e date). È possibile modificare i campi di testo e salvare i dati di organizzazione nei sidecar XMP.
+- **Album intelligenti.** Raggruppamento e ordinamento personalizzati, filtri per nome cartella e selettori con ricerca.
 - **Importazione organizzata per data** con struttura per giorno, mese, anno o cartella singola, nomi file originali e salto dei duplicati.
-- **Raccolte e tag** per organizzare in blocco i file selezionati senza spostare o duplicare gli originali.
-- **Pulizia dei duplicati** con riepilogo dello spazio recuperabile ed eliminazione in blocco tra i gruppi di duplicati.
-- **Strumenti di selezione e confronto**, incluso un visualizzatore per il confronto delle immagini a quattro riquadri.
+- **Raccolte e tag gerarchici** per organizzare in blocco i file selezionati senza spostare o duplicare gli originali. Albero di tag con trascinamento e conteggi per ramo.
+- **Pulizia dei duplicati.** Regole per cartella, formato, dimensione e data, spazio recuperabile ed eliminazione in blocco.
+- **Strumenti di selezione e confronto.** Anteprima con la barra spaziatrice, avanzamento dopo la valutazione, aree AF, confronto a quattro riquadri e regole per conservare i duplicati.
 - **Modifica integrata** per ritaglio, raddrizzamento ad angolo arbitrario, rotazione, riflesso, ridimensionamento e regolazioni di base delle immagini.
 - **Collage fotografico** per comporre le foto selezionate in un collage a griglia, a mosaico giustificato o a pila di foto.
 - **Apple Live Photos e Google Motion Photos** con riproduzione del movimento e un filtro unificato per gli album intelligenti.
-- **Coppie RAW + JPEG/HEIC** mostrate come un unico elemento, con i file collegati mantenuti insieme durante le operazioni sui file.
+- **Coppie RAW + JPEG/HEIC** mostrate come un unico elemento, con i file collegati mantenuti insieme durante le operazioni sui file. È possibile eliminare uno o entrambi i file di una coppia RAW. Se ne mantiene uno, rimane anche il sidecar XMP condiviso.
 - **Miniature e anteprime RAW configurabili**, generate dal rendering RAW o dall'anteprima integrata della fotocamera, con luminosità regolabile e visualizzazione delle coppie RAW+JPEG.
+- **Informazioni sui file personalizzabili.** Campi selezionabili, dettagli su richiesta e aree AF nel visualizzatore.
 - **Vista mappa interattiva** per esplorare foto e video geolocalizzati raggruppati in cluster che seguono i filtri attivi.
 - **Navigazione degli album offline** che mantiene visibili gli album su archivi disconnessi o di rete con miniature memorizzate nella cache.
-- **Ampio supporto ai formati** per oltre 60 formati fotografici, RAW e video.
+- **File disponibili solo online.** I file su richiesta di OneDrive e i segnaposto macOS vengono indicizzati e mostrati senza scaricarli automaticamente. Lap non li scarica mai automaticamente.
+- **Temi chiaro e scuro.** Possono seguire l’aspetto del sistema.
+- **Ampio supporto ai formati** per oltre 60 formati immagine, RAW e video. Documenti Affinity (anteprima incorporata).
 
-## Metadati, raccolte e spostamento dei file
+## Metadati e controllo dei dati
 
-Lap è incentrato sulle cartelle, ma non tutte le informazioni mostrate in Lap sono incorporate nel file originale. Questa distinzione è importante quando le stesse cartelle vengono gestite anche nel Finder, in Esplora risorse o in un'altra app per le foto.
+Lap lavora direttamente con le cartelle e legge dai file la maggior parte delle informazioni visualizzate. È possibile scrivere i dati di organizzazione in sidecar XMP standard leggibili da altre app fotografiche.
 
-### Cosa resta nel file
+Lap legge i metadati compatibili di Lightroom, digiKam, darktable e ACDSee. I campi supportati variano in base all’applicazione.
+
+### Leggere i metadati esistenti
 
 - Le foto e i video originali rimangono sempre file comuni nelle rispettive cartelle esistenti.
-- I metadati già incorporati in un file, come data di scatto EXIF, fotocamera, obiettivo, GPS e orientamento, vengono letti da quel file quando Lap lo indicizza.
+- Durante l’indicizzazione Lap legge i dati EXIF, IPTC e XMP incorporati, compresi i dati di scatto e di organizzazione. Attivare **Impostazioni → Metadati → Importa metadati** per importare i dati di organizzazione nel database locale. Le modifiche locali vengono conservate.
+- I valori supportati nei sidecar XMP hanno precedenza sui valori incorporati, compresi GPS e data di scatto.
+
+### Salvare le modifiche supportate in XMP
+
+- Titolo, intestazione, descrizione, autore e copyright sono modificabili e salvati nel database locale.
+- Il salvataggio in XMP scrive questi campi, tag, valutazioni, preferiti e stati di selezione nei sidecar, preservando le altre proprietà XMP e gli originali.
+- Quando si rinominano, spostano, copiano, eliminano o importano file **in Lap**, Lap aggiorna contemporaneamente il proprio catalogo locale. Mantiene inoltre insieme i sidecar XMP e gli asset raggruppati supportati, come i componenti delle Apple Live Photo, i sidecar AAE e le coppie RAW + JPEG/HEIC abilitate. È possibile eliminare uno o entrambi i file di una coppia RAW. Se ne mantiene uno, rimane anche il sidecar XMP condiviso.
 - Il salvataggio di una modifica immagine integrata scrive l'immagine risultante nella destinazione selezionata.
-- Quando si rinominano, spostano, copiano o eliminano file **in Lap**, Lap aggiorna contemporaneamente il proprio catalogo locale. Mantiene inoltre insieme gli asset raggruppati supportati, come i componenti delle Apple Live Photo, i file sidecar AAE e le coppie RAW + JPEG/HEIC abilitate.
 
-### Cosa viene salvato localmente da Lap
+### Cosa rimane nel database di Lap
 
-Le voci seguenti sono dati della raccolta di Lap. Vengono salvati nel database locale o nella configurazione della raccolta di Lap, non scritti nei sidecar EXIF, IPTC o XMP:
+Lap conserva questi dati nel database locale o nella configurazione della libreria.
 
-- Raccolte, tag, commenti, preferiti, valutazioni e stati di selezione (inclusi Scelti e Scartati)
-- Album intelligenti con le relative regole, raggruppamento, ordinamento e disposizione
+- Raccolte, album intelligenti, regole e impostazioni della vista restano nel database locale o nella configurazione.
 - Dati di ricerca IA, dati dei volti, miniature e altri dati di indice e cache
+- Tag, valutazioni, preferiti, stati di selezione e campi di testo modificabili sono salvati in locale e possono essere scritti in XMP.
 
-Questi dati non seguono il file quando viene copiato, esportato o spostato al di fuori di Lap e non sono disponibili automaticamente per le altre applicazioni.
+Le modifiche restano nel database finché i campi supportati non vengono esplicitamente salvati in XMP. Raccolte, album intelligenti e dati IA e volti non sono inclusi in XMP. Eseguire il backup del database: copiare solo gli originali non conserva questa organizzazione.
 
 ### Lavorare con i file al di fuori di Lap
 
 Lap può rieseguire la scansione delle cartelle e rilevare molte modifiche del file system. Tuttavia, le modifiche apportate al di fuori di Lap — come rinominare, spostare, sostituire o copiare file — possono compromettere l'organizzazione salvata solo in Lap.
 
-Per risultati più affidabili, rinominare e spostare i file in Lap ogni volta che si utilizzano raccolte, tag, commenti, preferiti, valutazioni o stati di selezione. Se i file vengono gestiti anche al di fuori di Lap, eseguire il backup del database e della configurazione di Lap insieme alle foto. È possibile gestire la posizione del database e creare un backup in **Impostazioni → Archiviazione**.
+Quando l’importazione dei metadati è attiva, Lap controlla anche le modifiche ai sidecar XMP. Rinominare e spostare i file in Lap per preservarne i dati nel database locale, inclusa l'appartenenza alle raccolte. Tenere i sidecar XMP insieme ai file. Se i file vengono gestiti anche al di fuori di Lap, eseguire il backup del database e della configurazione di Lap insieme alle foto. È possibile gestire la posizione del database e creare un backup in **Impostazioni → Archiviazione**.
 
 L'eliminazione del database o della configurazione di Lap rimuove questi dati locali di organizzazione e indice, ma non elimina i file multimediali originali.
 
@@ -140,6 +160,8 @@ Per le installazioni DEB, disinstallare il pacchetto:
 sudo apt remove lap
 ```
 
+Per disinstallare il pacchetto Arch locale, utilizzare `sudo pacman -R lap`.
+
 Per le installazioni AppImage, chiudere Lap ed eliminare il file `.AppImage` scaricato.
 
 Quindi rimuovere tutti i file di database, cache e configurazione di Lap:
@@ -178,19 +200,32 @@ cargo tauri dev
 
 I pacchetti di distribuzione possono essere collegati al libheif di sistema (1.17 o successivo) invece che ai libheif e libde265 inclusi. Impostare `LAP_SYSTEM_LIBHEIF=1` per la compilazione. In tal caso i sottomoduli `third_party/libheif` e `third_party/libde265` non sono necessari. La decodifica HEVC dipende dai plugin codec del libheif di sistema.
 
+### Arch Linux (x86_64)
+
+Ricetta sperimentale per Arch, non ancora pubblicata su AUR, quindi `yay -S lap` non è ancora disponibile. Per compilarla e installarla localmente su Arch Linux: [`contrib/aur`](../contrib/aur/README.md).
+
+```bash
+cd contrib/aur
+makepkg -s
+sudo pacman -U lap-<version>-x86_64.pkg.tar.zst
+```
+
+La ricetta fissa un commit upstream e verifica con checksum i modelli IA e gli strumenti FFmpeg inclusi. La build Arch disabilita gli aggiornamenti automatici in-app, in modo che gli aggiornamenti restino responsabilità di pacman; le build delle altre piattaforme conservano il loro updater esistente. Vedere la guida della ricetta per i dettagli di compilazione e le verifiche di rilascio ancora pendenti.
+
 ## Formati supportati
 
-Lap supporta oltre 60 formati fotografici, RAW e video.
+Lap supporta oltre 60 formati immagine, RAW e video.
 
 | Tipo | Formati |
 | :--- | :--- |
 | Immagini | JPG/JPEG/JFIF, PNG, GIF, BMP, TIFF, WebP, HEIC/HEIF/HIF, AVIF, JXL, PSD, EXR, HDR/RGBE, TGA, JPEG 2000 (JP2/J2K/J2C/JPC/JPF/JPX), DDS, DPX, QOI |
-| Foto RAW | CR2, CR3, CRW, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, DNG, SRW, RWL, MRW, 3FR, MOS, DCR, KDC, ERF, MEF, RAW, MDC |
-| Video | MP4, MOV, M4V, MKV, AVI, FLV, TS/M2TS, WMV, WebM, 3GP/3G2, F4V, VOB, MPG/MPEG, ASF, DIVX e altri. La riproduzione H.264 è supportata su tutte le piattaforme, con elaborazione automatica di compatibilità quando la riproduzione nativa non è disponibile. HEVC/H.265 e VP9 sono supportati nativamente su macOS. |
+| Foto RAW | CR2, CR3, CRW, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, DNG, SRW, RWL, MRW, 3FR, MOS, IIQ, DCR, KDC, ERF, MEF, RAW, MDC |
+| Documenti Affinity | AF, AFPHOTO, AFDESIGN, AFPUB (anteprima incorporata) |
+| Video | MP4, MOV, M4V, MKV, AVI, FLV, TS/MTS/M2TS, WMV, WebM, 3GP, MPG/MPEG, VOB, MOD/TOD, HEVC, ASF. La riproduzione H.264 è supportata su tutte le piattaforme, con elaborazione automatica di compatibilità quando la riproduzione nativa non è disponibile. HEVC/H.265 e VP9 sono supportati nativamente su macOS. |
 
 ### Riproduzione video su Linux
 
-Lap utilizza i plugin GStreamer di sistema per la riproduzione video, anche nell'AppImage. Se i video non vengono riprodotti su Ubuntu, Debian o Linux Mint, installare:
+Se i video non vengono riprodotti, installare i plugin GStreamer:
 
 ```bash
 sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-good
@@ -210,6 +245,7 @@ sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-good
 | [libheif](https://github.com/strukturag/libheif) | Decodifica delle immagini HEIC/HEIF/HIF e generazione delle anteprime |
 | [libjpeg-turbo](https://libjpeg-turbo.org/) | Decodifica JPEG veloce e generazione delle miniature |
 | [FFmpeg](https://ffmpeg.org/) | Elaborazione video e generazione delle miniature |
+| [exiftool-rs](https://github.com/Le-Syl21/exiftool-rs) | Port di ExifTool in Rust |
 | [Video.js](https://videojs.com/) | Interfaccia di riproduzione video multipiattaforma |
 | [ONNX Runtime](https://onnxruntime.ai/) | Motore di inferenza locale per i modelli IA |
 | [CLIP](https://github.com/openai/CLIP) | Ricerca di similarità immagine-testo |
@@ -219,7 +255,7 @@ sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-good
 
 ## Licenza
 
-GPL-3.0-o-successive. Vedere [LICENSE](../LICENSE).
+GPL-3.0-or-later. Vedere [LICENSE](../LICENSE).
 
 ## Privacy
 

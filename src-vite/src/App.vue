@@ -1,15 +1,15 @@
 <template>
-  <div v-if="!isReady" class="w-screen h-screen flex items-center justify-center bg-base-300">
-    <span class="loading loading-spinner loading-lg text-primary app-loading-delayed"></span>
+  <div v-if="!isReady || (isMainWindow && !uiStore.startupReady)" class="fixed inset-0 z-[1000] flex items-center justify-center bg-base-300" role="status" aria-label="Loading" data-tauri-drag-region>
+    <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
   </div>
-  <template v-else>
+  <template v-if="isReady">
     <router-view />
     <ToastContainer />
   </template>
 </template>
  
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -17,13 +17,17 @@ import { useConfigStore } from '@/stores/configStore';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useUIStore } from '@/stores/uiStore';
 import { clearIndexRecoveryInfo } from '@/common/api';
-import { isMac, setTheme, SCALE_VALUES } from '@/common/utils';
+import { isMac, SCALE_VALUES } from '@/common/utils';
+import { useAppTheme } from '@/composables/useAppearance';
 import { matchesShortcut } from '@/common/shortcuts';
 import ToastContainer from '@/components/ToastContainer.vue';
 
 const libConfig = useLibraryStore();
 const isReady = ref(false);
 const config = useConfigStore();
+useAppTheme();
+const uiStore = useUIStore();
+const isMainWindow = getCurrentWebviewWindow().label === 'main';
 let unlistenMainCloseRequested = null;
 let isHandlingMainClose = false;
 
@@ -42,6 +46,16 @@ watch(
       applyMainWindowScale(newScale);
     }
   }
+);
+
+watch(
+  () => config.settings.importXmpSidecars,
+  (importXmp) => {
+    void invoke('set_xmp_import_settings', {
+      importXmpSidecars: Boolean(importXmp ?? true),
+    }).catch(console.error);
+  },
+  { immediate: true }
 );
 
 onMounted(async () => {
@@ -100,8 +114,13 @@ onMounted(async () => {
     }
   }
 
-  setTheme(config.settings.appearance, 
-    config.settings.appearance === 0 ? config.settings.lightTheme : config.settings.darkTheme);
+  // Show the themed loading screen while library and first-content loading run.
+  if (isMainWindow) {
+    await nextTick();
+    await win.show();
+    performance.mark('startup-window-shown');
+    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
+  }
 
   // Initialize library state from backend
   try {
@@ -114,12 +133,6 @@ onMounted(async () => {
     if (win.label === 'main') {
       performance.mark('startup-library-state-ready');
       void invoke('record_startup_stage', { stage: 'library-state-ready' }).catch(console.error);
-    }
-    // Show window after everything is loaded (main window only)
-    if (win.label === 'main') {
-      await win.show();
-      performance.mark('startup-window-shown');
-      void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
     }
   }
 });
@@ -167,6 +180,7 @@ const handleKeyDown = (event) => {
   emit('global-keydown', {
     key: event.key,
     code: event.code,
+    repeat: event.repeat,
     altKey: event.altKey,
     ctrlKey: event.ctrlKey,
     metaKey: event.metaKey,
@@ -220,16 +234,3 @@ const handleContextMenu = (e) => {
 };
 
 </script>
-
-<style scoped>
-.app-loading-delayed {
-  opacity: 0;
-  animation: appLoadingShow 0s linear 0.5s forwards;
-}
-
-@keyframes appLoadingShow {
-  to {
-    opacity: 1;
-  }
-}
-</style>

@@ -37,14 +37,14 @@
     "drop_action": "添加",
     "drop_title_hint": "拖放以添加",
     "empty_drop_hint": "将文件拖到合集中以添加。",
-    "added_toast": "已添加 {count} 个文件到合集",
-    "add_failed_toast": "无法将文件添加到 {count} 个合集",
-    "already_exists_toast": "{count} 个文件已在合集中",
+    "added_toast": "已添加 {count} 个项目到合集",
+    "add_failed_toast": "无法将项目添加到 {count} 个合集",
+    "already_exists_toast": "{count} 个项目已在合集中",
     "clear": "清空合集",
     "clear_confirm_title": "清空合集",
     "clear_confirm_message": "移除 \"{name}\" 中的所有文件？文件本身不会被删除。",
     "clear_confirm_ok": "清空",
-    "removed_toast": "已从合集移除 {count} 个文件"
+    "removed_toast": "已从合集移除 {count} 个项目"
   },
   "library": {
     "all_files": "所有文件",
@@ -54,6 +54,12 @@
     "database_corrupted_hint": "请尝试切换到其他库。"
   },
   "album": {
+    "drop": {
+      "add": "拖入文件夹以添加",
+      "separate": "请分别拖入文件和文件夹。",
+      "confirm_folder": "选择文件夹：{name}",
+      "folders_only": "请拖入文件夹。"
+    },
     "album_list": "相册",
     "search_folders": "搜索文件夹",
     "favorite_folders_only": "仅收藏文件夹",
@@ -78,7 +84,7 @@
       "name": "名称",
       "description": "描述",
       "description_placeholder": "输入相册描述",
-      "images": "照片",
+      "images": "图片",
       "videos": "视频",
       "section_general": "通用",
       "section_scan": "扫描状态",
@@ -103,7 +109,6 @@
       "last_scan_time": "最近扫描",
       "tab_general": "常规",
       "file_types": "排除文件类型",
-      "photos": "照片",
       "raw": "RAW",
       "file_types_required": "请至少保留一种文件类型。",
       "pixel_filter": "排除小尺寸图片",
@@ -142,6 +147,9 @@
       "add_rule": "添加规则",
       "rules_count": "{count}/{max} 条规则",
       "remove_rule": "移除规则",
+      "search_options": "筛选…",
+      "no_matches": "无匹配项",
+      "select_value": "选择…",
       "group": "分组",
       "sort": "排序",
       "order": "顺序",
@@ -150,6 +158,7 @@
       "validation_name": "请输入智能相册名称。",
       "validation_rule": "请至少添加一条完整规则。",
       "fields": {
+        "folder_name": "文件夹名称",
         "name": "文件名",
         "file_type": "文件类型",
         "media_subtype": "媒体子类型",
@@ -225,6 +234,10 @@
     }
   },
   "offline": {
+    "badge": "离线",
+    "download_to_open": "请先在云盘客户端中下载此照片，再打开。",
+    "cloud_only": "仅在线可用",
+    "cloud_only_pending": "仅在线可用 — 文件信息待补全",
     "original_unavailable": "原文件暂时无法访问",
     "requires_original": "需要原文件，请连接存储设备后使用此操作。"
   },
@@ -238,10 +251,11 @@
     "copy_failed": "无法导入此文件。"
   },
   "import_organize": {
+    "title": "导入文件夹",
     "section_folders": "选择文件夹",
     "section_status": "导入状态",
     "to_import": "待导入",
-    "files_progress": "{processed} / {total} 个文件（{size}）",
+    "files_progress": "{processed} / {total} 个项目（{size}）",
     "source": "来源",
     "source_placeholder": "选择来源文件夹",
     "destination": "目标",
@@ -249,10 +263,10 @@
     "layout_day": "按天 — YYYY/YYYY-MM-DD",
     "layout_month": "按月 — YYYY/YYYY-MM",
     "layout_year": "按年 — YYYY",
-    "layout_none": "单个文件夹",
+    "layout_structure": "保留文件夹结构",
     "import": "导入",
     "preparing": "正在准备导入",
-    "importing": "正在导入文件",
+    "importing": "正在导入项目",
     "complete": "导入完成",
     "cancelled": "已取消导入",
     "continue": "继续导入",
@@ -275,7 +289,7 @@
   "search": {
     "title": "搜索",
     "similar_images": "相关照片",
-    "image_search_placeholder": "搜索图片、文件名或备注",
+    "image_search_placeholder": "搜索图库",
     "matches": "匹配结果",
     "unknown_location": "未知位置",
     "unknown_camera": "未知相机",
@@ -325,11 +339,11 @@
     "folders": "收藏的文件夹"
   },
   "rating": {
+    "mixed": "混合",
     "title": "评分",
     "unrated": "未评分",
     "all_rated": "全部已评分",
     "rated": "已评分",
-    "mixed": "多种",
     "clear_rating": "清除评分",
     "five_stars": "5 星",
     "four_stars": "4 星",
@@ -344,6 +358,8 @@
     "unreviewed": "待筛选"
   },
   "tag": {
+    "no_selected_tags": "没有已选标签",
+    "show_selected_only": "仅显示已选标签",
     "title": "标签",
     "delete_tag": "删除标签",
     "edit_tag": "编辑标签",
@@ -352,7 +368,14 @@
     "not_found": "未找到标签",
     "name_exists": "已存在同名标签",
     "name_save_failed": "无法保存标签名称",
-    "load_failed": "无法加载标签状态，请关闭对话框后重试。"
+    "move_failed": "无法移动标签",
+    "delete_failed": "无法删除标签",
+    "load_failed": "无法加载标签状态，请关闭对话框后重试。",
+    "root": "根级标签",
+    "add_child": "新建子标签",
+    "invalid_name": "标签名称不能包含 , ; {'|'}。",
+    "invalid_move": "不能将标签移动到自身或其子标签下。",
+    "delete_tree": "将删除此标签及其子标签，图片不受影响。"
   },
   "subject": {
     "title": "主题",
@@ -434,11 +457,9 @@
       "placeholder": "搜索文件名"
     },
     "filter": {
-      "select_mode": "多选",
-      "select_files": "选择文件",
-      "show_selection_panel": "打开多选面板",
-      "hide_selection_panel": "收起多选面板",
-      "exit_select_mode": "退出多选",
+      "favorites_only": "仅收藏",
+      "show_selection_panel": "打开选择面板",
+      "exit_selection_mode": "退出选择模式",
       "select_count": "已选择 {count}",
       "group_type_options": [
         "不分组",
@@ -461,7 +482,8 @@
         "大小",
         "尺寸",
         "时长",
-        "随机"
+        "随机",
+        "添加顺序"
       ],
       "similarity": "相似度",
       "sort_order_options": [
@@ -470,8 +492,8 @@
       ],
       "file_type_options": [
         "全部",
-        "照片",
-        "RAW 文件",
+        "图片",
+        "仅 RAW",
         "视频"
       ],
       "file_type_other": "其他"
@@ -479,9 +501,7 @@
     "tooltip": {
       "restore": "恢复",
       "refresh": "刷新",
-      "show_info": "显示信息",
-      "hide_info": "隐藏信息",
-      "open_dedup": "查找重复和相似照片",
+      "info": "信息",
       "clear_history": "清空搜索历史",
       "index_faces": "索引人脸",
       "sort": "排序",
@@ -501,14 +521,13 @@
       "调整"
     ],
     "empty_title": "当前列表为空",
-    "empty_desc": "请添加文件，或更新当前筛选范围以在此显示内容。",
-    "select_hint": "未选择文件",
+    "empty_desc": "请添加项目，或更新当前筛选范围以在此显示内容。",
+    "select_hint": "未选择项目",
     "deselect": "取消选择",
-    "select_mode_entered": "已进入多选模式",
-    "selection_load_failed": "无法加载全部文件进行选择，请重试。",
+    "selection_load_failed": "无法加载全部项目进行选择，请重试。",
     "large_batch": {
       "title": "确认批量操作",
-      "content": "此操作将处理 {count} 个文件，可能需要一些时间。是否继续？",
+      "content": "此操作将处理 {count} 个项目，可能需要一些时间。是否继续？",
       "ok": "继续"
     },
     "drag_action": {
@@ -516,8 +535,8 @@
       "move": "移动"
     },
     "edit_disabled": "请选择单张照片进行编辑",
-    "type_image": "张照片",
-    "type_images": "张照片",
+    "type_image": "张图片",
+    "type_images": "张图片",
     "type_video": "个视频",
     "type_videos": "个视频",
     "select_title": "选择",
@@ -529,38 +548,63 @@
     "more_actions": "更多操作",
     "tag_all": "标签",
     "dedup": {
+      "keep_rules": {
+        "title": "保留规则",
+        "priority_order": "优先顺序",
+        "folders": "首选保留文件夹",
+        "subfolders": "包含子文件夹。列表中越靠前，优先级越高",
+        "folders_skipped": "未设置，已跳过",
+        "add_folder": "添加文件夹",
+        "folder_already_added": "已添加",
+        "format": "首选格式",
+        "similar_only": "仅相似图片",
+        "raw_first": "RAW 优先",
+        "jpeg_heic_first": "JPEG / HEIC 优先",
+        "size": "首选大小",
+        "largest_dimensions": "最高分辨率",
+        "smallest_dimensions": "最低分辨率",
+        "largest_file_size": "最大文件大小",
+        "smallest_file_size": "最小文件大小",
+        "ignore": "不考虑",
+        "time": "首选日期",
+        "created_earliest": "最早创建",
+        "created_latest": "最新创建",
+        "modified_earliest": "最早修改",
+        "modified_latest": "最新修改"
+      },
       "title": "重复项",
       "tabs": {
         "exact": "重复项",
-        "similar": "相似照片"
+        "similar": "相似图片"
       },
       "scanning": "扫描重复项中...",
       "error_title": "无法扫描重复项",
-      "error_desc": "扫描未能完成，请更新文件列表后重试。",
+      "error_desc": "扫描未能完成，请更新文件列表后重试",
       "empty_title": "未发现重复项",
-      "empty_desc": "可以添加更多文件，或更新当前筛选范围后再试。",
-      "similar_title": "相似照片功能将在下一步提供",
-      "similar_desc": "这个标签页将用于视觉上相似的照片分组，当前先保留完全重复的清理流程。",
+      "empty_desc": "可以添加更多文件，或更新当前筛选范围后再试",
+      "similar_title": "相似图片功能将在下一步提供",
+      "similar_desc": "这个标签页将用于视觉上相似的图片分组，当前先保留完全重复的清理流程",
       "similar": {
-        "description": "查找当前视图中的相似照片。",
-        "analyze": "分析 {count} 张照片",
-        "large_scan_confirm": "要分析 {count} 张照片吗？这可能需要几分钟。",
+        "analyze_images": "分析相似图片",
+        "analyze": "分析",
+        "no_eligible_photos": "没有可分析的图片",
+        "large_scan_confirm": "要分析 {count} 张图片吗？这可能需要几分钟",
         "cancel": "取消",
         "preparing": "准备当前结果",
         "finding_matches": "查找最接近的图片",
         "building_sets": "建立相似组",
-        "analyzing": "分析相似照片",
+        "analyzing": "分析相似图片",
         "groups_title": "相似组",
         "results": "结果",
         "groups_count": "{count} 个相似组",
         "load_more": "加载更多",
-        "error_title": "无法加载相似照片",
-        "empty_title": "未发现相似照片",
-        "analyze_confirm": "分析",
+        "error_title": "无法加载相似图片",
+        "empty_title": "未发现相似图片",
         "reanalyze": "重新分析"
       },
       "reclaimable_size": "可回收",
       "groups_title": "重复组",
+      "skipped_cloud_only": "已跳过 {count} 个仅在线可用的文件",
       "actions_title": "操作",
       "compare": "对比",
       "rescan": "重新扫描",
@@ -573,12 +617,13 @@
       "keep_label": "保留",
       "unkeep_label": "取消保留",
       "delete_selected": "删除所选项",
+      "trash_all": "全部移到废纸篓",
       "delete_all": "删除全部",
       "move_selected_to_trash": "移到废纸篓（已选 {count} 项 · {size}）",
-      "no_removable_files": "没有可移至废纸篓的可删除文件",
+      "no_removable_files": "没有可移至废纸篓的可删除项目",
       "set_keep": "保留",
       "removable_copies_summary": "{count} 个可删除副本 · {size}",
-      "similar_photos_summary": "{count} 张相似照片 · {size}"
+      "similar_items_summary": "{count} 个相似项 · {size}"
     }
   },
   "tooltip": {
@@ -627,9 +672,9 @@
       "success": "桌面壁纸已更新",
       "failed": "无法设置桌面壁纸"
     },
-    "refresh_subfolders": {
-      "success": "已刷新子文件夹",
-      "failed": "无法刷新子文件夹"
+    "refresh_folders": {
+      "success": "已刷新文件夹",
+      "failed": "无法刷新文件夹"
     },
     "copy_image": {
       "success": "已复制 {count} 个文件到剪贴板",
@@ -662,7 +707,14 @@
     "album_nested": "该文件夹与其他相册重叠"
   },
   "statusbar": {
-    "files_summary": "{count} 个文件 ({size})"
+    "name_and_size": "文件名 (大小)",
+    "color_info": "色彩信息",
+    "customize": "自定义状态栏…",
+    "customize_title": "自定义状态栏",
+    "restore_defaults": "恢复默认",
+    "selection_summary": "已选 {count} 项（{size}）",
+    "files_summary": "{count} 个文件 ({size})",
+    "items_summary": "{count} 项 ({size})"
   },
   "menu": {
     "select": {
@@ -685,6 +737,7 @@
     "album": {
       "add": "新建相册",
       "edit": "编辑相册...",
+      "import_folder": "导入文件夹…",
       "scan": "扫描相册",
       "reorder": "重新排序",
       "pause_scan": "暂停扫描",
@@ -692,7 +745,7 @@
       "exclude_from_search": "从搜索中排除",
       "remove": "移除",
       "delete_folder": "删除文件夹",
-      "refresh_subfolders": "刷新子文件夹"
+      "refresh_folders": "刷新文件夹"
     },
     "file": {
       "new_folder": "新建文件夹",
@@ -703,7 +756,7 @@
       "open_image_in_app": "在 {app} 中打开照片...",
       "open_video_in_app": "在 {app} 中打开视频...",
       "open_selected_images_in_app": "在 {app} 中打开照片...",
-      "compare_selected_images": "对比",
+      "compare_selected_images": "对比...",
       "open_selected_videos_in_app": "在 {app} 中打开视频...",
       "open_in_app": "在外部应用中打开...",
       "manage_app": "管理应用...",
@@ -713,7 +766,7 @@
       "face_lock": "锁定此脸",
       "face_unlock": "解锁此脸",
       "print": "打印...",
-      "rename": "重命名",
+      "rename": "重命名...",
       "move_to": "移动到...",
       "copy_to": "复制到...",
       "move_copy": "移动/复制",
@@ -731,7 +784,11 @@
       "set_desktop_wallpaper": "设为桌面壁纸",
       "show_info": "显示信息",
       "remove_from_collection": "从合集移除",
-      "create_montage": "创建拼图"
+      "create_montage": "创建拼图...",
+      "save_xmp": "保存元数据到 XMP",
+      "xmp_save_success": "已保存 {count} 个文件的 XMP 元数据",
+      "xmp_save_failed": "{count} 个文件的 XMP 保存失败",
+      "comment": "描述…"
     },
     "calendar": {
       "monthly": "按月",
@@ -773,27 +830,15 @@
     "tag": {
       "rename": "重命名",
       "delete": "删除",
-      "new_group": "新建分组",
-      "edit_group": "编辑分组",
-      "delete_group": "删除分组",
-      "search": "搜索标签或分组",
-      "clear_search": "清空搜索",
-      "active_tag": "该分组内有选中的标签",
-      "name": "名称",
-      "locate": "定位标签",
-      "empty": "暂无标签",
-      "move_to": "移动到分组",
-      "delete_message": "删除“{name}”？组内标签将移至 Default，文件上的标签将保留。",
-      "exists_in": "该标签已存在于“{group}”。",
-      "name_exists": "已存在同名分组。",
-      "new_tag_group": "新标签所属分组"
+      "search": "搜索标签",
+      "clear_search": "清空搜索"
     },
     "meta": {
       "favorite": "收藏",
       "unfavorite": "取消收藏",
       "tag": "标签...",
       "collection": "合集...",
-      "comment": "备注...",
+      "comment": "描述…",
       "rotate": "旋转视图"
     },
     "sort": {
@@ -852,6 +897,7 @@
       "ok": "重新聚类"
     },
     "ok": "确定",
+    "save": "保存",
     "discard": "丢弃",
     "reset": "重置",
     "cancel": "取消",
@@ -898,7 +944,6 @@
       "hide": "隐藏",
       "hidden": "已隐藏",
       "remove": "移除",
-      "reorder": "重新排序",
       "rename": "重命名",
       "switch_to": "切换到",
       "add_new": "新建库",
@@ -911,8 +956,6 @@
       "library_file_path": "库文件路径",
       "library_file_size": "库文件大小",
       "created_at": "创建时间",
-      "clean_cache": "清理未使用的缓存",
-      "cache_cleaned": "已清理 {count} 张缩略图，释放 {size}。",
       "cache_size": "缩略图缓存 {size}"
     },
     "remove_library": {
@@ -980,41 +1023,73 @@
       "ok": "重命名",
       "error": "重命名文件失败。"
     },
+    "batch_rename": {
+      "title": "批量重命名",
+      "name": "名称",
+      "placeholder": "新名称",
+      "start": "起始编号",
+      "digits": "编号位数",
+      "no_padding": "不补零",
+      "preview": "预览",
+      "count": "{count} 个项目",
+      "before": "当前名称",
+      "after": "新名称",
+      "preview_limit": "仅预览前 100 个项目，所有选中项目都会重命名。",
+      "invalid": "请输入名称和正整数起始编号。",
+      "success": "已重命名 {count} 个项目。"
+    },
+    "file_delete": {
+      "permanent_summary": "将永久删除 {count} 个文件。",
+      "trash_summary": "将把 {count} 个文件移到废纸篓。",
+      "title": "永久删除 {count} 个文件？",
+      "confirm": "删除 {count} 个文件",
+      "irreversible": "此操作无法撤销。",
+      "mixed_hint": "仅适用于 RAW 配对，其他选中项目始终会完整删除。",
+      "trash_unavailable": "这些文件无法移到废纸篓。此磁盘可能没有可用的废纸篓。"
+    },
+    "raw_pair_delete": {
+      "scope": "要删除的 RAW 配对文件",
+      "both": "删除两者",
+      "raw": "仅删除 RAW",
+      "companion": "仅删除 JPEG / HEIC",
+      "format": "仅删除 {format}",
+      "failed": "有 {count} 项删除失败。"
+    },
+    "folder_delete_contents": "这包括其中的所有文件和子文件夹。",
     "move_to_trash": {
       "title": "移到废纸篓",
       "file_content": "文件 '{file}' 将被移到废纸篓。",
-      "files_content": "{count} 个选择的文件将被移到废纸篓。",
-      "removable_files_content": "全部 {count} 个可删除文件将被移到废纸篓。",
-      "raw_jpeg_companions_content": "还将删除 {count} 个 RAW+JPEG 配对文件。",
+      "files_content": "{count} 个所选项目将被移到废纸篓。",
+      "removable_files_content": "全部 {count} 个可删除项目将被移到废纸篓。",
       "folder_content": "文件夹 '{folder}' 将被移到废纸篓。",
       "ok": "移到废纸篓",
       "file_success": "文件 '{file}' 已移到废纸篓。",
-      "files_success": "{count} 个选择的文件已移到废纸篓。",
+      "files_success": "{count} 个所选项目已移到废纸篓。",
       "folder_success": "文件夹 '{folder}' 已移到废纸篓。",
       "file_error": "将文件移到废纸篓失败。",
-      "files_error": "将所选文件移到废纸篓失败。",
+      "files_error": "将所选项目移到废纸篓失败。",
       "folder_error": "将文件夹移到废纸篓失败。"
     },
     "permanent_delete": {
       "title": "永久删除",
       "file_content": "文件 '{file}' 将被永久删除。",
-      "files_content": "{count} 个选择的文件将被永久删除。",
-      "removable_files_content": "全部 {count} 个可删除文件将被永久删除。",
+      "files_content": "{count} 个所选项目将被永久删除。",
+      "removable_files_content": "全部 {count} 个可删除项目将被永久删除。",
       "folder_content": "文件夹 '{folder}' 将被永久删除。",
-      "checkbox": "永久删除（无法撤销）",
       "ok": "删除",
       "file_success": "文件 '{file}' 已永久删除。",
-      "files_success": "{count} 个选择的文件已永久删除。",
+      "files_success": "{count} 个所选项目已永久删除。",
       "folder_success": "文件夹 '{folder}' 已永久删除。",
       "file_error": "永久删除文件失败。",
-      "files_error": "永久删除所选文件失败。",
+      "files_error": "永久删除所选项目失败。",
       "folder_error": "永久删除文件夹失败。"
     },
     "trash_failed": {
       "title": "移到废纸篓失败",
       "file_content": "文件 '{file}' 无法移到废纸篓。\n\n是否改为永久删除？",
-      "files_content": "所选 {count} 个文件无法移到废纸篓。\n\n是否改为永久删除？",
-      "folder_content": "文件夹 '{folder}' 无法移到废纸篓。\n\n是否改为永久删除？",
+      "files_content": "所选 {count} 个项目无法移到废纸篓。\n\n是否改为永久删除？",
+      "folder_content": "文件夹 '{folder}' 无法移到废纸篓。\n\n是否改为永久删除？\n\n此操作无法通过系统回收站撤销。",
+      "folder_partial_warning": "上一次操作可能已将部分内容移入回收站。",
       "ok": "永久删除"
     },
     "open_external_many": {
@@ -1028,15 +1103,15 @@
       "error": "创建标签失败。"
     },
     "delete_tag": {
-      "title": "删除标签",
+      "title": "删除“{tag}”？",
       "content": "标签 '{tag}' 将被删除。",
       "ok": "删除",
       "success": "标签 '{tag}' 已删除。",
       "error": "删除标签失败。"
     },
     "edit_comment": {
-      "title": "编辑备注",
-      "placeholder": "输入备注",
+      "title": "编辑描述",
+      "placeholder": "输入描述",
       "ok": "保存"
     },
     "select_folder": {
@@ -1046,6 +1121,8 @@
       "error": "选择文件失败。"
     },
     "file_refresh": {
+      "metadata_failed": "元数据导入失败：{count}",
+      "skipped": "已跳过：{count}",
       "status": "刷新状态",
       "running": "正在刷新…",
       "cancelling": "正在取消…",
@@ -1184,9 +1261,32 @@
     }
   },
   "file_info": {
+    "metadata_placeholders": {
+      "e_title": "简短标题",
+      "e_headline": "用于发布的标题",
+      "comments": "描述内容或补充背景",
+      "e_artist": "姓名",
+      "e_artist_hint": "每行一位",
+      "e_copyright": "© {year} 姓名"
+    },
+    "edit_metadata_no_fields": "请先在「自定义字段」中勾选至少一个「整理」字段，再编辑元数据。",
+    "edit_metadata": "编辑元数据",
+    "metadata_save_failed": "无法保存元数据",
+    "paths_copied": "已复制 {count} 个文件路径到剪贴板",
+    "copy_path": "复制文件路径",
+    "copy_path_failed": "复制路径失败",
+    "video_only": "（仅视频）",
+    "field_preset": "显示字段",
+    "fields_default": "默认",
+    "fields_all": "全部显示",
+    "fields_custom": "自定义",
+
+    "hide_empty_fields": "自动隐藏空值字段",
+    "customize_fields": "自定义字段",
     "title": "信息",
     "preview": "预览",
     "thumbnail": "缩略图",
+    "change_thumbnail": "更换缩略图",
     "histogram": "直方图",
     "preview_size": "缩略图大小",
     "general": "通用",
@@ -1202,6 +1302,7 @@
     "dimension": "尺寸",
     "size": "大小",
     "duration": "时长",
+    "unknown_duration": "未知",
     "created_at": "创建时间",
     "modified_at": "修改时间",
     "last_scan_time": "最近扫描",
@@ -1232,8 +1333,40 @@
     "gps_altitude": "海拔",
     "geo_location": "地点",
     "tags": "标签",
-    "comment": "备注",
-    "capture_settings": "拍摄设置"
+    "comment": "描述",
+    "capture_settings": "曝光参数",
+    "organization": "整理",
+    "file": "文件",
+    "capture": "拍摄信息",
+    "source_metadata": "其他信息",
+    "source_description": "原始描述",
+    "coordinates": "坐标",
+    "detail_fields": {
+      "title": "标题",
+      "headline": "内容标题",
+      "creator": "作者",
+      "copyright": "版权",
+      "credit": "提供方",
+      "source": "来源",
+      "usageTerms": "使用条款",
+      "rightsUrl": "版权网址",
+      "software": "软件",
+      "flash": "闪光灯",
+      "whiteBalance": "白平衡",
+      "exposureMode": "曝光模式",
+      "exposureProgram": "曝光程序",
+      "meteringMode": "测光模式",
+      "focalLength35mm": "35mm 等效焦距",
+      "timeZone": "拍摄时区",
+      "direction": "拍摄朝向",
+      "directionRef": "北向基准",
+      "iccProfile": "ICC 配置文件",
+      "colorSpace": "色彩空间",
+      "bitDepth": "位深"
+    },
+    "metadata_details_retry": "元数据读取失败，点击重试",
+    "true_north": "真北",
+    "magnetic_north": "磁北"
   },
   "map": {
     "show_map": "显示地图",
@@ -1269,8 +1402,10 @@
     "title": "图像查看器",
     "loading": "加载中...",
     "loading_original": "加载原始照片...",
+    "media_server_unavailable": "无法加载原图和视频。请重启 Lap 后重试。",
     "failed": "加载照片失败。文件不存在或已损坏。",
     "raw_render_unavailable": "无法渲染该 RAW，已显示内嵌预览。",
+    "af_unavailable": "此图片没有可用的自动对焦数据",
     "toolbar": {
       "prev": "上一张",
       "next": "下一张",
@@ -1280,6 +1415,7 @@
       "zoom_out": "缩小",
       "zoom_fit": "适应窗口",
       "zoom_actual": "实际大小",
+      "af_area": "显示自动对焦区域",
       "fullscreen": "全屏",
       "exit_fullscreen": "退出全屏",
       "pin": "固定工具栏",
@@ -1294,6 +1430,7 @@
     "loading_compatible": "正在准备兼容播放...",
     "failed": "视频无法播放",
     "errors": {
+      "playback_failed": "播放失败",
       "aborted": "视频加载被中止",
       "network": "网络错误导致视频下载失败",
       "decode": "视频解码错误",
@@ -1317,7 +1454,8 @@
       "appearance": "配色模式",
       "appearance_options": [
         "明亮",
-        "暗黑"
+        "暗黑",
+        "跟随系统"
       ],
       "theme": "主题",
       "theme_options_light": [
@@ -1385,18 +1523,20 @@
       "pair_jpeg": "JPEG / HEIC",
       "rawPreviewSource": "默认预览来源",
       "preview_source_hint": "首选来源不可用时，自动使用另一来源",
-      "rawRenderBrightness": "渲染亮度",
-      "option_embedded": "优先使用内嵌预览",
-      "option_rendered": "优先渲染 RAW",
-      "option_original": "原始曝光",
-      "option_brightened": "提亮",
-      "brightness_hint": "仅对 RAW 渲染生效",
-      "switch_to": "切换到 {source}",
+      "option_embedded": "内嵌预览",
+      "option_rendered": "渲染 RAW",
+      "option_brightened": "自动提亮",
       "show_pair": "显示配对 {format}",
-      "source_embedded": "内嵌",
-      "source_rendered": "渲染",
-      "source_brightened": "提亮",
+      "source_embedded": "内嵌预览",
+      "source_rendered": "渲染 RAW",
+      "source_brightened": "自动提亮",
       "preview_mode": "RAW 预览方式"
+    },
+    "metadata": {
+      "title": "元数据",
+      "section_import": "导入元数据",
+      "import": "从 EXIF、IPTC 和 XMP 导入",
+      "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑。"
     },
     "browse": {
       "section_album": "相册文件夹",
@@ -1455,7 +1595,7 @@
         "地点",
         "相机",
         "镜头",
-        "拍摄设置"
+        "曝光参数"
       ],
       "show_thumbnail_badges": "显示缩略图标记",
       "thumbnail_badge_options": [
@@ -1532,7 +1672,7 @@
     },
     "image_search": {
       "title": "搜索",
-      "search_image": "照片搜索",
+      "search_image": "图片搜索",
       "search_model": "选择模型",
       "default_model_hint": "默认模型仅支持英文的照片搜索",
       "multilingual_model_hint": "支持 50+ 语言搜索",
@@ -1556,9 +1696,9 @@
       ]
     },
     "similar_photos": {
-      "title": "相似照片",
+      "title": "相似图片",
       "grouping_strictness": "分组严格度",
-      "grouping_strictness_hint": "控制照片需多相似才会归入同一个相似组",
+      "grouping_strictness_hint": "控制图片需多相似才会归入同一个相似组",
       "grouping_strictness_options": [
         "极严格",
         "严格",
@@ -1589,18 +1729,21 @@
         "last_image": "最后一张",
         "page_up": "向上翻页",
         "page_down": "向下翻页",
-        "quick_preview": "打开快速预览",
+        "quick_preview": "打开快速预览/关闭图片预览",
+        "toggle_playback": "暂停/继续视频",
         "close_viewer": "关闭查看器",
         "search_similar": "查找相关照片",
         "show_info": "显示信息",
         "zoom_in": "放大",
         "zoom_out": "缩小",
         "zoom_fit": "切换实际大小/适应窗口",
+        "cycle_raw_preview": "切换 RAW 预览模式",
+        "toggle_af_areas": "显示／隐藏自动对焦区域",
         "cycle_background": "切换背景",
-        "toggle_slideshow": "播放/暂停幻灯片",
         "open_new_window": "在新窗口中查看",
         "open_external_app": "在外部应用中打开",
         "edit_image": "编辑",
+        "copy_file_path": "复制文件路径",
         "copy_file": "复制到剪贴板",
         "paste_file": "粘贴",
         "reveal_in_finder": "在访达中显示",
@@ -1616,20 +1759,25 @@
         "delete_permanently": "永久删除",
         "refresh_file_info": "刷新文件信息",
         "print": "打印",
-        "toggle_favorite": "切换收藏",
-        "set_clear_rating": "设置/清除评分",
-        "mark_pick": "标记为已选",
-        "mark_rejected": "标记为已排除",
-        "mark_unreviewed": "标记为待筛选",
+        "toggle_favorite": "收藏 / 取消收藏",
+        "toggle_favorite_and_next": "收藏 / 取消收藏 → 下一张",
+        "set_clear_rating": "评分",
+        "set_clear_rating_and_next": "评分 → 下一张",
+        "mark_pick": "选片 · 已选",
+        "mark_pick_and_next": "选片 · 已选 → 下一张",
+        "mark_rejected": "选片 · 已排除",
+        "mark_rejected_and_next": "选片 · 已排除 → 下一张",
+        "mark_unreviewed": "选片 · 待筛选",
+        "mark_unreviewed_and_next": "选片 · 待筛选 → 下一张",
         "clear_rating": "清除评分",
         "rate_one": "评分 1 星",
         "rate_two": "评分 2 星",
         "rate_three": "评分 3 星",
         "rate_four": "评分 4 星",
         "rate_five": "评分 5 星",
-        "edit_tags": "编辑标签",
-        "edit_collections": "编辑合集",
-        "edit_comment": "编辑备注",
+        "edit_tags": "标签",
+        "edit_collections": "合集",
+        "edit_comment": "描述",
         "rotate": "旋转视图（顺时针）",
         "rotate_counterclockwise": "旋转视图（逆时针）",
         "thumbnail_increase": "放大缩略图",
@@ -1637,38 +1785,76 @@
       }
     },
     "advanced": {
+      "file_delete_section": "文件删除",
+      "file_delete_behavior": "删除时的行为",
+      "file_delete_trash_hint": "单个文件直接移到废纸篓",
+      "file_delete_permanent_hint": "永久删除前始终需要确认",
       "title": "高级",
-      "section_thumbnail_cache": "缩略图缓存",
-      "thumbnail_quality": "缩略图质量",
-      "thumbnail_quality_hint": "控制生成缩略图的分辨率。更高设置更清晰，但生成更慢且占用更多磁盘空间",
-      "section_map": "地图",
-      "map_provider": "地图服务提供者",
-      "map_provider_hint": "选择地图视图使用的地图服务",
-      "map_provider_options": [
-        "全球（默认）",
-        "中国（天地图）"
-      ],
-      "tianditu_token": "天地图 API Token",
-      "tianditu_token_hint": "使用天地图瓦片时需要提供",
-      "tianditu_token_placeholder": "粘贴你的 Token",
-      "tianditu_token_status_saved": "已保存",
-      "tianditu_token_status_empty": "未配置",
-      "thumbnail_quality_options": [
-        "低 (256 px)",
-        "标准 (512 px)",
-        "高 (1024 px)"
-      ],
-      "section_external_apps": "外部应用",
-      "manage_external_apps": "管理外部应用",
-      "external_image_editor": "使用以下应用打开照片",
-      "external_video_app": "使用以下应用打开视频",
-      "external_app_not_selected": "未选择应用",
-      "choose_app": "选择",
-      "clear_app": "清空",
-      "default_app": "默认",
-      "set_default_app": "设为默认",
+      "external_app": {
+        "section_external_apps": "外部应用",
+        "manage_external_apps": "管理外部应用",
+        "external_image_editor": "使用以下应用打开照片",
+        "external_video_app": "使用以下应用打开视频",
+        "external_app_not_selected": "未选择应用",
+        "choose_app": "选择",
+        "clear_app": "清空",
+        "default_app": "默认",
+        "set_default_app": "设为默认"
+      },
       "section_diagnostics": "诊断",
-      "debug_mode": "调试模式"
+      "debug_mode": "调试模式",
+      "map": {
+        "section_map": "地图",
+        "map_provider": "地图服务提供者",
+        "map_provider_hint": "选择地图视图使用的地图服务",
+        "map_provider_options": [
+          "全球（默认）",
+          "中国（天地图）"
+        ],
+        "tianditu_token": "天地图 API Token",
+        "tianditu_token_hint": "使用天地图瓦片时需要提供",
+        "tianditu_token_placeholder": "粘贴你的 Token",
+        "tianditu_token_status_saved": "已保存",
+        "tianditu_token_status_empty": "未配置"
+      },
+      "thumbnail_cache": {
+        "cleanup": {
+          "title": "清理未使用的缓存",
+          "hint": "清理列表中各库的未使用缩略图缓存",
+          "button": "清理",
+          "progress": "正在处理 {current} / {total} · {name}",
+          "freed": "已释放 {size} 空间。",
+          "empty": "没有可清理的未使用缩略图缓存。",
+          "failed": "以下库清理失败：",
+          "list_error": "无法加载库列表。"
+        },
+        "rolling_back": "正在回滚…",
+        "cancelled": "已取消，原缓存已保留。",
+        "new_location": "新位置：{path}",
+        "migrating": "正在迁移缩略图…",
+        "migration_hint": "将迁移所有库的缩略图，全部成功后新位置才生效。取消将保留当前缓存位置。",
+        "migration_progress": "迁移进度",
+        "ready": "准备迁移",
+        "start": "开始",
+        "cancelling": "正在取消…",
+        "rebuild_message": "原缩略图缓存位置不可用。是否继续而不迁移旧文件？缩略图将在新位置按需重新生成，图库数据和原始照片不受影响，原磁盘上的缓存文件也不会被删除。",
+        "rebuild_confirm": "继续并重新生成",
+        "section_thumbnail_cache": "缩略图缓存",
+        "thumbnail_quality": "修改缩略图分辨率",
+        "thumbnail_quality_hint": "分辨率越高，缩略图越清晰，但生成更慢且占用更多磁盘空间",
+        "thumbnail_quality_options": [
+          "低 (256 px)",
+          "标准 (512 px)",
+          "高 (1024 px)"
+        ],
+        "unavailable": "缓存位置不可用，请连接原磁盘后再使用或迁移缓存。",
+        "current_location": "更改缓存位置",
+        "counting": "正在统计缓存文件…",
+        "finishing": "正在完成缓存迁移…",
+        "success": "缩略图缓存位置已更改",
+        "cleanup_warning": "缓存已迁移，但部分旧文件未能删除：",
+        "busy": "请等待缩略图缓存迁移完成。"
+      }
     },
     "database": {
       "title": "存储",

@@ -47,6 +47,26 @@ pub(crate) fn build_apple_sidecar_rename_plan(
     file_path: &str,
     new_name: &str,
 ) -> Result<Vec<SidecarRenamePlan>, String> {
+    let components = AFile::live_photo_component_files(file_id)?;
+    build_rename_plan(file_path, new_name, &components, apple_aae_sidecar_paths(file_path))
+}
+
+pub(crate) fn build_apple_sidecar_rename_plan_cached(
+    file_path: &str,
+    new_name: &str,
+    component: Option<&AFile>,
+    cache: &mut ImportAaeCache,
+) -> Result<Vec<SidecarRenamePlan>, String> {
+    let components = component.map(std::slice::from_ref).unwrap_or(&[]);
+    build_rename_plan(file_path, new_name, components, cache.paths(Path::new(file_path)))
+}
+
+fn build_rename_plan(
+    file_path: &str,
+    new_name: &str,
+    components: &[AFile],
+    aae_paths: Vec<PathBuf>,
+) -> Result<Vec<SidecarRenamePlan>, String> {
     let primary_path = Path::new(file_path);
     let new_stem = Path::new(new_name)
         .file_stem()
@@ -55,7 +75,7 @@ pub(crate) fn build_apple_sidecar_rename_plan(
     let mut plans = Vec::new();
     let mut seen_sidecar_paths = HashSet::new();
 
-    for component in AFile::live_photo_component_files(file_id)? {
+    for component in components {
         if let Some(old_path) = component.file_path.as_deref() {
             if let Some(plan) =
                 build_sidecar_rename_plan(Path::new(old_path), new_stem, component.id)
@@ -68,7 +88,7 @@ pub(crate) fn build_apple_sidecar_rename_plan(
     }
 
     if let Some(parent) = primary_path.parent() {
-        for old_path in apple_aae_sidecar_paths(file_path) {
+        for old_path in aae_paths {
             if let Some(plan) =
                 build_aae_rename_plan(primary_path, parent, &old_path, new_name, new_stem)
             {
@@ -174,24 +194,50 @@ pub(crate) fn rollback_rename_changes(
 // AAE sidecar helpers
 // ---------------------------------------------------------------------------
 
-/// Import-local cache; successful copies update an already scanned directory.
+/// Operation-local directory cache; imports update it after successful copies.
 #[derive(Default)]
-pub(crate) struct ImportAaeCache(HashMap<PathBuf, Vec<PathBuf>>);
+pub(crate) struct ImportAaeCache(HashMap<PathBuf, HashMap<String, Vec<PathBuf>>>);
 
 impl ImportAaeCache {
     pub(crate) fn paths(&mut self, path: &Path) -> Vec<PathBuf> {
-        let Some(parent) = path.parent() else { return Vec::new(); };
+        let Some(parent) = path.parent() else {
+            return Vec::new();
+        };
         let entries = self.0.entry(parent.to_path_buf()).or_insert_with(|| {
-            fs::read_dir(parent).into_iter().flatten().filter_map(Result::ok)
-                .map(|entry| entry.path()).filter(|p| p.is_file() && p.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("aae"))).collect()
+            let mut index = HashMap::<String, Vec<PathBuf>>::new();
+            for entry in fs::read_dir(parent)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+            {
+                let path = entry.path();
+                if path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("aae"))
+                {
+                    let key = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    index.entry(key).or_default().push(path);
+                }
+            }
+            index
         });
-        let stem = format!("{}.aae", path.file_stem().unwrap_or_default().to_string_lossy());
-        let full = format!("{}.aae", path.file_name().unwrap_or_default().to_string_lossy());
-        let mut matches: Vec<_> = entries.iter().filter(|p| p.file_name().is_some_and(|name| {
-            let name = name.to_string_lossy();
-            name.eq_ignore_ascii_case(&stem) || name.eq_ignore_ascii_case(&full)
-        })).cloned().collect();
+        let stem = format!(
+            "{}.aae",
+            path.file_stem().unwrap_or_default().to_string_lossy()
+        )
+        .to_ascii_lowercase();
+        let full = format!(
+            "{}.aae",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        )
+        .to_ascii_lowercase();
+        let mut matches = entries.get(&stem).cloned().unwrap_or_default();
+        if full != stem {
+            if let Some(paths) = entries.get(&full) {
+                matches.extend(paths.iter().cloned());
+            }
+        }
         matches.sort();
         matches
     }
@@ -199,7 +245,14 @@ impl ImportAaeCache {
     pub(crate) fn record(&mut self, paths: &[PathBuf]) {
         for path in paths {
             if let Some(entries) = path.parent().and_then(|parent| self.0.get_mut(parent)) {
-                if !entries.contains(path) { entries.push(path.clone()); }
+                if let Some(name) = path.file_name() {
+                    let values = entries
+                        .entry(name.to_string_lossy().to_ascii_lowercase())
+                        .or_default();
+                    if !values.contains(path) {
+                        values.push(path.clone());
+                    }
+                }
             }
         }
     }
@@ -296,7 +349,7 @@ pub(crate) fn copy_apple_aae_paths_for_import(
             }
             return Err(format!("Destination sidecar already exists: {}", target.display()));
         }
-        if let Err(error) = fs::copy(&sidecar, &target) {
+        if let Err(error) = crate::t_utils::require_local_content(&sidecar).and_then(|()| fs::copy(&sidecar, &target)) {
             for copied_path in copied {
                 let _ = fs::remove_file(copied_path);
             }
@@ -312,7 +365,7 @@ pub(crate) fn copy_apple_aae_paths_for_import(
 // Transfer (move / copy) helpers
 // ---------------------------------------------------------------------------
 
-fn file_record_for_path(file_path: &str) -> Result<Option<AFile>, String> {
+pub(crate) fn file_record_for_path(file_path: &str) -> Result<Option<AFile>, String> {
     let path = Path::new(file_path);
     let parent = path
         .parent()
@@ -327,26 +380,27 @@ fn file_record_for_path(file_path: &str) -> Result<Option<AFile>, String> {
     AFile::fetch(folder_id, file_path)
 }
 
-fn live_photo_component_files_for_path(file_path: &str) -> Result<Vec<AFile>, String> {
+fn live_photo_component_files_for_path(file_path: &str, group_raw_pairs: bool) -> Result<Vec<AFile>, String> {
     let Some(file) = file_record_for_path(file_path)? else {
         return Ok(Vec::new());
     };
     let Some(file_id) = file.id else {
         return Ok(Vec::new());
     };
-    AFile::live_photo_component_files(file_id)
+    AFile::grouped_component_files(file_id, group_raw_pairs)
 }
 
 fn resolve_apple_sidecar_transfer_sources(
     file_id: Option<i64>,
     file_path: &str,
+    group_raw_pairs: bool,
 ) -> Result<Vec<SidecarTransferSource>, String> {
     let mut seen_paths = HashSet::new();
 
     let component_files = if let Some(file_id) = file_id {
-        AFile::live_photo_component_files(file_id)?
+        AFile::grouped_component_files(file_id, group_raw_pairs)?
     } else {
-        live_photo_component_files_for_path(file_path)?
+        live_photo_component_files_for_path(file_path, group_raw_pairs)?
     };
 
     let mut sources = Vec::new();
@@ -449,7 +503,7 @@ fn group_target_conflicts(primary_target: &Path, sidecar_plans: &[SidecarTransfe
     primary_target.exists() || sidecar_plans.iter().any(|plan| plan.new_path.exists())
 }
 
-fn sibling_candidate_path(base: &Path, index: usize) -> PathBuf {
+pub(crate) fn sibling_candidate_path(base: &Path, index: usize) -> PathBuf {
     if index == 0 {
         return base.to_path_buf();
     }
@@ -473,16 +527,23 @@ pub(crate) fn resolve_group_primary_target(
     file_path: &str,
     new_folder_path: &str,
     policy: t_utils::FileConflictPolicy,
+    group_raw_pairs: bool,
+    xmp_cache: &mut crate::metadata::files::Cache,
 ) -> Result<(PathBuf, Vec<SidecarTransferPlan>), String> {
     let base_target =
         t_utils::resolve_file_transfer_destination(file_path, new_folder_path, policy)?;
-    let sidecar_sources = resolve_apple_sidecar_transfer_sources(file_id, file_path)?;
+    let sidecar_sources = resolve_apple_sidecar_transfer_sources(file_id, file_path, group_raw_pairs)?;
     if policy == t_utils::FileConflictPolicy::Replace {
         let sidecar_plans = build_apple_sidecar_transfer_plan_from_sources(
             file_path,
             &base_target,
             &sidecar_sources,
         )?;
+        let conflicts = xmp_cache.conflicts(
+            std::iter::once((Path::new(file_path), base_target.as_path()))
+                .chain(sidecar_plans.iter().map(|p| (p.old_path.as_path(), p.new_path.as_path()))),
+        )?;
+        if !conflicts.is_empty() { return Err(format!("Destination XMP already exists: {}", conflicts[0].display())); }
         return Ok((base_target, sidecar_plans));
     }
 
@@ -493,7 +554,9 @@ pub(crate) fn resolve_group_primary_target(
             &primary_target,
             &sidecar_sources,
         )?;
-        if !group_target_conflicts(&primary_target, &sidecar_plans) {
+        if !group_target_conflicts(&primary_target, &sidecar_plans)
+            && xmp_cache.conflicts(std::iter::once((Path::new(file_path), primary_target.as_path()))
+                .chain(sidecar_plans.iter().map(|p| (p.old_path.as_path(), p.new_path.as_path()))))?.is_empty() {
             return Ok((primary_target, sidecar_plans));
         }
     }
@@ -519,6 +582,7 @@ pub(crate) fn collect_replaced_file_ids_for_targets<'a, I>(
     targets: I,
     source_file_ids: &HashSet<i64>,
     replaced_file_ids: &mut Vec<i64>,
+    group_raw_pairs: bool,
 ) where
     I: IntoIterator<Item = &'a PathBuf>,
 {
@@ -534,7 +598,9 @@ pub(crate) fn collect_replaced_file_ids_for_targets<'a, I>(
         };
 
         push_replaced_file_id(replaced_file_id, source_file_ids, replaced_file_ids);
-        if let Ok(components) = AFile::live_photo_component_files(replaced_file_id) {
+        // A replaced Live Photo or RAW pair must lose its whole catalog group,
+        // including the companion that is not itself a transfer target.
+        if let Ok(components) = AFile::grouped_component_files(replaced_file_id, group_raw_pairs) {
             for component in components {
                 if let Some(component_id) = component.id {
                     push_replaced_file_id(component_id, source_file_ids, replaced_file_ids);
@@ -616,9 +682,28 @@ fn build_aae_rename_plan(
 // Content identifier helpers (Apple Live Photo pairing)
 // ---------------------------------------------------------------------------
 
+/// Rank a MOV against an image stem: base name first, then the `_HEVC` variant.
+pub(crate) fn live_photo_video_stem_rank(image: &Path, video: &Path) -> Option<u8> {
+    if !video.extension()?.eq_ignore_ascii_case("mov") {
+        return None;
+    }
+    let image_stem = image.file_stem()?.to_str()?.to_ascii_lowercase();
+    let video_stem = video.file_stem()?.to_str()?.to_ascii_lowercase();
+    if image_stem == video_stem {
+        Some(0)
+    } else if video_stem.strip_suffix("_hevc") == Some(image_stem.as_str()) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
 /// Read the XMP area of a filename-matched image candidate. Apple Photos can
 /// place HEIF XMP metadata beyond the small header used for regular EXIF work.
 pub(crate) fn scan_apple_content_identifiers(file_path: &str) -> Vec<String> {
+    if !crate::t_utils::content_readable(file_path) {
+        return Vec::new();
+    }
     let Ok(mut file) = fs::File::open(file_path) else {
         return Vec::new();
     };
@@ -637,10 +722,7 @@ pub(crate) fn apple_content_identifier_from_bytes(buf: &[u8]) -> Option<String> 
 pub(crate) fn apple_content_identifiers_from_bytes(buf: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(&buf);
     let mut identifiers = Vec::new();
-    for marker in [
-        "com.apple.quicktime.content.identifier",
-        "ContentIdentifier",
-    ] {
+    for marker in super::schema::APPLE_CONTENT_IDENTIFIER_MARKERS {
         if let Some(identifier) = identifier_after_marker(&text, marker) {
             identifiers.push(identifier);
         }
@@ -699,4 +781,40 @@ pub(crate) fn looks_like_content_identifier(value: &str) -> bool {
         && value
             .chars()
             .all(|ch| ch.is_ascii_hexdigit() || ch == '-' || ch == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn indexed_aae_lookup_matches_both_conventions_and_records_new_imports() {
+        let directory =
+            std::env::temp_dir().join(format!("lap-aae-cache-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&directory).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(directory.clone());
+        for name in ["IMG.AAE", "IMG.HEIC.AAE", "OTHER.AAE"] {
+            fs::write(directory.join(name), b"aae").unwrap();
+        }
+        let mut cache = ImportAaeCache::default();
+        let photo = directory.join("IMG.HEIC");
+        let mut expected = apple_aae_sidecar_paths(photo.to_str().unwrap());
+        expected.sort();
+        assert_eq!(cache.paths(&photo), expected);
+        assert_eq!(
+            cache.paths(&directory.join("UNKNOWN.JPG")),
+            Vec::<PathBuf>::new()
+        );
+        let imported = directory.join("NEW.AAE");
+        fs::write(&imported, b"aae").unwrap();
+        cache.record(&[imported.clone(), imported.clone()]);
+        assert_eq!(cache.paths(&directory.join("NEW.JPG")), vec![imported]);
+        assert_eq!(cache.0.len(), 1);
+    }
 }

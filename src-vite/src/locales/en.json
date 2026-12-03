@@ -37,14 +37,14 @@
     "drop_action": "Add",
     "drop_title_hint": "Drop to add",
     "empty_drop_hint": "Drag items onto the collection above to add them.",
-    "added_toast": "{count} file(s) added to collection",
-    "add_failed_toast": "Could not add files to {count} collection(s)",
-    "already_exists_toast": "{count} file(s) already in collection",
+    "added_toast": "{count} item(s) added to collection",
+    "add_failed_toast": "Could not add items to {count} collection(s)",
+    "already_exists_toast": "{count} item(s) already in collection",
     "clear": "Empty Collection",
     "clear_confirm_title": "Clear collection",
     "clear_confirm_message": "Remove all files from \"{name}\"? Files themselves will not be deleted.",
     "clear_confirm_ok": "Clear",
-    "removed_toast": "{count} file(s) removed from collection"
+    "removed_toast": "{count} item(s) removed from collection"
   },
   "library": {
     "all_files": "All files",
@@ -54,6 +54,12 @@
     "database_corrupted_hint": "Please try switching to another library."
   },
   "album": {
+    "drop": {
+      "add": "Drag a folder to add",
+      "separate": "Drag files and folders separately.",
+      "confirm_folder": "Select folder: {name}",
+      "folders_only": "Please drop a folder."
+    },
     "album_list": "Albums",
     "search_folders": "Search folders",
     "favorite_folders_only": "Favorite folders only",
@@ -78,7 +84,7 @@
       "name": "Name",
       "description": "Description",
       "description_placeholder": "Enter album description",
-      "images": "Photos",
+      "images": "Images",
       "videos": "Videos",
       "section_general": "General",
       "section_scan": "Scan Status",
@@ -103,7 +109,6 @@
       "last_scan_time": "Last scanned",
       "tab_general": "General",
       "file_types": "Exclude file types",
-      "photos": "Photos",
       "raw": "RAW",
       "file_types_required": "Keep at least one file type included.",
       "pixel_filter": "Exclude small images",
@@ -142,6 +147,9 @@
       "add_rule": "Add rule",
       "rules_count": "{count}/{max} rules",
       "remove_rule": "Remove rule",
+      "search_options": "Filter…",
+      "no_matches": "No matches",
+      "select_value": "Select…",
       "group": "Group",
       "sort": "Sort",
       "order": "Order",
@@ -150,6 +158,7 @@
       "validation_name": "Enter a smart album name.",
       "validation_rule": "Add at least one complete rule.",
       "fields": {
+        "folder_name": "Folder name",
         "name": "File name",
         "file_type": "File type",
         "media_subtype": "Media subtype",
@@ -225,6 +234,10 @@
     }
   },
   "offline": {
+    "badge": "Offline",
+    "download_to_open": "Download this photo in your cloud storage app before opening it.",
+    "cloud_only": "Available online only",
+    "cloud_only_pending": "Available online only — information incomplete",
     "original_unavailable": "Original file is unavailable",
     "requires_original": "Requires the original file. Reconnect the storage device to use this action."
   },
@@ -238,10 +251,11 @@
     "copy_failed": "Could not import this file."
   },
   "import_organize": {
+    "title": "Import folder",
     "section_folders": "Select folder",
     "section_status": "Import status",
     "to_import": "To import",
-    "files_progress": "{processed} / {total} files ({size})",
+    "files_progress": "{processed} / {total} items ({size})",
     "source": "Source",
     "source_placeholder": "Select a source folder",
     "destination": "Destination",
@@ -249,10 +263,10 @@
     "layout_day": "By day — YYYY/YYYY-MM-DD",
     "layout_month": "By month — YYYY/YYYY-MM",
     "layout_year": "By year — YYYY",
-    "layout_none": "One folder",
+    "layout_structure": "Keep folder structure",
     "import": "Import",
     "preparing": "Preparing import",
-    "importing": "Importing files",
+    "importing": "Importing items",
     "complete": "Import complete",
     "cancelled": "Import cancelled",
     "continue": "Continue",
@@ -275,7 +289,7 @@
   "search": {
     "title": "Search",
     "similar_images": "Related photos",
-    "image_search_placeholder": "Search images, filenames, or comments",
+    "image_search_placeholder": "Search your library",
     "matches": "Matches",
     "unknown_location": "Unknown location",
     "unknown_camera": "Unknown camera",
@@ -325,11 +339,11 @@
     "folders": "Favorite folders"
   },
   "rating": {
+    "mixed": "Mixed",
     "title": "Ratings",
     "unrated": "Unrated",
     "all_rated": "All rated",
     "rated": "Rated",
-    "mixed": "Various",
     "clear_rating": "Clear rating",
     "five_stars": "5 stars",
     "four_stars": "4 stars",
@@ -344,6 +358,8 @@
     "unreviewed": "Unreviewed"
   },
   "tag": {
+    "no_selected_tags": "No selected tags",
+    "show_selected_only": "Show selected tags only",
     "title": "Tags",
     "delete_tag": "Delete tag",
     "edit_tag": "Edit tags",
@@ -352,7 +368,14 @@
     "not_found": "No tags found",
     "name_exists": "A tag with this name already exists",
     "name_save_failed": "Could not save tag name",
-    "load_failed": "Failed to load tag states. Close this dialog and try again."
+    "move_failed": "Could not move tag",
+    "delete_failed": "Could not delete tag",
+    "load_failed": "Failed to load tag states. Close this dialog and try again.",
+    "root": "Root level",
+    "add_child": "New child tag",
+    "invalid_name": "Tag names cannot contain , ; or {'|'}.",
+    "invalid_move": "A tag cannot be moved into its own subtree.",
+    "delete_tree": "This tag and its subtags will be deleted. Images will be kept."
   },
   "subject": {
     "title": "Subjects",
@@ -434,11 +457,9 @@
       "placeholder": "Search file name"
     },
     "filter": {
-      "select_mode": "Multi-select",
-      "select_files": "Select files",
-      "show_selection_panel": "Open multi-select panel",
-      "hide_selection_panel": "Hide multi-select panel",
-      "exit_select_mode": "Exit multi-select",
+      "favorites_only": "Favorites only",
+      "show_selection_panel": "Open selection panel",
+      "exit_selection_mode": "Exit selection mode",
       "select_count": "{count} selected",
       "group_type_options": [
         "None",
@@ -461,7 +482,8 @@
         "Size",
         "Dimension",
         "Duration",
-        "Random"
+        "Random",
+        "Added"
       ],
       "similarity": "Similarity",
       "sort_order_options": [
@@ -470,8 +492,8 @@
       ],
       "file_type_options": [
         "All",
-        "Photos",
-        "RAW Files",
+        "Images",
+        "RAW only",
         "Videos"
       ],
       "file_type_other": "Other"
@@ -479,9 +501,7 @@
     "tooltip": {
       "restore": "Restore",
       "refresh": "Refresh",
-      "show_info": "Show info",
-      "hide_info": "Hide info",
-      "open_dedup": "Find Duplicates & Similar",
+      "info": "Info",
       "clear_history": "Clear search history",
       "index_faces": "Index faces",
       "sort": "Sort",
@@ -501,14 +521,13 @@
       "Adjust"
     ],
     "empty_title": "This list is empty",
-    "empty_desc": "Add files or update the current filter to show items here.",
-    "select_hint": "No files selected",
+    "empty_desc": "Add items or update the current filter to show them here.",
+    "select_hint": "No items selected",
     "deselect": "Deselect",
-    "select_mode_entered": "Multi-select mode is on",
-    "selection_load_failed": "Could not load all files for selection. Try again.",
+    "selection_load_failed": "Could not load all items for selection. Try again.",
     "large_batch": {
       "title": "Confirm bulk operation",
-      "content": "This operation will process {count} files and may take some time. Continue?",
+      "content": "This operation will process {count} items and may take some time. Continue?",
       "ok": "Continue"
     },
     "drag_action": {
@@ -516,8 +535,8 @@
       "move": "Move"
     },
     "edit_disabled": "Select a single photo to edit",
-    "type_image": "Photo",
-    "type_images": "Photos",
+    "type_image": "Image",
+    "type_images": "Images",
     "type_video": "Video",
     "type_videos": "Videos",
     "select_title": "Selection",
@@ -529,38 +548,63 @@
     "more_actions": "More actions",
     "tag_all": "Tag",
     "dedup": {
+      "keep_rules": {
+        "title": "Keep rules",
+        "priority_order": "Priority order",
+        "folders": "Preferred folders",
+        "subfolders": "Includes subfolders. Higher in the list wins",
+        "folders_skipped": "None set, skipped",
+        "add_folder": "Add folder",
+        "folder_already_added": "Already added",
+        "format": "Preferred format",
+        "similar_only": "Similar only",
+        "raw_first": "RAW first",
+        "jpeg_heic_first": "JPEG / HEIC first",
+        "size": "Preferred size",
+        "largest_dimensions": "Highest resolution",
+        "smallest_dimensions": "Lowest resolution",
+        "largest_file_size": "Largest file size",
+        "smallest_file_size": "Smallest file size",
+        "ignore": "Ignore",
+        "time": "Preferred date",
+        "created_earliest": "Created earliest",
+        "created_latest": "Created latest",
+        "modified_earliest": "Modified earliest",
+        "modified_latest": "Modified latest"
+      },
       "title": "Duplicates",
       "tabs": {
         "exact": "Duplicates",
-        "similar": "Similar Photos"
+        "similar": "Similar Images"
       },
       "scanning": "Scanning duplicates...",
       "error_title": "Unable to scan duplicates",
-      "error_desc": "The scan could not be completed. Try again after updating the file list.",
+      "error_desc": "The scan could not be completed. Try again after updating the file list",
       "empty_title": "No duplicates found",
-      "empty_desc": "Try adding more files or updating the current filter range.",
-      "similar_title": "Similar photos are coming next",
-      "similar_desc": "This tab will be used for visually similar photos after the exact-duplicate workflow is expanded.",
+      "empty_desc": "Try adding more files or updating the current filter range",
+      "similar_title": "Similar images are coming next",
+      "similar_desc": "This tab will be used for visually similar images after the exact-duplicate workflow is expanded",
       "similar": {
-        "description": "Find visually similar photos in the current view.",
-        "analyze": "Analyze {count} photos",
-        "large_scan_confirm": "Analyze {count} photos to find visually similar ones? This may take several minutes.",
+        "analyze_images": "Analyze similar images",
+        "analyze": "Analyze",
+        "no_eligible_photos": "No images to analyze",
+        "large_scan_confirm": "Analyze {count} images to find visually similar ones? This may take several minutes",
         "cancel": "Cancel",
         "preparing": "Preparing current results",
         "finding_matches": "Finding nearest matches",
         "building_sets": "Building similar sets",
-        "analyzing": "Analyzing similar photos",
+        "analyzing": "Analyzing similar images",
         "groups_title": "Similar Sets",
         "results": "Results",
         "groups_count": "{count} similar sets",
         "load_more": "Load more",
-        "error_title": "Unable to load similar photos",
-        "empty_title": "No similar photos found",
-        "analyze_confirm": "Analyze",
+        "error_title": "Unable to load similar images",
+        "empty_title": "No similar images found",
         "reanalyze": "Reanalyze"
       },
       "reclaimable_size": "Reclaimable",
       "groups_title": "Duplicate Sets",
+      "skipped_cloud_only": "{count} online-only files skipped",
       "actions_title": "Actions",
       "compare": "Compare",
       "rescan": "Rescan",
@@ -573,12 +617,13 @@
       "keep_label": "Keep",
       "unkeep_label": "Unkeep",
       "delete_selected": "Delete Selected",
+      "trash_all": "Move all to trash",
       "delete_all": "Delete all",
       "move_selected_to_trash": "Move to trash ({count} selected · {size})",
-      "no_removable_files": "No removable files to move to Trash",
+      "no_removable_files": "No removable items to move to trash",
       "set_keep": "Keep",
       "removable_copies_summary": "{count} removable copies · {size}",
-      "similar_photos_summary": "{count} similar photos · {size}"
+      "similar_items_summary": "{count} similar items · {size}"
     }
   },
   "tooltip": {
@@ -627,9 +672,9 @@
       "success": "Desktop wallpaper updated",
       "failed": "Failed to set desktop wallpaper"
     },
-    "refresh_subfolders": {
-      "success": "Subfolders refreshed",
-      "failed": "Failed to refresh subfolders"
+    "refresh_folders": {
+      "success": "Folders refreshed",
+      "failed": "Failed to refresh folders"
     },
     "copy_image": {
       "success": "{count} file(s) copied to clipboard",
@@ -662,7 +707,14 @@
     "album_nested": "This folder overlaps another album"
   },
   "statusbar": {
-    "files_summary": "{count} files ({size})"
+    "name_and_size": "File name (size)",
+    "color_info": "Color information",
+    "customize": "Customize Status Bar…",
+    "customize_title": "Customize Status Bar",
+    "restore_defaults": "Restore Defaults",
+    "selection_summary": "{count} selected ({size})",
+    "files_summary": "{count} files ({size})",
+    "items_summary": "{count} items ({size})"
   },
   "menu": {
     "select": {
@@ -685,6 +737,7 @@
     "album": {
       "add": "New album",
       "edit": "Edit album...",
+      "import_folder": "Import folder…",
       "scan": "Scan album",
       "reorder": "Reorder",
       "pause_scan": "Pause scanning",
@@ -692,7 +745,7 @@
       "exclude_from_search": "Exclude from search",
       "remove": "Remove",
       "delete_folder": "Delete folder",
-      "refresh_subfolders": "Refresh subfolders"
+      "refresh_folders": "Refresh folders"
     },
     "file": {
       "new_folder": "New folder",
@@ -703,7 +756,7 @@
       "open_image_in_app": "Open photo in {app}...",
       "open_video_in_app": "Open video in {app}...",
       "open_selected_images_in_app": "Open photos in {app}...",
-      "compare_selected_images": "Compare",
+      "compare_selected_images": "Compare...",
       "open_selected_videos_in_app": "Open videos in {app}...",
       "open_in_app": "Open in external app...",
       "manage_app": "Manage apps...",
@@ -713,7 +766,7 @@
       "face_lock": "Lock this face",
       "face_unlock": "Unlock this face",
       "print": "Print...",
-      "rename": "Rename",
+      "rename": "Rename...",
       "move_to": "Move to...",
       "copy_to": "Copy to...",
       "move_copy": "Move / Copy",
@@ -731,7 +784,11 @@
       "set_desktop_wallpaper": "Set as desktop wallpaper",
       "show_info": "Show info",
       "remove_from_collection": "Remove from Collection",
-      "create_montage": "Create collage"
+      "create_montage": "Create collage...",
+      "save_xmp": "Save Metadata to XMP",
+      "xmp_save_success": "Saved XMP metadata for {count} file(s)",
+      "xmp_save_failed": "Failed to save XMP for {count} file(s)",
+      "comment": "Description…"
     },
     "calendar": {
       "monthly": "Monthly",
@@ -773,27 +830,15 @@
     "tag": {
       "rename": "Rename",
       "delete": "Delete",
-      "new_group": "New group",
-      "edit_group": "Edit group",
-      "delete_group": "Delete group",
-      "search": "Search tags or groups",
-      "clear_search": "Clear search",
-      "active_tag": "Selected tag in this group",
-      "name": "Name",
-      "locate": "Locate tag",
-      "empty": "No tags yet",
-      "move_to": "Move to group",
-      "delete_message": "Delete “{name}”? Its tags will move to Default. Tags on files will be kept.",
-      "exists_in": "This tag already exists in “{group}”.",
-      "name_exists": "A group with this name already exists.",
-      "new_tag_group": "Group for new tag"
+      "search": "Search tags",
+      "clear_search": "Clear search"
     },
     "meta": {
       "favorite": "Favorite",
       "unfavorite": "Unfavorite",
       "tag": "Tags...",
       "collection": "Collections...",
-      "comment": "Comments...",
+      "comment": "Description…",
       "rotate": "Rotate view"
     },
     "sort": {
@@ -852,6 +897,7 @@
       "ok": "Re-cluster"
     },
     "ok": "OK",
+    "save": "Save",
     "discard": "Discard",
     "reset": "Reset",
     "cancel": "Cancel",
@@ -898,7 +944,6 @@
       "hide": "Hide",
       "hidden": "Hidden",
       "remove": "Remove",
-      "reorder": "Reorder",
       "rename": "Rename",
       "switch_to": "Switch to",
       "add_new": "New library",
@@ -911,8 +956,6 @@
       "library_file_path": "Library file path",
       "library_file_size": "Library file size",
       "created_at": "Created at",
-      "clean_cache": "Clean Unused Cache",
-      "cache_cleaned": "Cleaned {count} thumbnails, freed {size}.",
       "cache_size": "thumbnail cache {size}"
     },
     "remove_library": {
@@ -980,41 +1023,73 @@
       "ok": "Rename",
       "error": "Failed to rename file."
     },
+    "batch_rename": {
+      "title": "Batch Rename",
+      "name": "Name",
+      "placeholder": "New name",
+      "start": "Start at",
+      "digits": "Digits",
+      "no_padding": "No padding",
+      "preview": "Preview",
+      "count": "{count} items",
+      "before": "Current name",
+      "after": "New name",
+      "preview_limit": "Showing the first 100 items. All selected items will be renamed.",
+      "invalid": "Enter a name and a positive integer start number.",
+      "success": "Renamed {count} items."
+    },
+    "file_delete": {
+      "permanent_summary": "1 file will be permanently deleted. | {count} files will be permanently deleted.",
+      "trash_summary": "1 file will be moved to trash. | {count} files will be moved to trash.",
+      "title": "Delete {count} file permanently? | Delete {count} files permanently?",
+      "confirm": "Delete {count} file | Delete {count} files",
+      "irreversible": "This can’t be undone.",
+      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full.",
+      "trash_unavailable": "These files couldn’t be moved to trash. Trash may be unavailable on this drive."
+    },
+    "raw_pair_delete": {
+      "scope": "RAW pair files to delete",
+      "both": "Both files",
+      "raw": "RAW only",
+      "companion": "JPEG / HEIC only",
+      "format": "{format} only",
+      "failed": "One deletion failed. | {count} deletions failed."
+    },
+    "folder_delete_contents": "This includes all files and subfolders.",
     "move_to_trash": {
       "title": "Move to trash",
       "file_content": "The file '{file}' will be trashed.",
-      "files_content": "{count} selected files will be trashed.",
-      "removable_files_content": "All {count} removable files will be trashed.",
-      "raw_jpeg_companions_content": "{count} RAW+JPEG companion file(s) will also be deleted.",
+      "files_content": "{count} selected items will be trashed.",
+      "removable_files_content": "All {count} removable items will be trashed.",
       "folder_content": "The folder '{folder}' will be trashed.",
       "ok": "Trash",
       "file_success": "The file '{file}' has been trashed.",
-      "files_success": "{count} selected files have been trashed.",
+      "files_success": "{count} selected items have been trashed.",
       "folder_success": "The folder '{folder}' has been trashed.",
       "file_error": "Failed to move the file to trash.",
-      "files_error": "Failed to move selected files to trash.",
+      "files_error": "Failed to move selected items to trash.",
       "folder_error": "Failed to move the folder to trash."
     },
     "permanent_delete": {
       "title": "Delete permanently",
       "file_content": "The file '{file}' will be permanently deleted.",
-      "files_content": "{count} selected files will be permanently deleted.",
-      "removable_files_content": "All {count} removable files will be permanently deleted.",
+      "files_content": "{count} selected items will be permanently deleted.",
+      "removable_files_content": "All {count} removable items will be permanently deleted.",
       "folder_content": "The folder '{folder}' will be permanently deleted.",
-      "checkbox": "Delete permanently (cannot be undone)",
       "ok": "Delete",
       "file_success": "The file '{file}' has been permanently deleted.",
-      "files_success": "{count} selected files have been permanently deleted.",
+      "files_success": "{count} selected items have been permanently deleted.",
       "folder_success": "The folder '{folder}' has been permanently deleted.",
       "file_error": "Failed to permanently delete the file.",
-      "files_error": "Failed to permanently delete selected files.",
+      "files_error": "Failed to permanently delete selected items.",
       "folder_error": "Failed to permanently delete the folder."
     },
     "trash_failed": {
       "title": "Trash failed",
       "file_content": "The file '{file}' could not be moved to trash.\n\nDo you want to permanently delete it instead?",
-      "files_content": "{count} selected files could not be moved to trash.\n\nDo you want to permanently delete them instead?",
-      "folder_content": "The folder '{folder}' could not be moved to trash.\n\nDo you want to permanently delete it instead?",
+      "files_content": "{count} selected items could not be moved to trash.\n\nDo you want to permanently delete them instead?",
+      "folder_content": "The folder '{folder}' could not be moved to trash.\n\nDo you want to permanently delete it instead?\n\nThis cannot be undone through the system trash.",
+      "folder_partial_warning": "The previous attempt may have moved some contents to trash.",
       "ok": "Delete permanently"
     },
     "open_external_many": {
@@ -1028,15 +1103,15 @@
       "error": "Failed to create tag."
     },
     "delete_tag": {
-      "title": "Delete tag",
+      "title": "Delete “{tag}”?",
       "content": "The tag '{tag}' will be deleted.",
       "ok": "Delete",
       "success": "The tag '{tag}' has been deleted.",
       "error": "Failed to delete tag."
     },
     "edit_comment": {
-      "title": "Edit comment",
-      "placeholder": "Enter comment",
+      "title": "Edit description",
+      "placeholder": "Enter description",
       "ok": "Save"
     },
     "select_folder": {
@@ -1046,6 +1121,8 @@
       "error": "Failed to select file."
     },
     "file_refresh": {
+      "metadata_failed": "Metadata import failed: {count}",
+      "skipped": "Skipped: {count}",
       "status": "Refresh status",
       "running": "Refreshing…",
       "cancelling": "Cancelling…",
@@ -1184,9 +1261,32 @@
     }
   },
   "file_info": {
+    "metadata_placeholders": {
+      "e_title": "Short title",
+      "e_headline": "Headline for publication",
+      "comments": "Describe the content or add context",
+      "e_artist": "Name",
+      "e_artist_hint": "One per line",
+      "e_copyright": "© {year} Name"
+    },
+    "edit_metadata_no_fields": "Select at least one Organization field in Customize Fields before editing metadata.",
+    "edit_metadata": "Edit metadata",
+    "metadata_save_failed": "Could not save metadata",
+    "paths_copied": "{count} file path(s) copied to clipboard",
+    "copy_path": "Copy file path",
+    "copy_path_failed": "Failed to copy file path",
+    "video_only": "(video only)",
+    "field_preset": "Visible fields",
+    "fields_default": "Default",
+    "fields_all": "Show all",
+    "fields_custom": "Custom",
+
+    "hide_empty_fields": "Automatically hide empty fields",
+    "customize_fields": "Customize fields",
     "title": "Information",
     "preview": "Preview",
     "thumbnail": "Thumbnail",
+    "change_thumbnail": "Change thumbnail",
     "histogram": "Histogram",
     "preview_size": "Thumbnail size",
     "general": "General",
@@ -1202,6 +1302,7 @@
     "dimension": "Dimension",
     "size": "Size",
     "duration": "Duration",
+    "unknown_duration": "Unknown",
     "created_at": "Created at",
     "modified_at": "Modified at",
     "last_scan_time": "Last scanned",
@@ -1232,8 +1333,40 @@
     "gps_altitude": "Altitude",
     "geo_location": "Location",
     "tags": "Tags",
-    "comment": "Comment",
-    "capture_settings": "Capture settings"
+    "comment": "Description",
+    "capture_settings": "Exposure",
+    "organization": "Organization",
+    "file": "File",
+    "capture": "Capture",
+    "source_metadata": "Other Details",
+    "source_description": "Original description",
+    "coordinates": "Coordinates",
+    "detail_fields": {
+      "title": "Title",
+      "headline": "Headline",
+      "creator": "Creator",
+      "copyright": "Copyright",
+      "credit": "Credit",
+      "source": "Source",
+      "usageTerms": "Usage terms",
+      "rightsUrl": "Copyright URL",
+      "software": "Software",
+      "flash": "Flash",
+      "whiteBalance": "White balance",
+      "exposureMode": "Exposure mode",
+      "exposureProgram": "Exposure program",
+      "meteringMode": "Metering",
+      "focalLength35mm": "35mm equivalent",
+      "timeZone": "Capture time zone",
+      "direction": "Direction",
+      "directionRef": "North reference",
+      "iccProfile": "ICC profile",
+      "colorSpace": "Color space",
+      "bitDepth": "Bit depth"
+    },
+    "metadata_details_retry": "Could not read metadata. Click to retry.",
+    "true_north": "True north",
+    "magnetic_north": "Magnetic north"
   },
   "map": {
     "show_map": "Show map",
@@ -1269,8 +1402,10 @@
     "title": "Image viewer",
     "loading": "Loading...",
     "loading_original": "Loading original photo...",
+    "media_server_unavailable": "Original photos and videos could not be loaded. Restart Lap to try again.",
     "failed": "Failed to load photo. The file is missing or corrupted.",
     "raw_render_unavailable": "Can't render this RAW; showing embedded preview.",
+    "af_unavailable": "No supported AF data for this image",
     "toolbar": {
       "prev": "Previous",
       "next": "Next",
@@ -1280,6 +1415,7 @@
       "zoom_out": "Zoom out",
       "zoom_fit": "Fit to window",
       "zoom_actual": "Actual size",
+      "af_area": "Show AF areas",
       "fullscreen": "Fullscreen",
       "exit_fullscreen": "Exit fullscreen",
       "pin": "Pin toolbar",
@@ -1294,6 +1430,7 @@
     "loading_compatible": "Preparing compatible playback...",
     "failed": "Video could not be played",
     "errors": {
+      "playback_failed": "Playback failed",
       "aborted": "Video loading was canceled",
       "network": "Network error while loading video",
       "decode": "Video decoding error",
@@ -1317,7 +1454,8 @@
       "appearance": "Color mode",
       "appearance_options": [
         "Light",
-        "Dark"
+        "Dark",
+        "Follow system"
       ],
       "theme": "Theme",
       "theme_options_light": [
@@ -1385,18 +1523,20 @@
       "pair_jpeg": "JPEG / HEIC",
       "rawPreviewSource": "Default preview source",
       "preview_source_hint": "Falls back to the other source if unavailable",
-      "rawRenderBrightness": "Rendering brightness",
-      "option_embedded": "Embedded first",
-      "option_rendered": "Render RAW first",
-      "option_original": "Original exposure",
-      "option_brightened": "Brightened",
-      "brightness_hint": "Applies only to RAW rendering",
-      "switch_to": "Switch to {source}",
+      "option_embedded": "Embedded Preview",
+      "option_rendered": "Render RAW",
+      "option_brightened": "Auto Brighten",
       "show_pair": "Show paired {format}",
-      "source_embedded": "Embedded",
-      "source_rendered": "Rendered",
-      "source_brightened": "Brightened",
+      "source_embedded": "Embedded Preview",
+      "source_rendered": "Render RAW",
+      "source_brightened": "Auto Brighten",
       "preview_mode": "RAW preview mode"
+    },
+    "metadata": {
+      "title": "Metadata",
+      "section_import": "Import metadata",
+      "import": "From EXIF, IPTC and XMP",
+      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits."
     },
     "browse": {
       "section_album": "Album folder",
@@ -1455,7 +1595,7 @@
         "Location",
         "Camera",
         "Lens",
-        "Capture settings"
+        "Exposure"
       ],
       "show_thumbnail_badges": "Show thumbnail badges",
       "thumbnail_badge_options": [
@@ -1532,7 +1672,7 @@
     },
     "image_search": {
       "title": "Search",
-      "search_image": "Photo search",
+      "search_image": "Image search",
       "search_model": "Choose model",
       "default_model_hint": "The default model only supports English photo search",
       "multilingual_model_hint": "Search across 50+ languages",
@@ -1556,9 +1696,9 @@
       ]
     },
     "similar_photos": {
-      "title": "Similar photos",
+      "title": "Similar images",
       "grouping_strictness": "Grouping strictness",
-      "grouping_strictness_hint": "Controls how closely photos must match to appear in the same set",
+      "grouping_strictness_hint": "Controls how closely images must match to appear in the same set",
       "grouping_strictness_options": [
         "Very strict",
         "Strict",
@@ -1589,18 +1729,21 @@
         "last_image": "Last",
         "page_up": "Page up",
         "page_down": "Page down",
-        "quick_preview": "Open quick preview",
+        "quick_preview": "Open quick preview / close image preview",
+        "toggle_playback": "Pause / resume video",
         "close_viewer": "Close viewer",
         "search_similar": "Find related photos",
         "show_info": "Show info",
         "zoom_in": "Zoom in",
         "zoom_out": "Zoom out",
         "zoom_fit": "Toggle actual size / fit to window",
+        "cycle_raw_preview": "Cycle RAW Preview Mode",
+        "toggle_af_areas": "Toggle AF areas",
         "cycle_background": "Cycle background",
-        "toggle_slideshow": "Play / pause slideshow",
         "open_new_window": "View in new window",
         "open_external_app": "Open in external app",
         "edit_image": "Edit",
+        "copy_file_path": "Copy file path",
         "copy_file": "Copy to clipboard",
         "paste_file": "Paste",
         "reveal_in_finder": "Reveal in Finder",
@@ -1616,20 +1759,25 @@
         "delete_permanently": "Delete permanently",
         "refresh_file_info": "Refresh file info",
         "print": "Print",
-        "toggle_favorite": "Toggle favorite",
-        "set_clear_rating": "Set / clear rating",
-        "mark_pick": "Mark as pick",
-        "mark_rejected": "Mark as rejected",
-        "mark_unreviewed": "Mark as unreviewed",
+        "toggle_favorite": "Favorite / Unfavorite",
+        "toggle_favorite_and_next": "Favorite / Unfavorite → Next",
+        "set_clear_rating": "Rating",
+        "set_clear_rating_and_next": "Rating → Next",
+        "mark_pick": "Culling · Pick",
+        "mark_pick_and_next": "Culling · Pick → Next",
+        "mark_rejected": "Culling · Reject",
+        "mark_rejected_and_next": "Culling · Reject → Next",
+        "mark_unreviewed": "Culling · Unreviewed",
+        "mark_unreviewed_and_next": "Culling · Unreviewed → Next",
         "clear_rating": "Clear rating",
         "rate_one": "Rate 1 star",
         "rate_two": "Rate 2 stars",
         "rate_three": "Rate 3 stars",
         "rate_four": "Rate 4 stars",
         "rate_five": "Rate 5 stars",
-        "edit_tags": "Edit tags",
-        "edit_collections": "Edit collections",
-        "edit_comment": "Edit comment",
+        "edit_tags": "Tags",
+        "edit_collections": "Collections",
+        "edit_comment": "Description",
         "rotate": "Rotate view (clockwise)",
         "rotate_counterclockwise": "Rotate view (counterclockwise)",
         "thumbnail_increase": "Increase thumbnail size",
@@ -1637,38 +1785,76 @@
       }
     },
     "advanced": {
+      "file_delete_section": "File deletion",
+      "file_delete_behavior": "When deleting files",
+      "file_delete_trash_hint": "Move a single file to trash without confirmation",
+      "file_delete_permanent_hint": "Always confirm before permanent deletion",
       "title": "Advanced",
-      "section_thumbnail_cache": "Thumbnail cache",
-      "thumbnail_quality": "Thumbnail quality",
-      "thumbnail_quality_hint": "Sets the resolution of generated thumbnails. Higher settings look sharper but take longer to generate and use more disk space",
-      "section_map": "Map",
-      "map_provider": "Map provider",
-      "map_provider_hint": "Choose the map service for Map view",
-      "map_provider_options": [
-        "Global (default)",
-        "China (Tianditu)"
-      ],
-      "tianditu_token": "Tianditu API token",
-      "tianditu_token_hint": "Required for Tianditu map tiles",
-      "tianditu_token_placeholder": "Paste your token",
-      "tianditu_token_status_saved": "Saved",
-      "tianditu_token_status_empty": "Not configured",
-      "thumbnail_quality_options": [
-        "Low (256 px)",
-        "Standard (512 px)",
-        "High (1024 px)"
-      ],
-      "section_external_apps": "External apps",
-      "manage_external_apps": "Manage external apps",
-      "external_image_editor": "Open photo in",
-      "external_video_app": "Open video in",
-      "external_app_not_selected": "No app selected",
-      "choose_app": "Choose",
-      "clear_app": "Clear",
-      "default_app": "Default",
-      "set_default_app": "Set default",
+      "external_app": {
+        "section_external_apps": "External apps",
+        "manage_external_apps": "Manage external apps",
+        "external_image_editor": "Open photo in",
+        "external_video_app": "Open video in",
+        "external_app_not_selected": "No app selected",
+        "choose_app": "Choose",
+        "clear_app": "Clear",
+        "default_app": "Default",
+        "set_default_app": "Set default"
+      },
       "section_diagnostics": "Diagnostics",
-      "debug_mode": "Debug mode"
+      "debug_mode": "Debug mode",
+      "map": {
+        "section_map": "Map",
+        "map_provider": "Map provider",
+        "map_provider_hint": "Choose the map service for Map view",
+        "map_provider_options": [
+          "Global (default)",
+          "China (Tianditu)"
+        ],
+        "tianditu_token": "Tianditu API token",
+        "tianditu_token_hint": "Required for Tianditu map tiles",
+        "tianditu_token_placeholder": "Paste your token",
+        "tianditu_token_status_saved": "Saved",
+        "tianditu_token_status_empty": "Not configured"
+      },
+      "thumbnail_cache": {
+        "cleanup": {
+          "title": "Clean unused cache",
+          "hint": "Clean unused thumbnails from listed libraries",
+          "button": "Clean",
+          "progress": "Processing {current} / {total} · {name}",
+          "freed": "Freed {size}.",
+          "empty": "No unused thumbnail cache to clean.",
+          "failed": "Could not clean these libraries:",
+          "list_error": "Could not load the library list."
+        },
+        "rolling_back": "Rolling back…",
+        "cancelled": "Cancelled. Original cache retained.",
+        "new_location": "New location: {path}",
+        "migrating": "Migrating thumbnails…",
+        "migration_hint": "All libraries’ thumbnails will be moved. The new location takes effect only after migration succeeds. Cancelling keeps the current cache location.",
+        "migration_progress": "Migration progress",
+        "ready": "Ready to migrate",
+        "start": "Start",
+        "cancelling": "Cancelling…",
+        "rebuild_message": "The previous thumbnail cache location is unavailable. Continue without moving its files? Thumbnails will be regenerated as needed at the new location. Your library data and original photos will not be changed. Files on the previous drive will be left untouched.",
+        "rebuild_confirm": "Continue and regenerate",
+        "section_thumbnail_cache": "Thumbnail cache",
+        "thumbnail_quality": "Change thumbnail resolution",
+        "thumbnail_quality_hint": "Higher settings look sharper but take longer to generate and use more disk space",
+        "thumbnail_quality_options": [
+          "Low (256 px)",
+          "Standard (512 px)",
+          "High (1024 px)"
+        ],
+        "unavailable": "Cache location unavailable. Reconnect the drive before using or moving this cache.",
+        "current_location": "Change cache location",
+        "counting": "Counting cache files…",
+        "finishing": "Finishing cache migration…",
+        "success": "Thumbnail cache location changed successfully",
+        "cleanup_warning": "The cache was moved, but some old files could not be removed:",
+        "busy": "Please wait for the thumbnail cache migration to finish."
+      }
     },
     "database": {
       "title": "Storage",
