@@ -70,7 +70,7 @@
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 left-[68px] right-0 z-10 h-10 flex items-center"
+            class="absolute top-0 left-17 right-0 z-10 h-10 flex items-center"
             data-tauri-drag-region
           >
             <ContextMenu :menuItems="getLibraryMenuItems">
@@ -166,9 +166,9 @@
     </div>
 
     <!-- logo -->
-    <div class="fixed bottom-2 left-6 text-[12px] text-base-content/30">
+    <!-- <div class="fixed bottom-2 left-6 text-xs text-base-content/30">
       <span>{{ appName }}</span>
-    </div>
+    </div> -->
 
     <!-- Manage Libraries Dialog -->
     <ManageLibraries
@@ -202,7 +202,6 @@ import { libraryDisplayName } from '@/common/displayNames';
 import Library from '@/components/Library.vue';
 import AlbumList from '@/components/AlbumList.vue';
 const SmartAlbumList = defineAsyncComponent(() => import('@/components/SmartAlbumList.vue'));
-const ImageSearch = defineAsyncComponent(() => import('@/components/ImageSearch.vue'));
 const Tag = defineAsyncComponent(() => import('@/components/Tag.vue'));
 const Calendar = defineAsyncComponent(() => import('@/components/Calendar.vue'));
 const Location = defineAsyncComponent(() => import('@/components/Location.vue'));
@@ -227,7 +226,7 @@ import {
   IconDot,
   IconPhotoAll,
   IconArrowDown,
-  IconCalendarDay,
+  IconCalendar,
   IconFolders,
   IconFolderCog
 } from '@/common/icons';
@@ -382,8 +381,7 @@ const buttons = computed(() =>  [
   { index: SIDEBAR.LIBRARY, icon: IconPhotoAll, component: Library, text: localeMsg.value.sidebar.library },
   { index: SIDEBAR.ALBUM, icon: IconFolders, component: AlbumList, text: localeMsg.value.sidebar.album, props: { selectionSource: 'album' } },
   { index: SIDEBAR.SMART_ALBUM, icon: IconFolderCog, component: SmartAlbumList, text: localeMsg.value.album.smart_album_list },
-  { index: SIDEBAR.SEARCH, icon: IconSearch, component: ImageSearch, text: localeMsg.value.sidebar.search },
-  { index: SIDEBAR.CALENDAR, icon: IconCalendarDay, component: Calendar, text: localeMsg.value.sidebar.calendar },
+  { index: SIDEBAR.CALENDAR, icon: IconCalendar, component: Calendar, text: localeMsg.value.sidebar.calendar },
   { index: SIDEBAR.TAG, icon: IconTag, component: Tag, text: localeMsg.value.sidebar.tag },
   { index: SIDEBAR.PERSON, icon: IconPerson, component: Person, text: localeMsg.value.sidebar.people, hidden: !config.settings.face.enabled },
   { index: SIDEBAR.LOCATION, icon: IconLocation, component: Location, text: localeMsg.value.sidebar.location },
@@ -484,6 +482,11 @@ watch(databaseCorrupted, corrupted => {
   if (corrupted) void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => finishStartup())));
 });
 
+// Migrate the removed Search destination, including asynchronously restored settings.
+watch(() => config.main.sidebarIndex, index => {
+  if (index === SIDEBAR.SEARCH) config.main.sidebarIndex = SIDEBAR.LIBRARY;
+}, { immediate: true, flush: 'sync' });
+
 onMounted(async () => {
   window.addEventListener('keydown', handleHomeKeyDown);
   unlistenOpenPreferences = await listen('app-open-preferences', () => {
@@ -582,12 +585,7 @@ function handleHomeKeyDown(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
     if (!libraryEmpty.value && !databaseCorrupted.value) {
-      if (config.main.sidebarIndex === SIDEBAR.SEARCH && showPanel.value) {
-        nextTick(() => (panelRef.value as any)?.focusSearchInput?.());
-      } else {
-        config.main.sidebarIndex = SIDEBAR.SEARCH;
-        showPanel.value = true;
-      }
+      window.dispatchEvent(new CustomEvent('focus-toolbar-search'));
     }
     return;
   }
@@ -606,7 +604,7 @@ const doSwitchLibrary = async (libraryId: string) => {
     isSwitchingLibrary.value = true;
     databaseCorrupted.value = null;
 
-    // Save current library state before switching (preserves the indexing queue)
+    // Save current library state before switching. Index progress is runtime-only.
     await libConfig.save();
 
     // Prevent auto-save during shutdown of the current library's background work.
@@ -719,6 +717,7 @@ const collectionTrayStyle = computed(() => {
 
 const showBottomCollectionTray = computed(() =>
   showPanel.value &&
+  config.libraryPanel.collections !== false &&
   !libraryEmpty.value
 );
 

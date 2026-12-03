@@ -3,20 +3,21 @@
     <Transition name="modal">
       <div v-if="visible" class="fixed inset-0 bg-black/30 z-600">
         <div
+          v-bind="$attrs"
           ref="modalDialogRef"
           role="dialog"
           aria-modal="true"
           :aria-label="title"
           tabindex="-1"
-          class="modal-dialog outline-none text-base-content/70 bg-base-200/80 backdrop-blur-md border border-base-content/30 rounded-box overflow-hidden flex flex-col"
-          :style="{ position: 'fixed', top: y + 'px', left: x + 'px', width: width + 'px', ...(height !== undefined && { height: height + 'px' }) }"
+          class="modal-dialog max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] outline-none text-sm text-base-content/70 bg-base-200/80 backdrop-blur-md border border-base-content/30 rounded-box overflow-hidden flex flex-col"
+          :style="{ position: 'fixed', top: y + 'px', left: x + 'px' }"
         >
         <!-- title bar -->
         <div
-          class="p-3 flex items-center justify-between select-none cursor-default shrink-0"
+          class="h-12 px-4 flex items-center justify-between select-none cursor-default shrink-0"
           @mousedown="dragStart"
         >
-          <span class="min-w-0 flex-1">{{ title }}</span>
+          <span class="min-w-0 flex-1 text-base">{{ title }}</span>
           <div v-if="$slots['title-actions']" class="mr-2 shrink-0" @mousedown.stop>
             <slot name="title-actions"></slot>
           </div>
@@ -30,7 +31,7 @@
         </div>
 
         <!-- dialog content -->
-        <div class="px-3 pb-3 flex-1 min-h-0 flex flex-col">
+        <div class="px-3 pb-3 flex-1 min-h-0 flex flex-col overflow-y-auto">
           <slot></slot>
         </div>
       </div>
@@ -44,19 +45,13 @@ import { ref, onMounted, onBeforeUnmount, onUnmounted, nextTick } from 'vue';
 import { IconClose } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
 
+defineOptions({ inheritAttrs: false });
+
 const props = defineProps({
   hideClose: Boolean,
   title: { 
     type: String, 
     required: true
-  },
-  width: {
-    type: Number,
-    default: 400
-  },
-  height: {
-    type: Number,
-    default: undefined // undefined means no height limit
   },
   // When provided, dialog position is persisted in localStorage under this key
   // and restored on next mount. Without it, dialog always centers on mount.
@@ -70,6 +65,12 @@ const emit = defineEmits(['cancel']);
 
 const modalDialogRef = ref<HTMLDivElement | null>(null);
 const visible = ref(false);
+let resizeObserver: ResizeObserver | null = null;
+let sizeAnimation: Animation | null = null;
+let lastDialogWidth = 0;
+let lastDialogHeight = 0;
+let sizeAnimationReady = false;
+let sizeAnimationReadyTimer: ReturnType<typeof setTimeout> | null = null;
 onMounted(() => { visible.value = true; });
 
 let previousFocus: HTMLElement | null = null;
@@ -194,6 +195,52 @@ const savePosition = () => {
   }
 };
 
+function observeDialogSize() {
+  const dialog = modalDialogRef.value;
+  if (!dialog) return;
+  lastDialogWidth = dialog.offsetWidth;
+  lastDialogHeight = dialog.offsetHeight;
+  sizeAnimationReady = false;
+  sizeAnimationReadyTimer = setTimeout(() => {
+    sizeAnimationReady = true;
+    sizeAnimationReadyTimer = null;
+  }, 500);
+  resizeObserver = new ResizeObserver(([entry]) => {
+    const target = entry.target as HTMLElement;
+    if (sizeAnimation) return;
+    const width = target.offsetWidth;
+    const height = target.offsetHeight;
+    if (!sizeAnimationReady) {
+      lastDialogWidth = width;
+      lastDialogHeight = height;
+      return;
+    }
+    if (!lastDialogWidth || !lastDialogHeight || (width === lastDialogWidth && height === lastDialogHeight)) return;
+    const fromWidth = lastDialogWidth;
+    const fromHeight = lastDialogHeight;
+    lastDialogWidth = width;
+    lastDialogHeight = height;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Keep the top-left anchor fixed: dialogs with tabs should not shift their
+    // header while the body grows or shrinks.
+    sizeAnimation = target.animate(
+      [
+        { width: `${fromWidth}px`, height: `${fromHeight}px` },
+        { width: `${width}px`, height: `${height}px` },
+      ],
+      { duration: 180, easing: 'ease-out' },
+    );
+    sizeAnimation.onfinish = () => {
+      sizeAnimation = null;
+      if (modalDialogRef.value) {
+        lastDialogWidth = modalDialogRef.value.offsetWidth;
+        lastDialogHeight = modalDialogRef.value.offsetHeight;
+      }
+    };
+  });
+  resizeObserver.observe(dialog);
+}
+
 onMounted(() => {
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   window.addEventListener('resize', handleViewportResize);
@@ -210,16 +257,14 @@ onMounted(() => {
       clampPosition();
     }
     positionReady = true;
-
-    // Content usually arrives after the first paint (lists load, text wraps), and the
-    // dialog grows downwards from a fixed `top`. Without this the bottom falls off the
-    // window - buttons and footers included - because it was centered while still small.
-    if (typeof ResizeObserver !== 'undefined' && modalDialogRef.value) {
+    // Keep dialogs centered as content loads, while animating later size changes.
+    if (typeof ResizeObserver !== 'undefined') {
       sizeObserver = new ResizeObserver(() => {
         if (keepCentered.value) centerDialog();
       });
-      sizeObserver.observe(modalDialogRef.value);
+      if (modalDialogRef.value) sizeObserver.observe(modalDialogRef.value);
     }
+    observeDialogSize();
   });
 });
 
@@ -227,6 +272,14 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleViewportResize);
   sizeObserver?.disconnect();
   sizeObserver = null;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (sizeAnimationReadyTimer) {
+    clearTimeout(sizeAnimationReadyTimer);
+    sizeAnimationReadyTimer = null;
+  }
+  sizeAnimation?.cancel();
+  sizeAnimation = null;
 
   // In case component is unmounted while dragging
   if (isDragging.value) {
@@ -274,13 +327,19 @@ const clickCancel = () => {
 </script>
 
 <style scoped>
+@layer components {
+  .modal-dialog {
+    width: 25rem;
+  }
+}
+
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity 0.2s ease-out;
 }
 .modal-enter-active .modal-dialog,
 .modal-leave-active .modal-dialog {
-  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+  transition: opacity 0.2s ease-out;
 }
 
 .modal-enter-from,
@@ -290,6 +349,5 @@ const clickCancel = () => {
 .modal-enter-from .modal-dialog,
 .modal-leave-to .modal-dialog {
   opacity: 0;
-  transform: translateY(4px);
 }
 </style>

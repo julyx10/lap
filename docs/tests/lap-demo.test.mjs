@@ -27,10 +27,56 @@ async function adapter(storage = new Map()) {
 }
 const ids = rows => Array.from(rows, p => p.id).sort((a, b) => a - b);
 
+test('browser filters restrict results without changing the unfiltered scope', async () => {
+  const a = await adapter();
+  const all = await a.invoke('get_query_file_ids', { params: { browserFilters: {} } });
+  const rated = await a.invoke('get_query_files', { params: { browserFilters: { rating: 4, ratingOp: 'gte' } } });
+  assert.equal(all.length, 20);
+  assert(rated.length > 0 && rated.length < all.length);
+  assert(rated.every(file => file.rating >= 4));
+  const favorites = await a.invoke('get_query_files', { params: { browserFilters: { favorite: 1 } } });
+  assert(favorites.length > 0 && favorites.every(file => file.is_favorite));
+  const untagged = await a.invoke('get_query_files', { params: { browserFilters: { tags: 0 } } });
+  assert(untagged.every(file => !file.has_tags));
+});
+
+test('sample semantic search respects explicit and empty scopes', async () => {
+  const a = await adapter();
+  const params = { searchText: 'landscape' };
+  const all = await a.invoke('search_similar_images', { params });
+  assert(all.length > 1);
+  const scopeFileIds = [all[0].id];
+  assert.deepEqual(ids(await a.invoke('search_similar_images', { params: { ...params, scopeFileIds } })), scopeFileIds);
+  assert.deepEqual(ids(await a.invoke('search_similar_images', { params: { ...params, scopeFileIds: [] } })), []);
+});
+
 test('actual adapter exposes twenty records and two duplicate groups', async () => {
   const a = await adapter();
   assert.equal(a.demoBackend.query().length, 20);
   assert.deepEqual(Array.from(a.demoBackend.groups(), g => Array.from(g.items, i => i.file_id)), [[8, 20], [11, 19]]);
+});
+test('recently added uses the last 30 days of insertion time and combines with other filters', async () => {
+  const a = await adapter();
+  const addedSince = Math.floor(Date.now() / 1000) - 30 * 86400;
+  const recent = a.demoBackend.query({ addedSince });
+  assert.deepEqual(ids(recent), [1, 2, 3, 4, 5, 6, 7, 8]);
+  const counts = await a.invoke('get_library_visible_counts');
+  assert.equal(counts.recentlyAdded, recent.length);
+  assert.deepEqual(
+    ids(a.demoBackend.query({ addedSince, isFavorite: true })),
+    ids(recent.filter((file) => file.is_favorite)),
+  );
+});
+test('library statistics separate original item sizes from thumbnail cache size', async () => {
+  const a = await adapter();
+  const info = await a.invoke('get_library_info', { id: 1 });
+  assert.equal(info.fileCount, 20);
+  assert.equal(
+    info.totalSize,
+    a.demoBackend.query().reduce((total, file) => total + file.size, 0),
+  );
+  assert.equal(info.thumbCacheSize, undefined);
+  assert.equal(await a.invoke('get_thumbnail_cache_size'), 20 * 128 * 1024);
 });
 test('actual batch metadata changes are visible to queries and survive reload', async () => {
   const storage = new Map(), a = await adapter(storage);

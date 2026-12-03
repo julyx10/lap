@@ -1,32 +1,34 @@
 <template>
-  <ModalDialog :title="$t('info_panel.dedup.keep_rules.title')" :width="520" position-key="dedup-keep-rules" @cancel="emit('cancel')">
+  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
     <div class="space-y-2 max-h-[65vh] overflow-y-auto select-none">
-      <section aria-labelledby="keep-rules-priority-heading" class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5 shadow-sm">
-        <h2 id="keep-rules-priority-heading" class="flex items-center font-bold uppercase text-[10px] tracking-widest text-base-content/30">{{ $t('info_panel.dedup.keep_rules.priority_order') }}</h2>
-        <div class="space-y-2 px-1">
-          <div class="min-w-0 flex items-start gap-1.5 text-sm leading-5">
-            <span class="shrink-0 text-base-content/30" aria-hidden="true">①</span>
-            <span class="min-w-0 flex flex-col gap-0.5">
-              <span>{{ $t('info_panel.dedup.keep_rules.folders') }}</span>
-              <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
-            </span>
-          </div>
-          <div class="rounded-box border border-base-content/10 text-sm">
-            <div class="relative flex shrink-0 items-center px-2 py-2 pr-9">
-              <span class="min-w-0 flex-1 truncate font-bold uppercase text-[10px] tracking-widest text-base-content/30">
-                {{ $t('msgbox.manage_libraries.current') }}<template v-if="folderPathsReady && preferredFolderIds.length"> ({{ preferredFolderIds.length.toLocaleString() }})</template>
+      <p class="ui-section-label mx-2">{{ $t('info_panel.dedup.keep_rules.description') }}</p>
+      <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="p-2 space-y-3">
+        <div class="space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 flex items-start gap-1.5 ui-section-label">
+              <span class="shrink-0" aria-hidden="true">①</span>
+              <span class="min-w-0 flex flex-col gap-0.5">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  {{ $t('info_panel.dedup.keep_rules.folders') }}
+                  <span class="rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50">
+                    {{ $t('msgbox.manage_libraries.current') }}
+                  </span>
+                </span>
+                <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
               </span>
-              <div class="absolute right-2 top-1/2 flex -translate-y-1/2">
-                <TButton
-                  :icon="IconAdd"
-                  buttonSize="small"
-                  :tooltip="$t('info_panel.dedup.keep_rules.add_folder')"
-                  :disabled="!folderPathsReady"
-                  @click="showFolderPicker = true"
-                />
-              </div>
             </div>
-            <div class="mx-1 mb-1 min-h-8 transform-gpu overflow-hidden rounded-box">
+            <PanelActionButton
+              class="shrink-0"
+              :icon="IconAdd"
+              :title="$t('info_panel.dedup.keep_rules.add_folder')"
+              :disabled="!folderPathsReady"
+              @click="showFolderPicker = true"
+            >
+              {{ $t('info_panel.dedup.keep_rules.add_folder') }}
+            </PanelActionButton>
+          </div>
+          <div class="ml-4 rounded-box bg-base-100/30 border border-base-content/10 text-sm">
+            <div class="m-1 min-h-8 transform-gpu overflow-hidden rounded-box">
               <VueDraggable
                 v-if="folderPathsReady && preferredFolderIds.length"
                 :key="libConfig._libraryId"
@@ -58,10 +60,13 @@
                     :class="selectedFolder !== folderId && folderActionVisibility"
                     aria-hidden="true"
                   />
-                  <IconFolder class="size-4 shrink-0" aria-hidden="true" />
-                  <span class="text-xs min-w-0 flex-1 truncate" :title="folderPaths.get(folderId)">
-                    {{ folderPaths.get(folderId) }}
-                  </span>
+                  <Breadcrumb
+                    class="min-w-0 flex-1"
+                    :icon="IconFolder"
+                    :items="folderBreadcrumbItems(folderId, folderPaths.get(folderId) || '')"
+                    size="small"
+                    disabled
+                  />
                   <TButton
                     class="shrink-0"
                     :class="selectedFolder !== folderId && folderActionVisibility"
@@ -78,12 +83,12 @@
             </div>
           </div>
         </div>
-        <label class="flex items-center justify-between gap-3 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
-          <span class="min-w-0 flex items-center gap-1.5 text-sm leading-5">
-            <span class="shrink-0 text-base-content/30" aria-hidden="true">②</span>
+        <label class="flex items-center justify-between gap-3">
+          <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
+            <span class="shrink-0" aria-hidden="true">②</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.format') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-[10px] font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferFormat" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -92,12 +97,12 @@
             <option value="jpegHeic">{{ $t('info_panel.dedup.keep_rules.jpeg_heic_first') }}</option>
           </select>
         </label>
-        <label class="flex items-center justify-between gap-3 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
-          <span class="min-w-0 flex items-center gap-1.5 text-sm leading-5">
-            <span class="shrink-0 text-base-content/30" aria-hidden="true">③</span>
+        <label class="flex items-center justify-between gap-3">
+          <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
+            <span class="shrink-0" aria-hidden="true">③</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-[10px] font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferredSize" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -108,9 +113,9 @@
             <option value="smallestFileSize">{{ $t('info_panel.dedup.keep_rules.smallest_file_size') }}</option>
           </select>
         </label>
-        <label class="flex items-center justify-between gap-3 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
-          <span class="min-w-0 flex items-center gap-1.5 text-sm leading-5">
-            <span class="shrink-0 text-base-content/30" aria-hidden="true">④</span>
+        <label class="flex items-center justify-between gap-3">
+          <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
+            <span class="shrink-0" aria-hidden="true">④</span>
             {{ $t('info_panel.dedup.keep_rules.time') }}
           </span>
           <select v-model="rules.preferredDate" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -121,9 +126,6 @@
           </select>
         </label>
       </section>
-    </div>
-    <div class="flex justify-end gap-2 pt-4 select-none">
-      <button class="t-button-primary" @click="emit('cancel')">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>
   <PreferredFolderDialog
@@ -136,11 +138,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { VueDraggable } from 'vue-draggable-plus';
-import { getAllAlbumFoldersIncludingExcluded } from '@/common/api';
+import { getAllAlbumFoldersIncludingExcluded, getAllAlbums } from '@/common/api';
+import { buildFolderBreadcrumbs } from '@/common/utils';
 import { config, libConfig } from '@/common/config';
 import { IconAdd, IconDragHandle, IconFolder, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
+import Breadcrumb from './Breadcrumb.vue';
 import ModalDialog from './ModalDialog.vue';
+import PanelActionButton from './PanelActionButton.vue';
 import PreferredFolderDialog from './PreferredFolderDialog.vue';
 import TButton from './TButton.vue';
 
@@ -150,6 +155,8 @@ const rules = computed(() => config.dedup.keepRules);
 const showFolderPicker = ref(false);
 const selectedFolder = ref<number | null>(null);
 const folderPaths = ref(new Map<number, string>());
+const folderRootPaths = ref(new Map<number, string>());
+const albumRootPaths = ref(new Map<number, string>());
 const folderPathsReady = ref(false);
 const folderPathsFailed = ref(false);
 const preferredFolderIds = computed<number[]>({
@@ -162,12 +169,19 @@ watch([() => libConfig._libraryId, () => libConfig._initialized], async ([librar
   selectedFolder.value = null;
   showFolderPicker.value = false;
   folderPaths.value.clear();
+  folderRootPaths.value.clear();
+  albumRootPaths.value.clear();
   folderPathsReady.value = false;
   folderPathsFailed.value = false;
   if (!libraryId || !initialized) return;
 
   const ids = new Set(preferredFolderIds.value);
   if (!ids.size) {
+    try {
+      await loadAlbumRoots();
+    } catch (error) {
+      console.error('Failed to resolve album roots:', error);
+    }
     folderPathsReady.value = true;
     return;
   }
@@ -175,10 +189,16 @@ watch([() => libConfig._libraryId, () => libConfig._initialized], async ([librar
   let active = true;
   onCleanup(() => { active = false; });
   try {
-    const folders: { id: number; path: string }[] = await getAllAlbumFoldersIncludingExcluded();
+    const [folders] = await Promise.all([
+      getAllAlbumFoldersIncludingExcluded(),
+      loadAlbumRoots(),
+    ]);
     if (!active || libraryId !== libConfig._libraryId) return;
     for (const folder of folders) {
-      if (ids.has(folder.id)) folderPaths.value.set(folder.id, folder.path);
+      if (ids.has(folder.id)) {
+        folderPaths.value.set(folder.id, folder.path);
+        folderRootPaths.value.set(folder.id, albumRootPaths.value.get(Number(folder.album_id)) || '');
+      }
     }
     const remainingIds = preferredFolderIds.value.filter(id => folderPaths.value.has(id));
     if (remainingIds.length !== preferredFolderIds.value.length) preferredFolderIds.value = remainingIds;
@@ -207,10 +227,28 @@ onBeforeUnmount(() => {
   uiStore.removeInputHandler('DedupSettings');
 });
 
-function addFolder(folder: { id: number; path: string }) {
+async function loadAlbumRoots() {
+  const albums = await getAllAlbums();
+  albumRootPaths.value = new Map<number, string>(albums
+    .map((album: any) => [Number(album.id), String(album.path || '')] as const)
+    .filter(([, path]) => Boolean(path)));
+}
+
+function addFolder(folder: { id: number; path: string; albumId?: number }) {
   folderPaths.value.set(folder.id, folder.path);
+  folderRootPaths.value.set(folder.id, albumRootPaths.value.get(Number(folder.albumId)) || '');
   if (!preferredFolderIds.value.includes(folder.id)) preferredFolderIds.value.push(folder.id);
   showFolderPicker.value = false;
+}
+
+function folderBreadcrumbItems(folderId: number, folderPath: string) {
+  const rootPath = folderRootPaths.value.get(folderId) || '';
+  if (rootPath) return buildFolderBreadcrumbs(folderPath, rootPath);
+  const parts = folderPath.replace(/\\/g, '/').split('/').filter(Boolean);
+  return parts.map((label, index) => ({
+    label,
+    path: `/${parts.slice(0, index + 1).join('/')}`,
+  }));
 }
 
 function removeFolder(index: number) {

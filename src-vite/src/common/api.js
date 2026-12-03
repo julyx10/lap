@@ -97,6 +97,10 @@ export async function resetDbStorageDir() {
   }
 }
 
+export function getThumbnailCacheSize() {
+  return invoke('get_thumbnail_cache_size');
+}
+
 export function getThumbnailCacheLocation() {
   return invoke('get_thumbnail_cache_location');
 }
@@ -582,16 +586,6 @@ export async function fetchFolder(path, isRecursive, sort = 0) {
   try {
     const folder = await invoke('fetch_folder', { path, isRecursive, sort });
     if(folder) {
-      // get root folder status
-      folder.is_favorite = await getFolderFavorite(folder.path);
-      folder.is_excluded_from_search = await getFolderSearchExcluded(folder.path);
-      // get folder children's favorite status
-      for (let i = 0; i < folder.children.length; i++) {
-        const child = folder.children[i];
-        child.is_favorite = await getFolderFavorite(child.path);
-        child.is_excluded_from_search = await getFolderSearchExcluded(child.path);
-      }
-      console.log('fetchFolder:', folder);
       return folder;
     };
   } catch (error) {
@@ -1590,9 +1584,10 @@ export async function setFolderSearchExcluded(albumId, folderPath, isExcluded) {
 
 // set file favorite
 export async function setFileFavorite(fileId, isFavorite) {
+  if (!Number.isInteger(fileId) || fileId <= 0) return null;
   try {
     const result = await invoke('set_file_favorite', { fileId, isFavorite });
-    if(result) {
+    if (typeof result === 'number' && result > 0) {
       return result;
     };
   } catch (error) {
@@ -1603,9 +1598,10 @@ export async function setFileFavorite(fileId, isFavorite) {
 
 // set file rating
 export async function setFileRating(fileId, rating) {
+  if (!Number.isInteger(fileId) || fileId <= 0) return null;
   try {
     const result = await invoke('set_file_rating', { fileId, rating });
-    if(result !== null && result !== undefined) {
+    if (typeof result === 'number' && result > 0) {
       return result;
     };
   } catch (error) {
@@ -1616,9 +1612,12 @@ export async function setFileRating(fileId, rating) {
 
 // set file culling status (0: unreviewed, 1: pick, 2: reject)
 export async function setFileCullingFlag(fileId, cullingFlag) {
+  if (!Number.isInteger(fileId) || fileId <= 0) {
+    return null;
+  }
   try {
     const result = await invoke('set_file_culling_flag', { fileId, cullingFlag });
-    if (result !== null && result !== undefined) {
+    if (typeof result === 'number' && result > 0) {
       return result;
     }
   } catch (error) {
@@ -1981,23 +1980,13 @@ export async function cancelIndexing(albumId) {
   }
 }
 
-export async function getIndexRecoveryInfo() {
+export async function getIndexRecoveryInfo(albumId) {
   try {
-    return await invoke('get_index_recovery_info');
+    return await invoke('get_index_recovery_info', { albumId });
   } catch (error) {
     console.error('getIndexRecoveryInfo error:', error);
   }
   return null;
-}
-
-export async function clearIndexRecoveryInfo() {
-  try {
-    await invoke('clear_index_recovery_info');
-    return true;
-  } catch (error) {
-    console.error('Failed to clear index recovery info:', error);
-  }
-  return false;
 }
 
 // listen index progress

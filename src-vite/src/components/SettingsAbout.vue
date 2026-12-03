@@ -8,38 +8,30 @@
       </div>
       <div class="flex flex-col text-left">
         <h3 class="text-xl">{{ packageInfo.name }}</h3>
-        <p class="mt-2 text-sm">{{ $t('settings.about.package.app_description') }}</p>
+        <p class="mt-2 ui-section-label">{{ $t('settings.about.package.app_description') }}</p>
       </div>
     </div>
 
     <!-- package info -->
-    <div class="w-full rounded-box border border-base-content/5 bg-base-300/30 p-4 shadow-sm">
-      <div class="space-y-3 text-left">
+    <div class="w-full px-1">
+      <div class="space-y-3 py-4 text-left border-t border-base-content/10 ">
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.version') }}
-          </div>
+          <div>{{ $t('settings.about.package.version') }}</div>
           <div>{{ displayVersion }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.build_time') }}
-          </div>
+          <div>{{ $t('settings.about.package.build_time') }}</div>
           <div>{{ buildTime }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-start gap-3 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.license') }}
-          </div>
+          <div>{{ $t('settings.about.package.license') }}</div>
           <div>{{ packageInfo.license }}</div>
         </div>
 
         <div class="grid grid-cols-[84px_1fr] items-center gap-1 text-sm">
-          <div class="text-base-content/30">
-            {{ $t('settings.about.package.link') }}
-          </div>
+          <div>{{ $t('settings.about.package.link') }}</div>
           <div class="flex flex-wrap items-center justify-start">
             <!-- <a
               :href="packageInfo.homepage"
@@ -79,11 +71,11 @@
     </div>
 
     <!-- updates -->
-    <div class="w-full rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5 shadow-sm">
-      <div class="flex items-center gap-2 text-base-content/30">
-        <span class="font-bold uppercase text-[10px] tracking-widest">{{ $t('settings.about.section_updates') }}</span>
+    <div class="w-full ui-section">
+      <div class="ui-section-header">
+        <span >{{ $t('settings.about.section_updates') }}</span>
       </div>
-      <div class="flex items-center justify-between gap-4 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
+      <div class="ui-section-row gap-4">
         <div class="min-w-0 flex-1 flex flex-col gap-0.5 text-sm leading-5">
           <div>{{ updateStatusText }}</div>
           <progress
@@ -102,7 +94,7 @@
           <span v-else>{{ updateButtonText }}</span>
         </button>
       </div>
-      <div class="flex items-center justify-between gap-4 px-1 rounded-box hover:bg-base-100/10 transition-colors duration-200">
+      <div class="ui-section-row gap-4">
         <div class="flex flex-col gap-0.5 text-sm leading-5">
           <div>{{ $t('settings.general.auto_check_updates') }}</div>
         </div>

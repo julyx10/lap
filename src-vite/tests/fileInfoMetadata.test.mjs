@@ -20,12 +20,28 @@ test('searchable source metadata displays the indexed values, including empty va
   assert.deepEqual(rows({}).map(row => row.value), keys.map(() => ''));
 });
 function section(key) {
-  const title = source.indexOf(`$t('file_info.${key}')`);
-  assert.ok(title > 0);
-  const start = key === 'organization' ? source.lastIndexOf('      <div class=', source.lastIndexOf('        <div class=', title) - 1) : source.lastIndexOf('      <div ', title);
-  const end = source.indexOf('\n      </div>', title) + '\n      </div>'.length;
-  assert.ok(start >= 0 && end > title);
-  return source.slice(start, end);
+  const markers = {
+    organization: '<!-- Organization -->',
+    camera_settings: '<!-- Camera Settings (MakerNotes) -->',
+    source_metadata: '<!-- Source Metadata -->',
+  };
+  const marker = markers[key];
+  assert.ok(marker, `unknown section: ${key}`);
+  const markerIndex = source.indexOf(marker);
+  assert.ok(markerIndex >= 0, `${key} marker not found`);
+  const start = source.indexOf('<div', markerIndex);
+  assert.ok(start >= 0, `${key} section start not found`);
+
+  const tagPattern = /<div\b[^>]*>|<\/div>/g;
+  tagPattern.lastIndex = start;
+  let depth = 0;
+  for (let match = tagPattern.exec(source); match; match = tagPattern.exec(source)) {
+    depth += match[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) {
+      return source.slice(start, tagPattern.lastIndex);
+    }
+  }
+  throw new Error(`${key} section is unbalanced`);
 }
 async function render(key, overrides = {}) {
   const context = {
@@ -117,13 +133,13 @@ test('altitude accepts sea level and negative elevations but not missing or inva
   for (const altitude of [null, undefined, '', ' ', NaN, Infinity, 'bad']) assert.equal(valid(altitude), false);
 });
 
-function detailsFixture(file = { id: 1, file_path: '/1.jpg', e_title: 'DB title' }, fieldVisible = () => true) {
+function detailsFixture(file = { id: 1, file_path: '/1.jpg', e_title: 'DB title' }, fieldVisible = key => !key.startsWith('cameraSettings.')) {
   const props = reactive({ fileInfo: file });
   const pending = [], calls = [], timers = [];
   const deps = {
     props, ref, computed, fieldVisible, displayField: key => fieldVisible(key), libConfig: { _libraryId: 'test' }, t: key => key,
     isOriginalUnavailable: file => file?.album_accessible === false,
-    showSourceMetadataPanel: ref(true), showMetadataPanel: ref(true), showMapPanel: ref(false),
+    showSourceMetadataPanel: ref(true), showMetadataPanel: ref(true), showCameraSettingsPanel: ref(false), showMapPanel: ref(false),
     generalFileInfo: ref({}), refreshingFile: ref(null),
     activeInfoKey: { get value() { return `test:${props.fileInfo.id}`; } },
     setTimeout: callback => { const timer = { callback }; timers.push(timer); return timer; },
@@ -275,7 +291,7 @@ test('auto-hide removes empty sections while retaining sections with selected co
     fieldVisible: key => selected.has(key), hasVisibleFields: () => true,
     cameraText: ref(''), captureTimeText: ref(''), exposureText: ref(''), props: { fileInfo: {} },
     captureDetailRows: ref([]), locationDetailRows: ref([]), sourceDetailRows: ref([]),
-    hasCoordinates: ref(false), hasAltitude: ref(false), formatGeoLocation: () => '',
+    hasCoordinates: ref(false), hasAltitude: ref(false), formatGeoLocation: () => '', locale: ref('en'),
   };
   const sections = new Function(...Object.keys(deps), `${source.slice(start, end)}; return [hasCaptureInfo, hasLocationInfo, hasSourceMetadata];`)(...Object.values(deps));
   assert.deepEqual(sections.map(section => section.value), [false, false, false]);
@@ -415,4 +431,149 @@ test('StatusBar shows a Live Photo as one item with the combined size', async ()
   const html = await renderToString(app);
   assert.match(html, /2 \/ 4 items \(500 B\)/);
   assert.match(html, /IMG\.HEIC.*LIVE.*300 B/s);
+});
+
+test('inline metadata saves the captured file once and Escape discards edits', async () => {
+  const start = source.indexOf('const metadataEdit ='), end = source.indexOf('// Rename logic', start);
+  const calls = [], events = [];
+  const props = {fileInfo:{id:10,e_title:'Old'}};
+  const deps = {ref,props,libConfig:{_libraryId:'library'},fileInfoBusy:ref(false),uiStore:{pushInputHandler(){},removeInputHandler(){}},
+    nextTick:async()=>{},watch(){},onBeforeUnmount(){},toast:{error(){}},t:key=>key,
+    editFileMetadata:async(...args)=>{calls.push(args);},emit:(...args)=>events.push(args)};
+  const editor = new Function(...Object.keys(deps),ts.transpile(source.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return {startInlineMetadata,saveInlineMetadata,cancelInlineMetadata,metadataDraft};')(...Object.values(deps));
+  await editor.startInlineMetadata('e_title');
+  editor.metadataDraft.value='New';
+  props.fileInfo={id:20,e_title:'Other'};
+  await editor.saveInlineMetadata();await editor.saveInlineMetadata();
+  assert.deepEqual(calls,[['library',[10],{e_title:'New'}]]);
+  assert.equal(events[0][1][0].id,10);
+  await editor.startInlineMetadata('e_title');editor.metadataDraft.value='Discard';
+  editor.cancelInlineMetadata();await editor.saveInlineMetadata();
+  assert.equal(calls.length,1);
+});
+
+test('metadata inline Enter is not forwarded to the global rename shortcut', async () => {
+  const app = await readFile(new URL('../src/App.vue', import.meta.url), 'utf8');
+  const start = app.indexOf('const handleKeyDown ='), end = app.indexOf('function normalizeScale', start);
+  const events = [];
+  const deps = {handleMainWindowScaleShortcut:()=>false,isMac:true,matchesShortcut:()=>false,
+    useUIStore:()=>({isInputActive:name=>name==='FileInfo-metadata'}),emit:(...args)=>events.push(args)};
+  const handler = new Function(...Object.keys(deps),ts.transpile(app.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return handleKeyDown;')(...Object.values(deps));
+  handler({key:'Enter'});
+  assert.deepEqual(events,[]);
+});
+
+test('dynamic metadata inputs display their draft and update it on native input events', () => {
+  const start = source.indexOf('<component', source.indexOf('<!-- Metadata -->'));
+  const end = source.indexOf('/>',start)+2;
+  const render = compile(source.slice(start,end));
+  for (const key of ['e_title','comments']) {
+    const context = {$t:key=>key,metadataEdit:{key},field:{key},metadataDraft:'Existing value',setMetadataInput(){},handleInlineMetadataKeydown(){},saveInlineMetadata(){},cancelInlineMetadata(){}};
+    const vnode = render.call(context,context,[]);
+    assert.equal(vnode.type,key==='comments'?'textarea':'input');
+    assert.equal(vnode.props.value,'Existing value');
+    vnode.props.onInput({target:{value:'Changed value'}});
+    assert.equal(context.metadataDraft,'Changed value');
+  }
+});
+
+test('inline metadata keys ignore IME composition and preserve modified Enter', () => {
+  const start = source.indexOf('function handleInlineMetadataKeydown('), end = source.indexOf('function cancelInlineMetadata(', start);
+  let saved=0, cancelled=0, prevented=0;
+  const handler = new Function('saveInlineMetadata','cancelInlineMetadata',ts.transpile(source.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return handleInlineMetadataKeydown;')(()=>{saved++;},()=>{cancelled++;});
+  const event = (key, extra={}) => ({key,preventDefault(){prevented++;},...extra});
+  handler(event('Enter',{isComposing:true}));
+  handler(event('Escape',{isComposing:true}));
+  handler(event('Enter',{keyCode:229}));
+  handler(event('Escape',{keyCode:229}));
+  handler(event('Enter',{shiftKey:true}));
+  assert.deepEqual([saved,cancelled,prevented],[0,0,0]);
+  handler(event('Enter'));
+  handler(event('Escape'));
+  assert.deepEqual([saved,cancelled,prevented],[1,1,2]);
+});
+
+test('failed inline metadata saves restore the original draft for retry', async () => {
+  const start = source.indexOf('const metadataEdit ='), end = source.indexOf('// Rename logic', start);
+  let fail=true; const calls=[];
+  const props={fileInfo:{id:10,e_title:'Old'}};
+  const deps={ref,props,libConfig:{_libraryId:'library'},fileInfoBusy:ref(false),uiStore:{pushInputHandler(){},removeInputHandler(){}},nextTick:async()=>{},watch(){},onBeforeUnmount(){},toast:{error(){}},t:key=>key,
+    editFileMetadata:async(...args)=>{calls.push(args);if(fail)throw new Error('test failure');},emit(){},console:{error(){}}};
+  const editor=new Function(...Object.keys(deps),ts.transpile(source.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return {startInlineMetadata,saveInlineMetadata,metadataEdit,metadataDraft};')(...Object.values(deps));
+  await editor.startInlineMetadata('e_title');editor.metadataDraft.value='  Draft  ';
+  await editor.saveInlineMetadata();
+  assert.equal(editor.metadataEdit.value.key,'e_title');
+  assert.equal(editor.metadataDraft.value,'  Draft  ');
+  fail=false;await editor.saveInlineMetadata();
+  assert.equal(editor.metadataEdit.value,null);
+  assert.deepEqual(calls[1],['library',[10],{e_title:'Draft'}]);
+});
+
+test('camera concepts cover raw fields, remain off by default and share controls', async () => {
+  const source = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
+  const code = ts.transpile(source.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 });
+  const { cameraSettingsFields, cameraSettingsSelectionKey, defaultFileInfoFields, normalizeFileInfoFields } = new Function(`${code}; return { cameraSettingsFields, cameraSettingsSelectionKey, defaultFileInfoFields, normalizeFileInfoFields };`)();
+  assert.equal(cameraSettingsFields.length, 1);
+  assert.equal(defaultFileInfoFields.some(key => key.startsWith('cameraSettings.')), false);
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.filmSimulation'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.pictureProfile'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.dynamicRangeExpansion'), 'cameraSettings.parameters');
+  assert.equal(cameraSettingsSelectionKey('cameraSettings.shadowCorrection'), 'cameraSettings.parameters');
+  const raw = cameraSettingsFields.flatMap(field => field.sources);
+  assert.equal(raw.length, 35);
+  assert.equal(new Set(raw).size, 35);
+  assert.deepEqual(normalizeFileInfoFields(['cameraSettings.filmSimulation']), []);
+});
+
+test('camera settings section is collapsed by default and renders rows when expanded', async () => {
+  const collapsed = await render('camera_settings', {
+    hasCameraSettings: true,
+    showCameraSettingsPanel: false,
+    toggleCameraSettings() {},
+    cameraSettingsDetailRows: [
+      { key: 'filmSimulation', label: 'file_info.detail_fields.filmSimulation', value: 'Classic Chrome' },
+    ],
+  });
+  assert.match(collapsed, /file_info\.camera_settings/);
+  assert.doesNotMatch(collapsed, /Classic Chrome/);
+
+  const expanded = await render('camera_settings', {
+    hasCameraSettings: true,
+    showCameraSettingsPanel: true,
+    toggleCameraSettings() {},
+    cameraSettingsDetailRows: [
+      { key: 'filmSimulation', label: 'file_info.detail_fields.filmSimulation', value: 'Classic Chrome' },
+      { key: 'dynamicRange', label: 'file_info.detail_fields.dynamicRange', value: 'Auto (DR100)' },
+    ],
+  });
+  assert.match(expanded, /Classic Chrome/);
+  assert.match(expanded, /Auto \(DR100\)/);
+
+  const hidden = await render('camera_settings', {
+    hasCameraSettings: false,
+    showCameraSettingsPanel: false,
+    toggleCameraSettings() {},
+    cameraSettingsDetailRows: [],
+  });
+  assert.doesNotMatch(hidden, /file_info\.camera_settings/);
+});
+
+test('selected camera settings load even when their section is collapsed', () => {
+  const f = detailsFixture(undefined, key => key.startsWith('cameraSettings.'));
+  f.state.changeFile(['test', 1], undefined);
+  assert.equal(f.pending.length, 1);
+  assert.equal(f.pending[0].args.section, 'cameraSettings');
+});
+
+test('camera fields follow manufacturer scope and unknown makes show only actual values', async () => {
+  const source = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
+  const code = ts.transpile(source.replaceAll('export ', ''), { target: ts.ScriptTarget.ES2022 });
+  const applies = new Function(`${code}; return cameraSettingsFieldApplies;`)();
+  assert.equal(applies('filmSimulation', 'FUJIFILM', ''), true);
+  assert.equal(applies('pictureStyle', 'FUJIFILM', ''), false);
+  assert.equal(applies('pictureStyle', 'Canon', ''), true);
+  assert.equal(applies('grainEffect', 'OM Digital Solutions', ''), true);
+  assert.equal(applies('highlightCorrection', 'RICOH', ''), true);
+  assert.equal(applies('filmSimulation', null, ''), false);
+  assert.equal(applies('filmSimulation', null, 'Classic Chrome'), true);
 });

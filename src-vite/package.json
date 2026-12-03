@@ -13,10 +13,15 @@
     "test:thumbnails": "node --test tests/thumbnail-scheduler.test.mjs",
     "preview": "vite preview",
     "test:file-info": "node --test tests/fileInfoMetadata.test.mjs",
+    "test:preview-toggle": "node --test tests/filePreviewToggle.test.mjs",
     "test:dedup": "node --test tests/dedupKeep.test.mjs tests/importPairing.test.mjs",
     "test:shortcuts": "node --test tests/shortcutsLayout.test.mjs",
+    "test:hover-info-tooltip": "node --test tests/hoverInfoTooltip.test.mjs",
     "test:tags": "node --test tests/tagTree.test.mjs",
-    "test:searchable": "node --test tests/searchableOptions.test.mjs tests/searchableSelectState.test.mjs"
+    "test:searchable": "node --test tests/searchableOptions.test.mjs tests/searchableSelectState.test.mjs",
+    "test:location": "node --test tests/locationBreadcrumb.test.mjs",
+    "test:file-actions": "node --test tests/fileActions.test.mjs",
+    "test:image-viewer-ui": "node --test tests/imageViewerUi.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
@@ -46,7 +51,7 @@
     "@vitejs/plugin-vue": "^6.0.5",
     "@vue/compiler-sfc": "^3.5.31",
     "autoprefixer": "^10.4.27",
-    "daisyui": "5.5.19",
+    "daisyui": "5.8.2",
     "postcss": "^8.5.8",
     "prettier": "^3.8.1",
     "tailwindcss": "^4.2.2",

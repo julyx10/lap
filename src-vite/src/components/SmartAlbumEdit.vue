@@ -1,143 +1,96 @@
 <template>
-  <ModalDialog :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" :width="620" position-key="smart-album-edit" @cancel="clickCancel">
+  <ModalDialog class="w-160" :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" position-key="smart-album-edit" @cancel="clickCancel">
     <section
-      class="min-h-0 overflow-y-auto pr-1"
+      class="@container min-h-0 overflow-y-auto pr-1"
       @dragenter.stop
       @dragover.stop
       @dragleave.stop
       @drop.stop
     >
-      <div class="w-full grid grid-cols-[92px_1fr] gap-x-4 gap-y-3 items-start text-xs select-none">
-        <div class="h-8 flex items-center text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.name') }}</div>
-        <input ref="inputNameRef" v-model="name" type="text" maxlength="255" class="w-full input input-sm text-xs font-semibold" :placeholder="$t('album.smart_edit.validation_name')" />
+      <div class="px-2 space-y-2 text-sm select-none">
+        <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-start mb-4">
+          <label for="smart-album-name" class="min-h-8 flex items-center text-base-content/70">{{ $t('album.smart_edit.name') }}</label>
+          <input id="smart-album-name" ref="inputNameRef" v-model="name" type="text" maxlength="255" class="w-full input input-sm text-sm" :placeholder="$t('album.smart_edit.validation_name')" />
+        </div>
 
-        <div class="h-8 flex items-start pt-2 text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.description') }}</div>
-        <textarea
-          v-if="showDescription"
-          ref="descriptionRef"
-          v-model="description"
-          rows="2"
-          maxlength="1024"
-          class="w-full textarea textarea-sm min-h-[56px] max-h-[120px] text-xs font-semibold"
-        ></textarea>
-        <TButton
-          v-else
-          :icon="IconEdit"
-          :buttonSize="'small'"
-          :tooltip="$t('album.smart_edit.description')"
-          @click="showDescriptionInput"
-        />
-
-        <section class="col-span-2 rounded-box border border-base-content/10 bg-base-300/20 p-3 shadow-sm">
-          <div class="grid grid-cols-3 gap-2">
-            <label class="min-w-0 space-y-1">
-              <span class="block text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.sort') }}</span>
-              <select v-model.number="sortType" class="select select-sm text-xs w-full">
-                <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <label class="min-w-0 space-y-1">
-              <span class="block text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.order') }}</span>
-              <select v-model.number="sortOrder" class="select select-sm text-xs w-full" :disabled="isRandomSort">
-                <option v-for="option in sortOrderOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-            <label class="min-w-0 space-y-1">
-              <span class="block text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.group') }}</span>
-              <select v-model.number="displayedGroupType" class="select select-sm text-xs w-full" :disabled="isRandomSort">
-                <option v-for="option in groupOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
-            </label>
-          </div>
-        </section>
-
-        <section class="col-span-2 rounded-box border border-base-content/10 bg-base-300/20 p-3 shadow-sm">
-          <div class="mb-2 flex min-h-8 items-center justify-between gap-3">
-            <span class="text-[10px] uppercase tracking-widest font-bold text-base-content/30">{{ $t('album.smart_edit.match') }}</span>
-            <div role="tablist" class="tabs tabs-box tabs-xs shrink-0 bg-base-100/40 shadow-inner">
-              <button
-                role="tab"
-                :class="['tab', matchMode === 'all' ? 'tab-active text-primary' : '']"
-                @click="matchMode = 'all'"
-              >
-                {{ $t('album.smart_edit.match_all') }}
-              </button>
-              <button
-                role="tab"
-                :class="['tab', matchMode === 'any' ? 'tab-active text-primary' : '']"
-                @click="matchMode = 'any'"
-              >
-                {{ $t('album.smart_edit.match_any') }}
-              </button>
-            </div>
-          </div>
-
-          <div class="space-y-2">
-            <div
-              ref="rulesListRef"
-              :class="[
-                'pr-1',
-                rules.length > 4 ? 'max-h-[236px] overflow-y-auto' : ''
-              ]"
+        <div class="flex items-center justify-between">
+          <span>{{ $t('album.smart_edit.match') }}</span>
+          <div class="flex items-center gap-4">
+          <div role="group" :aria-label="$t('album.smart_edit.match')" class="tabs tabs-box tabs-xs bg-base-100/5">
+            <button
+              type="button"
+              :aria-pressed="matchMode === 'all'"
+              :class="['tab', matchMode === 'all' ? 'tab-active text-primary' : '']"
+              @click="matchMode = 'all'"
             >
-              <template
-              v-for="(rule, index) in rules"
-              :key="rule.id"
-              >
-                <div class="grid grid-cols-[minmax(0,1fr)_88px_minmax(0,1.45fr)_28px] gap-2 items-center rounded-box border border-transparent px-1 py-1 transition-colors hover:border-base-content/5 hover:bg-base-100/40">
-                  <select v-model="rule.field" class="select select-sm text-xs w-full" @change="resetRule(rule)">
-                    <option v-for="field in fieldOptions" :key="field.value" :value="field.value">{{ field.label }}</option>
-                  </select>
-                  <select v-model="rule.operator" class="select select-sm text-xs w-[88px]" @change="resetRuleValue(rule)">
-                    <option v-for="operator in getOperatorOptions(rule.field)" :key="operator.value" :value="operator.value">{{ operator.label }}</option>
-                  </select>
-                  <RuleValueControl
-                    :rule="rule"
-                    :tag-options="tagOptions"
-                    :person-options="personOptions"
-                    :album-options="albumOptions"
-                    :collection-options="collectionOptions"
-                    :camera-options="cameraOptions"
-                    :lens-options="lensOptions"
-                    :location-options="locationOptions"
-                    :file-type-options="fileTypeOptions"
-                    :culling-options="cullingOptions"
-                    :media-subtype-options="mediaSubtypeOptions"
-                    :extension-options="extensionOptions"
-                  />
-                  <TButton
-                    :icon="IconRemove"
-                    :buttonSize="'small'"
-                    :tooltip="$t('album.smart_edit.remove_rule')"
-                    :disabled="rules.length <= 1"
-                    @click="removeRule(index)"
-                  />
-                </div>
-                <div
-                  v-if="index < rules.length - 1"
-                  class="flex h-5 items-center gap-2 px-2 text-[9px] font-bold uppercase tracking-widest text-base-content/30"
-                >
-                  <span class="h-px flex-1 bg-base-content/5"></span>
-                  <span>{{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}</span>
-                  <span class="h-px flex-1 bg-base-content/5"></span>
-                </div>
-              </template>
-            </div>
-            <div class="border-t border-base-content/5 pt-2 flex items-center justify-between">
-              <button class="btn btn-sm rounded-box" :disabled="rules.length >= maxRules" @click="addRule">
-                <IconAdd class="w-4 h-4" />
-                {{ $t('album.smart_edit.add_rule') }}
-              </button>
-              <span class="text-base-content/30 tabular-nums">{{ $t('album.smart_edit.rules_count', { count: rules.length, max: maxRules }) }}</span>
-            </div>
+              {{ $t('album.smart_edit.match_all') }}
+            </button>
+            <button
+              type="button"
+              :aria-pressed="matchMode === 'any'"
+              :class="['tab', matchMode === 'any' ? 'tab-active text-primary' : '']"
+              @click="matchMode = 'any'"
+            >
+              {{ $t('album.smart_edit.match_any') }}
+            </button>
           </div>
-        </section>
+          <button class="btn btn-sm rounded-box" :disabled="rules.length >= maxRules" @click="addRule">
+            <IconAdd class="w-4 h-4" />
+            {{ $t('album.smart_edit.add_rule') }}
+          </button>
+          </div>
+        </div>
+        <div
+          ref="rulesListRef"
+          class="rounded-box border border-base-content/10 bg-base-100/30 p-1 select-none"
+          :class="rules.length > 4 ? 'max-h-59 overflow-y-auto' : ''"
+        >
+          <template v-for="(rule, index) in rules" :key="rule.id">
+            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box p-2 transition-colors hover:bg-base-content/5">
+              <select v-model="rule.field" class="select select-sm text-sm w-full" @change="resetRule(rule)">
+                <option v-for="field in fieldOptions" :key="field.value" :value="field.value">{{ field.label }}</option>
+              </select>
+              <select v-model="rule.operator" class="select select-sm text-sm w-full!" @change="resetRuleValue(rule)">
+                <option v-for="operator in getOperatorOptions(rule.field)" :key="operator.value" :value="operator.value">{{ operator.label }}</option>
+              </select>
+              <div class="col-span-2 col-start-1 row-start-2 min-w-0 @[28rem]:col-span-1 @[28rem]:col-start-3 @[28rem]:row-start-1">
+                <RuleValueControl
+                  :rule="rule"
+                  :tag-options="tagOptions"
+                  :person-options="personOptions"
+                  :album-options="albumOptions"
+                  :collection-options="collectionOptions"
+                  :camera-options="cameraOptions"
+                  :lens-options="lensOptions"
+                  :location-options="locationOptions"
+                  :file-type-options="fileTypeOptions"
+                  :culling-options="cullingOptions"
+                  :media-subtype-options="mediaSubtypeOptions"
+                  :extension-options="extensionOptions"
+                />
+              </div>
+              <div class="col-start-3 row-start-2 justify-self-end @[28rem]:col-start-4 @[28rem]:row-start-1">
+                <TButton
+                  :icon="IconTrash"
+                  :buttonSize="'small'"
+                  :tooltip="$t('album.smart_edit.remove_rule')"
+                  :disabled="rules.length <= 1"
+                  @click="removeRule(index)"
+                />
+              </div>
+            </div>
+            <div v-if="index < rules.length - 1" class="px-2 divider my-0 text-xs">
+              {{ matchMode === 'all' ? $t('album.smart_edit.match_and') : $t('album.smart_edit.match_or') }}
+            </div>
+          </template>
+        </div>
+
       </div>
     </section>
 
     <div v-if="validationMessage" class="mt-3 text-xs text-warning">{{ validationMessage }}</div>
 
-    <div class="mt-4 flex justify-end space-x-4">
+    <div class="mt-2 p-2 flex justify-end space-x-4">
       <button class="t-button-default" @click="clickCancel">{{ $t('msgbox.cancel') }}</button>
       <button class="t-button-primary" :disabled="!canSave" @click="clickOk">{{ $t('msgbox.ok') }}</button>
     </div>
@@ -148,10 +101,8 @@
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersons, getSupportedFormatExtensions, listAlbums, listCollections } from '@/common/api';
-import { IconAdd, IconEdit, IconRemove } from '@/common/icons';
+import { IconAdd, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
-import { config } from '@/common/config';
-import { GROUP } from '@/common/constants';
 import ModalDialog from '@/components/ModalDialog.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import TButton from '@/components/TButton.vue';
@@ -168,23 +119,12 @@ const { t, locale, messages } = useI18n();
 const uiStore = useUIStore();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const inputNameRef = ref<HTMLInputElement | null>(null);
-const descriptionRef = ref<HTMLTextAreaElement | null>(null);
 const rulesListRef = ref<HTMLElement | null>(null);
 const maxRules = 20;
 
 const isNew = computed(() => !props.smartAlbum);
 const name = ref(props.smartAlbum?.name || '');
-const description = ref(props.smartAlbum?.description || '');
-const showDescription = ref(description.value.trim().length > 0);
 const matchMode = ref(props.smartAlbum?.query?.match === 'any' ? 'any' : 'all');
-const sortType = ref(Number(props.smartAlbum?.sort?.type ?? config.search.sortType ?? 0));
-const sortOrder = ref(Number(props.smartAlbum?.sort?.order ?? config.search.sortOrder ?? 1));
-const groupType = ref(Number(props.smartAlbum?.group?.type ?? config.search.groupBy ?? 0));
-const isRandomSort = computed(() => sortType.value === 7);
-const displayedGroupType = computed({
-  get: () => isRandomSort.value ? GROUP.NONE : groupType.value,
-  set: (value: number) => { groupType.value = Number(value); },
-});
 
 const tagOptions = ref<any[]>([]);
 const personOptions = ref<any[]>([]);
@@ -220,23 +160,6 @@ function indexedOptions(labels: unknown, fallbacks: string[]) {
     label: String(values[value] || fallback),
   }));
 }
-
-const sortOptions = computed(() => indexedOptions(
-  localeMsg.value.toolbar.filter?.sort_type_options,
-  ['Taken Date', 'Created Date', 'Modified Date', 'Name', 'Size', 'Dimension', 'Duration', 'Random'],
-));
-
-const sortOrderOptions = computed(() => indexedOptions(
-  localeMsg.value.toolbar.filter?.sort_order_options,
-  ['Ascending', 'Descending'],
-));
-
-const groupOptions = computed(() => {
-  const labels = localeMsg.value.toolbar.filter?.group_type_options || [];
-  return [GROUP.NONE, GROUP.FOLDER, GROUP.DAY, GROUP.MONTH, GROUP.YEAR, GROUP.FILE_TYPE, GROUP.CULLING, GROUP.RATING, GROUP.CAMERA, GROUP.LENS, GROUP.LOCATION]
-    .map(value => ({ value, label: String(labels[value] || '') }))
-    .filter(option => option.label);
-});
 
 const fieldOptions = computed(() => [
   // Source
@@ -323,13 +246,14 @@ function normalizeRuleForEdit(rule: any) {
 function getOperatorOptions(field: string) {
   const op = (key: string) => ({ value: key, label: t(`album.smart_edit.operators.${key}`) });
   if (['folder_name', 'name'].includes(field)) return [op('contains'), op('not_contains')];
-  if (['file_type', 'media_subtype', 'extension', 'camera', 'lens', 'location', 'album', 'collection'].includes(field)) return [op('is'), op('is_not')];
+  if (['file_type', 'media_subtype', 'extension', 'album'].includes(field)) return [op('is'), op('is_not')];
+  if (['collection', 'camera', 'lens', 'location'].includes(field)) return [op('is'), op('is_not'), op('empty'), op('not_empty')];
   if (field === 'favorite' || field === 'has_gps') return [op('is')];
   if (field === 'culling') return [op('is'), op('is_not')];
   if (field === 'orientation') return [op('is')];
   if (field === 'rating') return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
-  if (isDateRuleField(field)) return [op('is'), op('before'), op('after'), op('between'), op('in_last'), op('older_than')];
-  if (['size', 'width', 'height', 'duration'].includes(field)) return [op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
+  if (isDateRuleField(field)) return [{ value: 'is', label: t('album.smart_edit.operators.in_period') }, op('on'), op('before'), op('after'), op('between'), op('in_last'), op('older_than')];
+  if (['size', 'width', 'height', 'duration'].includes(field)) return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
   if (field === 'tag' || field === 'person') return [op('has'), op('not_has'), op('empty'), op('not_empty')];
   return [op('is')];
 }
@@ -378,18 +302,24 @@ function isRuleValid(rule: any) {
   // matches all (contains) or none (not_contains) on the backend.
   if (['folder_name', 'name'].includes(rule.field)) return true;
   if (['empty', 'not_empty'].includes(rule.operator)) return true;
-  if (rule.operator === 'between') {
-    return Boolean(
-      (rule.value && rule.value.min !== '' && rule.value.max !== '')
-      || (rule.value && rule.value.start && rule.value.end)
-    );
+  if (['rating', 'width', 'height', 'duration', 'size', 'culling'].includes(rule.field)) {
+    const validNumber = (value: any) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+      && (rule.field === 'size' ? Number.isSafeInteger(Math.round(value * 1_000_000)) : Number.isSafeInteger(value))
+      && (rule.field !== 'rating' || value <= 5) && (rule.field !== 'culling' || value <= 2);
+    return rule.operator === 'between'
+      ? validNumber(rule.value?.min) && validNumber(rule.value?.max) && rule.value.min <= rule.value.max
+      : validNumber(rule.value);
+  }
+  if (isDateRuleField(rule.field) && rule.operator === 'between') {
+    return isDateTimestampValid(rule.value?.start) && isDateTimestampValid(rule.value?.end)
+      && rule.value.start < rule.value.end;
   }
   if (isDateRuleField(rule.field) && isRelativeDateOperator(rule.operator)) return isRelativeDateValueValid(rule.value);
   if (isDateRuleField(rule.field) && rule.operator === 'is') return isDatePeriodValueValid(rule.value);
   if (rule.field === 'orientation') return isOrientationValueValid(rule.value);
   if (rule.field === 'file_type') return Boolean(getFileTypeValue(rule.value));
   if (rule.field === 'media_subtype') return mediaSubtypeOptions.value.some(option => option.value === rule.value);
-  if (isDateRuleField(rule.field)) return Boolean(rule.value?.value);
+  if (isDateRuleField(rule.field)) return isDateTimestampValid(rule.value?.value);
   return rule.value !== null && rule.value !== undefined && rule.value !== '';
 }
 
@@ -406,12 +336,6 @@ async function addRule() {
 function removeRule(index: number) {
   if (rules.value.length <= 1) return;
   rules.value.splice(index, 1);
-}
-
-async function showDescriptionInput() {
-  showDescription.value = true;
-  await nextTick();
-  descriptionRef.value?.focus();
 }
 
 function clickCancel() {
@@ -444,7 +368,6 @@ function clickOk() {
   emit('ok', {
     id: props.smartAlbum?.id || crypto.randomUUID?.() || `${Date.now()}`,
     name: name.value.trim(),
-    description: description.value.trim(),
     source: 'rules',
     query: {
       version: 1,
@@ -456,8 +379,6 @@ function clickOk() {
         value: normalizeRuleValue(rule),
       })),
     },
-    group: { type: groupType.value },
-    sort: { type: sortType.value, order: sortOrder.value },
     coverFileId: props.smartAlbum?.coverFileId || null,
     // Editing rules changes the result set, so its lazily populated count
     // must be requested again rather than carried over from the old query.
@@ -510,13 +431,19 @@ function isDateRuleField(field: string) {
   return ['date_taken', 'date_created', 'date_modified'].includes(field);
 }
 
+function isDateTimestampValid(value: any) {
+  return Number.isSafeInteger(value) && Number.isFinite(new Date(value * 1000).getTime());
+}
+
 function isRelativeDateOperator(operator: string) {
   return ['in_last', 'older_than'].includes(operator);
 }
 
 function isRelativeDateValueValid(value: any) {
   const amount = Number(value?.amount);
-  return Number.isFinite(amount) && amount > 0 && ['day', 'month', 'year'].includes(value?.unit);
+  const daysPerUnit: Record<string, number> = { day: 1, month: 30, year: 365 };
+  return Number.isSafeInteger(amount) && amount > 0
+    && Number.isSafeInteger(amount * daysPerUnit[value?.unit] * 86_400);
 }
 
 function isDatePeriodValueValid(value: any) {
@@ -567,7 +494,7 @@ function addDays(date: Date, days: number) {
 }
 
 function unixToDateInput(value: number) {
-  if (!value) return '';
+  if (!isDateTimestampValid(value)) return '';
   const date = new Date(value * 1000);
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
@@ -575,7 +502,7 @@ function unixToDateInput(value: number) {
 }
 
 function dateInputToUnix(value: string) {
-  if (!value) return 0;
+  if (!value) return null;
   const [year, month, day] = value.split('-').map(Number);
   return Math.floor(new Date(year, month - 1, day).getTime() / 1000);
 }
@@ -588,13 +515,13 @@ function isValidDateInput(value: string) {
 }
 
 function unixToDateInputInclusiveEnd(value: number) {
-  if (!value) return '';
+  if (!isDateTimestampValid(value)) return '';
   return unixToDateInput(value - 1);
 }
 
 function dateInputToUnixExclusiveEnd(value: string) {
-  if (!value) return 0;
-  return dateInputToUnix(value) + 86400;
+  const timestamp = dateInputToUnix(value);
+  return timestamp === null ? null : dateToUnix(addDays(new Date(timestamp * 1000), 1));
 }
 
 async function loadOptions() {
@@ -694,8 +621,8 @@ const RuleValueControl = defineComponent({
   },
   setup(props: any) {
     const suppressDatePopoverUntil = ref(0);
-    const inputClass = 'input input-sm text-xs w-full';
-    const selectClass = 'select select-sm text-xs w-full';
+    const inputClass = 'input input-sm text-sm w-full';
+    const selectClass = 'select select-sm text-sm w-full';
     const numberInput = (value: any, onInput: any, attrs: Record<string, any> = {}) => h('input', { class: inputClass, type: 'number', value, onInput, ...attrs });
     const inputWithUnit = (inputNode: any, unit: string) => {
       if (!unit) return inputNode;
@@ -703,12 +630,12 @@ const RuleValueControl = defineComponent({
         h('div', { class: 'min-w-0 flex-1' }, [
           inputNode,
         ]),
-        h('span', { class: 'pr-2 text-[10px] uppercase text-base-content/40 shrink-0' }, unit),
+        h('span', { class: 'pr-2 text-xs uppercase text-base-content/40 shrink-0' }, unit),
       ]);
     };
     const unitNumberInput = (value: any, unit: string, onInput: any, attrs: Record<string, any> = {}) => inputWithUnit(
       h('input', {
-        class: 'w-full min-w-0 bg-transparent px-2 text-xs outline-none',
+        class: 'w-full min-w-0 bg-transparent px-2 text-sm outline-none',
         type: 'number',
         value,
         onInput,
@@ -760,7 +687,7 @@ const RuleValueControl = defineComponent({
       return h('div', { class: 'w-full' }, [
         h('input', {
           type: 'text',
-          class: 'input input-sm w-full text-xs',
+          class: 'input input-sm w-full text-sm',
           value,
           placeholder: 'YYYY-MM-DD',
           style: `anchor-name:${anchorName}`,
@@ -852,11 +779,11 @@ const RuleValueControl = defineComponent({
     ]);
     const rangeInput = (unit = '', scale = 1, attrs: Record<string, any> = {}) => h('div', { class: 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1' }, [
       unitNumberInput(scaleValue(props.rule.value?.min, scale), unit, (event: any) => {
-        props.rule.value = { ...(props.rule.value || {}), min: Number(event.target.value) };
+        props.rule.value = { ...(props.rule.value || {}), min: readNumberInput(event) };
       }, attrs),
       h('span', { class: 'text-base-content/40 select-none' }, '-'),
       unitNumberInput(scaleValue(props.rule.value?.max, scale), unit, (event: any) => {
-        props.rule.value = { ...(props.rule.value || {}), max: Number(event.target.value) };
+        props.rule.value = { ...(props.rule.value || {}), max: readNumberInput(event) };
       }, attrs),
     ]);
     const dateControl = () => {
@@ -869,7 +796,7 @@ const RuleValueControl = defineComponent({
         }, ['this_week', 'this_month', 'this_year'].map(period => h('option', { value: period }, t(`album.smart_edit.date_periods.${period}`))));
       }
       if (isRelativeDateOperator(props.rule.operator)) {
-        return h('div', { class: 'grid grid-cols-[minmax(0,1fr)_110px] gap-1' }, [
+        return h('div', { class: 'grid grid-cols-[minmax(0,1fr)_6.875rem] gap-1' }, [
           h('input', {
             class: inputClass,
             type: 'number',
@@ -877,7 +804,7 @@ const RuleValueControl = defineComponent({
             step: 1,
             value: value.amount ?? 7,
             onInput: (event: any) => {
-              props.rule.value = { amount: Number(event.target.value), unit: value.unit || 'day' };
+              props.rule.value = { amount: readNumberInput(event), unit: value.unit || 'day' };
             },
           }),
           h('select', {
@@ -909,17 +836,17 @@ const RuleValueControl = defineComponent({
       return '';
     };
     return () => {
-      if (['empty', 'not_empty'].includes(props.rule.operator) && !isDateRuleField(props.rule.field)) return h('span', { class: 'text-xs text-base-content/30' }, '-');
+      if (['empty', 'not_empty'].includes(props.rule.operator) && !isDateRuleField(props.rule.field)) return null;
       if (props.rule.field === 'file_type') return fileTypeInput();
       if (props.rule.field === 'culling') return selectInput(props.cullingOptions);
       if (props.rule.field === 'media_subtype') return mediaSubtypeInput();
       if (props.rule.field === 'extension') return extensionInput();
       if (props.rule.field === 'favorite' || props.rule.field === 'has_gps') return boolSelect();
       if (props.rule.field === 'orientation') return orientationSelect();
-      if (props.rule.field === 'rating') return props.rule.operator === 'between' ? rangeInput('', 1, { min: 0, max: 5, step: 1 }) : numberInput(props.rule.value, (event: any) => { props.rule.value = Number(event.target.value); }, { min: 0, max: 5, step: 1 });
+      if (props.rule.field === 'rating') return props.rule.operator === 'between' ? rangeInput('', 1, { min: 0, max: 5, step: 1 }) : numberInput(props.rule.value, (event: any) => { props.rule.value = readNumberInput(event); }, { min: 0, max: 5, step: 1 });
       if (isDateRuleField(props.rule.field)) return dateControl();
-      if (props.rule.field === 'size') return props.rule.operator === 'between' ? rangeInput(valueUnit()) : unitNumberInput(props.rule.value, valueUnit(), (event: any) => { props.rule.value = Number(event.target.value); });
-      if (['width', 'height', 'duration'].includes(props.rule.field)) return props.rule.operator === 'between' ? rangeInput(valueUnit()) : unitNumberInput(props.rule.value, valueUnit(), (event: any) => { props.rule.value = Number(event.target.value); });
+      if (props.rule.field === 'size') return props.rule.operator === 'between' ? rangeInput(valueUnit()) : unitNumberInput(props.rule.value, valueUnit(), (event: any) => { props.rule.value = readNumberInput(event); });
+      if (['width', 'height', 'duration'].includes(props.rule.field)) return props.rule.operator === 'between' ? rangeInput(valueUnit()) : unitNumberInput(props.rule.value, valueUnit(), (event: any) => { props.rule.value = readNumberInput(event); });
       if (props.rule.field === 'tag') return searchableInput(props.tagOptions);
       if (props.rule.field === 'person') return searchableInput(props.personOptions);
       if (props.rule.field === 'album') return searchableInput(props.albumOptions);
@@ -931,6 +858,11 @@ const RuleValueControl = defineComponent({
     };
   },
 });
+
+function readNumberInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  return input.value === '' ? '' : input.valueAsNumber;
+}
 
 function scaleValue(value: any, scale: number) {
   return typeof value === 'number' && scale !== 1 ? value / scale : value;

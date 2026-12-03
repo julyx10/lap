@@ -2,7 +2,7 @@
 
   <div class="sidebar-panel overflow-hidden">
     <div class="sidebar-panel-header">
-      <div class="sidebar-header-tabs" role="tablist" :aria-label="props.titlebar || $t('calendar.title')">
+      <div class="sidebar-header-tabs flex-1" role="tablist" :aria-label="props.titlebar || $t('calendar.title')">
         <button
           v-for="tab in calendarTabs"
           :key="tab.value"

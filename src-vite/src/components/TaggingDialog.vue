@@ -1,10 +1,6 @@
 <template>
-  <ModalDialog
-    :title="
-      $t('tag.edit_tag') +
-      (allTags.length ? ` (${allTags.length.toLocaleString()})` : '')
-    "
-    :width="500"
+  <ModalDialog class="w-125"
+    :title="dialogTitle"
     :position-key="positionKey"
     @cancel="clickCancel"
   >
@@ -14,7 +10,7 @@
         :disabled="!canEditTags"
         @click="edit()"
       >
-        <IconAdd class="size-4" />{{ $t("msgbox.new_tag.title") }}
+        <IconTagAdd class="size-4" />{{ $t("msgbox.new_tag.title") }}
       </button></template
     >
     <section class="space-y-3">
@@ -30,7 +26,7 @@
         />
         <button
           v-if="tagSearch"
-          class="p-1 text-base-content/40"
+          class="cursor-pointer p-1 text-base-content/40"
           @click="tagSearch = ''"
         >
           <IconClose class="size-4" />
@@ -39,7 +35,7 @@
           :class="showSelectedOnly ? 'text-primary' : 'text-base-content/40 hover:text-base-content'"
           :title="$t('tag.show_selected_only')" :aria-label="$t('tag.show_selected_only')"
           :aria-pressed="showSelectedOnly" @click="showSelectedOnly = !showSelectedOnly">
-          <IconTag class="size-4" />
+          <IconFilter class="size-4" />
         </button>
       </div>
       <div
@@ -67,16 +63,6 @@
           }"
           @click="toggleTag(tag.id)"
         >
-          <input
-            type="checkbox"
-            class="checkbox checkbox-xs mx-1 shrink-0"
-            :class="{ 'checkbox-primary': selectedTags.has(tag.id) || intermediateTags.has(tag.id) }"
-            :disabled="!canEditTags || !!editor"
-            :checked="selectedTags.has(tag.id)"
-            :indeterminate="intermediateTags.has(tag.id)"
-            @click.stop
-            @change="toggleTag(tag.id)"
-          />
           <div class="flex items-center flex-1 min-w-0" :style="{ paddingLeft: `${tag.depth * 16}px` }">
           <button
             v-if="tag.hasChildren"
@@ -89,6 +75,17 @@
             />
           </button>
           <span v-else class="size-5 shrink-0" aria-hidden="true" />
+          <input
+            type="checkbox"
+            class="checkbox checkbox-xs mx-1 shrink-0"
+            :class="{ 'checkbox-primary': selectedTags.has(tag.id) || intermediateTags.has(tag.id) }"
+            :disabled="!canEditTags || !!editor"
+            :checked="selectedTags.has(tag.id)"
+            :indeterminate="intermediateTags.has(tag.id)"
+            @click.stop
+            @change="toggleTag(tag.id)"
+          />
+          <IconTag class="w-5 h-5 pr-1 shrink-0" />
           <TagNameInput
             v-if="editor && tag.id === (editor.id ?? -1)"
             :key="tag.id"
@@ -205,14 +202,14 @@ import {
   getTagSubtreeInfo,
 } from "@/common/api";
 import {
-  IconAdd,
   IconTagAdd,
+  IconTag,
   IconClose,
   IconRename,
   IconSearch,
-  IconTag,
   IconTrash,
   IconRight,
+  IconFilter
 } from "@/common/icons";
 import {
   tagRows,
@@ -226,17 +223,26 @@ import { useUIStore } from "@/stores/uiStore";
 import MessageBox from "./MessageBox.vue";
 import TagNameInput from "./TagNameInput.vue";
 import ModalDialog from "./ModalDialog.vue";
+import { shortenFilename } from "@/common/utils";
 import VirtualScroll from "./VirtualScroll.vue";
 
 const props = defineProps({
   fileIds: { type: Array as () => number[], default: () => [] },
   positionKey: { type: String, default: "" },
+  fileName: { type: String, default: "" },
 });
 const emit = defineEmits(["ok", "cancel", "states-changed"]);
 const uiStore = useUIStore();
 const toast = useToast();
 const { t } = useI18n();
 const allTags = ref<LibraryTag[]>([]);
+const dialogTitle = computed(() => {
+  const title = t('tag.edit_tag');
+  if (props.fileIds.length === 1) {
+    return props.fileName ? `${title} - ${shortenFilename(props.fileName, 16)}` : title;
+  }
+  return `${title} - ${t('tag.selected_files', { count: props.fileIds.length.toLocaleString() })}`;
+});
 const tagSearch = ref("");
 const showSelectedOnly = ref(false);
 const tagSearchInputRef = ref<HTMLInputElement | null>(null);

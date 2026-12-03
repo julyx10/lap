@@ -27,50 +27,6 @@ export const separator = isWin ? '\\' : '/';
 // scale values for window size and font size
 export const SCALE_VALUES = [0.8, 0.9, 1, 1.1, 1.2];
 
-/// set the theme
-export function setTheme(appearance: number, themeId: number) {
-  const theme = appearance === 0 ? [
-    "light",
-    "cupcake",
-    "bumblebee",
-    "emerald",
-    "corporate",
-    "retro",
-    "cyberpunk",
-    "valentine",
-    "garden",
-    "lofi",
-    "pastel",
-    "fantasy",
-    "wireframe",
-    "cmyk",
-    "autumn",
-    "acid",
-    "lemonade",
-    "winter",
-    "nord",
-    "caramellatte",
-    "silk"
-  ][themeId] || 'light' : [
-    "dark",
-    "synthwave",
-    "halloween",
-    "forest",
-    "aqua",
-    "black",
-    "luxury",
-    "dracula",
-    "business",
-    "night",
-    "coffee",
-    "dim",
-    "sunset",
-    "abyss"
-  ][themeId] || 'dark';
-
-  document.documentElement.setAttribute('data-theme', theme);
-}
-
 /// get the select options for a dropdown list
 export function getSelectOptions(options: string[]): { label: string, value: number }[] {
   const result = [];
@@ -339,7 +295,7 @@ export function formatGpsCoordinates(latitude: number | string | null | undefine
   return `${format(lat, 'N', 'S')}, ${format(lon, 'E', 'W')}`;
 }
 
-/// format camera 
+/// format camera
 export function formatCameraInfo(make: string, model: string): string {
   if (!make && !model) return "";
 
@@ -351,6 +307,17 @@ export function formatCameraInfo(make: string, model: string): string {
   }
 
   return `${make} ${model}`;
+}
+
+/// format geographic location
+export function formatGeoLocation(file?: { geo_name?: string | null; geo_admin2?: string | null; geo_admin1?: string | null; geo_cc?: string | null } | null, lang = 'en'): string {
+  if (!file) return '';
+  return [
+    file.geo_name,
+    file.geo_admin2,
+    file.geo_admin1,
+    file.geo_cc ? getCountryName(file.geo_cc, lang) : file.geo_cc,
+  ].filter(Boolean).join(', ');
 }
 
 /// Format EXIF numeric values for display without reducing the precision stored in the database.
@@ -371,20 +338,21 @@ export function formatTakenDate(file?: { e_date_time?: string | null; taken_date
     : '';
 }
 
-export function formatCaptureSettings(focal_length: string, exposure_time: string, f_number: string, iso_speed: string, exposure_bias: string): string {
-  let result = '';
-  result += focal_length ? formatCaptureSettingValue(focal_length) : '';
-  result += exposure_time ? `, ${formatCaptureSettingValue(exposure_time)}` : '';
-  result += f_number ? `, ${formatCaptureSettingValue(f_number)}` : '';
-  result += iso_speed ? `, ISO ${formatCaptureSettingValue(iso_speed)}` : '';
-  result += exposure_bias ? `, ${formatCaptureSettingValue(exposure_bias)}` : '';
-
-  // remove the first ',' if it exists
-  if (result[0] === ',' && result.length > 1) {
-    result = result.substring(1);
-  }
-
-  return result;
+export function formatCaptureSettings(
+  focal_length: string,
+  exposure_time: string,
+  f_number: string,
+  iso_speed: string,
+  exposure_bias: string,
+  separator = ', ',
+): string {
+  return [
+    focal_length ? formatCaptureSettingValue(focal_length) : '',
+    exposure_time ? formatCaptureSettingValue(exposure_time) : '',
+    f_number ? formatCaptureSettingValue(f_number) : '',
+    iso_speed ? `ISO ${formatCaptureSettingValue(iso_speed)}` : '',
+    exposure_bias ? formatCaptureSettingValue(exposure_bias) : '',
+  ].filter(Boolean).join(separator);
 }
 
 // Resolve the physical files represented by a selected clipboard item.
@@ -724,27 +692,28 @@ export function shortenFilename(fileName: string, maxLength = 16): string {
     return fileName;
   }
 
+  const ellipsis = '…';
   const extIndex = fileName.lastIndexOf('.');
   const hasExt = extIndex !== -1;
 
   if (!hasExt) {
-    const keep = maxLength - 3;
+    const keep = maxLength - ellipsis.length;
     const front = Math.ceil(keep / 2);
     const back = Math.floor(keep / 2);
-    return fileName.substring(0, front) + '...' + fileName.substring(fileName.length - back);
+    return fileName.substring(0, front) + ellipsis + fileName.substring(fileName.length - back);
   }
 
   const name = fileName.substring(0, extIndex);
   const ext = fileName.substring(extIndex);
 
-  const keep = maxLength - ext.length - 3;
+  const keep = maxLength - ext.length - ellipsis.length;
   if (keep <= 0) {
-    return fileName.substring(0, maxLength - 3) + '...';
+    return fileName.substring(0, maxLength - ellipsis.length) + ellipsis;
   }
 
   const front = Math.ceil(keep / 2);
   const back = Math.floor(keep / 2);
-  return name.substring(0, front) + '...' + name.substring(name.length - back) + ext;
+  return name.substring(0, front) + ellipsis + name.substring(name.length - back) + ext;
 }
 
 // validate the file or folder name
@@ -786,10 +755,14 @@ export function localeComp(lang: string, str1: string, str2: string) {
 };
 
 // scroll to the folder
-export function scrollToFolder(folderId: number) {
-  const folderElement = document.getElementById(`folder-${folderId}`);
+export function scrollToFolder(root: HTMLElement | null, folderPath: string, retries = 30) {
+  if (!root?.isConnected) return;
+  const folderElement = Array.from(root.querySelectorAll<HTMLElement>('[data-folder-path]'))
+    .find((element) => element.dataset.folderPath === folderPath);
   if (folderElement) {
-    folderElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    folderElement.scrollIntoView({ block: 'center' });
+  } else if (retries > 0) {
+    requestAnimationFrame(() => scrollToFolder(root, folderPath, retries - 1));
   }
 }
 

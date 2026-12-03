@@ -14,6 +14,7 @@
       :class="{ 'pl-4': child.path !== rootPath }"
     >
       <div v-if="shouldRenderFolder(child)"
+        :data-folder-path="child.path"
         :data-file-drop-path="folderPicker || unavailable || isFolderUnavailable(child.path) ? undefined : child.path"
         :data-file-drop-album-id="folderPicker || unavailable || isFolderUnavailable(child.path) ? undefined : albumId"
         class="group/folder p-1 h-8 flex items-center rounded-box whitespace-nowrap cursor-pointer border-2 border-transparent"
@@ -97,6 +98,14 @@
                 class="col-start-1 row-start-1 flex items-center gap-1 transition-opacity group-hover/folder:opacity-100 group-hover/folder:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
                 :class="isSelectedFolder(child) ? 'opacity-100' : 'opacity-0 pointer-events-none'"
               >
+                <TButton
+                  :icon="IconNewFolder"
+                  buttonSize="small"
+                  buttonClasses="cursor-pointer"
+                  :tooltip="$t('msgbox.new_folder.title')"
+                  :disabled="unavailable || isFolderUnavailable(child.path)"
+                  @click.stop="startNewFolder(child)"
+                />
                 <TButton
                   :icon="IconRename"
                   buttonSize="small"

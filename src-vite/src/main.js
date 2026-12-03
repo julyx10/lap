@@ -131,15 +131,6 @@ if (isMainWindow) void invoke('record_startup_stage', { stage: 'app-mounted' }).
 
 // Listen for events
 if (isMainWindow) {
-  listen('settings-appearance-changed', (event) => {
-    config.setAppearance(event.payload)
-  })
-  listen('settings-lightTheme-changed', (event) => {
-    config.setLightTheme(event.payload)
-  })
-  listen('settings-darkTheme-changed', (event) => {
-    config.setDarkTheme(event.payload)
-  })
   listen('settings-scale-changed', (event) => {
     config.setScale(event.payload)
   })
@@ -205,6 +196,9 @@ if (isMainWindow) {
   listen('settings-gridThumbnailCorners-changed', (event) => {
     config.setGridThumbnailCorners(event.payload)
   })
+  listen('settings-gridSpacing-changed', (event) => {
+    config.setGridSpacing(event.payload)
+  })
   listen('settings-gridLabelPrimary-changed', (event) => {
     config.setGridLabelPrimary(event.payload)
   })
@@ -213,6 +207,9 @@ if (isMainWindow) {
   })
   listen('settings-gridThumbnailBadge-changed', (event) => {
     config.setGridThumbnailBadge(event.payload)
+  })
+  listen('settings-gridHoverInfoTooltip-changed', (event) => {
+    config.setGridHoverInfoTooltip(event.payload)
   })
   listen('settings-filmStripViewPreviewPosition-changed', (event) => {
     config.setFilmStripViewPreviewPosition(event.payload)
@@ -264,5 +261,18 @@ if (isMainWindow) {
   })
   listen('libraries-changed', () => {
     config.notifyLibrariesChanged()
+  })
+}
+
+// Theme state must reach every webview except the Settings window that emits it.
+// Listening there would echo the new array back into its own watcher and cause
+// repeated theme application/flicker.
+if (currentWindowLabel !== 'settings') {
+  listen('settings-theme-changed', (event) => {
+    const payload = event.payload || {}
+    config.setAppearance(payload.appearance)
+    config.setLightThemeId(payload.lightThemeId)
+    config.setDarkThemeId(payload.darkThemeId)
+    config.setCustomThemes(payload.customThemes)
   })
 }

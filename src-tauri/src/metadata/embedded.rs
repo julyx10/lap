@@ -1146,6 +1146,586 @@ mod favorite_tests {
     }
 }
 
+#[cfg(test)]
+mod camera_settings_tests {
+    use super::*;
+
+    fn make_tag(family0: &str, family1: &str, name: &str, print_value: &str) -> Tag {
+        Tag {
+            id: exiftool_rs::TagId::Numeric(0),
+            name: name.into(),
+            description: String::new(),
+            group: exiftool_rs::TagGroup {
+                family0: family0.into(),
+                family1: family1.into(),
+                family2: "Camera".into(),
+                family3: "Main".into(),
+            },
+            raw_value: Value::String(print_value.into()),
+            print_value: print_value.into(),
+            priority: 0,
+        }
+    }
+
+    fn make_list_tag(
+        family0: &str,
+        family1: &str,
+        name: &str,
+        raw: Vec<Value>,
+        print_value: &str,
+    ) -> Tag {
+        Tag {
+            id: exiftool_rs::TagId::Numeric(0),
+            name: name.into(),
+            description: String::new(),
+            group: exiftool_rs::TagGroup {
+                family0: family0.into(),
+                family1: family1.into(),
+                family2: "Camera".into(),
+                family3: "Main".into(),
+            },
+            raw_value: Value::List(raw),
+            print_value: print_value.into(),
+            priority: 0,
+        }
+    }
+
+    #[test]
+    fn camera_settings_matches_fujifilm_makernotes_and_ignores_other_groups() {
+        let tags = vec![
+            make_tag("MakerNotes", "FujiFilm", "FilmMode", "Classic Chrome"),
+            make_tag("MakerNotes", "FujiFilm", "HighlightTone", "-0.5"),
+            make_tag("MakerNotes", "FujiFilm", "ShadowTone", "+1 (medium hard)"),
+            make_tag("MakerNotes", "FujiFilm", "ColorChromeEffect", "Weak"),
+            make_tag("MakerNotes", "FujiFilm", "ColorChromeFXBlue", "Strong"),
+            make_tag("MakerNotes", "FujiFilm", "Clarity", "0"),
+            make_list_tag(
+                "MakerNotes",
+                "FujiFilm",
+                "WhiteBalanceFineTune",
+                vec![Value::I32(20), Value::I32(-40)],
+                "Red +20, Blue -40",
+            ),
+            // Wrong family0 or unsupported family1 must be ignored by CameraSettings fields
+            make_tag("EXIF", "ExifIFD", "Sharpness", "Hard"),
+            make_tag("MakerNotes", "Unknown", "Saturation", "High"),
+            make_tag("XMP", "XMP-xmp", "FocusMode", "AF-C"),
+        ];
+
+        let details = detail_values(&tags);
+        assert_eq!(details["filmSimulation"].values, vec!["Classic Chrome"]);
+        assert_eq!(details["filmSimulation"].source, "MakerNotes:FilmMode");
+        assert_eq!(details["highlightTone"].values, vec!["-0.5"]);
+        assert_eq!(details["shadowTone"].values, vec!["+1 (medium hard)"]);
+        assert_eq!(details["colorChromeEffect"].values, vec!["Weak"]);
+        assert_eq!(details["colorChromeFxBlue"].values, vec!["Strong"]);
+        assert_eq!(details["clarity"].values, vec!["0"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["Red +20, Blue -40"]);
+        // Ignored because group did not match (MakerNotes, FujiFilm)
+        assert!(!details.contains_key("sharpness"));
+        assert!(!details.contains_key("saturation"));
+        assert!(!details.contains_key("focusMode"));
+        // Absent fields are omitted
+        assert!(!details.contains_key("dynamicRange"));
+        assert!(!details.contains_key("grainEffect"));
+        assert!(!details.contains_key("driveMode"));
+    }
+
+    #[test]
+    fn monochrome_simulations_override_film_mode_without_becoming_color_values() {
+        for (code, name) in [
+            (0x300, "None (B&W)"),
+            (0x301, "B&W Red Filter"),
+            (0x302, "B&W Yellow Filter"),
+            (0x303, "B&W Green Filter"),
+            (0x310, "B&W Sepia"),
+            (0x500, "Acros"),
+            (0x501, "Acros Red Filter"),
+            (0x502, "Acros Yellow Filter"),
+            (0x503, "Acros Green Filter"),
+        ] {
+            let mut saturation = make_tag("MakerNotes", "FujiFilm", "Saturation", name);
+            saturation.raw_value = Value::U16(code);
+            for film_mode in [None, Some("F0/Standard (Provia)")] {
+                let mut tags = vec![saturation.clone()];
+                if let Some(mode) = film_mode {
+                    tags.push(make_tag("MakerNotes", "FujiFilm", "FilmMode", mode));
+                }
+                let details = detail_values(&tags);
+                assert_eq!(details["filmSimulation"].values, vec![name]);
+                assert_eq!(details["filmSimulation"].source, "MakerNotes:Saturation");
+                assert!(!details.contains_key("saturation"));
+                assert!(!detail_values_for(&tags, true).contains_key("filmSimulation"));
+            }
+        }
+    }
+
+    #[test]
+    fn color_and_unknown_saturation_values_do_not_override_film_mode() {
+        for code in [0, 0x100, 0x304, 0x504, 0x8000] {
+            let mut saturation = make_tag("MakerNotes", "FujiFilm", "Saturation", "Color value");
+            saturation.raw_value = Value::U16(code);
+            let tags = vec![
+                make_tag("MakerNotes", "FujiFilm", "FilmMode", "Classic Chrome"),
+                saturation,
+            ];
+            let details = detail_values(&tags);
+            assert_eq!(details["filmSimulation"].values, vec!["Classic Chrome"]);
+            assert_eq!(details["saturation"].values, vec!["Color value"]);
+        }
+        for (family0, family1) in [("EXIF", "ExifIFD"), ("MakerNotes", "Unknown")] {
+            let mut saturation = make_tag(family0, family1, "Saturation", "Acros");
+            saturation.raw_value = Value::U16(0x500);
+            let details = detail_values(&[
+                make_tag("MakerNotes", "FujiFilm", "FilmMode", "Classic Chrome"),
+                saturation,
+            ]);
+            assert_eq!(details["filmSimulation"].values, vec!["Classic Chrome"]);
+            assert!(!details.contains_key("saturation"));
+        }
+        let mut sony_sat = make_tag("MakerNotes", "Sony", "Saturation", "Acros");
+        sony_sat.raw_value = Value::U16(0x500);
+        let sony_details = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "FilmMode", "Classic Chrome"),
+            sony_sat,
+        ]);
+        assert_eq!(sony_details["filmSimulation"].values, vec!["Classic Chrome"]);
+    }
+
+    #[test]
+    fn canon_makernotes_extract_brand_and_shared_fields_ignoring_track4() {
+        let tags = vec![
+            make_tag("MakerNotes", "Track4", "PictureStyle", "Track4Duplicate"),
+            make_tag("MakerNotes", "Canon", "PictureStyle", "Landscape"),
+            make_tag("MakerNotes", "Canon", "AutoLightingOptimizer", "Standard"),
+            make_tag("MakerNotes", "Canon", "HighlightTonePriority", "Off"),
+            make_tag("MakerNotes", "Canon", "ContinuousDrive", "Continuous, Low"),
+            make_tag("MakerNotes", "Canon", "FocusMode", "AI Servo AF (Live View)"),
+            make_tag("MakerNotes", "Canon", "HighISONoiseReduction", "Strong"),
+            make_tag("MakerNotes", "Canon", "Contrast", "Normal"),
+            make_tag("MakerNotes", "Canon", "Saturation", "Normal"),
+            make_tag("MakerNotes", "Canon", "Sharpness", "5"),
+            make_tag("MakerNotes", "Canon", "ImageStabilization", "On (2)"),
+            make_tag("MakerNotes", "Canon", "WBShiftAB", "+2"),
+            make_tag("MakerNotes", "Canon", "WBShiftGM", "-1"),
+        ];
+        let details = detail_values(&tags);
+        assert_eq!(details["pictureStyle"].values, vec!["Landscape"]);
+        assert_eq!(details["autoLightingOptimizer"].values, vec!["Standard"]);
+        assert_eq!(details["highlightTonePriority"].values, vec!["Off"]);
+        assert_eq!(details["driveMode"].values, vec!["Continuous, Low"]);
+        assert_eq!(details["focusMode"].values, vec!["AI Servo AF (Live View)"]);
+        assert_eq!(details["noiseReduction"].values, vec!["Strong"]);
+        assert_eq!(details["contrast"].values, vec!["Normal"]);
+        assert_eq!(details["saturation"].values, vec!["Normal"]);
+        assert_eq!(details["sharpness"].values, vec!["5"]);
+        assert_eq!(details["imageStabilization"].values, vec!["On (2)"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["AB +2, GM -1"]);
+        assert!(!details.contains_key("shutterCount"));
+    }
+
+    #[test]
+    fn canon_custom_settings_are_fallbacks_without_accepting_track4() {
+        for (name, key) in [
+            ("AutoLightingOptimizer", "autoLightingOptimizer"),
+            ("HighlightTonePriority", "highlightTonePriority"),
+            ("HighISONoiseReduction", "noiseReduction"),
+        ] {
+            let mut tags = vec![
+                make_tag("MakerNotes", "Track4", name, "Duplicate"),
+                make_tag("EXIF", "CanonCustom", name, "Wrong family"),
+            ];
+            assert!(!detail_values(&tags).contains_key(key));
+            tags.push(make_tag("MakerNotes", "CanonCustom", name, "Off"));
+            let details = detail_values(&tags);
+            assert_eq!(details[key].values, vec!["Off"]);
+            assert_eq!(details[key].source, format!("MakerNotes:{name}"));
+            assert!(!detail_values_for(&tags, true).contains_key(key));
+
+            // Canon takes precedence even if CanonCustom occurs first in the file.
+            tags.push(make_tag("MakerNotes", "Canon", name, "On"));
+            assert_eq!(detail_values(&tags)[key].values, vec!["On"]);
+        }
+    }
+
+    #[test]
+    fn nikon_makernotes_filter_na_placeholders_and_keep_shutter_count_distinct() {
+        let tags = vec![
+            make_tag("MakerNotes", "Nikon", "PictureControlName", "Auto"),
+            make_tag("MakerNotes", "Nikon", "ActiveD-Lighting", "Off"),
+            make_tag("MakerNotes", "Nikon", "Sharpness", "n/a"),
+            make_tag("MakerNotes", "Nikon", "Clarity", "n/a"),
+            make_tag("MakerNotes", "Nikon", "Contrast", "n/a"),
+            make_tag("MakerNotes", "Nikon", "Saturation", "n/a"),
+            make_tag("MakerNotes", "Nikon", "HighISONoiseReduction", "Low"),
+            make_tag("MakerNotes", "Nikon", "NoiseReduction", "Off"),
+            make_tag("MakerNotes", "Nikon", "FocusMode", "AF-C"),
+            make_tag("MakerNotes", "Nikon", "ReleaseMode", "Single Frame"),
+            make_tag("MakerNotes", "Nikon", "ShootingMode", "Single-Frame, Self-timer"),
+            make_tag("MakerNotes", "Nikon", "VibrationReduction", "Off"),
+            make_tag("MakerNotes", "Nikon", "WhiteBalanceFineTune", "0 0"),
+            make_tag("MakerNotes", "Nikon", "ImageCount", "22017"),
+            make_tag("MakerNotes", "Nikon", "ShutterCount", "28902"),
+        ];
+        let details = detail_values(&tags);
+        assert_eq!(details["pictureControl"].values, vec!["Auto"]);
+        assert_eq!(details["activeDLighting"].values, vec!["Off"]);
+        assert!(!details.contains_key("sharpness"));
+        assert!(!details.contains_key("clarity"));
+        assert!(!details.contains_key("contrast"));
+        assert!(!details.contains_key("saturation"));
+        assert_eq!(details["noiseReduction"].values, vec!["Low"]);
+        assert_eq!(details["driveMode"].values, vec!["Single Frame"]);
+        assert_eq!(details["imageStabilization"].values, vec!["Off"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["0 0"]);
+        assert_eq!(details["shutterCount"].values, vec!["28902"]);
+    }
+
+    #[test]
+    fn sony_makernotes_extract_settings_and_ignore_sr2_lookup_ifds() {
+        let tags = vec![
+            make_tag("MakerNotes", "SR2DataIFD1", "ColorMode", "Vivid"),
+            make_tag("MakerNotes", "Sony", "CreativeStyle", "Standard"),
+            make_tag("MakerNotes", "Sony", "PictureProfile", "Gamma Still - Standard/Neutral (PP2)"),
+            make_tag("MakerNotes", "Sony", "PictureEffect", "Off"),
+            make_tag("MakerNotes", "Sony", "DynamicRangeOptimizer", "Off"),
+            make_tag("MakerNotes", "Sony", "Contrast", "0"),
+            make_tag("MakerNotes", "Sony", "Saturation", "0"),
+            make_tag("MakerNotes", "Sony", "Sharpness", "0"),
+            make_tag("MakerNotes", "Sony", "HighISONoiseReduction", "Normal"),
+            make_tag("MakerNotes", "Sony", "WBShiftAB_GM", "0 0"),
+            make_tag("MakerNotes", "Sony", "FocusMode", "AF-S"),
+            make_tag("MakerNotes", "Sony", "ReleaseMode", "Normal"),
+            make_tag("MakerNotes", "Sony", "ImageStabilization", "Off"),
+            make_tag("MakerNotes", "Sony", "ShutterCount", "10"),
+        ];
+        let details = detail_values(&tags);
+        assert_eq!(details["creativeStyle"].values, vec!["Standard"]);
+        assert_eq!(
+            details["pictureProfile"].values,
+            vec!["Gamma Still - Standard/Neutral (PP2)"]
+        );
+        assert_eq!(details["pictureEffect"].values, vec!["Off"]);
+        assert_eq!(details["dynamicRangeOptimizer"].values, vec!["Off"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["0 0"]);
+        assert_eq!(details["driveMode"].values, vec!["Normal"]);
+        assert_eq!(details["shutterCount"].values, vec!["10"]);
+    }
+
+    #[test]
+    fn panasonic_and_leica_makernotes_extract_settings_and_wb_shift() {
+        let pana_tags = vec![
+            make_tag("MakerNotes", "Panasonic", "PhotoStyle", "Vivid"),
+            make_tag("MakerNotes", "Panasonic", "IntelligentD-Range", "Standard"),
+            make_tag("MakerNotes", "Panasonic", "Contrast", "Normal"),
+            make_tag("MakerNotes", "Panasonic", "Saturation", "Normal"),
+            make_tag("MakerNotes", "Panasonic", "Sharpness", "Normal"),
+            make_tag("MakerNotes", "Panasonic", "NoiseReduction", "Standard"),
+            make_tag("MakerNotes", "Panasonic", "FocusMode", "Auto"),
+            make_tag("MakerNotes", "Panasonic", "ImageStabilization", "Dual2 IS"),
+            make_tag("MakerNotes", "Panasonic", "WBShiftAB", "1"),
+            make_tag("MakerNotes", "Panasonic", "WBShiftGM", "-2"),
+        ];
+        let pana = detail_values(&pana_tags);
+        assert_eq!(pana["photoStyle"].values, vec!["Vivid"]);
+        assert_eq!(pana["intelligentDRange"].values, vec!["Standard"]);
+        assert_eq!(pana["imageStabilization"].values, vec!["Dual2 IS"]);
+        assert_eq!(pana["whiteBalanceShift"].values, vec!["AB 1, GM -2"]);
+
+        let leica_tags = vec![
+            make_tag("MakerNotes", "Leica", "Contrast", "Normal"),
+            make_tag("MakerNotes", "Leica", "Saturation", "High"),
+        ];
+        let leica = detail_values(&leica_tags);
+        assert_eq!(leica["contrast"].values, vec!["Normal"]);
+        assert_eq!(leica["saturation"].values, vec!["High"]);
+        assert!(!leica.contains_key("photoStyle"));
+    }
+
+    #[test]
+    fn olympus_and_om_system_makernotes_extract_settings_and_trim_art_filter() {
+        let tags = vec![
+            make_tag("MakerNotes", "Olympus", "PictureMode", "Natural; 2"),
+            make_tag("MakerNotes", "Olympus", "ArtFilter", "Off; 0; 0; 0"),
+            make_tag("MakerNotes", "Olympus", "Gradation", "Normal; User-Selected"),
+            make_tag("MakerNotes", "Olympus", "ContrastSetting", "-3 (min -5, max 5)"),
+            make_tag("MakerNotes", "Olympus", "CustomSaturation", "-2 (min -5, max 5)"),
+            make_tag("MakerNotes", "Olympus", "SharpnessSetting", "-1 (min -5, max 5)"),
+            make_tag("MakerNotes", "Olympus", "NoiseFilter", "Low"),
+            make_tag("MakerNotes", "Olympus", "NoiseReduction", "(none)"),
+            make_tag("MakerNotes", "Olympus", "FilmGrainEffect", "Off"),
+            make_tag("MakerNotes", "Olympus", "WhiteBalanceFineTune", "0 0"),
+            make_tag("MakerNotes", "Olympus", "FocusMode", "Single AF; S-AF, Imager AF"),
+            make_tag("MakerNotes", "Olympus", "DriveMode", "HighRes Shot"),
+            make_tag("MakerNotes", "Olympus", "ImageStabilization", "On, S-IS Auto"),
+        ];
+        let details = detail_values(&tags);
+        assert_eq!(details["pictureMode"].values, vec!["Natural; 2"]);
+        assert_eq!(details["artFilter"].values, vec!["Off"]);
+        assert_eq!(details["gradation"].values, vec!["Normal; User-Selected"]);
+        assert_eq!(details["contrast"].values, vec!["-3 (min -5, max 5)"]);
+        assert_eq!(details["saturation"].values, vec!["-2 (min -5, max 5)"]);
+        assert_eq!(details["sharpness"].values, vec!["-1 (min -5, max 5)"]);
+        assert_eq!(details["noiseReduction"].values, vec!["Low"]);
+        assert_eq!(details["grainEffect"].values, vec!["Off"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["0 0"]);
+        assert_eq!(details["driveMode"].values, vec!["HighRes Shot"]);
+        assert_eq!(details["imageStabilization"].values, vec!["On, S-IS Auto"]);
+    }
+
+    #[test]
+    fn pentax_and_ricoh_makernotes_extract_settings_wb_shift_and_shutter_count() {
+        let pentax_tags = vec![
+            make_tag("MakerNotes", "Pentax", "ImageTone", "Monotone"),
+            make_tag("MakerNotes", "Pentax", "DynamicRangeExpansion", "On; Auto; 0; 0"),
+            make_tag("MakerNotes", "Pentax", "ShadowCorrection", "Auto"),
+            make_tag("MakerNotes", "Pentax", "Contrast", "+1 (medium high)"),
+            make_tag("MakerNotes", "Pentax", "Saturation", "0 (normal)"),
+            make_tag("MakerNotes", "Pentax", "Sharpness", "+1 (medium hard)"),
+            make_tag("MakerNotes", "Pentax", "HighISONoiseReduction", "Auto; Inactive"),
+            make_tag("MakerNotes", "Pentax", "ClarityControl", "Off"),
+            make_tag("MakerNotes", "Pentax", "WBShiftAB", "0"),
+            make_tag("MakerNotes", "Pentax", "WBShiftGM", "0"),
+            make_tag("MakerNotes", "Pentax", "FocusMode", "AF-C (Focus-priority)"),
+            make_tag(
+                "MakerNotes",
+                "Pentax",
+                "DriveMode",
+                "Single-frame; No Timer; Shutter Button; Single Exposure",
+            ),
+            make_tag("MakerNotes", "Pentax", "ShakeReduction", "On (AA simulation off)"),
+            make_tag("MakerNotes", "Pentax", "ShutterCount", "1057"),
+        ];
+        let details = detail_values(&pentax_tags);
+        assert_eq!(details["imageTone"].values, vec!["Monotone"]);
+        assert_eq!(details["dynamicRangeExpansion"].values, vec!["On; Auto"]);
+        assert_eq!(details["shadowCorrection"].values, vec!["Auto"]);
+        assert_eq!(details["contrast"].values, vec!["+1 (medium high)"]);
+        assert_eq!(details["noiseReduction"].values, vec!["Auto; Inactive"]);
+        assert_eq!(details["clarity"].values, vec!["Off"]);
+        assert_eq!(details["whiteBalanceShift"].values, vec!["AB 0, GM 0"]);
+        assert_eq!(details["imageStabilization"].values, vec!["On (AA simulation off)"]);
+        assert_eq!(details["shutterCount"].values, vec!["1057"]);
+
+        let legacy_ricoh = detail_values(&[
+            make_tag("MakerNotes", "Ricoh", "NoiseReduction", "Off"),
+            make_tag("MakerNotes", "Ricoh", "Saturation", "Unknown (48)"),
+        ]);
+        assert_eq!(legacy_ricoh["noiseReduction"].values, vec!["Off"]);
+        assert!(!legacy_ricoh.contains_key("saturation"));
+    }
+
+    #[test]
+    fn olympus_picture_mode_values_take_priority_over_legacy_settings() {
+        let tags = vec![
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "ContrastSetting",
+                "0 (min -5, max 5)",
+            ),
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "PictureModeContrast",
+                "2 (min -2, max 2)",
+            ),
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "CustomSaturation",
+                "0 (min -5, max 5)",
+            ),
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "PictureModeSaturation",
+                "1 (min -2, max 2)",
+            ),
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "SharpnessSetting",
+                "0 (min -5, max 5)",
+            ),
+            make_tag(
+                "MakerNotes",
+                "Olympus",
+                "PictureModeSharpness",
+                "-1 (min -2, max 2)",
+            ),
+        ];
+        let details = detail_values(&tags);
+        assert_eq!(details["contrast"].values, vec!["2 (min -2, max 2)"]);
+        assert_eq!(details["saturation"].values, vec!["1 (min -2, max 2)"]);
+        assert_eq!(details["sharpness"].values, vec!["-1 (min -2, max 2)"]);
+    }
+
+    #[test]
+    fn olympus_legacy_settings_remain_fallbacks_for_missing_or_empty_picture_mode_values() {
+        for (key, picture_mode_tag, legacy_tag) in [
+            ("contrast", "PictureModeContrast", "ContrastSetting"),
+            ("saturation", "PictureModeSaturation", "CustomSaturation"),
+            ("sharpness", "PictureModeSharpness", "SharpnessSetting"),
+        ] {
+            for picture_mode_value in [None, Some(""), Some("N/A")] {
+                let mut tags = vec![make_tag(
+                    "MakerNotes",
+                    "Olympus",
+                    legacy_tag,
+                    "0 (min -5, max 5)",
+                )];
+                if let Some(value) = picture_mode_value {
+                    tags.push(make_tag("MakerNotes", "Olympus", picture_mode_tag, value));
+                }
+                let details = detail_values(&tags);
+                assert_eq!(details[key].values, vec!["0 (min -5, max 5)"]);
+                assert_eq!(details[key].source, format!("MakerNotes:{legacy_tag}"));
+            }
+        }
+    }
+
+    #[test]
+    fn makernotes_never_shadow_standard_exif_capture_fields() {
+        let tags = vec![
+            make_tag("EXIF", "ExifIFD", "WhiteBalance", "Auto"),
+            make_tag("EXIF", "ExifIFD", "ExposureProgram", "Aperture-priority AE"),
+            make_tag("MakerNotes", "FujiFilm", "WhiteBalance", "Daylight Fluorescent"),
+            make_tag("MakerNotes", "FujiFilm", "Flash", "Off"),
+            make_tag("MakerNotes", "FujiFilm", "Sharpness", "+2 (hard)"),
+        ];
+
+        let details = detail_values(&tags);
+        assert_eq!(details["whiteBalance"].values, vec!["Auto"]);
+        assert_eq!(details["whiteBalance"].source, "EXIF:WhiteBalance");
+        assert_eq!(details["exposureProgram"].values, vec!["Aperture-priority AE"]);
+        // MakerNotes:Flash must NOT populate Capture's standard EXIF flash field
+        assert!(!details.contains_key("flash"));
+        // MakerNotes:Sharpness populates CameraSettings sharpness
+        assert_eq!(details["sharpness"].values, vec!["+2 (hard)"]);
+        assert_eq!(details["sharpness"].source, "MakerNotes:Sharpness");
+    }
+
+    #[test]
+    fn camera_settings_handles_missing_and_partial_combined_fields() {
+        // 1. Auto + AutoDynamicRange (e.g. X-H2)
+        let auto_tags = vec![
+            make_tag("MakerNotes", "FujiFilm", "DynamicRangeSetting", "Auto"),
+            make_tag("MakerNotes", "FujiFilm", "AutoDynamicRange", "100%"),
+            make_tag("MakerNotes", "FujiFilm", "GrainEffectRoughness", "Weak"),
+            make_tag("MakerNotes", "FujiFilm", "GrainEffectSize", "Small"),
+        ];
+        let auto_details = detail_values(&auto_tags);
+        assert_eq!(auto_details["dynamicRange"].values, vec!["Auto (DR100)"]);
+        assert_eq!(auto_details["grainEffect"].values, vec!["Weak / Small"]);
+
+        // 2. Manual + DevelopmentDynamicRange (e.g. X-Pro1 / X-Pro2) + Grain Off without Size
+        let manual_tags = vec![
+            make_tag("MakerNotes", "FujiFilm", "DynamicRangeSetting", "Manual"),
+            make_tag("MakerNotes", "FujiFilm", "DevelopmentDynamicRange", "200"),
+            make_tag("MakerNotes", "FujiFilm", "GrainEffectRoughness", "Off"),
+        ];
+        let manual_details = detail_values(&manual_tags);
+        assert_eq!(manual_details["dynamicRange"].values, vec!["DR200"]);
+        assert_eq!(manual_details["grainEffect"].values, vec!["Off"]);
+
+        // 3. Partial tags: Auto without AutoDynamicRange/DevelopmentDynamicRange never guesses DR100
+        let partial_tags = vec![
+            make_tag("MakerNotes", "FujiFilm", "DynamicRangeSetting", "Auto"),
+            make_tag("MakerNotes", "FujiFilm", "GrainEffectRoughness", "Strong"),
+        ];
+        let partial_details = detail_values(&partial_tags);
+        assert_eq!(partial_details["dynamicRange"].values, vec!["Auto"]);
+        assert_eq!(partial_details["grainEffect"].values, vec!["Strong"]);
+
+        // 4. Empty tags produce no CameraSettings entries
+        assert!(detail_values(&[]).is_empty());
+    }
+
+    #[test]
+    fn fujifilm_drange_priority_modes_override_standard_fallback() {
+        // DRP Auto (chose Weak) — exiftool-rs emits DRangePriorityFixed="Weak"
+        let drp_auto = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Auto"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityFixed", "Weak"),
+        ]);
+        assert_eq!(
+            drp_auto["dynamicRange"].values,
+            vec!["D-Range Priority Auto (Weak)"]
+        );
+        assert_eq!(drp_auto["dynamicRange"].source, "MakerNotes:DRangePriority");
+
+        // DRP Fixed Strong — exiftool-rs emits DRangePriorityAuto="Strong"
+        let drp_strong = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Fixed"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityAuto", "Strong"),
+        ]);
+        assert_eq!(
+            drp_strong["dynamicRange"].values,
+            vec!["D-Range Priority Strong"]
+        );
+
+        // DRP Fixed Weak
+        let drp_weak = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Fixed"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriorityAuto", "Weak"),
+        ]);
+        assert_eq!(
+            drp_weak["dynamicRange"].values,
+            vec!["D-Range Priority Weak"]
+        );
+
+        // DRP Auto without strength tag
+        let drp_auto_only = detail_values(&[
+            make_tag("MakerNotes", "FujiFilm", "DynamicRange", "Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DRangePriority", "Auto"),
+        ]);
+        assert_eq!(
+            drp_auto_only["dynamicRange"].values,
+            vec!["D-Range Priority Auto"]
+        );
+    }
+
+    #[test]
+    fn camera_settings_excluded_from_stored_scan_and_disjoint_from_capture() {
+        let tags = vec![
+            make_tag("EXIF", "ExifIFD", "WhiteBalance", "Auto"),
+            make_tag("MakerNotes", "FujiFilm", "FilmMode", "Provia/Standard"),
+            make_tag("MakerNotes", "FujiFilm", "DynamicRangeSetting", "Manual"),
+            make_tag("MakerNotes", "FujiFilm", "DevelopmentDynamicRange", "400"),
+        ];
+
+        // Scan path (stored_only = true) must never emit CameraSettings fields
+        let stored = detail_values_for(&tags, true);
+        assert!(!stored.contains_key("filmSimulation"));
+        assert!(!stored.contains_key("dynamicRange"));
+
+        // Section filtering keeps Capture and CameraSettings strictly disjoint
+        let mut capture = detail_values(&tags);
+        capture.retain(|key, _| {
+            schema::DETAIL_FIELDS
+                .iter()
+                .any(|f| f.key == key && f.section == Some(schema::DetailSection::Capture))
+        });
+        assert!(capture.contains_key("whiteBalance"));
+        assert!(!capture.contains_key("filmSimulation"));
+        assert!(!capture.contains_key("dynamicRange"));
+
+        let mut camera = detail_values(&tags);
+        camera.retain(|key, _| {
+            schema::DETAIL_FIELDS
+                .iter()
+                .any(|f| f.key == key && f.section == Some(schema::DetailSection::CameraSettings))
+        });
+        assert!(camera.contains_key("filmSimulation"));
+        assert!(camera.contains_key("dynamicRange"));
+        assert!(!camera.contains_key("whiteBalance"));
+    }
+}
+
 /// Read-only detail values, deliberately excluded from catalog rows and search indexes.
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1345,13 +1925,56 @@ fn detail_values(tags: &[Tag]) -> Details {
     detail_values_for(tags, false)
 }
 
+fn is_placeholder_maker_value(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("n/a")
+        || trimmed.eq_ignore_ascii_case("(none)")
+}
+
+fn find_maker_tag_entry<'a>(
+    tags: &'a [Tag],
+    family0: &str,
+    family1: &str,
+    name: &str,
+) -> Option<&'a Tag> {
+    tags.iter().find(|tag| {
+        tag.group.family0 == family0
+            && tag.group.family1 == family1
+            && tag.name == name
+            && !matches!(tag.raw_value, Value::Binary(_) | Value::Undefined(_))
+            && !is_placeholder_maker_value(&tag.print_value)
+            && !tag.print_value.contains('\0')
+    })
+}
+
 fn detail_values_for(tags: &[Tag], stored_only: bool) -> Details {
     let mut result = Details::new();
     for field in schema::DETAIL_FIELDS {
         let key = field.key;
+        if (!stored_only && field.section.is_none()) || (stored_only && !field.stored) {
+            continue;
+        }
+        if let Some(sources) = field.maker_sources {
+            if let Some(tag) = sources
+                .iter()
+                .find_map(|(f0, f1, name)| find_maker_tag_entry(tags, f0, f1, name))
+            {
+                let value: String = tag.print_value.trim().chars().take(32768).collect();
+                if !value.is_empty() {
+                    result.insert(
+                        key.into(),
+                        DetailValue {
+                            values: vec![value],
+                            source: format!("{}:{}", tag.group.family0, tag.name),
+                        },
+                    );
+                }
+            }
+            continue;
+        }
         let names = field.backend_names;
-        if (!stored_only && field.section.is_none())
-            || (stored_only && !field.stored) {
+        if names.is_empty() {
             continue;
         }
         let descriptive = field.descriptive;
@@ -1395,7 +2018,192 @@ fn detail_values_for(tags: &[Tag], stored_only: bool) -> Details {
             }
         }
     }
+    if !stored_only {
+        apply_camera_settings_formatters(tags, &mut result);
+    }
     result
+}
+
+fn find_fuji_maker_tag_entry<'a>(tags: &'a [Tag], name: &str) -> Option<&'a Tag> {
+    find_maker_tag_entry(tags, "MakerNotes", "FujiFilm", name)
+}
+
+fn find_fuji_maker_tag<'a>(tags: &'a [Tag], name: &str) -> Option<&'a str> {
+    find_fuji_maker_tag_entry(tags, name).map(|tag| tag.print_value.trim())
+}
+
+fn normalize_fuji_dr_level(raw: &str) -> String {
+    let trimmed = raw.trim().trim_end_matches('%').trim();
+    if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
+        format!("DR{}", trimmed)
+    } else {
+        raw.trim().to_string()
+    }
+}
+
+fn format_fuji_dynamic_range(tags: &[Tag]) -> Option<DetailValue> {
+    let setting = find_fuji_maker_tag(tags, "DynamicRangeSetting");
+    let auto_dr = find_fuji_maker_tag(tags, "AutoDynamicRange");
+    let dev_dr = find_fuji_maker_tag(tags, "DevelopmentDynamicRange");
+    let drp = find_fuji_maker_tag(tags, "DRangePriority");
+    // ExifTool/exiftool-rs swaps DRangePriorityAuto (0x1444) and DRangePriorityFixed (0x1445)
+    // relative to exiv2, so accept whichever strength tag is present.
+    let drp_level = find_fuji_maker_tag(tags, "DRangePriorityAuto")
+        .or_else(|| find_fuji_maker_tag(tags, "DRangePriorityFixed"));
+    let base_dr = find_fuji_maker_tag(tags, "DynamicRange");
+
+    let (formatted, source) = if let Some(s) = setting {
+        if s.eq_ignore_ascii_case("Auto") {
+            if let Some(level) = auto_dr.or(dev_dr) {
+                (
+                    format!("Auto ({})", normalize_fuji_dr_level(level)),
+                    "MakerNotes:DynamicRangeSetting",
+                )
+            } else {
+                ("Auto".to_string(), "MakerNotes:DynamicRangeSetting")
+            }
+        } else if s.eq_ignore_ascii_case("Manual") {
+            if let Some(level) = dev_dr {
+                (
+                    normalize_fuji_dr_level(level),
+                    "MakerNotes:DevelopmentDynamicRange",
+                )
+            } else if let Some(base) = base_dr {
+                (base.to_string(), "MakerNotes:DynamicRange")
+            } else {
+                ("Manual".to_string(), "MakerNotes:DynamicRangeSetting")
+            }
+        } else if let Some(level) = dev_dr.or(auto_dr) {
+            (
+                format!("{} ({})", s, normalize_fuji_dr_level(level)),
+                "MakerNotes:DynamicRangeSetting",
+            )
+        } else {
+            (s.to_string(), "MakerNotes:DynamicRangeSetting")
+        }
+    } else if let Some(level) = dev_dr {
+        (
+            normalize_fuji_dr_level(level),
+            "MakerNotes:DevelopmentDynamicRange",
+        )
+    } else if let Some(level) = auto_dr {
+        (
+            normalize_fuji_dr_level(level),
+            "MakerNotes:AutoDynamicRange",
+        )
+    } else if let Some(p) = drp {
+        let label = if p.eq_ignore_ascii_case("Auto") {
+            match drp_level {
+                Some(level) => format!("D-Range Priority Auto ({})", level),
+                None => "D-Range Priority Auto".to_string(),
+            }
+        } else if p.eq_ignore_ascii_case("Fixed") {
+            match drp_level {
+                Some(level) => format!("D-Range Priority {}", level),
+                None => "D-Range Priority Fixed".to_string(),
+            }
+        } else {
+            match drp_level {
+                Some(level) => format!("D-Range Priority {} ({})", p, level),
+                None => format!("D-Range Priority {}", p),
+            }
+        };
+        (label, "MakerNotes:DRangePriority")
+    } else if let Some(base) = base_dr {
+        (base.to_string(), "MakerNotes:DynamicRange")
+    } else {
+        return None;
+    };
+
+    Some(DetailValue {
+        values: vec![formatted],
+        source: source.to_string(),
+    })
+}
+
+fn format_fuji_grain_effect(tags: &[Tag]) -> Option<DetailValue> {
+    let roughness = find_fuji_maker_tag(tags, "GrainEffectRoughness");
+    let size = find_fuji_maker_tag(tags, "GrainEffectSize");
+
+    let (formatted, source) = match (roughness, size) {
+        (Some(r), _) if r.eq_ignore_ascii_case("Off") => {
+            ("Off".to_string(), "MakerNotes:GrainEffectRoughness")
+        }
+        (Some(r), Some(s)) if !s.eq_ignore_ascii_case("Off") => (
+            format!("{} / {}", r, s),
+            "MakerNotes:GrainEffectRoughness",
+        ),
+        (Some(r), _) => (r.to_string(), "MakerNotes:GrainEffectRoughness"),
+        (None, Some(s)) => (s.to_string(), "MakerNotes:GrainEffectSize"),
+        (None, None) => return None,
+    };
+
+    Some(DetailValue {
+        values: vec![formatted],
+        source: source.to_string(),
+    })
+}
+
+fn format_ab_gm_wb_shift(tags: &[Tag], family1: &str) -> Option<DetailValue> {
+    let ab = find_maker_tag_entry(tags, "MakerNotes", family1, "WBShiftAB")
+        .map(|t| t.print_value.trim());
+    let gm = find_maker_tag_entry(tags, "MakerNotes", family1, "WBShiftGM")
+        .map(|t| t.print_value.trim());
+
+    let (formatted, source) = match (ab, gm) {
+        (Some(a), Some(g)) => (format!("AB {}, GM {}", a, g), "MakerNotes:WBShiftAB"),
+        (Some(a), None) => (format!("AB {}", a), "MakerNotes:WBShiftAB"),
+        (None, Some(g)) => (format!("GM {}", g), "MakerNotes:WBShiftGM"),
+        (None, None) => return None,
+    };
+
+    Some(DetailValue {
+        values: vec![formatted],
+        source: source.to_string(),
+    })
+}
+
+fn trim_trailing_zero_segments(value: &str) -> String {
+    let mut parts: Vec<&str> = value.split(';').map(str::trim).filter(|s| !s.is_empty()).collect();
+    while parts.len() > 1 && parts.last() == Some(&"0") {
+        parts.pop();
+    }
+    parts.join("; ")
+}
+
+fn apply_camera_settings_formatters(tags: &[Tag], result: &mut Details) {
+    // Fujifilm stores monochrome simulations in Saturation, not FilmMode.
+    if let Some(tag) = find_fuji_maker_tag_entry(tags, "Saturation") {
+        if matches!(
+            tag.raw_value.as_u64(),
+            Some(0x300..=0x303 | 0x310 | 0x500..=0x503)
+        ) {
+            if let Some(simulation) = result.remove("saturation") {
+                result.insert("filmSimulation".into(), simulation);
+            }
+        }
+    }
+    if let Some(dr) = format_fuji_dynamic_range(tags) {
+        result.insert("dynamicRange".into(), dr);
+    }
+    if let Some(grain) = format_fuji_grain_effect(tags) {
+        result.insert("grainEffect".into(), grain);
+    }
+    if !result.contains_key("whiteBalanceShift") {
+        if let Some(wb) = format_ab_gm_wb_shift(tags, "Canon")
+            .or_else(|| format_ab_gm_wb_shift(tags, "Panasonic"))
+            .or_else(|| format_ab_gm_wb_shift(tags, "Pentax"))
+        {
+            result.insert("whiteBalanceShift".into(), wb);
+        }
+    }
+    for key in ["artFilter", "dynamicRangeExpansion"] {
+        if let Some(detail) = result.get_mut(key) {
+            for value in &mut detail.values {
+                *value = trim_trailing_zero_segments(value);
+            }
+        }
+    }
 }
 
 // Cancellation also covers tokens cancelled before their extraction command arrives.

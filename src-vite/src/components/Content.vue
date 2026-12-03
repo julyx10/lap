@@ -53,75 +53,28 @@
       </div>
 
       <!-- toolbar -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center shrink-0">
 
-        <!-- file type options -->
-        <DropDownSelect
-          :icon="IconFilter"
-          :options="fileTypeOptions"
-          :defaultIndex="fileTypeSelectedIndex"
-          :disabled="isFavoritesFilterDisabled"
-          :optionsDisabled="tempViewMode === 'person' || tempViewMode === 'similar'"
-          :selected="activeFileTypeMask !== 0 || activeFavoritesOnly"
-          :title="activeFavoritesOnly ? $t('toolbar.filter.favorites_only') : ''"
-          @select="handleFileTypeSelect"
-        >
-          <template #trigger-suffix>
-            <IconHeartFilled v-if="activeFavoritesOnly" class="w-4 h-4 shrink-0" />
-          </template>
-          <template #menu-after>
-            <div class="mx-2 my-1 border-t border-base-content/10"></div>
-            <button class="p-1 flex items-center text-sm whitespace-nowrap rounded-box hover:bg-base-100/30 hover:text-base-content cursor-pointer"
-              role="menuitemcheckbox" :aria-checked="activeFavoritesOnly" @click="toggleFavoritesFilter">
-              <span class="w-5"><IconOk v-if="activeFavoritesOnly" class="w-4 h-4" /></span>
-              <span class="mr-4">{{ $t('toolbar.filter.favorites_only') }}</span>
-            </button>
-          </template>
-        </DropDownSelect>
+        <ToolbarSearch ref="toolbarSearchRef" v-model="libConfig.search.searchText" :scope="contentTitle || $t('library.all_files')" :disabled="isScanStreamingMode" />
+        <FilterPanel :type="activeFileTypeMask" :types="fileTypeOptions" :disabled="isBrowserFilterDisabled"
+          :result-count="browserFilterMatched" :baseline="browserFilterBaseline"
+          @type="setBrowserFileType" @open="browserFilterOpen = $event" />
 
-        <!-- sort type options -->
-        <DropDownSelect
-          :icon="isRandomSort ? IconSortingShuffle : (config.search.sortOrder === 0 ? IconSortingAsc : IconSortingDesc)"
-          :options="toolbarSortOptions"
-          :defaultIndex="toolbarSortType"
-          :extendOptions="toolbarSortExtendOptions"
-          :defaultExtendIndex="toolbarSortOrder"
-          :extendDisabled="isRandomSort"
-          :disabled="isSortControlDisabled"
-          :selected="isSmartAlbumSortOverride"
-          @select="handleSortTypeSelect"
-        />
-
-        <!-- global grouping options for query-backed grid views -->
-        <DropDownSelect
-          :icon="IconGroup"
-          :options="toolbarGroupOptions"
-          :defaultIndex="toolbarGroupIndex"
-          :separatorsAfter="toolbarGroupOptions.length > 1 ? [0] : []"
-          :disabled="isGroupControlDisabled"
-          :selected="isSmartAlbumGroupOverride"
-          @select="handleGroupSelect"
-        />
+        <ContextMenu :iconMenu="toolbarSortOrder === 0 ? IconSortingAsc : IconSortingDesc"
+          :tooltip="sortGroupTooltip" :menuItems="sortGroupMenuItems" :disabled="isSortControlDisabled" />
 
         <!-- select and layout section -->
         <div class="flex flex-row items-center">
           <IconSeparator class="t-icon-size text-base-content/15" />
           
-          <!-- refresh file list -->
-          <!-- Bugfix: need to update album files when the album is updated -->
-          <!-- <TButton
-            :icon="IconRefresh"
-            :tooltip="$t('toolbar.tooltip.refresh')"
-            :disabled="isIndexing || showQuickView"
-            @click="updateContent()"
-          /> -->
-          
           <!-- grid size slider -->
           <div class="flex flex-row items-center gap-2 px-2 shrink-0 group">
-            <SliderInput v-model="gridSizePosition"
-              :min="0" :max="100" :step="1" label="" :slider_width="80"
-              :disabled="isMapView"
-            />
+            <TButton :tooltip="$t('settings.grid.size')">
+              <SliderInput v-model="gridSizePosition"
+                :min="0" :max="100" :step="1" label="" :slider_width="80"
+                :disabled="isMapView"
+              />
+            </TButton>
           </div>
 
           <!-- grid styles cycle -->
@@ -160,7 +113,7 @@
           <!-- toggle select mode -->
           <TButton
             :icon="IconMultiSelect"
-            :tooltip="$t('info_panel.select_title')"
+            :tooltip="$t('info_panel.bulk_actions')"
             :selected="selectionPanelOpen"
             :disabled="isScanStreamingMode || isMapVisible"
             @click="toggleSelectMode"
@@ -203,9 +156,9 @@
           :active="isMapContentVisible"
           :query-params="mapQueryParams"
           :query-source="currentQuerySource"
-          :collection-id="currentCollectionId"
+          :collection-id="currentCollectionId ?? undefined"
           :file-ids="currentSearchFileIds"
-          :restore-view="mapTempViewState"
+          :restore-view="mapTempViewState ?? undefined"
           :selected-file="fileList[selectedItemIndex]"
           @open-cluster="openMapClusterTempView"
           @select-file="selectMapFile"
@@ -231,16 +184,16 @@
               {{ selectedCount > 0 ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : $t('info_panel.select_hint') }}
               <IconChevronsRight class="size-4" />
             </button>
-            <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_selection_mode')"
+            <!-- <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_selection_mode')"
               :title="`${$t('toolbar.filter.exit_selection_mode')} (Esc)`" @click="handleSelectMode(false)"
-            ><IconClose class="size-4" /></button>
+            ><IconClose class="size-4" /></button> -->
           </div>
           </Transition>
           <div class="relative" 
             :class="{ 'flex-1': !showFilmstripLayout }"
             :style="{ 
-              height: (showFilmstripLayout && !isFilmstripVertical) ? itemSize + 'px' : '',
-              width: (showFilmstripLayout && isFilmstripVertical) ? itemWidth + 'px' : ''
+              height: (showFilmstripLayout && !isFilmstripVertical) ? (itemSize + 2 * filmstripPadding) + 'px' : '',
+              width: (showFilmstripLayout && isFilmstripVertical) ? (itemWidth + 2 * filmstripPadding) + 'px' : ''
             }"
           >
             <!-- grid view -->
@@ -261,12 +214,14 @@
                 :group-selection-loading="groupSelectionLoading"
                 :folder-group-roots="folderGroupRoots"
                 :query-source="currentQuerySource"
+                :in-collection="currentCollectionId !== null"
                 :dedup-statuses="dedupStatuses"
                 :dragged-file-ids="draggedFileIds"
                 :grid-size="gridSize"
                 :selection-scroll-suppressed="dragMoveSelectionScrollSuppressed"
                 @item-clicked="handleItemClicked"
                 @item-dblclicked="handleItemDblClicked"
+                @item-preview="handleItemPreview"
                 @item-select-toggled="handleItemSelectToggled"
                 @item-action="handleItemAction"
                 @selection-context-menu="handleSelectionContextMenu"
@@ -323,6 +278,7 @@
               class="w-full h-full flex items-center justify-center"
             >
               <MediaViewer
+                :in-collection="currentCollectionId !== null"
                 ref="filmStripMediaRef"
                 :suppress-auto-navigator="infoNavigatorVisible"
                 @viewport-change="previewViewports.filmstrip = $event"
@@ -355,7 +311,7 @@
 
         <!-- custom scrollbar -->
         <div v-if="!isMapVisible && !showWelcomeContent && !showFilmstripLayout && fileList.length > 0"
-          class="mt-12 shrink-0" 
+          class="mt-12 shrink-0"
           :class="[ config.settings.showStatusBar ? 'mb-8' : 'mb-1' ]"
         >
           <ScrollBar
@@ -364,6 +320,7 @@
             :modelValue="scrollPosition"
             :markers="scrollbarMarkers"
             :selectedIndex="scrollbarSelectedIndex"
+            :scroll-activity="timelineScrollActivity"
             @update:modelValue="handleScrollUpdate"
             @select-item="handleTimelineSelectItem"
           ></ScrollBar>
@@ -381,6 +338,7 @@
           >
             <MediaViewer
               ref="quickViewMediaRef"
+              :in-collection="currentCollectionId !== null"
               :suppress-auto-navigator="infoNavigatorVisible"
               @viewport-change="previewViewports.quick = $event"
               :mode="0"
@@ -496,11 +454,13 @@
             v-else-if="renderedRightPanelContent === 'selection'"
             :file-count="fileList.length"
             :selected-files="selectionPreviewFiles"
+            :active-file-id="selectionPreviewActiveFileId"
+            @preview-capacity="selectionPreviewCapacity = $event"
             :selected-count="selectedCount"
             :originals-unavailable="selectionHasUnavailable"
             :clipboard-unavailable="selectionStorageUnavailable"
             :selected-size="selectedSize"
-            :query-source="currentQuerySource"
+            :query-source="currentCollectionId ? 'collection' : currentQuerySource"
             :more-actions="selectionMenuItems"
             @close="handleSelectMode(false); config.rightPanel.show = false"
             @select-all="selectAllInCurrentList"
@@ -527,6 +487,7 @@
             @split-person="splitPersonFromSelection"
             @toggle-person-lock="togglePersonSelectionLock"
             @unselect-file="unselectFileFromSelection"
+            @focus-file="focusSelectionPreview"
             @more-action="action => action()"
             @more-action-menu="handleMoreActionMenu"
           />
@@ -549,9 +510,10 @@
             @setRating="setSelectedFileRating"
             @setCulling="setSelectedFileCullingFlag"
             @rotate="rotateSelected(90, true)"
-            @quick-edit-tag="clickTag(true)"
+            @tag-states-changed="handleInlineTagsChanged"
             @quick-edit-collection="clickAddToCollection(true)"
             @edit-metadata="field => openCommentEditor(true, field)"
+            @metadata-saved="onMetadataSaved"
             @navigate-folder="handleInfoNavigateFolder"
             @navigate-metadata="handleNavigateMetadata"
             @navigate-person="handleNavigatePerson"
@@ -585,17 +547,11 @@
     @cancel="batchRenameSelection = null"
     @done="onBatchRenameDone"
   />
-  <MessageBox
+  <RenameFileDialog
     v-if="showRenameMsgbox"
-    :title="$t('msgbox.rename_file.title')"
-    :showInput="true"
-    :inputText="renamingFileName.name"
-    :inputPlaceholder="$t('msgbox.rename_file.placeholder')"
-    :inputExtension="renamingFileName.ext"
-    :needValidateInput="true"
-    :OkText="$t('msgbox.rename_file.ok')"
-    :cancelText="$t('msgbox.cancel')"
-    :errorMessage="errorMessage"
+    :name="renamingFileName.name"
+    :extension="renamingFileName.ext"
+    :error-message="errorMessage"
     @ok="onRenameFile"
     @cancel="showRenameMsgbox = false"
     @reset="errorMessage = ''"
@@ -629,54 +585,26 @@
     @resolve="resolveFileConflict"
   />
 
-  <MessageBox
+  <FileDeleteDialog
     v-if="showTrashMsgbox"
-    position-key="file-delete"
-    :title="deletePermanently ? $t('msgbox.file_delete.title', deleteConfirmationCount) : $t('msgbox.move_to_trash.title')"
-    :message="fileDeletePlan ? undefined : trashMsgboxMessage"
-    :OkText="deletePermanently ? $t('msgbox.file_delete.confirm', deleteConfirmationCount) : $t('msgbox.move_to_trash.ok')"
-    :cancelText="$t('msgbox.cancel')"
-    :warningOk="true"
-    :focusCancel="true"
-    :isLoading="isTrashDeleting"
+    :plan="fileDeletePlan"
+    :permanently="deletePermanently"
+    :confirmation-count="deleteConfirmationCount"
+    :subtitle="fileDeleteSubtitle"
+    :trash-message="trashMsgboxMessage"
+    :preview-files="deletePreviewFiles"
+    :preview-item-count="deletePreviewItemCount"
+    :preview-limit="fileDeletePreviewLimit"
+    :thumbnails="fileDeleteThumbnails"
+    :raw-pair-delete-count="rawPairDeleteCount"
+    :single-delete-count="singleDeleteCount"
+    :raw-pair-delete-choices="rawPairDeleteChoices"
+    :raw-pair-scope="rawPairDeleteScope"
+    :is-deleting="isTrashDeleting"
+    @update:rawPairScope="rawPairDeleteScope = $event"
     @ok="handleTrashMsgboxOk"
     @cancel="closeTrashMsgbox"
-  >
-    <template v-if="fileDeletePlan">
-      <p class="text-sm">
-        {{ fileDeleteSubtitle }}
-        {{ deletePermanently ? $t('msgbox.file_delete.irreversible') : '' }}
-      </p>
-      <p v-if="fileDeletePlan.trashUnavailable" class="mt-2 text-sm text-warning">
-        {{ $t('msgbox.file_delete.trash_unavailable') }}
-      </p>
-    </template>
-    <div v-if="deletePreviewFiles.length" class="my-4 flex flex-wrap gap-3 rounded-box border border-base-content/10 bg-base-300/30 p-3">
-      <div v-for="file in deletePreviewFiles" :key="file.id"
-        class="relative h-12 w-12 shrink-0" :title="file.name">
-        <div v-if="file.rawPair" class="absolute inset-0 translate-x-1 translate-y-1 rounded-box border border-base-content/20 bg-base-300"></div>
-        <img :src="fileDeleteThumbnails[file.id] || file.thumbnail || thumbnailPlaceholder" :alt="file.name"
-          class="relative h-full w-full rounded-box border border-base-content/20 bg-base-300 object-cover" />
-      </div>
-      <span v-if="deletePreviewItemCount > fileDeletePreviewLimit"
-        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-box bg-base-300 text-sm">
-        +{{ deletePreviewItemCount - fileDeletePreviewLimit }}
-      </span>
-    </div>
-    <template v-if="fileDeletePlan">
-      <div v-if="rawPairDeleteCount" class="rounded-box border border-base-content/5 bg-base-300/30 p-3">
-        <label class="flex items-center justify-between gap-4 text-sm">
-          <span>{{ $t('msgbox.raw_pair_delete.scope') }}</span>
-          <select v-model="rawPairDeleteScope" class="select select-bordered select-sm w-40 shrink-0" :disabled="isTrashDeleting">
-            <option v-for="choice in rawPairDeleteChoices" :key="choice.value" :value="choice.value">
-              {{ choice.label }}
-            </option>
-          </select>
-        </label>
-        <p v-if="singleDeleteCount" class="mt-2 text-xs text-base-content/70">{{ $t('msgbox.file_delete.mixed_hint') }}</p>
-      </div>
-    </template>
-  </MessageBox>
+  />
 
   <MessageBox
     v-if="showTrashFailedMsgbox"
@@ -710,6 +638,7 @@
   <TaggingDialog 
     v-if="showTaggingDialog"
     :fileIds="fileIdsToTag"
+    :file-name="fileList.find(file => file?.id === fileIdsToTag[0])?.name || ''"
     position-key="edit-tag"
     @ok="updateFileHasTags"
     @states-changed="syncTagStates"
@@ -744,19 +673,6 @@
     @third="confirmDiscard"
   />
 
-  <IndexRecoveryDialog
-    v-if="showIndexRecoveryMsgbox"
-    :title="indexRecoveryTitle"
-    :message="indexRecoveryMessage"
-    :fileLabel="indexRecoveryFileLabel"
-    :filePath="recoverySkipFilePath"
-    :continueText="indexRecoveryOkText"
-    :skipLabel="indexRecoverySkipLabel"
-    :cancelText="$t('msgbox.cancel')"
-    @continue="confirmIndexRecoveryContinue"
-    @cancel="cancelIndexRecovery"
-  />
-
   <!-- Drag-drop warning -->
   <MessageBox
     v-if="showDropWarning"
@@ -767,7 +683,7 @@
     @cancel="showDropWarning = false"
   />
 
-  <ModalDialog v-if="fileImportVisible" :title="$t('import_files.title')" :width="480"
+  <ModalDialog class="w-120" v-if="fileImportVisible" :title="$t('import_files.title')"
     @cancel="fileImportVisible = false">
     <div class="text-sm break-all mb-3">{{ fileImportTarget }}</div>
     <div v-if="isImportingFiles" role="status" aria-live="polite" class="text-sm">
@@ -807,6 +723,10 @@
 </template>
 
 <script setup lang="ts">
+import ToolbarSearch from '@/components/ToolbarSearch.vue';
+import FilterPanel from '@/components/FilterPanel.vue';
+import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
+import { browserFilters, passesBrowserFilters } from '@/common/browserFilters';
 import { getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
 import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
 import { externalDragKind, updateExternalDrag, resetExternalDrag, finishExternalDrag } from '@/common/externalDrag';
@@ -821,16 +741,16 @@ import { PREVIEW_WINDOW_FOCUS_RESTORED } from '@/common/previewWindow';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
-import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum, getQueryTimeLine, getQueryFiles, getFilesByIds, getGroupedQueryRows, getGroupedFilePosition, getGroupFileIds, getQueryFileIds, syncAlbumFolderMtimes, reconcileRawJpegPairs,
-         getSmartQueryCountAndSum, getSmartQueryTimeLine, getSmartQueryFiles, getSmartGroupedQueryRows, getSmartGroupFileIds, getSmartQueryFileIds, getSmartQueryFilePosition,
-         copyImages, renameFile, moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
+import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQueryCountAndSum, getQueryTimeLine as apiGetQueryTimeLine, getQueryFiles as apiGetQueryFiles, getFilesByIds, getGroupedQueryRows as apiGetGroupedQueryRows, getGroupedFilePosition as apiGetGroupedFilePosition, getGroupFileIds as apiGetGroupFileIds, getQueryFileIds as apiGetQueryFileIds, syncAlbumFolderMtimes, reconcileRawJpegPairs,
+         getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
+         moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
-         revealPath, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, cancelIndexing as cancelIndexingApi, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished,
-         openFilesWithApp, getAppConfig, getIndexRecoveryInfo, clearIndexRecoveryInfo, setLastSelectedItemIndex,
-         dedupDelete, getQueryFilePosition, getFolderSearchExcluded,
+         getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished,
+         openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
+         dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          splitPerson, setFacesLocked, getPersonFacesInFiles,
-         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum, getCollectionFiles, getCollectionGroupedQueryRows, getCollectionGroupFileIds, getCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
+         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
 import { config, libConfig } from '@/common/config';
 import { notifyPersonsChanged, PERSON_CONTENT_CHANGED } from '@/common/personEvents';
 import { personDisplayName } from '@/common/displayNames';
@@ -848,30 +768,67 @@ import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common
 import { clearFolderFileCounts, setFolderFileCount, getCountedFolderPaths } from '@/composables/useAlbumSelection';
 import { createEmptyLibraryCounts } from '@/stores/libraryStore';
 import { getAlbumScanState, getAlbumScanIcon, shouldAnimateAlbumScanIcon } from '@/common/scanStatus';
-import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, SELECTED_THUMBNAIL_LIMIT, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD } from '@/common/constants';
+import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD, SORT_MENU_MORE, SORT_MENU_PRIMARY, SORT_TYPE } from '@/common/constants';
 import { isWin, isMac, isLinux, separator,
          formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
          getCachedThumbnailDataUrl,
          clearCachedThumbnailDataUrl,
-         extractFileName, combineFileName, getFolderPath, getFolderName, getSelectOptions, 
-         getMediaItemSize, shortenFilename, getSlideShowInterval, copyFilePaths, getClipboardItemPaths, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
+         extractFileName, getFolderPath, getFolderName, getSelectOptions,
+         getCountryName, getMediaItemSize, shortenFilename, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
 
-import DropDownSelect from '@/components/DropDownSelect.vue';
 import ProgressBar from '@/components/ProgressBar.vue';
 import GridView  from '@/components/GridView.vue';
 import BatchRenameDialog from '@/components/BatchRenameDialog.vue';
+import RenameFileDialog from '@/components/RenameFileDialog.vue';
+// Browser predicates belong to this view, not shared API callers (sidebar totals,
+// album covers and other windows). Explicit predicates can opt out below.
+function browserQuery(params: any) {
+  // Smart Albums own their rule set; the toolbar filter panel is disabled there,
+  // so do not inject browser predicates into their queries.
+  const suppressFilters = config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
+    || isScanStreamingMode.value;
+  const activeFilters = suppressFilters ? {} : { ...browserFilters };
+  return { ...params, browserFilters: params?.browserFilters ?? activeFilters };
+}
+const getSmartQueryCountAndSum = (params: any, ...args: any[]) => (apiGetSmartQueryCountAndSum as any)(browserQuery(params), ...args);
+const getSmartQueryTimeLine = (params: any, ...args: any[]) => (apiGetSmartQueryTimeLine as any)(browserQuery(params), ...args);
+const getSmartQueryFiles = (params: any, ...args: any[]) => (apiGetSmartQueryFiles as any)(browserQuery(params), ...args);
+const getSmartGroupedQueryRows = (params: any, ...args: any[]) => (apiGetSmartGroupedQueryRows as any)(browserQuery(params), ...args);
+const getSmartGroupFileIds = (params: any, ...args: any[]) => (apiGetSmartGroupFileIds as any)(browserQuery(params), ...args);
+const getSmartQueryFileIds = (params: any, ...args: any[]) => (apiGetSmartQueryFileIds as any)(browserQuery(params), ...args);
+const getSmartQueryFilePosition = (params: any, ...args: any[]) => (apiGetSmartQueryFilePosition as any)(browserQuery(params), ...args);
+const getQueryCountAndSum = (params: any, ...args: any[]) => (apiGetQueryCountAndSum as any)(browserQuery(params), ...args);
+const getQueryTimeLine = (params: any, ...args: any[]) => (apiGetQueryTimeLine as any)(browserQuery(params), ...args);
+const getQueryFiles = (params: any, ...args: any[]) => (apiGetQueryFiles as any)(browserQuery(params), ...args);
+const getGroupedQueryRows = (params: any, ...args: any[]) => (apiGetGroupedQueryRows as any)(browserQuery(params), ...args);
+const getGroupedFilePosition = (params: any, ...args: any[]) => (apiGetGroupedFilePosition as any)(browserQuery(params), ...args);
+const getGroupFileIds = (params: any, ...args: any[]) => (apiGetGroupFileIds as any)(browserQuery(params), ...args);
+const getQueryFileIds = (params: any, ...args: any[]) => (apiGetQueryFileIds as any)(browserQuery(params), ...args);
+const getQueryFilePosition = (params: any, ...args: any[]) => (apiGetQueryFilePosition as any)(browserQuery(params), ...args);
+const getCollectionCountAndSum = (id: number, params: any, ...args: any[]) => (apiGetCollectionCountAndSum as any)(id, browserQuery(params), ...args);
+const getCollectionFiles = (id: number, params: any, ...args: any[]) => (apiGetCollectionFiles as any)(id, browserQuery(params), ...args);
+const getCollectionGroupedQueryRows = (id: number, params: any, ...args: any[]) => (apiGetCollectionGroupedQueryRows as any)(id, browserQuery(params), ...args);
+const getCollectionGroupFileIds = (id: number, params: any, ...args: any[]) => (apiGetCollectionGroupFileIds as any)(id, browserQuery(params), ...args);
+const getCollectionQueryFileIds = (id: number, params: any, ...args: any[]) => (apiGetCollectionQueryFileIds as any)(id, browserQuery(params), ...args);
+
 const PhotoMapView = defineAsyncComponent(() => import('@/components/PhotoMapView.vue'));
 import ContextMenu from '@/components/ContextMenu.vue';
 import { MAX_NATIVE_DRAG_FILES, createDragPreview, isWindowDragEdge, isNativeFileDragActive, isReturningNativeFileDrag, startNativeFileDrag } from '@/common/nativeDrag';
 import { isOriginalStorageUnavailable, isOriginalUnavailable, setFileAccessibility, setFolderAccessibility, requiresOriginalAction } from '@/common/availability';
 import { useFileMenuItems } from '@/common/fileMenu';
+import {
+  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
+  copyFilePathsForFiles, dispatchFileAction, getMediaKind, revealFile,
+  rawPairCompanionFormat as getRawPairCompanionFormat, renameSingleFile,
+  resolveExternalAppTarget, shouldConfirmDelete,
+  type FileDeletePlan, type FileDeleteTarget,
+} from '@/common/fileActions';
 import Welcome from '@/components/Welcome.vue';
 import MediaViewer from '@/components/MediaViewer.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import RefreshFileInfoDialog from '@/components/RefreshFileInfoDialog.vue';
 import { fileInfoRevision } from '@/common/fileInfoRefresh';
-import IndexRecoveryDialog from '@/components/IndexRecoveryDialog.vue';
 import MoveTo from '@/components/MoveTo.vue';
 import TButton from '@/components/TButton.vue';
 import TaggingDialog from '@/components/TaggingDialog.vue';
@@ -881,15 +838,16 @@ import FileInfo from '@/components/FileInfo.vue';
 import Breadcrumb from '@/components/Breadcrumb.vue';
 import DedupPane from '@/components/DedupPane.vue';
 import { getAspectRatio } from '@/common/layout';
+import { createMetadataSyncTracker } from '@/common/metadataSync';
 import SelectionPanel from '@/components/SelectionPanel.vue';
 import FileConflictDialog from '@/components/FileConflictDialog.vue';
+import FileDeleteDialog from '@/components/FileDeleteDialog.vue';
 import ScrollBar from '@/components/ScrollBar.vue';
 import SliderInput from '@/components/SliderInput.vue';
 import StatusBar from '@/components/StatusBar.vue';
 
 import {
   IconFolders,
-  IconGroup,
   IconFiles,
   IconFolder,
   IconFolderCog,
@@ -928,14 +886,13 @@ import {
   IconSimilar,
   IconCamera,
   IconHeartFilled,
-  IconOk,
+  IconDot,
   IconHistory,
   IconCollection,
   IconFileSearch,
   IconPerson,
   IconSortingAsc,
   IconSortingDesc,
-  IconSortingShuffle,
   IconFilter,
   IconChevronsRight,
 } from '@/common/icons';
@@ -1012,9 +969,14 @@ function handleBreadcrumbClick(segmentIndex: number) {
 
   const sidebarIndex = config.main.sidebarIndex;
 
-  // Location: clicking parent segment navigates to admin1 only
+  // Location: segments navigate the country > region > place path
   if (sidebarIndex === SIDEBAR.LOCATION) {
-    if (segmentIndex === 0) {
+    if (segmentIndex === 1) {
+      libConfig.location.name = null;
+    } else if (segmentIndex === 0) {
+      // A null country code means a pre-hierarchy selection, where the first
+      // segment is the region itself, so only the place can be dropped.
+      if (libConfig.location.cc !== null) libConfig.location.admin1 = null;
       libConfig.location.name = null;
     }
     return;
@@ -1103,6 +1065,10 @@ const selectedFileIds = markRaw(new Set<number>());
 const selectionVersion = ref(0);
 const selectedFilesVersion = ref(0);
 const selectionPreviewFiles = ref<any[]>([]);
+const selectionPreviewActiveFileId = computed(() =>
+  Number(fileList.value[selectedItemIndex.value]?.id || 0),
+);
+const selectionPreviewCapacity = ref(4);
 
 let selectionPreviewRequestId = 0;
 type SelectionRestoreState = {
@@ -1148,7 +1114,7 @@ async function refreshSelectionPanelPreviews() {
     return;
   }
 
-  const previewIds = Array.from(selectedFileIds).slice(0, SELECTED_THUMBNAIL_LIMIT);
+  const previewIds = Array.from(selectedFileIds).slice(0, selectionPreviewCapacity.value);
   const filesById = new Map(getActionableSelectedItems().map(file => [Number(file.id), file]));
   const missingIds = previewIds.filter(id => !filesById.has(id));
   if (missingIds.length > 0) {
@@ -1166,7 +1132,7 @@ async function refreshSelectionPanelPreviews() {
   await getFileListThumb(previews, { viewportBound: false });
 }
 
-watch([selectMode, selectedFilesVersion], () => {
+watch([selectMode, selectedFilesVersion, selectionPreviewCapacity], () => {
   void refreshSelectionPanelPreviews();
 });
 
@@ -1432,12 +1398,11 @@ const selectionMenuItems = useFileMenuItems(
   {
     selectMode: ref(true),
     selectionMediaKind,
-    selectionFirstFavorite: computed(() => Boolean(selectedFiles.value[0]?.is_favorite)),
     selectionCount: selectedCount,
     selectionHasUnavailable,
     selectionStorageUnavailable,
     selectionHasCloudOnly,
-    selectionInCollection: computed(() => currentQuerySource.value === 'collection'),
+    selectionInCollection: computed(() => currentCollectionId.value !== null),
   },
 );
 
@@ -1809,6 +1774,7 @@ function createViewBackup() {
     fileIdToGroupIdEntries: Array.from(fileIdToGroupId.entries()),
     totalFileCount: totalFileCount.value,
     totalFileSize: totalFileSize.value,
+    contentCountIsAuthoritative: contentCountIsAuthoritative.value,
     contentTitle: contentTitle.value,
     selectedItemIndex: selectedItemIndex.value,
     scrollPosition: scrollPosition.value,
@@ -1822,16 +1788,13 @@ function createViewBackup() {
   };
 }
 
-function getActiveCustomSmartAlbum() {
-  if (libConfig.smartAlbum.type !== 'custom' || !libConfig.smartAlbum.id) return null;
-  return (libConfig.smartAlbums || []).find(
-    (item: any) => item.id === libConfig.smartAlbum.id
-  ) || null;
-}
+const toolbarSearchRef = ref<InstanceType<typeof ToolbarSearch>>();
+function focusToolbarSearch() { toolbarSearchRef.value?.focus(); }
+onMounted(() => window.addEventListener('focus-toolbar-search', focusToolbarSearch));
+onBeforeUnmount(() => window.removeEventListener('focus-toolbar-search', focusToolbarSearch));
 
 const isCollectionPane = computed(() => libConfig.activePane === 'collection');
 
-const RANDOM_SORT = 7;
 const RANDOM_SEED_MODULUS = 2_147_483_647;
 
 function createRandomSeed() {
@@ -1840,31 +1803,18 @@ function createRandomSeed() {
   return values[0] % RANDOM_SEED_MODULUS;
 }
 
-const activeSmartAlbum = computed(() =>
-  !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
-    ? getActiveCustomSmartAlbum()
-    : null,
+const isRandomSort = computed(() =>
+  Number(config.search.sortType) === SORT_TYPE.RANDOM,
 );
 
-const isRandomSort = computed(() => {
-  const sortType = activeSmartAlbum.value
-    ? activeSmartAlbum.value.sort?.type ?? config.search.sortType
-    : config.search.sortType;
-  return Number(sortType) === RANDOM_SORT;
-});
-
-const effectiveGroupBy = computed(() => {
-  if (isRandomSort.value) return GROUP.NONE;
-  const smartAlbum = getActiveCustomSmartAlbum();
-  return Number(
-    !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM && smartAlbum
-      ? smartAlbum.group?.type ?? config.search.groupBy ?? GROUP.NONE
-      : config.search.groupBy ?? GROUP.NONE
-  );
-});
+const effectiveGroupBy = computed(() =>
+  isRandomSort.value
+    ? GROUP.NONE
+    : Number(config.search.groupBy ?? GROUP.NONE),
+);
 
 const isSearchGroupingView = computed(() =>
-  config.main.sidebarIndex === SIDEBAR.SEARCH
+  !!libConfig.search.searchText.trim() || config.main.sidebarIndex === SIDEBAR.SEARCH
 );
 
 const isSubjectGroupingView = computed(() =>
@@ -2396,35 +2346,15 @@ let fileConflictResolver: ((result: { policy: FileConflictPolicy; applyAll: bool
 const showTrashMsgbox = ref(false);
 type RawPairDeleteScope = 'both' | 'raw' | 'companion';
 const rawPairDeleteScope = ref<RawPairDeleteScope>('both');
-type FileDeleteItem = {
-  id: number;
-  name: string;
-  file_path: string;
-  album_id?: number;
-  thumbnail?: string;
-  rawPair: boolean;
-  companion?: { id: number; file_path: string };
-};
-const fileDeletePlan = shallowRef<{
-  libraryId: string;
-  requestId: number;
-  files: FileDeleteItem[];
-  trashUnavailable?: boolean;
-} | null>(null);
+const fileDeletePlan = shallowRef<FileDeletePlan | null>(null);
 const fileDeleteThumbnails = ref<Record<number, string>>({});
 const fileDeletePreviewLimit = 5;
-const rawPairDeleteCount = computed(() => fileDeletePlan.value?.files.filter(file => file.rawPair).length ?? 0);
-const singleDeleteCount = computed(() => (fileDeletePlan.value?.files.length ?? 0) - rawPairDeleteCount.value);
-const fileDeleteCount = computed(() => (fileDeletePlan.value?.files ?? []).reduce((count, file) =>
-  count + (file.companion && (!file.rawPair || rawPairDeleteScope.value === 'both') ? 2 : 1), 0));
+const rawPairDeleteCount = computed(() => countRawPairTargets(fileDeletePlan.value));
+const singleDeleteCount = computed(() => countSingleTargets(fileDeletePlan.value));
+const fileDeleteCount = computed(() => countDeleteTargets(fileDeletePlan.value, rawPairDeleteScope.value));
 const fileDeleteSubtitle = computed(() => t(deletePermanently.value
   ? 'msgbox.file_delete.permanent_summary' : 'msgbox.file_delete.trash_summary', fileDeleteCount.value));
-const rawPairCompanionFormat = computed(() => {
-  const formats = new Set(fileDeletePlan.value?.files.filter(file => file.rawPair).map(file =>
-    /\.jpe?g$/i.test(file.companion?.file_path || '') ? 'JPEG'
-      : /\.(heic|heif|hif)$/i.test(file.companion?.file_path || '') ? 'HEIC' : ''));
-  return formats.size === 1 ? [...formats][0] : '';
-});
+const rawPairCompanionFormat = computed(() => getRawPairCompanionFormat(fileDeletePlan.value));
 const rawPairDeleteChoices = computed(() => {
   const format = rawPairCompanionFormat.value;
   return [
@@ -2448,7 +2378,7 @@ const dedupTrashGroupKey = ref('');
 const dedupDeleteFileIds = ref<number[]>([]);
 const dedupBulkFileCount = ref(0);
 type DedupDeletePreview = { token: string; itemCount: number; fileCount: number; previewFileIds: number[]; bytes: number };
-const dedupDeleteSamples = shallowRef<FileDeleteItem[]>([]);
+const dedupDeleteSamples = shallowRef<FileDeleteTarget[]>([]);
 const dedupDeletePreview = ref<DedupDeletePreview | null>(null);
 const pendingDedupRetryPreview = ref<DedupDeletePreview | null>(null);
 const deleteConfirmationCount = computed(() => fileDeletePlan.value
@@ -2619,7 +2549,7 @@ const checkUnsavedChanges = (action: () => void) => {
 // Open a temporary view filtered by the clicked metadata (camera/lens/location).
 // Like "find related photos", the back button returns to the previous view.
 function enterMetadataTempView(
-  mode: 'camera' | 'lens' | 'location',
+  mode: 'camera' | 'lens' | 'location' | 'tag',
   title: string,
   params: Record<string, any>,
 ) {
@@ -2642,6 +2572,11 @@ function enterMetadataTempView(
 
 function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
   switch (payload?.type) {
+    case 'tag': {
+      const tagId = Number(payload.tagId);
+      if (tagId > 0) enterMetadataTempView('tag', payload.name || '', { tagId, searchFileType: 0 });
+      break;
+    }
     case 'camera': {
       const make = payload.make || '';
       const model = payload.model || '';
@@ -2659,7 +2594,7 @@ function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
     case 'location': {
       const title = [payload.name, payload.admin1, payload.cc].filter(Boolean).join(', ');
       enterMetadataTempView('location', title, {
-        locationAdmin1: payload.admin1 || '', locationName: payload.name || '', searchFileType: 0,
+        locationCc: payload.cc ?? null, locationAdmin1: payload.admin1 || '', locationName: payload.name || '', searchFileType: 0,
       });
       break;
     }
@@ -2670,7 +2605,7 @@ async function removeFileFromCurrentCollection(index: number) {
   const file = fileList.value[index];
   if (!file || !currentCollectionId.value) return;
   await removeFilesFromCollection(currentCollectionId.value, [file.id]);
-  if (groupedModeActive.value) {
+  if (groupedModeActive.value || currentQuerySource.value === 'search') {
     await updateContent(true);
   } else {
     fileList.value.splice(index, 1);
@@ -2690,7 +2625,7 @@ async function removeSelectedFromCollection() {
   const fileIds = selectedItems.map((item: any) => Number(item.id)).filter((id: number) => id > 0);
   if (fileIds.length === 0) return;
   await removeFilesFromCollection(currentCollectionId.value, fileIds);
-  if (groupedModeActive.value) {
+  if (groupedModeActive.value || currentQuerySource.value === 'search') {
     await updateContent(true);
   } else {
     const removedIdSet = new Set(fileIds);
@@ -2726,20 +2661,12 @@ const openFileDeletion = async (action: 'preference' | 'trash' | 'permanent' = '
   const plan = {
     libraryId,
     requestId,
-    files: files.map((file): FileDeleteItem => {
-      const rawPair = Boolean(config.settings.groupRawJpegPairs && file.media_subtype === 'raw_jpeg_pair'
-        && file.live_photo_video_id && file.live_photo_video_path);
-      return {
-        id: file.id, name: file.name, file_path: file.file_path, album_id: file.album_id, thumbnail: file.thumbnail, rawPair,
-        companion: (rawPair || file.media_subtype === 'live_photo') && file.live_photo_video_id && file.live_photo_video_path
-          ? { id: file.live_photo_video_id, file_path: file.live_photo_video_path } : undefined,
-      };
-    }),
+    files: buildFileDeleteTargets(files, Boolean(config.settings.groupRawJpegPairs)),
   };
   rawPairDeleteScope.value = 'both';
   deletePermanently.value = action === 'permanent' || (action === 'preference' && config.settings.fileDeleteBehavior === 'permanent');
   const proceed = () => {
-    if (deletePermanently.value || plan.files.length > 1 || plan.files.some(file => file.companion)) {
+    if (shouldConfirmDelete(plan, deletePermanently.value)) {
       showFileDeleteConfirmation(plan);
       return;
     }
@@ -2762,7 +2689,7 @@ function showFileDeleteConfirmation(plan: NonNullable<typeof fileDeletePlan.valu
     () => fileDeletePlan.value === plan && plan.libraryId === libConfig._libraryId);
 }
 
-function loadDeleteThumbnails(files: FileDeleteItem[], isCurrent: () => boolean) {
+function loadDeleteThumbnails(files: FileDeleteTarget[], isCurrent: () => boolean) {
   for (const file of files) {
     if (file.thumbnail && file.thumbnail !== thumbnailPlaceholder) continue;
     void getFileThumbById(file.id, config.settings.thumbnailSize).then(thumb => {
@@ -2843,7 +2770,7 @@ const trashMsgboxMessage = computed(() => {
   if (!preview) return '';
   const action = deletePermanently.value ? 'permanent_delete' : 'move_to_trash';
   const message = t(`msgbox.${action}.${isDedupBulkTrash.value ? 'removable_files_content' : 'files_content'}`,
-    { count: preview.fileCount.toLocaleString() });
+    { count: preview.itemCount.toLocaleString() });
   return preview.bytes > 0
     ? `${message}\n${t('info_panel.dedup.reclaimable_size')}: ${formatFileSize(preview.bytes)}`
     : message;
@@ -2909,6 +2836,7 @@ const gridScrollContainerRef = ref<HTMLElement | null>(null);
 const gridViewRef = ref<any>(null);
 
 const scrollPosition = ref(0);    // scrollbar position (item index)
+const timelineScrollActivity = ref(0);
 
 const containerHeight = ref(0);   // container height
 const containerWidth = ref(0);    // container width
@@ -2934,6 +2862,11 @@ function scheduleLayoutRefresh() {
   }, 120);
 }
 const gap = 8;                    // Gap between items (must match GridView)
+const gridSpacingPixels = computed(() => isFilmstripView.value ? 0
+  : thumbnailSpacing(config.settings.grid.spacing, config.settings.scale).pixels);
+const filmstripPadding = computed(() => thumbnailSpacing(config.settings.grid.spacing, config.settings.scale).pixels);
+const cardMetrics = computed(() => cardItemMetrics(config.settings.scale,
+  config.settings.grid.labelPrimary > 0, config.settings.grid.labelSecondary > 0, config.settings.grid.spacing));
 const gridSizeProfile = computed(() => thumbnailProfile(config.settings.thumbnailSize));
 const gridSize = computed(() =>
   gridSizeFromPosition(config.settings.grid.sizePosition, config.settings.thumbnailSize),
@@ -2953,9 +2886,9 @@ function setGridSize(value: unknown) {
 
 const itemWidth = computed(() => {
   if (config.settings.grid.style === 0) {
-    return gridSize.value + 20; // size + padding/border/gap(20)
+    return gridSize.value + cardMetrics.value.frame + gridSpacingPixels.value;
   } else if (config.settings.grid.style === 1) {
-    return gridSize.value;
+    return gridSize.value + gridSpacingPixels.value;
   } else if (isGeometryGridStyle.value) {
     return gridSize.value; // Approximation for geometry layouts
   }
@@ -2964,10 +2897,7 @@ const itemWidth = computed(() => {
 
 const itemSize = computed(() => {
   if (config.settings.grid.style === 0) {
-    let labelHeight = 0
-    if (config.settings.grid.labelPrimary > 0 ) labelHeight += 16;      // height of text-sm
-    if (config.settings.grid.labelSecondary > 0 ) labelHeight += 16;    // height of text-xs
-    return gridSize.value + 20 + labelHeight; // size + padding/border/gap(20) + labels
+    return gridSize.value + cardMetrics.value.frame + cardMetrics.value.labelHeight + gridSpacingPixels.value;
   } else if (config.settings.grid.style === 1) {
     return itemWidth.value + gap / 2;
   } else if (isGeometryGridStyle.value) {
@@ -2978,7 +2908,7 @@ const itemSize = computed(() => {
 
 const columnCount = computed(() => {
   if (containerWidth.value <= 0 || itemWidth.value <= 0) return 4;
-  return Math.max(1, Math.floor(containerWidth.value / itemWidth.value));
+  return Math.max(1, Math.floor((containerWidth.value - 2 * gridSpacingPixels.value) / itemWidth.value));
 });
 
 const visibleItemCount = computed(() => {
@@ -3944,12 +3874,15 @@ const currentQueryParams = ref({
   model: "",
   lensMake: "",
   lensModel: "",
+  locationCc: null,
+  locationDepth: 0,
   locationAdmin1: "",
   locationName: "",
   isFavorite: false,
   rating: -1,
   cullingFlag: -1,
   tagId: 0,
+  tagFilter: null as { ids: number[]; any: boolean } | null,
   personId: 0,
 });
 const currentQuerySource = ref<'query' | 'smart' | 'collection' | 'search'>('query');
@@ -3962,6 +3895,7 @@ const mapTempViewState = ref<{ lat: number; lon: number; zoom: number } | null>(
 const currentSmartQueryParams = ref<any | null>(null);
 const currentCollectionId = ref<number | null>(null);
 const currentSearchFileIds = ref<number[]>([]);
+let searchScopeCountAndSum: (() => Promise<any>) | null = null;
 const mapQueryParams = computed(() => (
   currentQuerySource.value === 'smart' && currentSmartQueryParams.value
     ? currentSmartQueryParams.value
@@ -3991,7 +3925,7 @@ const getCurrentSaveAsContext = (file: any): SaveAsContext | null => {
   const folderId = Number(file?.folder_id || 0);
   const context: SaveAsContext = folderId > 0 ? { folderId } : {};
   const collectionId = Number(currentCollectionId.value || 0);
-  if (currentQuerySource.value === 'collection' && collectionId > 0) {
+  if (collectionId > 0) {
     return { ...context, collectionId };
   }
 
@@ -4041,11 +3975,11 @@ async function refreshFolderSidebarCount(path: string) {
   const showSubfolderFiles = config.settings.showSubfolderFiles;
   try {
     const result = await getQueryCountAndSum({
-      searchFileName: '', searchFileType: 0,
+      searchFileName: '', searchFileType: 0, browserFilters: {},
       sortType: 0, sortOrder: 0, searchAllSubfolders: showSubfolderFiles ? path : '',
       searchFolder: showSubfolderFiles ? '' : path,
       startDate: 0, endDate: 0, calendarSort: 0, make: '', model: '', lensMake: '', lensModel: '',
-      locationAdmin1: '', locationName: '', isFavorite: false, rating: -1, cullingFlag: -1, tagId: 0, personId: 0,
+      locationCc: null, locationDepth: 0, locationAdmin1: '', locationName: '', isFavorite: false, rating: -1, cullingFlag: -1, tagId: 0, personId: 0,
     });
     if (result && libConfig._libraryId === libraryId
       && config.settings.showSubfolderFiles === showSubfolderFiles) {
@@ -4111,7 +4045,7 @@ function matchesRequestedSidebarCount(request: any) {
       return libConfig.activePane === 'collection'
         && Number(libConfig.collection.selectedId) === Number(request.id);
     case 'tag':
-      return config.main.sidebarIndex === SIDEBAR.TAG && Number(libConfig.tag.id) === Number(request.id);
+      return config.main.sidebarIndex === SIDEBAR.TAG && !libConfig.tag.multi && Number(libConfig.tag.id) === Number(request.id);
     case 'smart-album':
       return config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
         && libConfig.smartAlbum.type === 'custom'
@@ -4154,6 +4088,7 @@ function commitRequestedSidebarCount(count: number, request = uiStore.countUpdat
         if (request.item === LIB_ITEM.ALL) values.all = count;
         else if (request.item === LIB_ITEM.FAV) values.favorite = count;
         else if (request.item === LIB_ITEM.TODAY) values.today = count;
+        else if (request.item === LIB_ITEM.RECENT) values.recentlyAdded = count;
         else if (request.item === LIB_ITEM.RATINGS) {
           if (Number(request.rating) === RATE.ALL) values.rated = count;
           else if (Number(request.rating) === RATE.UNRATED) values.unrated = count;
@@ -4265,7 +4200,7 @@ function showLoadingContent(requestId: number) {
 }
 
 // Similar Search Mode State
-const tempViewMode = ref<'none' | 'similar' | 'album' | 'person' | 'camera' | 'lens' | 'location' | 'map'>('none');
+const tempViewMode = ref<'none' | 'similar' | 'album' | 'person' | 'camera' | 'lens' | 'location' | 'tag' | 'map'>('none');
 let suppressPersonContextRefresh = false;
 const dedupQueryParams = computed(() => {
   return { ...currentQueryParams.value };
@@ -4316,7 +4251,8 @@ const currentTitleIcon = computed(() => {
                     ? IconFlagOff
                     : IconFlag;
               case LIB_ITEM.SUBJECTS: return IconBolt;
-              case LIB_ITEM.TODAY: return IconHistory;
+              case LIB_ITEM.TODAY: return IconCalendarDay;
+              case LIB_ITEM.RECENT: return IconHistory;
               default: return IconFiles;
             }
           case SIDEBAR.ALBUM:
@@ -4343,6 +4279,7 @@ const currentTitleIcon = computed(() => {
     case 'camera': return IconCamera;
     case 'lens': return IconCameraAperture;
     case 'location': return IconLocation;
+    case 'tag': return IconTag;
     default: return null;
   }
 });
@@ -4519,6 +4456,11 @@ function handleItemClicked(
       lastSelectedIndex.value = index;
     }
   });
+}
+
+// Quick-preview click from the thumbnail overlay in multi-select mode.
+function handleItemPreview(index: number) {
+  handleItemDblClicked(index);
 }
 
 // Double click grid view item
@@ -4799,6 +4741,17 @@ async function getCachedGroupFileIds(groupId: string) {
   return normalized;
 }
 
+let selectionFocusRequest = 0;
+async function focusSelectionPreview(fileId: number) {
+  const request = ++selectionFocusRequest;
+  const contentRequest = currentContentRequestId;
+  const stillCurrent = () => request === selectionFocusRequest
+    && contentRequest === currentContentRequestId && selectMode.value;
+  const index = await resolveFileIndexForDedup(Number(fileId));
+  if (!stillCurrent() || index < 0) return;
+  await restoreRefreshedFileSelection(index, stillCurrent);
+}
+
 function unselectFileFromSelection(fileId: number) {
   const targetId = Number(fileId);
   const file = fileList.value.find(item => Number(item?.id || 0) === targetId);
@@ -4950,40 +4903,6 @@ function handleItemAction(payload: { action: string, index: number }) {
   if (index >= 0) selectedItemIndex.value = index; // Panel actions have no thumbnail index.
   if (currentOriginalsUnavailable() && requiresOriginalAction(action)) return;
 
-  if (action.startsWith('rating-')) {
-    const rating = Number.parseInt(action.slice('rating-'.length), 10);
-    if (!Number.isNaN(rating)) {
-      void (selectMode.value ? selectModeSetRatings(rating) : setSelectedFileRating(rating));
-    }
-    return;
-  }
-
-  if (action.startsWith('culling-')) {
-    const cullingFlag = action === 'culling-pick'
-      ? 1
-      : action === 'culling-reject'
-        ? 2
-        : action === 'culling-unreviewed'
-          ? 0
-          : -1;
-    if (cullingFlag >= 0) {
-      if (selectMode.value) {
-        void selectModeSetCullingFlags(cullingFlag);
-      } else {
-        void setSelectedFileCullingFlag(cullingFlag);
-      }
-    }
-    return;
-  }
-  if (action.startsWith('open-external-app:')) {
-    void openInExternalApp(action.slice('open-external-app:'.length));
-    return;
-  }
-  if (action === 'manage-external-apps') {
-    showExternalAppsDialog.value = true;
-    return;
-  }
-
   const actionMap = {
     'open': () => openImageViewer(selectedItemIndex.value, true),
     'print': () => void printImage(selectedItemIndex.value),
@@ -5007,11 +4926,11 @@ function handleItemAction(payload: { action: string, index: number }) {
     'copy-to-folder': () => void onCopyToFolder(),
     'trash': () => openFileDeletion(),
     'remove-from-collection': () => {
-      if (currentQuerySource.value === 'collection' && currentCollectionId.value) {
+      if (currentCollectionId.value) {
         void removeFileFromCurrentCollection(selectedItemIndex.value);
       }
     },
-    'reveal': () => revealPath(fileList.value[selectedItemIndex.value].file_path),
+    'reveal': () => revealFile(fileList.value[selectedItemIndex.value]),
     'refresh-file-info': () => selectMode.value ? startSelectedFileRefresh() : void updateFile(fileList.value[selectedItemIndex.value], true),
     'save-xmp': async () => {
       const ids = selectMode.value
@@ -5036,6 +4955,7 @@ function handleItemAction(payload: { action: string, index: number }) {
     'add-to-collection': clickAddToCollection,
     'comment': () => openCommentEditor(),
     'search-similar': () => enterSimilarSearchMode(fileList.value[selectedItemIndex.value]),
+    'explore-same-folder': () => enterAlbumPreviewMode(fileList.value[selectedItemIndex.value]),
     'find-person': () => {
       if (!config.settings.face.enabled) return;
       enterPersonSearchMode(fileList.value[selectedItemIndex.value]);
@@ -5047,19 +4967,28 @@ function handleItemAction(payload: { action: string, index: number }) {
     'set-person-cover': () => void runFaceAction('set-person-cover'),
   };
 
-  if ((actionMap as any)[action]) {
-    // Check for unsaved changes before performing action, especially if it might change the context
-    // Most actions here operate on `index` which becomes the selected index. 
-    // If index is different from current selectedItemIndex, we should check.
-    
+  const run = (handler: () => void | Promise<void>) => {
     if (index !== selectedItemIndex.value) {
-        checkUnsavedChanges(() => {
-             (actionMap as any)[action]();
-        });
+      checkUnsavedChanges(() => { void handler(); });
     } else {
-         (actionMap as any)[action]();
+      void handler();
     }
-  }
+  };
+  dispatchFileAction(action, actionMap as Record<string, () => void | Promise<void>>, {
+    run,
+    onRating: (rating) => {
+      void (selectMode.value ? selectModeSetRatings(rating) : setSelectedFileRating(rating));
+    },
+    onCulling: (cullingFlag) => {
+      if (selectMode.value) {
+        void selectModeSetCullingFlags(cullingFlag);
+      } else {
+        void setSelectedFileCullingFlag(cullingFlag);
+      }
+    },
+    onExternalApp: (appId) => { void openInExternalApp(appId); },
+    onManageExternalApps: () => { showExternalAppsDialog.value = true; },
+  });
 }
 
 function requestNavigate(direction: 'prev' | 'next') {
@@ -5131,6 +5060,7 @@ function updateScrollPosition(currentScrollTop: number, currentScrollHeight: num
 
 function handleGridScroll(event: any) {
   if (event && event.target) {
+    timelineScrollActivity.value++;
     updateScrollPosition(
         event.target.scrollTop, 
         event.target.scrollHeight
@@ -5383,7 +5313,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
   if (matchesShortcut('file.reveal', event, shortcutPlatform)) {
     event.preventDefault();
     if (selectMode.value && selectedCount.value === 0) return;
-    if (!currentOriginalsUnavailable()) revealPath(fileList.value[selectedItemIndex.value].file_path);
+    if (!currentOriginalsUnavailable()) revealFile(fileList.value[selectedItemIndex.value]);
     return;
   }
 
@@ -5421,11 +5351,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
   if (getActivePreviewMode() !== 'none' && matchesShortcut('view.zoomFit', event, shortcutPlatform)) {
     event.preventDefault();
     if (!event.repeat) {
-      if (getActivePreviewMode() === 'quick-view') {
-        quickViewZoomFit.value = !quickViewZoomFit.value;
-      } else {
-        filmStripZoomFit.value = !filmStripZoomFit.value;
-      }
+      getActivePreviewMediaRef()?.toggleZoomFit?.();
     }
     return;
   }
@@ -5751,34 +5677,16 @@ let unlistenTriggerNextAlbum: (() => void) | undefined;
 let unlistenRefreshContent: (() => void) | undefined;
 let unlistenFilesDeleted: (() => void) | undefined;
 let unlistenAlbumUpdated: (() => void) | undefined;
-const showIndexRecoveryMsgbox = ref(false);
-const recoverySkipFilePath = ref('');  // local: file path from crash trace
-const indexRecoveryTitle = computed(() => localeMsg.value.search.index.recovery.title);
-const indexRecoveryOkText = computed(() => localeMsg.value.search.index.recovery.continue);
-const indexRecoverySkipLabel = computed(() => localeMsg.value.search.index.recovery.skip_once);
-const indexRecoveryFileLabel = computed(() => localeMsg.value.search.index.recovery.file_label);
-const indexRecoveryMessage = computed(() => {
-  return localeMsg.value.search.index.recovery.message;
-});
-
-async function processNextAlbum(skipFilePath: string | null = null, skipRecoveryCheck = false) {
+async function processNextAlbum() {
   if (libConfig.index.albumQueue.length > 0) {
     const albumId = libConfig.index.albumQueue[0];
+    const libraryId = libConfig._libraryId;
     // Hide the previous scan's completed progress before awaiting album lookup.
     scanProgressSession.value++;
     libConfig.index.phase = 'complete';
     const album = await getAlbum(albumId);
+    if (libraryId !== libConfig._libraryId || libConfig.index.albumQueue[0] !== albumId) return;
     if (album) {
-      // Check for crash recovery: if trace file exists and matches this album
-      if (!skipFilePath && !skipRecoveryCheck) {
-        const recoveryInfo = await getIndexRecoveryInfo();
-        if (recoveryInfo && Number(recoveryInfo.album_id) === Number(albumId)) {
-          recoverySkipFilePath.value = String(recoveryInfo.file_path || '');
-          libConfig.index.status = 2;
-          showIndexRecoveryMsgbox.value = true;
-          return;
-        }
-      }
       libConfig.index.status = 1;
       libConfig.index.pausedAlbumIds = (libConfig.index.pausedAlbumIds as any[]).filter(
         id => Number(id) !== Number(albumId)
@@ -5792,7 +5700,9 @@ async function processNextAlbum(skipFilePath: string | null = null, skipRecovery
       libConfig.index.total = 0;
       libConfig.index.searchTotal = 0;
       libConfig.index.failed = 0;
-      await indexAlbum(albumId, skipFilePath || null);
+      const skipFilePath = libConfig.index.skipFiles[albumId] || null;
+      delete libConfig.index.skipFiles[albumId];
+      await indexAlbum(albumId, skipFilePath);
     } else {
       // album not found (maybe deleted), remove from queue and process next
       libConfig.index.albumQueue.shift();
@@ -5824,19 +5734,31 @@ const isScanStreamingMode = computed(() =>
   Boolean(libConfig.album.selected)
 );
 
+// Toolbar search is disabled while the selected album streams. Keep the query
+// text so it can be reapplied after the scan settles.
+const hasActiveToolbarSearch = computed(() =>
+  Boolean(libConfig.search.searchText.trim()) && !isScanStreamingMode.value
+);
+
 // When scanning starts, close panels and multi-select which rely on a stable file list.
-watch(isScanStreamingMode, (streaming) => {
+watch(isScanStreamingMode, (streaming, wasStreaming) => {
   if (streaming) {
     config.rightPanel.show = false;
     if (selectMode.value) selectMode.value = false;
   }
   if (groupedModeActive.value || effectiveGroupBy.value > 0) {
     updateContent();
+    return;
+  }
+  // Browser filters are bypassed while the selected album streams. Re-query
+  // once the scan settles so active filter chips are applied to the full list.
+  const hasActiveBrowserFilters = [browserFilters.favorite, browserFilters.rating,
+    browserFilters.culling, browserFilters.tags].some(value => Number(value) !== -1);
+  if (!streaming && wasStreaming && (hasActiveBrowserFilters || hasActiveToolbarSearch.value)) {
+    scheduleContentRefresh(() => refreshContentFromSelectionChange());
   }
 });
 
-const isAlbumPaused = (albumId: number | null | undefined) =>
-  (libConfig.index.pausedAlbumIds as any[]).some(id => Number(id) === Number(albumId || 0));
 const syncIndexStatus = () => {
   if ((libConfig.index.albumQueue as any[]).length > 0) {
     libConfig.index.status = 1;
@@ -5847,22 +5769,6 @@ const syncIndexStatus = () => {
   }
 };
 
-const isRecoveryInProgress = ref(false);
-
-const confirmIndexRecoveryContinue = async (shouldSkip = false) => {
-  showIndexRecoveryMsgbox.value = false;
-  const skipFilePath = shouldSkip ? recoverySkipFilePath.value : null;
-  recoverySkipFilePath.value = '';
-  await clearIndexRecoveryInfo();  // delete trace file first to prevent re-detection
-  isRecoveryInProgress.value = true;
-  await processNextAlbum(skipFilePath, true);
-  isRecoveryInProgress.value = false;
-};
-
-const cancelIndexRecovery = () => {
-  showIndexRecoveryMsgbox.value = false;
-  libConfig.index.status = 2;
-};
 const activeScanningAlbumId = computed(() => Number(libConfig.index.albumQueue[0] || 0));
 const suppressNextIndexingIdleRefresh = ref(false);
 const selectedAlbumIdForStatusBar = computed(() => Number(libConfig.album.id || 0));
@@ -5989,11 +5895,14 @@ function buildScanStreamQueryParams() {
     model: "",
     lensMake: "",
     lensModel: "",
+    locationCc: null,
+    locationDepth: 0,
     locationAdmin1: "",
     locationName: "",
     isFavorite: false,
     rating: -1,
     tagId: 0,
+    tagFilter: null,
     personId: 0,
   };
 }
@@ -6205,37 +6114,6 @@ watch(
   },
   { immediate: true }
 );
-
-// Cancel indexing for current album
-async function cancelIndexing() {
-  const albumId = libConfig.album.id;
-  const index = normalizedAlbumQueue.value.findIndex(id => id === Number(albumId || 0));
-  if (index === -1) return;
-
-  showIndexRecoveryMsgbox.value = false;
-
-  if (index === 0) {
-      libConfig.index.albumQueue.shift();
-      await cancelIndexingApi(albumId);
-      if (!isAlbumPaused(albumId)) {
-        (libConfig.index.pausedAlbumIds as any[]).push(Number(albumId || 0));
-      }
-      if (libConfig.index.albumQueue.length > 0) {
-        syncIndexStatus();
-        setTimeout(() => {
-          processNextAlbum();
-        }, 1000);
-      } else {
-        syncIndexStatus();
-      }
-  } else {
-    libConfig.index.albumQueue.splice(index, 1);
-    if (!isAlbumPaused(albumId)) {
-      (libConfig.index.pausedAlbumIds as any[]).push(Number(albumId || 0));
-    }
-    syncIndexStatus();
-  }
-}
 
 onMounted( async() => {
   const appConfig = await getAppConfig();
@@ -6472,6 +6350,109 @@ onMounted( async() => {
            }
         }
         break;
+      case 'run-file-action': {
+        const action = String((event.payload as any).action || '');
+        const fileId = Number((event.payload as any).fileId);
+        const index = fileList.value.findIndex(file => isRealFileItem(file) && Number(file?.id) === fileId);
+        if (!action) break;
+        if (index < 0) {
+          toast.warning(t('info_panel.file_action_unavailable'));
+          break;
+        }
+        void getCurrentWebviewWindow().setFocus();
+        // Viewer actions target one image even if the main grid still has a
+        // multi-selection active.
+        if (selectMode.value) selectMode.value = false;
+        selectedItemIndex.value = index;
+        handleItemAction({ action, index });
+        break;
+      }
+      case 'register-image-editor-context': {
+        const editorFileId = Number((event.payload as any).fileId);
+        if (editorFileId > 0) {
+          const file = fileList.value.find(item => isRealFileItem(item) && Number(item?.id) === editorFileId);
+          if (file) imageEditorSaveAsContexts.set(editorFileId, getCurrentSaveAsContext(file));
+        }
+        break;
+      }
+      case 'file-refreshed': {
+        const refreshedId = Number((event.payload as any).fileId);
+        const refreshedFile = (event.payload as any).file;
+        if (refreshedId > 0 && refreshedFile) {
+          const file = fileList.value.find(item => isRealFileItem(item) && Number(item.id) === refreshedId);
+          if (file) Object.assign(file, refreshedFile);
+          const session = imageViewerSession.value;
+          if (session.mode === 'compare') {
+            for (const sessionFile of session.files) {
+              if (Number(sessionFile?.id) === refreshedId) Object.assign(sessionFile, refreshedFile);
+            }
+          }
+          fileInfoRevision.value++;
+          refreshFileGeometryLayout();
+          updateContent(true);
+        }
+        break;
+      }
+      case 'file-moved': {
+        const movedId = Number((event.payload as any).fileId);
+        const movedPath = String((event.payload as any).path || '');
+        if (movedId > 0 && movedPath) {
+          const movedFile = (event.payload as any).file;
+          const file = fileList.value.find(item => isRealFileItem(item) && Number(item?.id) === movedId);
+          const sourceAlbumId = Number(file?.album_id || 0);
+          if (file) {
+            if (movedFile) Object.assign(file, movedFile);
+            else file.file_path = movedPath;
+          }
+          const destinationAlbumId = Number((event.payload as any).albumId || 0);
+          if (destinationAlbumId > 0 || sourceAlbumId > 0) {
+            void refreshAffectedAlbums([sourceAlbumId, destinationAlbumId].filter(id => id > 0));
+          }
+          const session = imageViewerSession.value;
+          if (session.mode === 'compare') {
+            for (const sessionFile of session.files) {
+              if (Number(sessionFile?.id) === movedId) sessionFile.file_path = movedPath;
+            }
+          }
+          updateContent(true);
+        }
+        break;
+      }
+      case 'file-copied': {
+        const destinationAlbumId = Number((event.payload as any).albumId || 0);
+        if (destinationAlbumId > 0) void refreshAffectedAlbums([destinationAlbumId]);
+        updateContent(true);
+        break;
+      }
+      case 'file-renamed': {
+        const renamedId = Number((event.payload as any).fileId);
+        const renamedName = String((event.payload as any).name || '');
+        const renamedPath = String((event.payload as any).filePath || '');
+        const renamedFile = (event.payload as any).file;
+        if (renamedId > 0 && renamedPath) {
+          const file = fileList.value.find(item => Number(item?.id) === renamedId);
+          if (file) {
+            if (renamedFile) Object.assign(file, renamedFile);
+            else {
+              file.name = renamedName;
+              file.file_path = renamedPath;
+            }
+          }
+          const session = imageViewerSession.value;
+          if (session.mode === 'compare') {
+            for (const sessionFile of session.files) {
+              if (Number(sessionFile?.id) === renamedId) {
+                if (renamedFile) Object.assign(sessionFile, renamedFile);
+                else {
+                  sessionFile.name = renamedName;
+                  sessionFile.file_path = renamedPath;
+                }
+              }
+            }
+          }
+        }
+        break;
+      }
       case 'update-file-meta':
         const targetFileId = Number((event.payload as any).fileId);
         const changes = (event.payload as any).changes || {};
@@ -6537,7 +6518,7 @@ onMounted( async() => {
         if (!saveAsNew && filePath) {
           uiStore.updateFileVersion(filePath);
         }
-        await onFileSaved(true, { saveAsNew, filePath, saveAsContext });
+        await onFileSaved(true, { saveAsNew, filePath, saveAsContext, sourceFileId: sourceId });
       } catch (error) {
         console.error('Failed handling ImageEditor save success:', error);
       }
@@ -6741,43 +6722,123 @@ onMounted( async() => {
     const deletedIds = Array.isArray(event?.payload?.fileIds)
       ? event.payload.fileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
       : [];
-    const compareFileCount = removeDeletedFilesFromImageViewerSession(deletedIds);
-    if (compareFileCount !== undefined) {
-      // Re-broadcast with the comparison count after its session snapshot has
-      // been updated. The ImageViewer must never fall back to the full list.
-      await tauriEmit('files-deleted', {
-        source: 'content',
-        fileIds: deletedIds,
-        fileCount: fileList.value.length,
-        compareFileCount,
-      });
+    if (deletedIds.length === 0) return;
+    const deletedIdSet = new Set(deletedIds);
+    // A comparison window owns a snapshot that can outlive the main list when
+    // the user navigates to another album. Pair repair must use both sources.
+    const knownFiles = new Map<number, any>();
+    for (const file of fileList.value) {
+      if (isRealFileItem(file)) knownFiles.set(Number(file.id), file);
     }
-    if (deletedIds.length === 0 || fileList.value.length === 0) return;
-
-    if (tempViewMode.value !== 'none') {
-      updateContent();
-      return;
-    }
-
-    const deleteSet = new Set(deletedIds);
-    let removedAny = false;
-    for (let i = fileList.value.length - 1; i >= 0; i--) {
-      if (deleteSet.has(fileList.value[i].id)) {
-        fileList.value.splice(i, 1);
-        removedAny = true;
+    if (imageViewerSession.value.mode === 'compare') {
+      for (const file of imageViewerSession.value.files) {
+        if (file?.id) knownFiles.set(Number(file.id), file);
       }
     }
-    if (!removedAny) return;
-
-    totalFileCount.value = fileList.value.length;
-    totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
-    if (fileList.value.length === 0) {
-      selectedItemIndex.value = -1;
-    } else {
-      selectedItemIndex.value = Math.min(selectedItemIndex.value, fileList.value.length - 1);
-      if (selectedItemIndex.value < 0) selectedItemIndex.value = 0;
+    const surviveCompanionByDeletedPrimary = new Map<number, number>();
+    for (const file of knownFiles.values()) {
+      const companionId = Number(file.live_photo_video_id || 0);
+      if (deletedIdSet.has(Number(file.id)) && companionId > 0 && !deletedIdSet.has(companionId)) {
+        surviveCompanionByDeletedPrimary.set(Number(file.id), companionId);
+      }
     }
-    await updateSelectedImage(selectedItemIndex.value);
+
+    const deletedIndices: number[] = [];
+    if (tempViewMode.value === 'none' && surviveCompanionByDeletedPrimary.size === 0) {
+      for (let index = 0; index < fileList.value.length; index++) {
+        if (deletedIdSet.has(Number(fileList.value[index]?.id))) deletedIndices.push(index);
+      }
+    }
+
+    let compareFileCount: number | undefined;
+    if (imageViewerSession.value.mode === 'compare') {
+      const session = imageViewerSession.value;
+      const nextFiles: any[] = [];
+      let changed = false;
+      for (const sessionFile of session.files) {
+        const sessionFileId = Number(sessionFile?.id || 0);
+        if (!deletedIdSet.has(sessionFileId)) {
+          nextFiles.push(sessionFile);
+          continue;
+        }
+        changed = true;
+        const companionId = surviveCompanionByDeletedPrimary.get(sessionFileId);
+        if (companionId) {
+          const companion = await getFileInfo(companionId);
+          if (companion) nextFiles.push(companion);
+        }
+      }
+      if (changed) {
+        imageViewerSession.value = { ...session, files: nextFiles };
+        compareFileCount = nextFiles.length;
+      }
+    }
+
+    const deletedAlbumId = Number(event?.payload?.albumId || 0);
+    if (deletedAlbumId > 0) void refreshAffectedAlbums([deletedAlbumId]);
+    const survivorIds = new Set<number>();
+    for (const file of knownFiles.values()) {
+      if (file.live_photo_video_id && deletedIdSet.has(Number(file.live_photo_video_id))) {
+        survivorIds.add(Number(file.id));
+      }
+    }
+
+    let viewerFileCount = fileList.value.length;
+    if (tempViewMode.value !== 'none' || surviveCompanionByDeletedPrimary.size > 0) {
+      await updateContent(true);
+      viewerFileCount = fileList.value.length;
+    } else {
+      const deleteSet = new Set(deletedIds);
+      let removedAny = false;
+      for (let i = fileList.value.length - 1; i >= 0; i--) {
+        if (deleteSet.has(fileList.value[i].id)) {
+          fileList.value.splice(i, 1);
+          removedAny = true;
+        }
+      }
+      if (removedAny) {
+        totalFileCount.value = fileList.value.length;
+        totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
+        if (fileList.value.length === 0) {
+          selectedItemIndex.value = -1;
+        } else {
+          selectedItemIndex.value = Math.min(selectedItemIndex.value, fileList.value.length - 1);
+          if (selectedItemIndex.value < 0) selectedItemIndex.value = 0;
+        }
+        viewerFileCount = fileList.value.length;
+        await updateSelectedImage(selectedItemIndex.value);
+      } else {
+        const payloadCount = Number(event?.payload?.fileCount);
+        if (Number.isFinite(payloadCount) && payloadCount >= 0) viewerFileCount = payloadCount;
+      }
+    }
+
+    const updatedFiles: any[] = [];
+    for (const survivorId of survivorIds) {
+      const updated = await getFileInfo(survivorId);
+      if (!updated) continue;
+      const survivor = fileList.value.find(file => isRealFileItem(file) && Number(file.id) === survivorId);
+      if (survivor) Object.assign(survivor, updated);
+      const session = imageViewerSession.value;
+      if (session.mode === 'compare') {
+        for (const sessionFile of session.files) {
+          if (Number(sessionFile?.id) === survivorId) Object.assign(sessionFile, updated);
+        }
+      }
+      updatedFiles.push(updated);
+    }
+
+    // Always rebroadcast after the main list has settled. This is the single
+    // authoritative navigation update for normal viewers as well as compare.
+    await tauriEmit('files-deleted', {
+      source: 'content',
+      fileIds: deletedIds,
+      fileCount: viewerFileCount,
+      compareFileCount,
+      selectedIndex: selectedItemIndex.value,
+      deletedIndices,
+      updatedFiles,
+    });
   });
 
   unlistenAlbumUpdated = await listen('album-updated', (event: any) => {
@@ -6941,7 +7002,7 @@ watch(() => isInfoPanelOpen.value, async (newShow) => {
 });
 
 watch(() => libConfig.index.status, (newStatus) => {
-  if (newStatus === 1 && libConfig.index.albumQueue.length > 0 && !isRecoveryInProgress.value) {
+  if (newStatus === 1 && libConfig.index.albumQueue.length > 0) {
     processNextAlbum();
   }
 });
@@ -6954,8 +7015,13 @@ watch(() => libConfig.index.albumQueue.length, (newLength) => {
 
 watch(
   () => [config.settings.showSubfolderFiles, libConfig._libraryId],
-  () => {
+  ([showSubfolders, libraryId], [previousShowSubfolders, previousLibraryId]) => {
     clearFolderFileCounts();
+    const path = libConfig.album.folderPath;
+    if (showSubfolders !== previousShowSubfolders && libraryId === previousLibraryId
+      && path && matchesRequestedSidebarCount({ source: 'album-folder', path })) {
+      void refreshFolderSidebarCount(path);
+    }
   },
 );
 
@@ -6980,7 +7046,8 @@ watch(
     personId: libConfig.person.id,
     calendar: [config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date],
     tagId: libConfig.tag.id,
-    location: [libConfig.location.admin1, libConfig.location.name],
+    tagFilter: [libConfig.tag.multi, libConfig.tag.matchAny, libConfig.tag.selectedIds],
+    location: [libConfig.location.cc, libConfig.location.admin1, libConfig.location.name],
     camera: [config.camera.isCamera, libConfig.camera.make, libConfig.camera.model, (libConfig.camera as any).lensMake, (libConfig.camera as any).lensModel],
   }),
   (nextView, previousView) => {
@@ -7011,13 +7078,13 @@ watch(
     libConfig.search.searchText,
     libConfig.rating.item, // rating
     libConfig.culling.item, // culling
-    config.search.fileType, config.search.favoritesOnly, config.search.sortType, config.search.sortOrder, // search and sort
+    JSON.stringify(browserFilters), config.search.fileType, config.search.favoritesOnly, config.search.sortType, config.search.sortOrder, // search and sort
     config.settings.showSubfolderFiles,                                            // album folder view
     config.settings.folderSort, config.settings.calendarSort, config.settings.locationSort, config.settings.cameraSort, config.search.groupBy, // group sorting and filtering (tag/person sorts only affect their sidebars, not content grouping)
     libConfig.person.id,                                                              // person
     config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date, // calendar
-    libConfig.tag.id, libConfig.tag.activateTick, // tag
-    libConfig.location.admin1, libConfig.location.name,                               // location
+    libConfig.tag.id, libConfig.tag.activateTick, libConfig.tag.multi, libConfig.tag.matchAny, JSON.stringify(libConfig.tag.selectedIds || []), // tag
+    libConfig.location.cc, libConfig.location.admin1, libConfig.location.name,                               // location
     libConfig.camera.make, libConfig.camera.model,                                    // camera 
     config.camera.isCamera, (libConfig.camera as any).lensMake, (libConfig.camera as any).lensModel, // lens
   ], 
@@ -7271,12 +7338,12 @@ const pendingRequests = new Set();
 // Sidebar totals describe the category, independently of the browser media filter.
 const getSidebarQueryCountAndSum = () => {
   if (currentQuerySource.value === 'smart' && currentSmartQueryParams.value) {
-    return getSmartQueryCountAndSum({ ...currentSmartQueryParams.value, fileType: 0 });
+    return getSmartQueryCountAndSum({ ...currentSmartQueryParams.value, fileType: 0, browserFilters: {} });
   }
   if (currentQuerySource.value === 'search') {
     return getSearchSidebarCountAndSum();
   }
-  const params = { ...currentQueryParams.value, searchFileType: 0 };
+  const params = { ...currentQueryParams.value, searchFileType: 0, browserFilters: {} };
   if (currentQuerySource.value === 'collection' && currentCollectionId.value) {
     return getCollectionCountAndSum(currentCollectionId.value, params);
   }
@@ -7284,11 +7351,14 @@ const getSidebarQueryCountAndSum = () => {
 };
 
 async function getSearchSidebarCountAndSum() {
-  const textParams = { ...currentQueryParams.value, searchFileType: 0 };
+  if (searchScopeCountAndSum) return searchScopeCountAndSum();
+  const textParams = { ...currentQueryParams.value, searchFileType: 0, browserFilters: {} };
   const imageParams = { ...currentImageSearchParams.value, fileType: 0 };
   const visualDisabled = imageSearchLanguageUnsupported.value;
+  const subjectsOnly = config.main.sidebarIndex === SIDEBAR.LIBRARY
+    && libConfig.library.item === LIB_ITEM.SUBJECTS;
   const [textResult, visualResult] = await Promise.all([
-    getQueryFiles(textParams, 0, 0),
+    subjectsOnly ? Promise.resolve([]) : getQueryFiles(textParams, 0, 0),
     visualDisabled ? Promise.resolve([]) : searchSimilarImages(imageParams),
   ]);
   // A failed query must not overwrite the previous authoritative history count.
@@ -7974,6 +8044,7 @@ async function getFileList(
     searchFileName = '', 
     searchAllSubfolders = '',
     searchFolder = '', 
+    addedSince = 0,
     startDate = 0,
     endDate = 0,
     calendarSort = config.settings.calendarSort,
@@ -7983,12 +8054,15 @@ async function getFileList(
     model = '', 
     lensMake = '',
     lensModel = '',
+    locationCc = null,
+    locationDepth = 0,
     locationAdmin1 = '', 
     locationName = '', 
     isFavorite = activeFavoritesOnly.value,
     rating = -1,
     cullingFlag = -1,
     tagId = 0,
+    tagFilter = null as { ids: number[]; any: boolean } | null,
     personId = 0,
     gpsMinLat = null,
     gpsMaxLat = null,
@@ -8015,6 +8089,7 @@ async function getFileList(
     searchFileName,
     searchAllSubfolders,
     searchFolder,
+    addedSince,
     startDate,
     endDate,
     calendarSort,
@@ -8024,12 +8099,15 @@ async function getFileList(
     model,
     lensMake,
     lensModel,
+    locationCc,
+    locationDepth,
     locationAdmin1,
     locationName,
     isFavorite,
     rating,
     cullingFlag,
     tagId,
+    tagFilter,
     personId,
     gpsMinLat,
     gpsMaxLat,
@@ -8042,6 +8120,11 @@ async function getFileList(
   }
 
   // Set loading state
+  if (hasActiveToolbarSearch.value) {
+    await searchWithinScope(getQueryFileIds({ ...currentQueryParams.value, searchFileType: 0, browserFilters: {} }), requestId);
+    return;
+  }
+
   isLoading.value = true;
 
   try {
@@ -8106,6 +8189,7 @@ async function getFileList(
 }
 
 async function getMapSearchClusterFileList(fileIds: number[], gpsParams: Record<string, any>, requestId: number, exactMembers = false) {
+  searchScopeCountAndSum = null;
   currentQuerySource.value = 'search';
   currentSmartQueryParams.value = null;
   currentCollectionId.value = null;
@@ -8183,13 +8267,18 @@ async function getCollectionFileList(collectionId: number, requestId: number) {
     model: '',
     lensMake: '',
     lensModel: '',
-    locationAdmin1: '',
+    locationCc: null, locationDepth: 0, locationAdmin1: '',
     locationName: '',
     isFavorite: Boolean(config.search.favoritesOnly),
     rating: -1,
     tagId: 0,
     personId: 0,
   };
+
+  if (hasActiveToolbarSearch.value) {
+    await searchWithinScope(getCollectionQueryFileIds(collectionId, { ...currentQueryParams.value, searchFileType: 0, browserFilters: {} }), requestId);
+    return;
+  }
 
   isLoading.value = true;
 
@@ -8257,9 +8346,10 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
     match: query.match === 'any' ? 'any' : 'all',
     rules,
     favoritesOnly: Boolean(config.search.favoritesOnly),
-    fileType: Number(config.search.fileType || 0),
-    sortType: Number(smartAlbum?.sort?.type ?? 0),
-    sortOrder: Number(smartAlbum?.sort?.order ?? 1),
+    // Smart Albums own their rule set; toolbar filters are disabled here.
+    fileType: 0,
+    sortType: Number(config.search.sortType ?? 0),
+    sortOrder: Number(config.search.sortOrder ?? 1),
     randomSeed: createRandomSeed(),
     folderSort: Number(config.settings.folderSort || 0),
     calendarSort: Number(config.settings.calendarSort || 0),
@@ -8268,6 +8358,11 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
   };
   void refreshDedupSmartFileIds(requestId, currentSmartQueryParams.value);
   void updateSmartAlbumCover(smartAlbum, requestId);
+
+  if (hasActiveToolbarSearch.value) {
+    await searchWithinScope(getSmartQueryFileIds({ ...currentSmartQueryParams.value, fileType: 0, browserFilters: {} }), requestId);
+    return;
+  }
 
   isLoading.value = true;
 
@@ -8323,7 +8418,7 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
 }
 
 async function updateSmartAlbumCover(smartAlbum: any, requestId: number) {
-  const result = await getSmartQueryFiles({ ...currentSmartQueryParams.value, favoritesOnly: false, fileType: 0 }, 0, 1);
+  const result = await getSmartQueryFiles({ ...currentSmartQueryParams.value, favoritesOnly: false, fileType: 0, browserFilters: {} }, 0, 1);
   if (
     requestId !== currentContentRequestId ||
     libConfig.smartAlbum.type !== 'custom' ||
@@ -8349,6 +8444,7 @@ async function getImageSearchFileList(
   requestId: number,
   thresholdOverride?: number,
 ) {
+  searchScopeCountAndSum = null;
   const thresholdIndex = config.settings.imageSearch.thresholdIndex;
   const threshold = thresholdOverride
     ?? (fileId > 0
@@ -8360,7 +8456,7 @@ async function getImageSearchFileList(
     searchText,
     fileId,
     threshold,
-    fileType: tempViewMode.value === 'similar' ? 0 : Number(config.search.fileType || 0),
+    fileType: Number(config.search.fileType || 0),
   };
   currentCollectionId.value = null;
   currentSearchFileIds.value = [];
@@ -8380,10 +8476,18 @@ async function getImageSearchFileList(
     const result = await searchSimilarImages(currentImageSearchParams.value);
     if (requestId !== currentContentRequestId) return;
 
+    if (result && !fileId && hasActiveToolbarSearch.value) {
+      await getUnifiedSearchFileList(libConfig.search.searchText, requestId, result.map((file: any) => Number(file.id)));
+      return;
+    }
     if (result) {
       clearSelectionForFileListUpdate();
       resetGroupingState();
-      fileList.value = preserveLoadedThumbnails(result.filter(passesAlbumFilters)
+      const searchMatches = result.filter(passesAlbumFilters);
+      // Semantic search does not go through browserQuery(); give the Filter
+      // panel a denominator even when no toolbar search is active.
+      searchBrowserFilterBaseline.value = searchMatches.length;
+      fileList.value = preserveLoadedThumbnails(searchMatches
         .filter((file: any) => !activeFavoritesOnly.value || file.is_favorite));
       contentCountIsAuthoritative.value = true;
       currentSearchFileIds.value = fileList.value
@@ -8428,9 +8532,50 @@ async function getImageSearchFileList(
   }
 }
 
-async function getUnifiedSearchFileList(searchText: string, requestId: number) {
+async function searchWithinScope(idsPromise: Promise<any>, requestId: number) {
+  isLoading.value = true;
+  try {
+    const ids = await idsPromise;
+    if (requestId !== currentContentRequestId) return;
+    if (!Array.isArray(ids)) { showEmptyContent(requestId); return; }
+    await getUnifiedSearchFileList(libConfig.search.searchText, requestId, ids.map(Number));
+  } catch (error) {
+    console.error('Failed to resolve search scope:', error);
+    if (requestId === currentContentRequestId) showEmptyContent(requestId);
+  } finally {
+    if (requestId === currentContentRequestId) {
+      isLoading.value = false;
+      hasLoadedInitialResult.value = true;
+      contentReady.value = true;
+    }
+  }
+}
+
+async function getUnifiedSearchFileList(searchText: string, requestId: number, scopeFileIds?: number[]) {
+  const searchCollectionId = currentQuerySource.value === 'collection' ? currentCollectionId.value : null;
+  // Keep sidebar totals tied to the original category, not the keyword results.
+  searchScopeCountAndSum = null;
+  if (scopeFileIds) {
+    const source = currentQuerySource.value;
+    const collectionId = currentCollectionId.value;
+    const params = { ...(source === 'smart' ? currentSmartQueryParams.value : currentQueryParams.value),
+      searchFileType: 0, fileType: 0, browserFilters: {} };
+    if (source === 'search') {
+      const imageParams = { ...currentImageSearchParams.value, fileType: 0 };
+      searchScopeCountAndSum = async () => {
+        const result = await searchSimilarImages(imageParams);
+        if (!Array.isArray(result)) return null;
+        const files = result.filter(passesAlbumFilters);
+        return [files.length, files.reduce((sum, file) => sum + getMediaItemSize(file), 0)];
+      };
+    } else {
+      searchScopeCountAndSum = () => source === 'smart' ? getSmartQueryCountAndSum(params)
+        : source === 'collection' && collectionId ? getCollectionCountAndSum(collectionId, params)
+        : getQueryCountAndSum(params);
+    }
+  }
   const textParams = {
-    searchFileType: config.search.fileType,
+    searchFileType: 0,
     sortType: 3,
     sortOrder: 0,
     searchFileName: searchText,
@@ -8445,24 +8590,27 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number) {
     model: '',
     lensMake: '',
     lensModel: '',
-    locationAdmin1: '',
+    locationCc: null, locationDepth: 0, locationAdmin1: '',
     locationName: '',
     isFavorite: Boolean(config.search.favoritesOnly),
     rating: -1,
     tagId: 0,
     personId: 0,
     groupBy: 0,
+    browserFilters: {},
   };
   currentQueryParams.value = textParams;
   currentQuerySource.value = 'search';
   currentSmartQueryParams.value = null;
-  currentCollectionId.value = null;
+  currentCollectionId.value = searchCollectionId;
   currentSearchFileIds.value = [];
+  searchBrowserFilterBaseline.value = null;
   currentImageSearchParams.value = {
     searchText,
     fileId: 0,
+    scopeFileIds,
     threshold: config.imageSearchThresholds[config.settings.imageSearch.thresholdIndex],
-    fileType: Number(config.search.fileType || 0),
+    fileType: 0,
   };
   imageSearchError.value = false;
   const isDefaultModelUnsupportedLanguage =
@@ -8491,12 +8639,22 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number) {
     if (requestId !== currentContentRequestId) return;
     imageSearchError.value = visualSearchFailed;
 
-    const textMatches = Array.isArray(textResult) ? textResult : [];
-    const textIds = new Set(textMatches.map((file: any) => Number(file.id)));
-    const visualMatches = (Array.isArray(visualResult) ? visualResult : [])
+    const scope = scopeFileIds ? new Set(scopeFileIds) : null;
+    const allTextMatches = (Array.isArray(textResult) ? textResult : []).filter(file => !scope || scope.has(Number(file.id)));
+    const textIds = new Set(allTextMatches.map((file: any) => Number(file.id)));
+    const allVisualMatches = (Array.isArray(visualResult) ? visualResult : [])
       .filter((file: any) => !textIds.has(Number(file.id)))
-      .filter(passesAlbumFilters)
-      .filter((file: any) => !config.search.favoritesOnly || file.is_favorite);
+      .filter(passesAlbumFilters);
+    const allMatches = [...allTextMatches, ...allVisualMatches];
+    searchBrowserFilterBaseline.value = allMatches.length;
+    const matchesFilters = (file: any) => {
+      if (isBrowserFilterDisabled.value) return true;
+      const mask = Number(config.search.fileType || 0);
+      const bit = Number(file.file_type) === 3 ? 4 : Number(file.file_type) === 2 ? 2 : 1;
+      return (!mask || (mask & bit) !== 0) && passesBrowserFilters(file);
+    };
+    const textMatches = allTextMatches.filter(matchesFilters);
+    const visualMatches = allVisualMatches.filter(matchesFilters);
     const files = preserveLoadedThumbnails([...textMatches, ...visualMatches]);
     contentCountIsAuthoritative.value = true;
 
@@ -8690,6 +8848,10 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
         contentTitle.value = localeMsg.value.library.on_this_day;
         getFileList({ startDate: -1, endDate: -1, calendarSort: DATE_SORT.TAKEN_DESC }, requestId);
         break;
+      case LIB_ITEM.RECENT:
+        contentTitle.value = localeMsg.value.library.recently_added;
+        getFileList({ addedSince: Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60 }, requestId);
+        break;
       case LIB_ITEM.RATINGS:
         if (libConfig.rating.item === RATE.ALL) {
           contentTitle.value = `${localeMsg.value.rating.title} > ${localeMsg.value.rating.rated}`;
@@ -8736,6 +8898,9 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
           showEmptyContent(requestId);
           break;
         }
+        // Reloads (including catalog changes) refresh counts through the same
+        // unfiltered query and guarded commit path as explicit sidebar clicks.
+        uiStore.requestCountUpdate({ source: 'library', item: LIB_ITEM.SUBJECTS, smartId });
         const smartTagLabel = localeMsg.value.subject.items?.[smartTag.id] || smartTag.id;
         contentTitle.value = `${localeMsg.value.subject.title} > ${smartTagLabel}`;
         getImageSearchFileList(
@@ -8893,19 +9058,18 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
   } 
   else if(newIndex === SIDEBAR.TAG) {
-    if (libConfig.tag.id === null) {
-      contentTitle.value = "";
-      showEmptyContent(requestId);
+    const multi = !!libConfig.tag.multi;
+    const ids = multi ? [...(libConfig.tag.selectedIds || [])] : (libConfig.tag.id ? [libConfig.tag.id] : []);
+    const any = !!libConfig.tag.matchAny;
+    if (!ids.length) {
+      contentTitle.value = multi ? localeMsg.value.tag.title : '';
+      if (multi) getFileList({ tagFilter: { ids: [], any } }, requestId);
+      else showEmptyContent(requestId);
     } else {
-      getTagName(libConfig.tag.id).then(tagName => {
+      Promise.all(ids.map(id => getTagName(id))).then(names => {
         if (requestId !== currentContentRequestId) return;
-        if (tagName) {
-          contentTitle.value = tagName;
-          getFileList({ tagId: libConfig.tag.id || 0 }, requestId);
-        } else {
-          contentTitle.value = "";
-          showEmptyContent(requestId);
-        }
+        contentTitle.value = names.filter(Boolean).join(any && multi ? ' OR ' : ' AND ');
+        getFileList(multi ? { tagFilter: { ids, any } } : { tagId: ids[0] }, requestId);
       });
     }
   }
@@ -8922,17 +9086,16 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
   }
   else if(newIndex === SIDEBAR.LOCATION) {
-    if(libConfig.location.admin1 === null) {
+    if(libConfig.location.cc === null && libConfig.location.admin1 === null) {
       contentTitle.value = "";
       showEmptyContent(requestId);
     } else {
-      if(libConfig.location.name) {
-        contentTitle.value = `${libConfig.location.admin1} > ${libConfig.location.name}`;
-        getFileList({ locationAdmin1: libConfig.location.admin1, locationName: libConfig.location.name }, requestId);
-      } else {
-        contentTitle.value = `${libConfig.location.admin1}`;
-        getFileList({ locationAdmin1: libConfig.location.admin1 }, requestId);
-      } 
+      const unknownLocation = localeMsg.value.search.unknown_location;
+      const locationPath = [getCountryName(libConfig.location.cc, locale.value) || unknownLocation];
+      if (libConfig.location.admin1) locationPath.push(libConfig.location.admin1);
+      if (libConfig.location.name) locationPath.push(libConfig.location.name);
+      contentTitle.value = locationPath.join(' > ');
+      getFileList({ locationDepth: libConfig.location.name !== null ? 3 : libConfig.location.admin1 !== null ? 2 : 1, locationCc: libConfig.location.cc, locationAdmin1: libConfig.location.admin1 || '', locationName: libConfig.location.name || '' }, requestId);
     }
   }
   else if(newIndex === SIDEBAR.CAMERA) {
@@ -9067,7 +9230,7 @@ async function enterPersonTempView(personId: number, personName: string) {
     gridViewRef.value.scrollToPosition(0);
   }
 
-  getFileList({ personId, searchFileType: 0 }, requestId);
+  getFileList({ personId, searchFileType: config.search.fileType }, requestId);
 }
 
 // Click a person name in the file info panel → "find this person".
@@ -9076,7 +9239,7 @@ function handleNavigatePerson(payload: { personId: number; personName: string })
 }
 
 function enterAlbumPreviewMode(file: any, targetFolderPath?: string) {
-  if (!file.album_id) return;
+  if (!file?.album_id || !file.file_path) return;
   const folderPath = targetFolderPath || getFolderPath(file.file_path);
   if (!folderPath) return;
   if (tempViewMode.value === 'album' && currentQueryParams.value.searchFolder === folderPath) return;
@@ -9091,9 +9254,11 @@ function enterAlbumPreviewMode(file: any, targetFolderPath?: string) {
   // 2. Set mode
   tempViewMode.value = 'album';
   showQuickView.value = false;
+  const requestId = ++currentContentRequestId;
   
   // 3. Update Title and Fetch Files
   getAlbum(file.album_id).then((album: any) => {
+    if (requestId !== currentContentRequestId) return;
     if (album) {
       if(folderPath === album.path) { // current folder is root
         contentTitle.value = album.name;
@@ -9104,12 +9269,7 @@ function enterAlbumPreviewMode(file: any, targetFolderPath?: string) {
   });
 
   // 4. Fetch Files
-  const requestId = ++currentContentRequestId;
-  
-  // Reset list for loading state
-  clearContentRows();
-  totalFileCount.value = 0;
-  totalFileSize.value = 0;
+  showLoadingContent(requestId);
   
   // Reset scroll and selection
   scrollPosition.value = 0;
@@ -9118,13 +9278,16 @@ function enterAlbumPreviewMode(file: any, targetFolderPath?: string) {
     gridViewRef.value.scrollToPosition(0);
   }
   
-  getFileList({ searchFolder: folderPath }, requestId);
+  pendingFocusedFileId = folderPath === getFolderPath(file.file_path) ? Number(file.id) : null;
+  getFileList({ searchFolder: folderPath, searchAllSubfolders: '' }, requestId);
 }
 
 function exitTempViewMode() {
   if (!backupState.value) return;
 
   const state = backupState.value;
+  ++currentContentRequestId;
+  pendingFocusedFileId = null;
   
   // 1. Restore State
   clearSelectionForFileListUpdate();
@@ -9150,6 +9313,10 @@ function exitTempViewMode() {
   groupSelectedSizeMap.value = {};
   totalFileCount.value = state.totalFileCount;
   totalFileSize.value = state.totalFileSize;
+  contentCountIsAuthoritative.value = state.contentCountIsAuthoritative;
+  countedFolderRequestId.value = currentContentRequestId;
+  isLoading.value = false;
+  contentReady.value = true;
   contentTitle.value = state.contentTitle;
   selectedItemIndex.value = state.selectedItemIndex;
   scrollPosition.value = state.scrollPosition;
@@ -9190,6 +9357,7 @@ function handleTitleClick() {
     case 'camera':
     case 'lens':
     case 'location':
+    case 'tag':
       exitTempViewMode();
       break;
     case 'person':
@@ -9236,7 +9404,13 @@ const onFileSaved = async (success: boolean, payload: SavedFilePayload = {}) => 
       }
       toast.success(localeMsg.value.tooltip.save_image.save_as_success || localeMsg.value.tooltip.save_image.success);
     } else {
-      const savedFile = fileList.value[selectedItemIndex.value];
+      const sourceId = Number(payload.sourceFileId || 0);
+      const savedIndex = sourceId > 0
+        ? fileList.value.findIndex(file => Number(file?.id) === sourceId)
+        : selectedItemIndex.value;
+      const savedFile = savedIndex >= 0
+        ? fileList.value[savedIndex]
+        : (sourceId > 0 ? await getFileInfo(sourceId) : null);
       if (savedFile?.file_path) {
         uiStore.updateFileVersion(savedFile.file_path);
         clearPreviewPreloadCache(savedFile.file_path);
@@ -9247,7 +9421,14 @@ const onFileSaved = async (success: boolean, payload: SavedFilePayload = {}) => 
         await setFileRotate(savedFile.id, 0);
         await syncFileMetaToImageViewer(savedFile.id, { rotate: 0 });
       }
-      await updateFile(fileList.value[selectedItemIndex.value]);
+      if (savedIndex >= 0) await updateFile(savedFile);
+      if (savedFile) {
+        await tauriEmit('message-from-content', {
+          message: 'file-saved',
+          fileId: savedFile.id,
+          file: savedFile,
+        });
+      }
       toast.success(localeMsg.value.tooltip.save_image.success);
     }
   } else {
@@ -9255,32 +9436,13 @@ const onFileSaved = async (success: boolean, payload: SavedFilePayload = {}) => 
   }
 }
 
-const getClipboardFilePaths = (files: any[], limit = 10) => {
-  const paths: string[] = [];
-  const seenPaths = new Set<string>();
-  let filesOnly = false;
-
-  for (const file of files) {
-    const groupPaths = getClipboardItemPaths(file, config.settings.groupRawJpegPairs);
-    const uniqueGroupPaths = groupPaths.filter(path => !seenPaths.has(path));
-    if (paths.length + uniqueGroupPaths.length > limit) continue;
-    if (groupPaths.length === 2) filesOnly = true;
-    for (const path of uniqueGroupPaths) {
-      seenPaths.add(path);
-      paths.push(path);
-    }
-  }
-
-  return { paths, filesOnly };
-};
-
 async function clickCopyFilePaths() {
   try {
     const files = selectMode.value
       ? await getActionableSelectedItemsForAction()
       : [fileList.value[selectedItemIndex.value]];
     if (!files) return;
-    const count = await copyFilePaths(files, config.settings.groupRawJpegPairs);
+    const count = await copyFilePathsForFiles(files, config.settings.groupRawJpegPairs);
     if (count > 0) {
       toast.success(t('file_info.paths_copied', { count }));
     }
@@ -9293,65 +9455,40 @@ async function clickCopyFilePaths() {
 const clickCopyImages = async (fallbackFile?: any) => {
   if (isProcessing.value) return;
   isProcessing.value = true;
-
-  let copiedCount = 0;
-  let requestedCount = 0;
-  let cancelled = false;
-  let filePaths: string[] = [];
-  let filesOnly = false;
   try {
+    let files: any[] = [];
+    let limit = 10;
     if (selectMode.value && selectedCount.value > 0) {
-      requestedCount = selectedCount.value;
       const selectedItems = await getSelectedItemsForClipboard();
-      if (!selectedItems) {
-        cancelled = true;
-        return;
-      }
-      if (selectedItems.some(isOriginalStorageUnavailable)) {
-        cancelled = true;
-        toast.warning(t('offline.requires_original'));
-        return;
-      }
-      ({ paths: filePaths, filesOnly } = getClipboardFilePaths(selectedItems, CLIPBOARD_SELECTION_LIMIT * 2));
+      if (!selectedItems) return;
+      files = selectedItems;
+      limit = CLIPBOARD_SELECTION_LIMIT * 2;
     } else if (fallbackFile) {
-      if (isOriginalStorageUnavailable(fallbackFile)) {
-        cancelled = true;
-        toast.warning(t('offline.requires_original'));
-        return;
-      }
-      ({ paths: filePaths, filesOnly } = getClipboardFilePaths([fallbackFile]));
-      requestedCount = filePaths.length;
+      files = [fallbackFile];
     }
-    if (filePaths.length === 0) {
-      cancelled = true;
-      return;
-    }
-    const available = await Promise.all(filePaths.map(path => checkFileAccessibility(path)));
-    if (available.some(value => !value)) {
-      cancelled = true;
+    const result = await copyFilesToClipboard(files, {
+      groupRawJpegPairs: config.settings.groupRawJpegPairs,
+      limit,
+    });
+    if (result.offline) {
       toast.warning(t('offline.requires_original'));
       return;
     }
-    copiedCount = Number(await copyImages(filePaths, filesOnly)) || 0;
-  } catch (error) {
-    console.error('Failed to copy files to clipboard:', error);
-  } finally {
-    isProcessing.value = false;
-    if (cancelled) {
-      return;
-    } else if (copiedCount > 0) {
-      toast.success(t('tooltip.copy_image.success', { count: copiedCount.toLocaleString() }));
-      if (requestedCount > CLIPBOARD_SELECTION_LIMIT) {
+    if (result.cancelled) return;
+    if (result.copiedCount > 0) {
+      toast.success(t('tooltip.copy_image.success', { count: result.copiedCount.toLocaleString() }));
+      if (result.requestedCount > CLIPBOARD_SELECTION_LIMIT) {
         toast.warning(t('tooltip.copy_image.limit', { count: CLIPBOARD_SELECTION_LIMIT }));
       }
     } else {
       toast.error(localeMsg.value.tooltip.copy_image.failed);
     }
+  } catch (error) {
+    console.error('Failed to copy files to clipboard:', error);
+  } finally {
+    isProcessing.value = false;
   }
-}
-
-const appPathForMediaKind = (kind: 'image' | 'video') =>
-  String(config.defaultExternalApp(kind)?.path || '');
+};
 
 const launchInExternalApp = async (paths: string[], appPath: string) => {
   try {
@@ -9380,59 +9517,49 @@ const openInExternalApp = async (appId?: string) => {
     : [fileList.value[selectedItemIndex.value]].filter(Boolean);
   if (!items || items.length === 0 || !await requireOriginalFiles(items)) return;
 
-  const kind = getMediaKind(items);
-  if (kind === 'empty') return;
-  if (kind === 'mixed') {
+  const target = resolveExternalAppTarget(items, appId, config);
+  if (target.kind === 'empty' || target.kind === 'no-files') return;
+  if (target.kind === 'mixed') {
     toast.warning(t('tooltip.open_external.mixed_selection'));
     return;
   }
-
-  const appPath = appId
-    ? String(config.externalAppsFor(kind).find((app: any) => app.id === appId)?.path || '')
-    : appPathForMediaKind(kind);
-  if (!appPath) {
+  if (target.kind === 'no-app') {
     toast.warning(t('tooltip.open_external.no_app'));
     return;
   }
 
-  const paths = items.map((item: any) => item.file_path).filter(Boolean);
-  if (paths.length === 0) return;
-
-  if (paths.length > EXTERNAL_OPEN_WARNING_THRESHOLD) {
-    pendingExternalOpen.value = { paths, appPath };
+  if (target.paths.length > EXTERNAL_OPEN_WARNING_THRESHOLD) {
+    pendingExternalOpen.value = { paths: target.paths, appPath: target.appPath };
     showExternalOpenWarningMsgbox.value = true;
     return;
   }
 
-  await launchInExternalApp(paths, appPath);
+  await launchInExternalApp(target.paths, target.appPath);
 }
 
 const onRenameFile = async (newName: string) => {
   if (!await requireCurrentOriginals()) return;
-  if(selectedItemIndex.value >= 0) {
-    const file = fileList.value[selectedItemIndex.value];
-    const fileName = combineFileName(newName, renamingFileName.value.ext ?? '');
-    if (fileName === file.name) {
-      showRenameMsgbox.value = false;
-      return;
-    }
-    let newFilePath;
-    try {
-      newFilePath = await renameFile(file.id, file.file_path, fileName);
-    } catch (error) {
-      errorMessage.value = `${localeMsg.value.msgbox.rename_file.error}: ${String(error)}`;
-      return;
-    }
-    if(newFilePath) {
-      console.log('onRenameFile:', newFilePath);
-      file.name = fileName;
-      file.file_path = newFilePath;
-      showRenameMsgbox.value = false;
-      errorMessage.value = '';
-    } else {
-      errorMessage.value = localeMsg.value.msgbox.rename_file.error;
-    }
+  if (selectedItemIndex.value < 0) return;
+  const file = fileList.value[selectedItemIndex.value];
+  let result;
+  try {
+    result = await renameSingleFile(file, newName, renamingFileName.value.ext ?? '');
+  } catch (error) {
+    errorMessage.value = `${localeMsg.value.msgbox.rename_file.error}: ${String(error)}`;
+    return;
   }
+  if (!result) {
+    errorMessage.value = localeMsg.value.msgbox.rename_file.error;
+    return;
+  }
+  if (result.unchanged) {
+    showRenameMsgbox.value = false;
+    return;
+  }
+  file.name = result.fileName;
+  file.file_path = result.filePath;
+  showRenameMsgbox.value = false;
+  errorMessage.value = '';
 }
 
 const refreshAffectedAlbums = async (albumIds: Array<number | null | undefined>, refreshCounts = false) => {
@@ -10025,16 +10152,7 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
     const failed = new Set<number>(result.trashFailedFileIds ?? []);
     if (!permanently && failed.size && applyToCurrentView
       && libraryId === libConfig._libraryId && retryRequest === currentContentRequestId) {
-      const retryFiles: FileDeleteItem[] = [];
-      for (const file of files) {
-        if (failed.has(file.id)) retryFiles.push({ ...file, rawPair: false, companion: undefined });
-        if (file.companion && failed.has(file.companion.id)) {
-          retryFiles.push({
-            ...file.companion, name: file.companion.file_path.split(/[/\\]/).pop() || file.companion.file_path,
-            album_id: file.album_id, rawPair: false,
-          });
-        }
-      }
+      const retryFiles = buildDeleteRetryTargets(files, [...failed]);
       if (retryFiles.length) retryPlan = { libraryId, requestId: retryRequest, files: retryFiles, trashUnavailable: true };
     }
     const failedCount = result.failedCount - (retryPlan ? failed.size : 0);
@@ -10283,8 +10401,8 @@ async function refreshGroupedRowsAfterDelete(fileIds: number[]) {
   // Search builds its filename and visual-match groups client-side. The generic
   // grouping query deliberately excludes Search, so rebuild the unified result
   // after a deletion instead of resetting those groups.
-  if (config.main.sidebarIndex === SIDEBAR.SEARCH && libConfig.search.searchText) {
-    await getUnifiedSearchFileList(libConfig.search.searchText, currentContentRequestId);
+  if (currentQuerySource.value === 'search' && libConfig.search.searchText) {
+    await updateContent(true);
     return;
   }
 
@@ -10436,6 +10554,7 @@ type SavedFilePayload = {
   saveAsNew?: boolean;
   filePath?: string;
   saveAsContext?: SaveAsContext | null;
+  sourceFileId?: number;
 };
 
 const insertIndexedFileIntoList = async (indexedFile: any) => {
@@ -10525,20 +10644,49 @@ function advanceAfterMetadataShortcut(fileId: number, requestId: number) {
 }
 
 // toggle the selected file's favorite status (selectMode = false)
-const toggleFavorite = async (advance = false) => {
-  const requestId = currentContentRequestId;
-  if (selectedItemIndex.value >= 0) {
-    const item = fileList.value[selectedItemIndex.value];
-    const previous = item.is_favorite;
-    item.is_favorite = !previous;
-    // update the favorite status in the database
-    if (await setFileFavorite(item.id, item.is_favorite) === null) {
-      item.is_favorite = previous;
-      return;
-    }
-    syncFileMetaToImageViewer(item.id, { is_favorite: item.is_favorite });
-    if (advance) advanceAfterMetadataShortcut(item.id, requestId);
+const metadataWriters = {
+  culling_flag: { tracker: createMetadataSyncTracker(), persist: setFileCullingFlag },
+  rating: { tracker: createMetadataSyncTracker('rating'), persist: setFileRating },
+  is_favorite: { tracker: createMetadataSyncTracker('is_favorite'), persist: (id: number, value: number) => setFileFavorite(id, Boolean(value)) },
+};
+watch(() => libConfig._libraryId, () => {
+  for (const field of Object.keys(metadataWriters) as (keyof typeof metadataWriters)[]) {
+    metadataWriters[field].tracker = createMetadataSyncTracker(field);
   }
+});
+async function setSelectedMetadata(field: keyof typeof metadataWriters, value: number, advance: boolean) {
+  const requestId = currentContentRequestId;
+  const libraryId = libConfig._libraryId;
+  const item = fileList.value[selectedItemIndex.value];
+  if (!isRealFileItem(item)) return;
+  const patch = (flag: number) => ({ [field]: field === 'is_favorite' ? Boolean(flag) : flag });
+  const applyCurrent = (id: number, flag: number) => {
+    if (libraryId !== libConfig._libraryId) return;
+    const current = fileList.value.find(file => isRealFileItem(file) && Number(file.id) === Number(id));
+    if (current) Object.assign(current, patch(flag));
+  };
+  await metadataWriters[field].tracker.enqueueMetadataUpdate({
+    fileId: item.id, value, knownConfirmed: Number(item[field] ?? 0), pane: 'left', advance, requestId,
+    applyOptimistic: applyCurrent,
+    persist: (id, flag) => libraryId === libConfig._libraryId
+      ? metadataWriters[field].persist(id, flag) : Promise.resolve(null),
+    onCommit: (id, flag, settled, intent) => {
+      if (libraryId !== libConfig._libraryId) return;
+      if (settled) applyCurrent(id, flag);
+      syncFileMetaToImageViewer(id, patch(flag));
+      if (field === 'culling_flag') void tauriEmit('culling-status-updated', { fileIds: [id], cullingFlag: flag });
+      if (intent?.advance && intent.requestId !== undefined) advanceAfterMetadataShortcut(id, intent.requestId);
+    },
+    onError: (id, confirmed) => {
+      if (libraryId !== libConfig._libraryId) return;
+      if (confirmed !== null) applyCurrent(id, confirmed);
+      toast.error(t('file_info.metadata_save_failed'));
+    },
+  });
+}
+const toggleFavorite = (advance = false) => {
+  const item = fileList.value[selectedItemIndex.value];
+  if (isRealFileItem(item)) return setSelectedMetadata('is_favorite', Number(!item.is_favorite), advance);
 };
 
 // set selected files' favorite status (selectMode = true)
@@ -10570,21 +10718,7 @@ const toggleSelectModeFavorite = async () => {
   await selectModeSetFavorites(shouldFavorite);
 };
 
-const setSelectedFileRating = async (rating: number, advance = false) => {
-  const requestId = currentContentRequestId;
-  if (selectedItemIndex.value >= 0) {
-    const item = fileList.value[selectedItemIndex.value];
-    const previous = item.rating;
-    const normalized = Math.max(0, Math.min(5, rating));
-    item.rating = normalized;
-    if (await setFileRating(item.id, normalized) === null) {
-      item.rating = previous;
-      return;
-    }
-    syncFileMetaToImageViewer(item.id, { rating: normalized });
-    if (advance) advanceAfterMetadataShortcut(item.id, requestId);
-  }
-};
+const setSelectedFileRating = (rating: number, advance = false) => setSelectedMetadata('rating', rating, advance);
 
 const selectModeSetRatings = async (rating: number) => {
   if (selectMode.value && selectedCount.value > 0) {
@@ -10607,23 +10741,7 @@ const selectModeSetRatings = async (rating: number) => {
   }
 }
 
-const setSelectedFileCullingFlag = async (cullingFlag: number, advance = false) => {
-  const requestId = currentContentRequestId;
-  if (selectedItemIndex.value < 0) return;
-  const item = fileList.value[selectedItemIndex.value];
-  if (!item) return;
-  const normalized = Math.max(0, Math.min(2, cullingFlag));
-  const previous = Number(item.culling_flag ?? item.cullingFlag ?? 0);
-  item.culling_flag = normalized;
-  const result = await setFileCullingFlag(item.id, normalized);
-  if (result === null) {
-    item.culling_flag = previous;
-    return;
-  }
-  syncFileMetaToImageViewer(item.id, { culling_flag: normalized });
-  void tauriEmit('culling-status-updated', { fileIds: [item.id], cullingFlag: normalized });
-  if (advance) advanceAfterMetadataShortcut(item.id, requestId);
-};
+const setSelectedFileCullingFlag = (flag: number, advance = false) => setSelectedMetadata('culling_flag', flag, advance);
 
 const selectModeSetCullingFlags = async (cullingFlag: number) => {
   if (!selectMode.value || selectedCount.value === 0) return;
@@ -10772,7 +10890,6 @@ const rotateSelected = async (rotateDelta: number, singleFile = false) => {
 
 // set file tag
 const clickTag = async (singleFile = false) => {
-  console.log('clickTag');
   if (singleFile !== true && selectMode.value && selectedCount.value === 0) return;
   if (singleFile !== true && selectMode.value) {
     const items = await getActionableSelectedItemsForAction();
@@ -10785,7 +10902,7 @@ const clickTag = async (singleFile = false) => {
   } else {
     fileIdsToTag.value = [];
   }
-  showTaggingDialog.value = true;
+  showTaggingDialog.value = fileIdsToTag.value.length > 0;
 }
 
 const clickAddToCollection = async (singleFile = false) => {
@@ -10988,18 +11105,8 @@ const emptyFilesMessage = computed(() => {
   // if (currentQuerySource.value === 'collection') {
   //   return `${localeMsg.value.collection.empty_content}`;
   // }
-  const notFound = localeMsg.value.tooltip.not_found;
-  const mask = normalizeFileTypeMask(Number(config.search.fileType || 0));
-  const messageKey = {
-    [FILE_TYPE_IMAGE]: 'image_files',
-    [FILE_TYPE_VIDEO]: 'video_files',
-    [FILE_TYPE_RAW]: 'raw_files',
-    [FILE_TYPE_IMAGE | FILE_TYPE_VIDEO]: 'image_video_files',
-    [FILE_TYPE_IMAGE | FILE_TYPE_RAW]: 'image_raw_files',
-    [FILE_TYPE_VIDEO | FILE_TYPE_RAW]: 'raw_video_files',
-  }[mask];
-
-  return (messageKey && notFound[messageKey]) || notFound.files;
+  // Empty-state copy represents the view, not the active media filter.
+  return localeMsg.value.tooltip.not_found.files;
 });
 
 const emptyFilesHint = computed(() => {
@@ -11009,7 +11116,6 @@ const emptyFilesHint = computed(() => {
   if (!showFolderFiles.value) return '';
   const notFound = localeMsg.value.tooltip.not_found;
   if (isCurrentFolderExcluded.value) return notFound.folder_excluded_hint || '';
-  if (!config.settings.showSubfolderFiles) return notFound.folder_files_hint || '';
   return '';
 });
 
@@ -11023,60 +11129,45 @@ const statusBarEmptyMessage = computed(() => (
     : ''
 ));
 
-const activeFileTypeMask = computed(() =>
-  (tempViewMode.value === 'person' || tempViewMode.value === 'similar')
-    ? 0
-    : Number(config.search.fileType || 0)
+const activeFileTypeMask = computed(() => Number(config.search.fileType || 0));
+
+const isBrowserFilterDisabled = computed(() =>
+  config.main.sidebarIndex === SIDEBAR.SMART_ALBUM || isScanStreamingMode.value
 );
 
 const isFavoritesFilterDisabled = computed(() => tempViewMode.value === 'person'
-  || tempViewMode.value === 'similar' || tempViewMode.value === 'album' || isScanStreamingMode.value);
+  || tempViewMode.value === 'similar' || tempViewMode.value === 'album'
+  || config.main.sidebarIndex === SIDEBAR.SMART_ALBUM || isScanStreamingMode.value);
 const activeFavoritesOnly = computed(() => Boolean(config.search.favoritesOnly) && !isFavoritesFilterDisabled.value);
 
-function toggleFavoritesFilter() {
-  if (isFavoritesFilterDisabled.value) return;
+// Migrate the former favorites-only toggle into the unified filter state.
+watch(() => config.search.favoritesOnly, value => {
+  if (value) {
+    browserFilters.favorite = 1;
+    config.search.favoritesOnly = false;
+  }
+}, { immediate: true });
+
+const browserFilterBaseline = ref<number | null>(null);
+const browserFilterMatched = ref<number | null>(null);
+const searchBrowserFilterBaseline = ref<number | null>(null);
+const browserFilterOpen = ref(false);
+function setBrowserFileType(value: number) {
   rememberFocusedFileForPresentationRefresh();
-  config.search.favoritesOnly = !config.search.favoritesOnly;
+  config.search.fileType = normalizeFileTypeMask(value);
 }
-
-const fileTypeSelectedIndex = computed(() => {
-  const mask = normalizeFileTypeMask(activeFileTypeMask.value);
-  return Math.max(0, fileTypeOptions.value.findIndex(option => option.value === mask));
-});
-
-const handleFileTypeSelect = (index: number) => {
-  if (isScanStreamingMode.value) return;
-  const mask = fileTypeOptions.value[index]?.value ?? 0;
-  if (normalizeFileTypeMask(activeFileTypeMask.value) === normalizeFileTypeMask(mask)) return;
-  rememberFocusedFileForPresentationRefresh();
-  config.search.fileType = normalizeFileTypeMask(mask);
-};
 
 const handleSortTypeSelect = (option: any, extendOption: any) => {
   if (isScanStreamingMode.value) return;
   rememberFocusedFileForPresentationRefresh();
-  if (isSmartAlbumView.value) {
-    const album = getActiveCustomSmartAlbum();
-    if (album) {
-      album.sort.type = option;
-      album.sort.order = extendOption;
-    }
-  } else {
-    config.search.sortType = option;
-    config.search.sortOrder = extendOption;
-  }
+  config.search.sortType = option;
+  config.search.sortOrder = extendOption;
 };
 
 const handleGroupSelect = (optionIndex: any) => {
   if (isScanStreamingMode.value) return;
   rememberFocusedFileForPresentationRefresh();
-  const nextGroupBy = Number(groupOptions.value[Number(optionIndex)]?.value ?? GROUP.NONE);
-  if (isSmartAlbumView.value) {
-    const album = getActiveCustomSmartAlbum();
-    if (album) album.group = { ...(album.group || {}), type: nextGroupBy };
-  } else {
-    config.search.groupBy = nextGroupBy;
-  }
+  config.search.groupBy = Number(groupOptions.value[Number(optionIndex)]?.value ?? GROUP.NONE);
 };
 
 const toggleInfoPanel = () => {
@@ -11244,10 +11335,6 @@ const sortExtendOptions = computed(() => {
   return getSelectOptions(localeMsg.value.toolbar.filter?.sort_order_options);
 });
 
-const toolbarSortExtendOptions = computed(() =>
-  isSimilaritySortedResultView.value ? [] : sortExtendOptions.value
-);
-
 const groupTypeLabels = computed(() =>
   localeMsg.value.toolbar.filter?.group_type_options || []
 );
@@ -11283,18 +11370,43 @@ const toolbarGroupIndex = computed(() => {
   return Math.max(0, toolbarGroupOptions.value.findIndex(option => Number(option.value) === value));
 });
 
-const toolbarSortType = computed(() => {
-  if (isSimilaritySortedResultView.value) return 0;
-  return isSmartAlbumView.value
-    ? Number(getActiveCustomSmartAlbum()?.sort?.type ?? 0)
-    : Number(config.search.sortType || 0);
-});
-
-const toolbarSortOrder = computed(() => (
-  isSmartAlbumView.value
-    ? Number(getActiveCustomSmartAlbum()?.sort?.order ?? 1)
-    : Number(config.search.sortOrder || 0)
+const toolbarSortType = computed(() => (
+  isSimilaritySortedResultView.value ? 0 : Number(config.search.sortType || 0)
 ));
+
+const toolbarSortOrder = computed(() => Number(config.search.sortOrder || 0));
+
+const sortGroupTooltip = computed(() => {
+  const sort = toolbarSortOptions.value[toolbarSortType.value]?.label || '';
+  const group = effectiveGroupBy.value === GROUP.NONE ? '' : toolbarGroupOptions.value[toolbarGroupIndex.value]?.label;
+  return group ? `${sort} · ${group}` : sort;
+});
+const sortGroupMenuItems = computed(() => {
+  const sortItem = (index: number) => ({
+    label: sortOptions.value[index]?.label || '',
+    icon: toolbarSortType.value === index ? markRaw(IconDot) : undefined,
+    action: () => handleSortTypeSelect(index, toolbarSortOrder.value),
+  });
+  return [
+    ...SORT_MENU_PRIMARY.map(sortItem),
+    { label: t('menu.sort_more'), icon: SORT_MENU_MORE.some(type => type === toolbarSortType.value) ? markRaw(IconDot) : undefined, children: SORT_MENU_MORE.map(sortItem) },
+    { label: '-', action: null },
+    ...sortExtendOptions.value.map((option, index) => ({
+      label: option.label,
+      icon: toolbarSortOrder.value === index ? markRaw(IconDot) : undefined,
+      disabled: isRandomSort.value,
+      action: () => handleSortTypeSelect(toolbarSortType.value, index),
+    })),
+    { label: '-', action: null },
+    { label: t('menu.group_by'), disabled: isGroupControlDisabled.value,
+      children: toolbarGroupOptions.value.flatMap((option, index) => [
+        ...(index === 1 ? [{ label: '-', action: null }] : []),
+        { label: option.label, icon: toolbarGroupIndex.value === index ? markRaw(IconDot) : undefined,
+          action: () => handleGroupSelect(groupOptions.value.findIndex(group => group.value === option.value)) },
+      ]),
+    },
+  ];
+});
 
 const isSearchLikeView = computed(() => {
   return !isCollectionPane.value && (
@@ -11305,6 +11417,7 @@ const isSearchLikeView = computed(() => {
 });
 
 const isAiSearchMode = computed(() =>
+  !!libConfig.search.searchText.trim() ||
   config.main.sidebarIndex === SIDEBAR.SEARCH ||
   (config.main.sidebarIndex === SIDEBAR.LIBRARY && libConfig.library.item === LIB_ITEM.SUBJECTS)
 );
@@ -11332,25 +11445,6 @@ const isGroupControlDisabled = computed(() =>
   isScanStreamingMode.value
 );
 
-const isSmartAlbumView = computed(() =>
-  !isCollectionPane.value && config.main.sidebarIndex === SIDEBAR.SMART_ALBUM
-);
-
-const isSmartAlbumSortOverride = computed(() => {
-  if (!isSmartAlbumView.value) return false;
-  const sort = getActiveCustomSmartAlbum()?.sort;
-  return !!sort && (
-    Number(sort.type) !== Number(config.search.sortType || 0) ||
-    Number(sort.order) !== Number(config.search.sortOrder || 0)
-  );
-});
-
-const isSmartAlbumGroupOverride = computed(() => {
-  if (!isSmartAlbumView.value || isRandomSort.value) return false;
-  const group = getActiveCustomSmartAlbum()?.group;
-  return !!group && Number(group.type) !== Number(config.search.groupBy ?? GROUP.NONE);
-});
-
 // update image when the select file is changed
 async function updateSelectedImage(index: number) {
   if(index < 0 || index >= fileList.value.length) return;
@@ -11370,12 +11464,25 @@ type TagFileState = { file_id: number; has_tags: boolean };
 type TagRemovalContext = { library: string; tagId: number; branch: Set<number> };
 
 function isTagRemovalView({ library, tagId }: TagRemovalContext) {
-  return library === libConfig._libraryId && config.main.sidebarIndex === SIDEBAR.TAG
+  return !libConfig.tag.multi && library === libConfig._libraryId && config.main.sidebarIndex === SIDEBAR.TAG
     && currentQuerySource.value === 'query' && Number(currentQueryParams.value.tagId) === tagId
     && Number(libConfig.tag.id) === tagId;
 }
 
-async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemovalContext | null) {
+async function handleInlineTagsChanged(states: TagFileState[], context: TagRemovalContext & { source: string; add: boolean }) {
+  if (context.library !== libConfig._libraryId) return;
+  if (!context.add) {
+    await updateFileHasTags(states, context, context.source);
+    return;
+  }
+  await syncTagStates(states);
+  if (context.library !== libConfig._libraryId) return;
+  void tauriEmit('tags-changed', {
+    source: context.source, library: context.library,
+  });
+}
+
+async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemovalContext | null, source?: string) {
   const version = ++tagRemovalRestoreVersion;
   pendingTagRemovalAnchor = null;
   let patched = false;
@@ -11397,7 +11504,9 @@ async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemova
     }
   } finally {
     showTaggingDialog.value = false;
-    void tauriEmit('tags-changed', patched && removal ? { library: removal.library, patchedTagId: removal.tagId } : undefined);
+    void tauriEmit('tags-changed', patched && removal
+      ? { ...(source ? { source } : {}), library: removal.library, patchedTagId: removal.tagId }
+      : source ? { source } : undefined);
   }
 }
 
@@ -11520,9 +11629,9 @@ async function handleCollectionsAdded({ fileIds = [], results, removedCollection
       file.collectionVersion = Number(file.collectionVersion || 0) + 1;
     }
   }
-  if (currentQuerySource.value === 'collection' && removedCollectionIds.includes(Number(currentCollectionId.value))) {
+  if (currentCollectionId.value && removedCollectionIds.includes(Number(currentCollectionId.value))) {
     const removedIds = new Set(fileIds.map(Number));
-    if (groupedModeActive.value) {
+    if (groupedModeActive.value || currentQuerySource.value === 'search') {
       void updateContent(true);
     } else {
       fileList.value = fileList.value.filter(file => !removedIds.has(Number(file?.id)));
@@ -12051,6 +12160,39 @@ defineExpose({
   refreshCenteredGridLayout: refreshGridLayoutPreservingScroll,
   selectAll: selectAllInCurrentList,
 });
+
+let browserBaselineRequest = 0;
+watch(() => [browserFilterOpen.value, JSON.stringify(browserFilters), JSON.stringify(currentQueryParams.value), JSON.stringify(currentSmartQueryParams.value), currentCollectionId.value, currentQuerySource.value, isLoading.value, totalFileCount.value, searchBrowserFilterBaseline.value], async () => {
+  const request = ++browserBaselineRequest;
+  browserFilterBaseline.value = null;
+  browserFilterMatched.value = null;
+  if (!browserFilterOpen.value || isLoading.value) return;
+  // Query both counts from the same scope, never use the grid's transient zero
+  // or filtered count as the unfiltered denominator after a failed request.
+  if (currentQuerySource.value === 'search') {
+    browserFilterMatched.value = totalFileCount.value;
+    // Unified search captures the merged text+visual count before applying
+    // browser predicates, so it can provide a real denominator.
+    browserFilterBaseline.value = searchBrowserFilterBaseline.value;
+    return;
+  }
+  const source = currentQuerySource.value;
+  const collectionId = currentCollectionId.value;
+  const params = { ...(source === 'smart' ? currentSmartQueryParams.value : currentQueryParams.value),
+    browserFilters: { ...browserFilters } };
+  // Keep the original folder/query predicates, but explicitly remove every
+  // Filter-panel predicate, including file type and selected tag IDs.
+  const base = { ...params, searchFileType: 0, fileType: 0, favoritesOnly: false,
+    browserFilters: { favorite: -1, rating: -1, culling: -1, tags: -1,
+      ratingOp: 'gte' } };
+  const count = (query: any) => source === 'smart' ? getSmartQueryCountAndSum(query)
+    : source === 'collection' && collectionId ? getCollectionCountAndSum(collectionId, query)
+    : getQueryCountAndSum(query);
+  const [matched, total] = await Promise.all([count(params), count(base)]);
+  if (request !== browserBaselineRequest || !matched || !total) return;
+  browserFilterMatched.value = Number(matched[0]);
+  browserFilterBaseline.value = Number(total[0]);
+}, { immediate: true });
 </script>
 
 <style scoped>

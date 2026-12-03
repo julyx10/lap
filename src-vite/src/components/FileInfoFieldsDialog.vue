@@ -1,35 +1,36 @@
 <template>
-  <ModalDialog :title="$t('file_info.customize_fields')" :width="460" position-key="file-info-fields" @cancel="emit('cancel')">
-    <div class="overflow-y-auto max-h-[65vh] space-y-2 p-1">
-      <section aria-labelledby="info-fields-general-heading" class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5 shadow-sm">
-        <h2 id="info-fields-general-heading" class="flex items-center font-bold uppercase text-[10px] tracking-widest text-base-content/30">{{ $t('file_info.general') }}</h2>
-        <label class="flex items-center justify-between gap-4 text-sm">
-          <span>{{ $t('file_info.field_preset') }}</span>
-          <select class="select select-bordered select-sm w-40 shrink-0" :value="preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
+  <ModalDialog class="w-120" :title="$t('file_info.customize_fields')" position-key="file-info-fields" @cancel="emit('cancel')">
+    <div class="overflow-y-auto max-h-[65vh] select-none mb-1">
+      <section :aria-label="$t('file_info.general')" class="ui-section">
+        <div class="ui-section-row">
+          <div>{{ $t('file_info.field_preset') }}</div>
+          <select class="select select-bordered select-sm w-auto min-w-0 max-w-[65%]" :value="preset" @change="applyPreset(($event.target as HTMLSelectElement).value)">
             <option value="default">{{ $t('file_info.fields_default') }}</option>
             <option value="all">{{ $t('file_info.fields_all') }}</option>
             <option value="custom" disabled>{{ $t('file_info.fields_custom') }}</option>
           </select>
-        </label>
-        <label class="flex items-center justify-between gap-4 text-sm">
-          <span>{{ $t('file_info.hide_empty_fields') }}</span>
+        </div>
+        <label class="ui-section-row cursor-pointer">
+          <div>{{ $t('file_info.hide_empty_fields') }}</div>
           <input v-model="config.infoPanel.hideEmptyFields" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
         </label>
       </section>
-      <section v-for="group in fileInfoFieldGroups" :key="group.key" class="rounded-box p-2 space-y-2 bg-base-300/30 border border-base-content/5 shadow-sm" :aria-labelledby="`info-fields-${group.key}`">
-        <h2 :id="`info-fields-${group.key}`" class="flex items-center font-bold uppercase text-[10px] tracking-widest text-base-content/30">{{ $t(group.label) }}</h2>
-        <div class="grid grid-cols-2 gap-x-3 gap-y-2">
-          <label v-for="field in group.fields" :key="field.key" class="flex items-center gap-2 text-xs">
-            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0"
+      <section v-for="group in fileInfoFieldGroups" :key="group.key" class="ui-section" :aria-labelledby="`info-fields-${group.key}`">
+        <div class="ui-section-header">
+          <h2 :id="`info-fields-${group.key}`">{{ $t(group.label) }}</h2>
+        </div>
+        <div class="grid gap-x-3 gap-y-2" :class="group.key === 'cameraSettings' ? 'grid-cols-1' : 'grid-cols-2'">
+          <div v-for="field in group.fields" :key="field.key" class="flex items-center gap-1">
+          <label class="flex items-center gap-2 text-xs">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-xs shrink-0"
               :checked="selected.includes(field.key)"
               @change="toggle(field.key, ($event.target as HTMLInputElement).checked)" />
             <span>{{ field.label === 'GPS' ? 'GPS' : $t(field.label) }}</span>
           </label>
+          <InfoTooltip v-if="group.key === 'cameraSettings'" :label="$t(field.label)" :text="$t('file_info.camera_settings_hint')" />
+          </div>
         </div>
       </section>
-    </div>
-    <div class="flex justify-end gap-2 pt-4">
-      <button class="t-button-primary" @click="emit('cancel')">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>
 </template>
@@ -37,8 +38,14 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import ModalDialog from '@/components/ModalDialog.vue';
+import InfoTooltip from '@/components/InfoTooltip.vue';
 import { config } from '@/common/config';
-import { fileInfoFieldGroups, allFileInfoFields, defaultFileInfoFields, normalizeFileInfoFields } from '@/common/fileInfoFields';
+import {
+  fileInfoFieldGroups,
+  allFileInfoFields,
+  defaultFileInfoFields,
+  normalizeFileInfoFields,
+} from '@/common/fileInfoFields';
 import { useUIStore } from '@/stores/uiStore';
 
 const emit = defineEmits(['cancel']);

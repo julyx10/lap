@@ -62,38 +62,37 @@ const assert = require("node:assert/strict");
       "Library",
       "AlbumList",
       "SmartAlbumList",
-      "ImageSearch",
       "Tag",
       "Calendar",
       "Person",
       "Location",
       "Camera",
     ];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < components.length; i++) {
       await rail.nth(i).click();
       await comp(components[i]).waitFor();
       if (i === 2)
         await comp("SmartAlbumList")
           .getByText("Five-star photos", { exact: true })
           .waitFor();
-      if (i === 4)
+      if (i === 3)
         await comp("Tag").getByText("Outdoors", { exact: true }).waitFor();
-      if (i === 5) await comp("Calendar").getByText(/2025/).first().waitFor();
-      if (i === 6)
+      if (i === 4) await comp("Calendar").getByText(/2025/).first().waitFor();
+      if (i === 5)
         await comp("Person").getByText("Sophie", { exact: true }).waitFor();
-      if (i === 7)
+      if (i === 6)
         await comp("Location")
           .getByText(/Austria/)
           .first()
           .waitFor();
-      if (i === 8)
+      if (i === 7)
         await comp("Camera")
           .getByText("Canon", { exact: true })
           .first()
           .waitFor();
       await shot("panel-" + i);
     }
-    console.log("PASS: all nine native sidebar components and sample content");
+    console.log("PASS: all eight native sidebar components and sample content");
     await rail.nth(1).click();
     await page
       .locator("[data-album-list-root]")
@@ -127,8 +126,24 @@ const assert = require("node:assert/strict");
     await page.keyboard.press("Escape");
     console.log("PASS: album folder tree and smart rules/editor");
     await chooseSection(0);
-    await comp("Library").getByText("All files", { exact: true }).click();
+    await comp("Library").getByText("All items", { exact: true }).click();
     await waitCount(20);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.locator('#toolbar-search-input').fill('unlikely-search-no-results');
+    await page.locator('#toolbar-search-input').press('Enter');
+    await waitCount(0);
+    await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+    await waitCount(20);
+    console.log('PASS: toolbar search submission and clearing');
+    await page.locator('.demo-workspace button[aria-expanded]').first().click();
+    const filters = page.getByRole('dialog', { name: 'Filters', exact: true });
+    await filters.getByRole('button', { name: 'Favorited', exact: true }).click();
+    const favoriteCount = await page.evaluate(() => window.__lapDemoBackend.state.photos.filter(p => p.favorite && !p.deleted).length);
+    await waitCount(favoriteCount);
+    await filters.getByRole('button', { name: 'Reset filters', exact: true }).click();
+    await waitCount(20);
+    await page.keyboard.press('Escape');
+    console.log('PASS: filter panel predicates and reset');
     const dragSource = page.locator("[data-thumbnail-container]").first(),
       dragTarget = page.locator('[data-collection-drop-id="2"]');
     const src = await dragSource.boundingBox(),
@@ -193,7 +208,7 @@ const assert = require("node:assert/strict");
       "PASS: all nine original Settings pages and live appearance change",
     );
     await chooseSection(0);
-    await comp("Library").getByText("All files", { exact: true }).click();
+    await comp("Library").getByText("All items", { exact: true }).click();
     await waitCount(20);
     await page.getByRole("button", { name: "Filmstrip", exact: true }).click();
     const previewReady = () =>
@@ -227,7 +242,7 @@ const assert = require("node:assert/strict");
     );
     console.log("PASS: filmstrip preview and all four placements");
     await page
-      .getByRole("button", { name: "Selection", exact: true })
+      .getByRole("button", { name: "Bulk actions", exact: true })
       .click();
     const selection = comp("SelectionPanel");
     await selection.waitFor();
@@ -298,7 +313,7 @@ const assert = require("node:assert/strict");
       .getByRole("button", { name: "Similar Images", exact: true })
       .click();
     await dedup
-      .getByRole("button", { name: "Analyze 20 photos", exact: true })
+      .getByRole("button", { name: "Analyze similar images", exact: true })
       .click();
     await dedup.getByText("Similar Sets", { exact: true }).waitFor();
     await shot("similar-native");
@@ -317,7 +332,7 @@ const assert = require("node:assert/strict");
     );
     await dedup.locator('input[type="checkbox"]').check();
     await dedup
-      .getByRole("button", { name: "Move to trash", exact: true })
+      .getByRole("button", { name: "Move selected to trash", exact: true })
       .click();
     await page.waitForFunction(
       () =>
@@ -335,11 +350,16 @@ const assert = require("node:assert/strict");
     await page.locator("#metadata-e_title").fill("Edited demo title");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await info.getByText("Edited demo title", { exact: true }).waitFor();
-    await info.getByRole("tab", { name: "Histogram", exact: true }).click();
-    await info.locator('svg[viewBox="0 0 256 64"]').waitFor();
+    const histogram = info.getByRole("button", { name: "Histogram", exact: true });
+    await histogram.click();
+    const histogramPanel = info.locator('svg[viewBox="0 0 256 64"]');
+    await histogramPanel.waitFor();
+    assert(await info.locator('img').first().isVisible());
     await shot("info-native");
-    await info.getByRole("tab", { name: "Thumbnail", exact: true }).click();
-    console.log("PASS: actual FileInfo metadata and histogram/thumbnail tabs");
+    await histogram.click();
+    await histogramPanel.waitFor({ state: 'detached' });
+    assert(await info.locator('img').first().isVisible());
+    console.log("PASS: actual FileInfo metadata, persistent thumbnail and optional histogram");
     assert.deepEqual(errors, []);
     if (process.argv.includes("--site")) {
       await page.goto("http://127.0.0.1:4180/lap/", {

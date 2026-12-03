@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog :title="$t('collection.edit_collections') + (collections.length ? ` (${collections.length.toLocaleString()})` : '')" :width="500" :position-key="positionKey" @cancel="close">
+  <ModalDialog class="w-125" :title="$t('collection.edit_collections') + (collections.length ? ` (${collections.length.toLocaleString()})` : '')" :position-key="positionKey" @cancel="close">
     <template #title-actions>
       <button
         type="button"
@@ -16,7 +16,7 @@
         <div class="grow h-8 flex items-center rounded-box overflow-hidden bg-base-100 border border-neutral-content/30 focus-within:border-primary">
           <IconSearch class="ml-2 w-4 h-4 text-base-content/70" />
           <input ref="searchInput" v-model="query" :placeholder="$t('collection.search')" class="w-full bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none" />
-          <button v-if="query" class="mr-1 p-1 text-base-content/30 hover:text-base-content/70" @click="query = ''">
+          <button v-if="query" class="cursor-pointer mr-1 p-1 text-base-content/30 hover:text-base-content/70" @click="query = ''">
             <IconClose class="w-4 h-4" />
           </button>
         </div>
@@ -44,7 +44,7 @@
           v-for="collection in visibleCollections"
           :key="collection.id"
           :ref="element => setCollectionRowRef(Number(collection.id), element)"
-          class="group w-full p-2 flex items-center gap-1 rounded-box text-left cursor-pointer hover:bg-base-content/5 transition-colors"
+          class="group flex h-9 w-full items-center gap-1 rounded-box p-2 text-left cursor-pointer transition-colors hover:bg-base-content/5"
           :class="isSelected(collection.id) ? 'text-primary' : ''"
           tabindex="0"
           @click="toggle(collection.id)"

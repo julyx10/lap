@@ -2,7 +2,7 @@
 
   <div class="sidebar-panel">
     <div class="sidebar-panel-header">
-      <div class="sidebar-header-tabs" role="tablist" :aria-label="props.titlebar">
+      <div class="sidebar-header-tabs flex-1" role="tablist" :aria-label="props.titlebar">
         <button
           v-for="tab in cameraTabs"
           :key="tab.value"
@@ -45,7 +45,7 @@
         <button
           v-if="search"
           type="button"
-          class="mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70"
+          class="cursor-pointer mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70"
           @click.stop="search = ''; searchInputRef?.focus()"
         >
           <IconClose class="w-4 h-4" />
