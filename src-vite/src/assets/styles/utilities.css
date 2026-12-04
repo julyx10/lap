@@ -1,0 +1,190 @@
+/* design-system utilities */
+/* sections */
+@utility t-section {
+  @apply p-2 space-y-2;
+}
+
+
+@utility t-section-header {
+  @apply py-2 flex items-center text-sm text-base-content/70 border-b border-line/10;
+}
+
+@utility t-section-titlebar {
+  @apply w-full p-2 rounded-box flex items-center text-sm text-base-content/70 bg-base-100/30 hover:text-base-content hover:bg-base-100 gap-1 transition-all duration-200 ease-in-out cursor-pointer;
+}
+
+@utility t-section-row {
+  @apply flex items-center justify-between;
+}
+
+@utility t-section-label {
+  @apply text-sm;
+}
+
+/* text hierarchy: keep these four tiers as the only semantic text colors */
+@utility t-text-primary {
+  @apply text-base-content;
+}
+
+@utility t-text-secondary {
+  @apply text-base-content/70;
+}
+
+@utility t-text-muted {
+  @apply text-base-content/50;
+}
+
+@utility t-text-disabled {
+  @apply text-base-content/30;
+}
+
+@utility t-text-hover {
+  @apply hover:text-base-content;
+}
+
+@utility t-text-hover-disabled {
+  @apply hover:text-base-content/30;
+}
+
+@utility t-text-focus {
+  @apply focus-visible:text-base-content;
+}
+
+@utility t-text-group-hover {
+  @apply group-hover:text-base-content;
+}
+
+@utility t-placeholder-muted {
+  @apply placeholder-base-content/50;
+}
+
+/* semantic background colors that are not base surfaces */
+@utility t-bg-error-soft { @apply bg-error/10; }
+@utility t-bg-warning-soft { @apply bg-warning/10; }
+@utility t-bg-success-soft { @apply bg-success/10; }
+@utility t-bg-neutral { @apply bg-neutral; }
+@utility t-bg-error-hover { @apply hover:bg-error; }
+
+@utility t-tab {
+  @apply -mb-px cursor-pointer border-b-2 border-transparent pb-2 text-sm text-base-content/50 transition-colors hover:text-base-content;
+}
+
+@utility t-tab-active {
+  @apply border-brand text-base-content;
+}
+
+
+@utility t-field-label {
+  @apply flex flex-col gap-0.5 text-sm leading-5;
+}
+
+@utility t-field-hint {
+  @apply text-xs text-base-content/50;
+}
+
+/* shared list rows */
+@utility t-list-row {
+  @apply flex items-center rounded-box whitespace-nowrap cursor-pointer transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-brand;
+}
+
+@utility t-list-row-bordered {
+  @apply border-2 border-transparent;
+}
+
+@utility t-list-row-hover {
+  @apply hover:text-base-content hover:bg-base-100/30;
+}
+
+@utility t-list-row-selected {
+  @apply bg-base-100 text-primary hover:bg-base-100;
+}
+
+@utility t-list-row-compact {
+  @apply h-8 p-1;
+}
+
+
+/* file info */
+@utility file-info-grid {
+  @apply grid grid-cols-[84px_minmax(0,1fr)] gap-y-1.5 gap-x-4 text-xs;
+}
+
+@utility file-info-label {
+  @apply flex items-center text-xs text-base-content/50 h-6;
+}
+
+@utility file-info-value {
+  @apply flex items-center text-xs text-base-content/70;
+}
+
+@utility file-info-detail-label {
+  @apply text-xs text-base-content/50 min-h-6 py-1;
+}
+
+@utility file-info-detail-value {
+  @apply text-xs text-base-content/70 wrap-break-word py-1;
+}
+
+/* sidebar layout */
+@utility sidebar-panel {
+  @apply w-full h-full flex flex-col select-none;
+}
+
+/* sidebar header */
+@utility sidebar-panel-header {
+  @apply px-2 h-10 flex items-center justify-between gap-1 whitespace-nowrap shrink-0 text-base-content/50;
+}
+
+@utility sidebar-panel-header-title {
+  @apply font-bold mr-auto uppercase text-xs tracking-wide leading-none;
+}
+
+@utility sidebar-header-tabs {
+  @apply tabs tabs-lift tabs-sm  flex-nowrap items-center gap-3;
+}
+
+@utility sidebar-header-tab {
+  @apply h-8 tabs tabs-lift tabs-xs whitespace-nowrap text-base cursor-pointer disabled:cursor-default;
+}
+
+/* sidebar list items */
+@utility sidebar-item {
+  @apply mx-1 px-1 h-10 flex items-center rounded-box whitespace-nowrap cursor-pointer transition-all duration-200 ease-in-out;
+}
+
+@utility sidebar-item-hover {
+  @apply hover:text-base-content hover:bg-base-100/30;
+}
+
+@utility sidebar-item-selected {
+  @apply text-primary bg-base-100 hover:bg-base-100;
+}
+
+@utility sidebar-item-compact {
+  @apply h-8 mr-1;
+}
+
+@utility sidebar-item-media {
+  @apply h-12;
+}
+
+@utility sidebar-item-label {
+  @apply flex-1 overflow-hidden whitespace-pre text-ellipsis;
+}
+
+@utility sidebar-item-count {
+  @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/50;
+}
+
+@utility album-tree-chevron {
+  @apply p-1 w-6 h-6 shrink-0 text-base-content/60 transition-transform;
+}
+
+@utility sidebar-empty {
+  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/50;
+}
+
+/* thumbnail badges */
+@utility thumb-badge {
+  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1 text-xs font-semibold tracking-[0.02em] text-base-content/70 shadow-none;
+}

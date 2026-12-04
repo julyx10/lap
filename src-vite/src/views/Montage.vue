@@ -1,6 +1,6 @@
 <template>
 
-  <div class="w-screen h-screen flex flex-col overflow-hidden bg-base-300 text-base-content/70">
+  <div class="w-screen h-screen flex flex-col overflow-hidden bg-canvas t-text-secondary">
     <!-- Title Bar -->
     <TitleBar
       v-if="showDesktopTitleBar"
@@ -14,7 +14,7 @@
       class="h-10 shrink-0 flex items-center justify-center px-20 select-none"
       data-tauri-drag-region
     >
-      <div class="min-w-0 max-w-full text-center text-sm font-medium text-base-content/70 truncate" data-tauri-drag-region>
+      <div class="min-w-0 max-w-full text-center text-sm font-medium t-text-secondary truncate" data-tauri-drag-region>
         {{ titleText }}
       </div>
     </div>
@@ -25,11 +25,11 @@
       <div class="flex-1 min-w-0 flex flex-col items-center justify-center gap-2">
         <div
           ref="containerRef"
-          class="relative w-full flex-1 min-h-0 rounded-box overflow-hidden border border-base-content/5 bg-base-300/30 flex items-center justify-center"
+          class="relative w-full flex-1 min-h-0 rounded-box overflow-hidden border border-line/5 bg-canvas/30 flex items-center justify-center"
         >
           <transition name="fade">
-            <div v-if="isProcessing" class="absolute inset-0 bg-base-100/50 flex items-center justify-center z-50 rounded-box">
-              <span class="loading loading-dots text-primary"></span>
+            <div v-if="isProcessing" class="absolute inset-0 bg-surface/50 flex items-center justify-center z-50 rounded-box">
+              <span class="loading loading-dots text-brand"></span>
             </div>
           </transition>
 
@@ -47,9 +47,9 @@
                 :class="{
                   'cursor-move': mode === 'pile',
                   'cursor-grab': mode !== 'pile',
-                  'outline-2 outline-primary': mode === 'pile' && item.fileId === activeId,
+                  'outline-2 outline-brand': mode === 'pile' && item.fileId === activeId,
                   'opacity-35': mode !== 'pile' && item.fileId === dragSource,
-                  'outline-3 outline-dashed -outline-offset-3 outline-primary': item.fileId === dropTarget,
+                  'outline-3 outline-dashed -outline-offset-3 outline-brand': item.fileId === dropTarget,
                 }"
                 :style="frameStyle(item)"
                 :data-frame-id="item.fileId"
@@ -64,7 +64,7 @@
                 </div>
                 <img v-if="captions.get(item.fileId)" :src="captions.get(item.fileId)" class="absolute pointer-events-none" :style="{ left: `${item.border * pageBox.width}px`, bottom: `${item.border * pageBox.width}px`, width: `calc(100% - ${2 * item.border * pageBox.width}px)`, height: `${captionHeight(item) * pageBox.width}px` }" />
                 <button
-                  class="absolute top-1 right-1 size-5 rounded-full bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer disabled:cursor-default"
+                  class="absolute top-1 right-1 size-5 rounded-full bg-overlay/60 text-on-media flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer disabled:cursor-default"
                   :disabled="files.length <= 2 || isProcessing"
                   :aria-label="$t('menu.album.remove')"
                   @pointerdown.stop
@@ -102,8 +102,8 @@
                 :style="dial.handle"
                 @pointerdown.stop="startDrag($event, dial.item.fileId, 'transform')"
               >
-                <span class="size-6 rounded-full border border-base-content/15 shadow-lg flex items-center justify-center transition-colors group-hover:bg-primary group-hover:text-primary-content"
-                  :class="activeDragKind === 'transform' ? 'bg-primary text-primary-content' : 'bg-base-100 text-primary'">
+                <span class="size-6 rounded-full border border-line/15 shadow-lg flex items-center justify-center transition-colors group-hover:bg-brand group-hover:text-on-brand"
+                  :class="activeDragKind === 'transform' ? 'bg-brand text-on-brand' : 'bg-surface text-brand'">
                   <IconRotate class="size-3.5" />
                 </span>
               </div>
@@ -114,10 +114,10 @@
 
       <!-- Right: Settings -->
       <div class="w-80 shrink-0 flex flex-col gap-3 overflow-y-auto text-xs">
-        <section class="ui-section">
-          <div class="ui-section-header">
-            <span >{{ $t('msgbox.montage.layout') }}</span>
-          </div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><span>{{ $t('msgbox.montage.layout') }}</span></template>
+          </TSectionHeader>
           <div class="flex items-center gap-1">
             <TButton
               v-for="option in modeOptions"
@@ -145,12 +145,12 @@
           <button class="btn btn-sm w-full" @click="shuffle">
             <IconSortingShuffle class="size-4" />{{ $t('msgbox.montage.shuffle') }}
           </button>
-        </section>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header">
-            <span >{{ $t('msgbox.montage.page') }}</span>
-          </div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><span>{{ $t('msgbox.montage.page') }}</span></template>
+          </TSectionHeader>
           <div class="flex items-center justify-between gap-2">
             <span>{{ $t('msgbox.montage.page_size') }}</span>
             <select v-model="pageKey" class="select select-bordered select-xs w-40">
@@ -164,13 +164,13 @@
               <TButton buttonSize="small" :icon="IconCropPortrait" :selected="!landscape" :tooltip="$t('msgbox.montage.portrait')" @click="landscape = false" />
             </div>
           </div>
-          <div class="text-xs text-base-content/30">{{ $t('msgbox.montage.export', { size: exportLabel }) }}</div>
-        </section>
+          <div class="text-xs t-text-muted">{{ $t('msgbox.montage.export', { size: exportLabel }) }}</div>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header">
-            <span >{{ $t('msgbox.montage.style') }}</span>
-          </div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><span>{{ $t('msgbox.montage.style') }}</span></template>
+          </TSectionHeader>
           <div class="flex items-center justify-between gap-2">
             <span>{{ $t('msgbox.montage.background') }}</span>
             <MontageColorSwatches v-model="background" v-model:recent="config.montage.lastCustomBackground" :presets="MONTAGE_BACKGROUND_PRESETS" />
@@ -179,14 +179,14 @@
           <div v-if="mode === 'pile'" class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-rotation">{{ $t('msgbox.montage.random_rotation') }}</label>
-              <span class="text-base-content/30 tabular-nums">± {{ maxRotation }}°</span>
+              <span class="t-text-muted tabular-nums">± {{ maxRotation }}°</span>
             </div>
             <SliderInput id="montage-rotation" v-model="maxRotation" :min="0" :max="30" :step="1" class="w-full!" />
           </div>
           <div v-else class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-spacing">{{ $t('msgbox.montage.spacing') }}</label>
-              <span class="text-base-content/30 tabular-nums whitespace-nowrap">{{ toExportPx(spacing) }} px</span>
+              <span class="t-text-muted tabular-nums whitespace-nowrap">{{ toExportPx(spacing) }} px</span>
             </div>
             <SliderInput id="montage-spacing" v-model="spacing" :min="0" :max="5" :step="0.25" class="w-full!" />
           </div>
@@ -202,7 +202,7 @@
           <div :class="{ 'opacity-50': !borderOn }" class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <label for="montage-border">{{ $t('msgbox.montage.border_width') }}</label>
-              <span class="text-base-content/30 tabular-nums whitespace-nowrap">{{ border }}%</span>
+              <span class="t-text-muted tabular-nums whitespace-nowrap">{{ border }}%</span>
             </div>
             <SliderInput id="montage-border" v-model="border" :min="0" :max="4" :step="0.25" class="w-full!" :disabled="!borderOn" />
           </div>
@@ -211,7 +211,7 @@
             <span>{{ $t('msgbox.montage.shadow') }}</span>
             <input v-model="shadow" type="checkbox" class="toggle toggle-xs toggle-primary" />
           </label>
-        </section>
+        </TSection>
 
       </div>
     </div>
@@ -241,15 +241,15 @@
     <!-- Save dialog: destination folder and file name -->
     <ModalDialog class="w-120" v-if="showSaveDialog" :title="$t('msgbox.montage.save_title')" @cancel="closeSaveDialog">
       <div class="space-y-2 text-sm">
-        <section class="ui-section">
+        <TSection>
           <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-            <div class="ui-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.folder') }}</div>
+            <div class="t-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.folder') }}</div>
             <div class="flex min-w-0 items-center gap-1">
               <input v-model="saveFolder" type="text" class="input input-sm min-w-0 flex-1 text-sm" @input="saveError = ''" />
               <TButton :icon="IconFolder" :tooltip="$t('msgbox.montage.browse')" @click="browseFolder" />
             </div>
 
-            <div class="ui-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.file_name') }}</div>
+            <div class="t-section-label flex min-h-8 items-center">{{ $t('msgbox.montage.file_name') }}</div>
             <div class="flex min-w-0 items-center">
               <input
                 ref="saveNameRef"
@@ -263,7 +263,7 @@
               <span class="label px-2 text-sm">.{{ outputFormat }}</span>
             </div>
           </div>
-        </section>
+        </TSection>
         <p class="min-h-6 px-1 text-xs text-error wrap-break-word">{{ saveError }}</p>
         <div class="flex justify-end space-x-4">
           <button class="t-button-default" :disabled="isProcessing" @click="closeSaveDialog">{{ $t('msgbox.image_editor.cancel') }}</button>
@@ -278,34 +278,37 @@
 </template>
 
 <script setup lang="ts">
-import { MONTAGE_MAX_PHOTOS, MONTAGE_BACKGROUND_PRESETS, MONTAGE_PAGE_SIZES } from '@/common/constants';
+import { MONTAGE_MAX_PHOTOS, MONTAGE_BACKGROUND_PRESETS, MONTAGE_PAGE_SIZES } from '@/shared/lib/constants';
 import { ref, toRefs, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { config } from '@/common/config';
-import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
-import { getFileInfo, checkFileExists, renderMontage } from '@/common/api';
-import { computeMontageLayout, shuffled, type MontageItem } from '@/common/montageLayout';
-import { getAspectRatio } from '@/common/layout';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
+import { config } from '@/app/config';
+import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/shared/lib/utils';
+import { getFileInfo, checkFileExists, renderMontage } from '@/shared/api';
+import { computeMontageLayout, shuffled, type MontageItem, type MontageMode } from '@/features/montage/lib/montageLayout';
+import { getAspectRatio } from '@/shared/lib/layout';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { emit as tauriEmit } from '@tauri-apps/api/event';
 import { open as openDialog, message } from '@tauri-apps/plugin-dialog';
 
-import PrintImage from '@/components/PrintImage.vue';
-import TitleBar from '@/components/TitleBar.vue';
-import TButton from '@/components/TButton.vue';
-import SliderInput from '@/components/SliderInput.vue';
-import MontageColorSwatches from '@/components/MontageColorSwatches.vue';
-import ModalDialog from '@/components/ModalDialog.vue';
+import PrintImage from '@/features/montage/PrintImage.vue';
+import TitleBar from '@/app/components/TitleBar.vue';
+import TButton from '@/components/ui/TButton.vue';
+import SliderInput from '@/components/ui/SliderInput.vue';
+import MontageColorSwatches from '@/features/montage/MontageColorSwatches.vue';
+import ModalDialog from '@/components/ui/ModalDialog.vue';
+import TSection from '@/components/ui/TSection.vue';
+import TSectionHeader from '@/components/ui/TSectionHeader.vue';
 
-import { IconCard, IconTile, IconJustified, IconCollage, IconSortingShuffle, IconFolder, IconClose, IconRotate, IconCropLandscape, IconCropPortrait, IconPrint } from '@/common/icons';
+import { IconCard, IconTile, IconJustified, IconCollage, IconSortingShuffle, IconFolder, IconClose, IconRotate, IconCropLandscape, IconCropPortrait, IconPrint } from '@/shared/lib/icons';
 
 type PageKey = keyof typeof MONTAGE_PAGE_SIZES;
 const PRINT_PAGES: PageKey[] = ['a4', 'photo'];
 
 const router = useRouter();
 const { t, locale, messages } = useI18n();
-const localeMsg = computed(() => messages.value[locale.value] as any);
+const localeMsg = computed(() => getLocaleMessages(messages.value, locale.value));
 const appWindow = getCurrentWebviewWindow();
 const showDesktopTitleBar = isWin || isLinux;
 
@@ -337,12 +340,12 @@ const pageOptions = computed(() => [
 ]);
 
 const pageSize = computed(() => {
-  const [long, short] = MONTAGE_PAGE_SIZES[pageKey.value];
+  const [long, short] = MONTAGE_PAGE_SIZES[pageKey.value as keyof typeof MONTAGE_PAGE_SIZES];
   return landscape.value ? [long, short] : [short, long];
 });
 
 const exportLabel = computed(() =>
-  `${pageSize.value[0]} × ${pageSize.value[1]} px${PRINT_PAGES.includes(pageKey.value) ? ' · 300 dpi' : ''}`);
+  `${pageSize.value[0]} × ${pageSize.value[1]} px${(PRINT_PAGES as readonly string[]).includes(pageKey.value) ? ' · 300 dpi' : ''}`);
 
 // a % of the page width, in pixels of the exported image
 function toExportPx(percent: number) {
@@ -357,7 +360,7 @@ const baseLayout = computed(() => mode.value === 'pile' && preservedFreeformLayo
   : computeMontageLayout(
   files.value.map(file => ({ fileId: Number(file.id), ratio: getAspectRatio(file) })),
   pageSize.value[0] / pageSize.value[1],
-  mode.value,
+  mode.value as MontageMode,
   { spacing: spacing.value / 100, border: borderOn.value ? border.value / 100 : 0, rotation: maxRotation.value },
   seed.value,
 ));

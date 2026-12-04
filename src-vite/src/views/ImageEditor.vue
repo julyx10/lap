@@ -1,6 +1,6 @@
 <template>
 
-  <div class="w-screen h-screen flex flex-col overflow-hidden bg-base-300 text-base-content/70">
+  <div class="w-screen h-screen flex flex-col overflow-hidden bg-canvas t-text-secondary">
     <!-- Title Bar -->
     <TitleBar
       v-if="showDesktopTitleBar"
@@ -14,7 +14,7 @@
       class="h-10 shrink-0 flex items-center justify-center px-20 select-none"
       data-tauri-drag-region
     >
-      <div class="min-w-0 max-w-full text-center text-sm font-medium text-base-content/70 truncate" data-tauri-drag-region>
+      <div class="min-w-0 max-w-full text-center text-sm font-medium t-text-secondary truncate" data-tauri-drag-region>
         {{ $t('msgbox.image_editor.title') }} - {{ shortenFilename(fileInfo?.name || '', 32) }}
       </div>
     </div>
@@ -25,19 +25,19 @@
       <div class="flex-1 min-w-0 flex flex-col items-center justify-center gap-2">
         <div
           ref="containerRef"
-          class="relative w-full flex-1 rounded-box overflow-hidden border border-base-content/5 bg-base-300/30 cursor-default"
+          class="relative w-full flex-1 rounded-box overflow-hidden border border-line/5 bg-canvas/30 cursor-default"
           @pointerdown="handlePreviewPointerDown"
           @pointerup="handlePreviewPointerUp"
           @pointerleave="handlePreviewPointerUp"
           @pointercancel="handlePreviewPointerUp"
         >
             <transition name="fade">
-              <div v-if="isProcessing" class="absolute inset-0 z-50 flex items-center justify-center bg-base-100/55 backdrop-blur-sm">
-                <span class="loading loading-dots text-primary"></span>
+              <div v-if="isProcessing" class="absolute inset-0 z-50 flex items-center justify-center bg-surface/55 backdrop-blur-sm">
+                <span class="loading loading-dots text-brand"></span>
               </div>
             </transition>
 
-            <p v-if="originalUnavailable" class="p-4 text-sm text-base-content/70">{{ t('offline.requires_original') }}</p>
+            <p v-if="originalUnavailable" class="p-4 text-sm t-text-secondary">{{ t('offline.requires_original') }}</p>
             <template v-else-if="imageSrc">
               <figure
                 v-if="showDiffPreview && canShowDiffPreview"
@@ -65,19 +65,19 @@
 
               <div
                 v-if="showDiffPreview && canShowDiffPreview"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 left-3 top-3"
+                class="pointer-events-none absolute z-50 rounded-box bg-surface/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide t-text-secondary left-3 top-3"
               >
                 {{ $t('msgbox.image_editor.original') }}
               </div>
               <div
                 v-if="showDiffPreview && canShowDiffPreview"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 right-3 top-3"
+                class="pointer-events-none absolute z-50 rounded-box bg-surface/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide t-text-secondary right-3 top-3"
               >
                 {{ currentPresetLabel || $t('msgbox.image_editor.adjusted') }}
               </div>
               <div
                 v-if="imageReady && !(showDiffPreview && canShowDiffPreview) && currentPresetLabel"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 right-3 top-3"
+                class="pointer-events-none absolute z-50 rounded-box bg-surface/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide t-text-secondary right-3 top-3"
               >
                 {{ currentPresetLabel }}
               </div>
@@ -180,8 +180,8 @@
         class="w-[320px] flex flex-col gap-3 overflow-y-auto"
         :class="isProcessing ? 'pointer-events-none opacity-60' : ''"
       >
-        <div class="sticky top-0 z-10 bg-base-300 pb-1">
-          <div role="tablist" class="mx-2 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('msgbox.image_editor.title')">
+        <div class="sticky top-0 z-10 bg-canvas pb-1">
+          <div role="tablist" class="mx-2 flex gap-6 border-b border-line/10 select-none" :aria-label="$t('msgbox.image_editor.title')">
             <button
               v-for="tab in [
                 { value: 'edit', label: $t('msgbox.image_editor.tab_edit') },
@@ -190,11 +190,9 @@
               :key="tab.value"
               type="button"
               role="tab"
-              class="-mb-px cursor-pointer border-b-2 pb-2 text-sm transition-colors"
+              class="t-tab"
               :class="[
-                activeEditorTab === tab.value
-                  ? 'border-primary text-base-content'
-                  : 'border-transparent text-base-content/50 hover:text-base-content/70',
+                activeEditorTab === tab.value ? 't-tab-active' : '',
                 cropStatus === 1 || isProcessing ? 'opacity-50 cursor-default' : '',
               ]"
               :aria-selected="activeEditorTab === tab.value"
@@ -205,9 +203,10 @@
         </div>
 
         <template v-if="activeEditorTab === 'edit'">
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <div >{{ $t('msgbox.image_editor.transform') }}</div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><div>{{ $t('msgbox.image_editor.transform') }}</div></template>
+            <template #actions>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -215,7 +214,8 @@
               :tooltip="$t('msgbox.image_editor.reset')"
               @click="clickRestoreAll"
             />
-          </div>
+            </template>
+          </TSectionHeader>
 
           <div class="flex gap-3">
             <TButton
@@ -243,11 +243,12 @@
               @click="clickFlipY"
             />
           </div>
-        </section>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <div >{{ $t('msgbox.image_editor.crop') }}</div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><div>{{ $t('msgbox.image_editor.crop') }}</div></template>
+            <template #actions>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -255,7 +256,8 @@
               :tooltip="$t('msgbox.image_editor.reset')"
               @click="clearCrop"
             />
-          </div>
+            </template>
+          </TSectionHeader>
 
           <div v-if="cropStatus === 0" class="flex items-center gap-2">
             <TButton
@@ -264,7 +266,7 @@
               :tooltip="cropApplied ? $t('msgbox.image_editor.restore') : $t('msgbox.image_editor.crop')"
               @click="toggleCropMode"
             />
-            <div class="text-xs leading-5 text-base-content/30">
+            <div class="text-xs leading-5 t-text-muted">
               {{ cropApplied ? $t('msgbox.image_editor.crop_applied_hint') : $t('msgbox.image_editor.crop_hint') }}
             </div>
           </div>
@@ -292,11 +294,12 @@
               />
             </div>
           </div>
-        </section>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <div >{{ $t('msgbox.image_editor.resize') }}</div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><div>{{ $t('msgbox.image_editor.resize') }}</div></template>
+            <template #actions>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -304,7 +307,8 @@
               :tooltip="$t('msgbox.image_editor.reset')"
               @click="resetResize"
             />
-          </div>
+            </template>
+          </TSectionHeader>
 
           <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-1">
             <div class="form-control w-full">
@@ -371,14 +375,16 @@
               <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center opacity-50">%</span>
             </div>
           </div>
-        </section>
+        </TSection>
         </template>
 
         <template v-else>
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <div >{{ $t('msgbox.image_editor.histogram') }}</div>
-          </div>
+        <TSection>
+          <TSectionHeader>
+            <template #title><div>{{ $t('msgbox.image_editor.histogram') }}</div></template>
+            <template #actions>
+            </template>
+          </TSectionHeader>
 
           <ImageHistogram
             ref="histogramRef"
@@ -390,11 +396,12 @@
             :flip-vertical="isFlippedY"
             :apply-adjustments="true"
           />
-        </section>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <span >{{ $t('msgbox.image_editor.presets.title') }}</span>
+        <TSection>
+          <TSectionHeader>
+            <template #title><span>{{ $t('msgbox.image_editor.presets.title') }}</span></template>
+            <template #actions>
             <div class="flex items-center gap-1">
               <TButton
                 buttonSize="small"
@@ -412,7 +419,8 @@
                 @click.stop="resetAdjustments"
               />
             </div>
-          </div>
+            </template>
+          </TSectionHeader>
 
           <div class="grid grid-cols-4 gap-1">
             <div
@@ -424,32 +432,33 @@
               <div
                 :class="[
                   'aspect-4/3 rounded-box border-2 transition-all duration-200 flex items-center justify-center overflow-hidden relative',
-                  selectedPreset === option.value ? 'border-primary ring-2 ring-primary/20' : 'border-base-content/5 hover:border-base-content/20',
+                  selectedPreset === option.value ? 'border-brand ring-2 ring-brand/20' : 'border-line/5 hover:border-line/20',
                 ]"
               >
-                <div class="w-full h-full bg-base-300 flex items-center justify-center overflow-hidden rounded-[inherit]">
+                <div class="w-full h-full bg-canvas flex items-center justify-center overflow-hidden rounded-[inherit]">
                   <img
                     v-if="fileInfo.thumbnail"
                     :src="fileInfo.thumbnail"
                     class="w-full h-full rounded-box object-cover pointer-events-none"
                     :style="{ filter: presetThumbnailFilter(option.value) }"
                   />
-                  <IconPalette v-else class="w-4 h-4 text-base-content/10" />
+                  <IconPalette v-else class="w-4 h-4 t-text-muted" />
                 </div>
               </div>
               <div
                 class="mt-1 text-xs text-center truncate font-medium transition-colors uppercase tracking-tight"
-                :class="selectedPreset === option.value ? 'text-primary' : 'text-base-content/70 group-hover:text-base-content'"
+                :class="selectedPreset === option.value ? 'text-brand' : 't-text-secondary t-text-group-hover'"
               >
                 {{ option.label }}
               </div>
             </div>
           </div>
-        </section>
+        </TSection>
 
-        <section class="ui-section">
-          <div class="ui-section-header justify-between">
-            <span >{{ $t('msgbox.image_editor.adjustments') }}</span>
+        <TSection>
+          <TSectionHeader>
+            <template #title><span>{{ $t('msgbox.image_editor.adjustments') }}</span></template>
+            <template #actions>
             <TButton
               buttonSize="small"
               :icon="IconRestore"
@@ -457,32 +466,33 @@
               :tooltip="$t('msgbox.image_editor.reset')"
               @click.stop="resetAdjustments"
             />
-          </div>
+            </template>
+          </TSectionHeader>
 
           <div class="space-y-4 overflow-hidden">
             <div class="space-y-3">
               <div v-for="adj in lightSliders" :key="adj.key" class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-4 items-center">
-                <div class="font-medium text-base-content/70 tracking-wide text-xs">{{ adj.label }}</div>
+                <div class="font-medium t-text-secondary tracking-wide text-xs">{{ adj.label }}</div>
                 <div class="flex items-center gap-2 pr-2 min-w-0">
                   <SliderInput v-model="adj.model.value" :min="adj.min" :max="adj.max" :step="adj.step" class="flex-1 min-w-0 w-full" />
-                  <span class="text-xs font-mono text-base-content/70 w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
+                  <span class="text-xs font-mono t-text-secondary w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
                 </div>
               </div>
             </div>
 
-            <div class="h-px bg-base-content/5 mx-1"></div>
+            <div class="h-px bg-ink/5 mx-1"></div>
 
             <div class="space-y-3">
               <div v-for="adj in colorSliders" :key="adj.key" class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-4 items-center">
-                <div class="font-medium text-base-content/70 tracking-wide text-xs">{{ adj.label }}</div>
+                <div class="font-medium t-text-secondary tracking-wide text-xs">{{ adj.label }}</div>
                 <div class="flex items-center gap-2 pr-2 min-w-0">
                   <SliderInput v-model="adj.model.value" :min="adj.min" :max="adj.max" :step="adj.step" class="flex-1 min-w-0 w-full" />
-                  <span class="text-xs font-mono text-base-content/70 w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
+                  <span class="text-xs font-mono t-text-secondary w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
                 </div>
               </div>
             </div>
           </div>
-        </section>
+        </TSection>
         </template>
       </div>
     </div>
@@ -490,7 +500,7 @@
     <!-- Bottom Bar -->
     <div v-if="fileInfo" class="h-14 shrink-0 flex items-center justify-end px-4 gap-2">
       <button
-        class="px-4 py-1 rounded-box hover:bg-base-100 hover:text-base-content cursor-pointer text-sm mr-4"
+        class="px-4 py-1 rounded-box hover:bg-surface t-text-hover cursor-pointer text-sm mr-4"
         @click="clickCancel"
       >{{ $t('msgbox.image_editor.cancel') }}</button>
 
@@ -514,7 +524,7 @@
             >
               <IconArrowDown class="w-3 h-3" />
             </button>
-            <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box shadow-lg mb-1 p-1 text-sm w-32">
+            <ul tabindex="0" class="dropdown-content menu bg-surface rounded-box shadow-lg mb-1 p-1 text-sm w-32">
               <li>
                 <a :class="config.imageEditor.saveAs === 0 ? 'active' : ''"
                    @click="config.imageEditor.saveAs = 0; closeSaveDropdown()">
@@ -550,10 +560,11 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch, type CSSPropert
 import { useRouter } from 'vue-router';
 import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
-import { config } from '@/common/config';
-import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, shortenFilename, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
-import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/common/api';
-import { getMaxInscribedRect, clampCenterInRotatedRect, maxResizeT } from '@/common/geometry';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
+import { config } from '@/app/config';
+import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, shortenFilename, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/shared/lib/utils';
+import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/shared/api';
+import { getMaxInscribedRect, clampCenterInRotatedRect, maxResizeT } from '@/shared/lib/geometry';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 
@@ -561,12 +572,12 @@ watch(() => config.imageEditor, (preferences) => {
   void tauriEmit('image-editor-config-changed', JSON.parse(JSON.stringify(preferences)));
 }, { deep: true });
 
-import TitleBar from '@/components/TitleBar.vue';
-import MessageBox from '@/components/MessageBox.vue';
-import TButton from '@/components/TButton.vue';
-import SliderInput from '@/components/SliderInput.vue';
-import AngleSlider from '@/components/AngleSlider.vue';
-import ImageHistogram from '@/components/ImageHistogram.vue';
+import TitleBar from '@/app/components/TitleBar.vue';
+import MessageBox from '@/components/ui/MessageBox.vue';
+import TButton from '@/components/ui/TButton.vue';
+import SliderInput from '@/components/ui/SliderInput.vue';
+import AngleSlider from '@/components/ui/AngleSlider.vue';
+import ImageHistogram from '@/features/media/ImageHistogram.vue';
 
 import {
   IconCrop,
@@ -585,14 +596,14 @@ import {
   IconArrowDown,
   IconPalette,
   IconSplitOn,
-} from '@/common/icons';
+} from '@/shared/lib/icons';
 
 const router = useRouter();
 const fileInfo = ref<any>(null);
 const initialImageSrc = ref('');
 
 const { locale, messages, t } = useI18n();
-const localeMsg = computed(() => messages.value[locale.value] as any);
+const localeMsg = computed(() => getLocaleMessages(messages.value, locale.value));
 
 const uiStore = useUIStore();
 const appWindow = getCurrentWebviewWindow();

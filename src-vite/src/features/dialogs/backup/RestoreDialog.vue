@@ -1,0 +1,203 @@
+<template>
+  <ModalDialog class="w-130 h-105"
+    :title="$t('settings.database.restore_dialog_title')"
+    @cancel="clickCancel"
+  >
+    <div v-if="!parsed" class="flex flex-col items-center justify-center flex-1">
+      <button class="t-button-primary" @click="selectFile">
+        {{ $t('settings.database.restore_select_file') }}
+      </button>
+    </div>
+
+    <div v-else class="flex flex-col flex-1 min-h-0 overflow-hidden select-none">
+      <!-- Backup file info -->
+      <div class="flex justify-between mb-2 px-1 text-sm t-text-muted">
+        <div>{{ $t('settings.database.restore_file_info', { path: backupFileName }) }}</div>
+        <div>{{ $t('settings.database.restore_libraries', { count: parsed.libraries.length, size: formatFileSize(totalBackupSize) }) }}</div>
+      </div>
+
+      <!-- Library list -->
+      <div class="flex-1 overflow-y-auto border border-line/5 bg-canvas/30 rounded-box p-1">
+        <div
+          v-for="lib in parsed.libraries"
+          :key="lib.name"
+          class="flex items-center justify-between px-3 py-2.5 rounded-box hover:bg-surface/20 cursor-pointer transition-colors"
+          :class="{ 'bg-surface/10': restoreSelections[lib.name] }"
+          @click="toggleLib(lib.name)"
+        >
+          <div class="flex items-center gap-2 min-w-0">
+            <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" :checked="!!restoreSelections[lib.name]" @click.stop @change="toggleLib(lib.name)" />
+            <span class="truncate text-sm">{{ lib.name }}</span>
+          </div>
+          <div class="shrink-0 flex items-center gap-2">
+            <span
+              v-if="isNewLibrary(lib.name)"
+              class="text-xs px-1.5 py-0.5 rounded t-bg-success-soft text-success/70"
+            >
+              {{ $t('settings.database.restore_new_library') }}
+            </span>
+            <span
+              v-else
+              class="text-xs px-1.5 py-0.5 rounded t-bg-warning-soft text-warning/70"
+            >
+              {{ $t('settings.database.restore_conflict') }}
+            </span>
+            <span class="text-xs t-text-muted w-16 text-right">{{ formatFileSize(lib.dbSize) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Note -->
+      <div class="text-sm text-warning/70 px-1 mt-2">
+        ⚠ {{ $t('settings.database.restore_note') }}
+      </div>
+    </div>
+
+    <!-- Buttons -->
+    <TDialogActions>
+      <button
+        class="t-button-default"
+        @click="clickCancel"
+      >
+        {{ $t('msgbox.cancel') }}
+      </button>
+      <button
+        class="t-button-primary"
+        :class="parsed && restoreCount > 0 && !isProcessing
+          ? 'bg-brand text-on-brand hover:opacity-90'
+          : 'bg-surface/40 t-text-disabled cursor-default'"
+        :disabled="!parsed || restoreCount === 0 || isProcessing"
+        @click="doRestore"
+      >
+        {{ isProcessing ? $t('settings.database.restore_restoring') : $t('settings.database.restore') }}
+      </button>
+    </TDialogActions>
+  </ModalDialog>
+</template>
+
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
+import { parseBackupFile, restoreDatabases } from '@/shared/api';
+import { formatFileSize, formatTimestamp } from '@/shared/lib/utils';
+import ModalDialog from '@/components/ui/ModalDialog.vue';
+import TDialogActions from '@/components/ui/TDialogActions.vue';
+import { open } from '@tauri-apps/plugin-dialog';
+import { useToast } from '@/shared/lib/toast';
+
+const emit = defineEmits(['done', 'cancel']);
+const { t, locale, messages } = useI18n();
+const toast = useToast();
+const localeMsg = computed(() => getLocaleMessages(messages.value, locale.value));
+
+interface BackupLib {
+  name: string;
+  dbSize: number;
+}
+
+interface ParsedBackup {
+  createdAt: number;
+  libraries: BackupLib[];
+}
+
+const parsed = ref<ParsedBackup | null>(null);
+const backupFileName = ref('');
+const backupFullPath = ref('');
+const existingNames = ref<Set<string>>(new Set());
+const restoreSelections = ref<Record<string, boolean>>({});
+const isProcessing = ref(false);
+
+const totalBackupSize = computed(() => {
+  if (!parsed.value) return 0;
+  return parsed.value.libraries.reduce((sum, lib) => sum + lib.dbSize, 0);
+});
+
+const restoreCount = computed(() =>
+  Object.values(restoreSelections.value).filter(Boolean).length
+);
+
+const isNewLibrary = (name: string) => !existingNames.value.has(name);
+
+const toggleLib = (name: string) => {
+  restoreSelections.value = {
+    ...restoreSelections.value,
+    [name]: !restoreSelections.value[name],
+  };
+};
+
+// Load existing library names for conflict detection
+import { getAppConfig } from '@/shared/api';
+const loadExistingNames = async () => {
+  try {
+    const config = await getAppConfig();
+    if (config?.libraries) {
+      existingNames.value = new Set(config.libraries.map((l: any) => l.name));
+    }
+  } catch {
+    // ignore
+  }
+};
+loadExistingNames();
+
+const selectFile = async () => {
+  const filePath = await open({
+    title: localeMsg.value.settings?.database?.restore_select_file || 'Select Backup File',
+    filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
+    multiple: false,
+  });
+
+  if (!filePath) return;
+
+  try {
+    const meta = await parseBackupFile(filePath);
+    backupFullPath.value = filePath as string;
+    // Extract just the filename for display
+    const parts = (filePath as string).split(/[\\/]/);
+    backupFileName.value = parts[parts.length - 1];
+
+    parsed.value = {
+      createdAt: meta.createdAt,
+      libraries: meta.libraries,
+    };
+
+    // Default: select all libraries
+    restoreSelections.value = {};
+    for (const lib of meta.libraries) {
+      restoreSelections.value[lib.name] = true;
+    }
+  } catch (error: any) {
+    toast.error(error.message || error.toString());
+  }
+};
+
+const doRestore = async () => {
+  if (!parsed.value || restoreCount.value === 0) return;
+  isProcessing.value = true;
+
+  try {
+    const selections = Object.entries(restoreSelections.value)
+      .filter(([_, selected]) => selected)
+      .map(([name]) => ({
+        libraryName: name,
+        shouldRename: !isNewLibrary(name),
+      }));
+
+    const result = await restoreDatabases(backupFullPath.value, selections);
+    toast.success(t('settings.database.restore_success', {
+      count: result.restoredCount,
+      names: result.restoredNames.join(', '),
+    }));
+    emit('done');
+  } catch (error: any) {
+    toast.error(error.message || error.toString());
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
+const clickCancel = () => {
+  if (isProcessing.value) return;
+  emit('cancel');
+};
+</script>

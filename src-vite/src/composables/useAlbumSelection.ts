@@ -1,8 +1,8 @@
 import { provide, inject, computed, reactive, Ref } from 'vue';
-import { libConfig } from '@/common/config';
+import { libConfig } from '@/app/config';
 import { useUIStore } from '@/stores/uiStore';
-import { selectFolder as apiSelectFolder } from '@/common/api';
-import { Album, Folder, AlbumSelectionContext, ALBUM_SELECTION_KEY } from '@/common/types';
+import { selectFolder as apiSelectFolder } from '@/shared/api';
+import { Album, Folder, AlbumSelectionContext, ALBUM_SELECTION_KEY } from '@/shared/types';
 
 export type SelectionSource = 'album' | 'destFolder' | 'local';
 

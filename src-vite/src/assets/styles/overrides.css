@@ -1,0 +1,70 @@
+/* daisyUI component overrides */
+/* form controls */
+@utility input {
+  @apply h-8 border-1 rounded-box focus:border-2 focus:outline-none focus:border-brand hover:bg-base-100 hover:text-base-content cursor-text transition-colors duration-200;
+}
+
+@utility textarea {
+  @apply border-1 rounded-box focus:border-2 focus:outline-none focus:border-brand hover:bg-base-100 hover:text-base-content cursor-text transition-colors duration-200;
+}
+
+@utility select {
+  @apply h-8 w-fit rounded-box shadow-none! focus:outline-none focus-within:outline-none open:outline-none hover:bg-base-100 hover:text-base-content cursor-pointer transition-colors duration-200;
+}
+
+/* Keep native select options on one line in WebView dropdowns. */
+select option {
+  white-space: nowrap;
+}
+
+/* buttons */
+.t-button-default,
+.t-button-primary,
+.t-button-error {
+  @apply btn btn-sm h-8 min-w-20 gap-2 rounded-box px-3 text-sm;
+}
+
+.t-button-default {
+  @apply text-base-content/70;
+}
+
+.t-button-primary {
+  @apply btn-primary;
+}
+
+.t-button-error {
+  @apply btn-error;
+}
+
+/* buttons: press feedback */
+.preview-press-icon {
+  transition: transform 100ms ease-out;
+}
+
+.preview-press-button:enabled:active {
+  @apply bg-base-100/90;
+}
+
+.preview-press-button:enabled:active > .preview-press-icon {
+  transform: translateY(1px);
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-press-icon {
+    transition: none;
+  }
+}
+
+/* icons */
+.t-icon-size-xs {
+  @apply w-4 h-4;
+}
+
+.t-icon-size-sm {
+  @apply w-5 h-5;
+}
+
+.t-icon-size {
+  @apply w-6 h-6;
+}

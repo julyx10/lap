@@ -1635,7 +1635,9 @@
         "rotate": "Rotate view (clockwise)",
         "rotate_counterclockwise": "Rotate view (counterclockwise)",
         "thumbnail_increase": "Increase thumbnail size",
-        "thumbnail_decrease": "Decrease thumbnail size"
+        "thumbnail_decrease": "Decrease thumbnail size",
+        "fullscreen": "Toggle fullscreen",
+        "edit_metadata": "Edit metadata"
       }
     },
     "advanced": {

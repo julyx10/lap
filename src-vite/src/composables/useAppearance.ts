@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useConfigStore } from '@/stores/configStore';
-import { applyTheme, findTheme, sanitizeCustomTheme, type CustomTheme, type ThemeAppearance } from '@/common/themes';
+import { applyTheme, findTheme, sanitizeCustomTheme, type CustomTheme, type ThemeAppearance } from '@/shared/lib/themes';
 
 // Keep the saved mode (0: light, 1: dark, 2: system) separate from the displayed mode.
 export function useAppearance() {

@@ -1,0 +1,19 @@
+/* design tokens */
+@theme {
+  --text-2xs: 0.5625rem;
+  --text-2xs--line-height: 0.875rem;
+
+  --color-surface: var(--color-base-100);
+  --color-panel: var(--color-base-200);
+  --color-canvas: var(--color-base-300);
+  --color-ink: var(--color-base-content);
+  --color-line: var(--color-base-content);
+  --color-brand: var(--color-primary);
+  --color-on-brand: var(--color-primary-content);
+  --color-on-neutral: var(--color-neutral-content);
+  --color-on-media: #fff;
+  --color-channel-red: #ef4444;
+  --color-channel-green: #22c55e;
+  --color-channel-blue: #3b82f6;
+  --color-overlay: #000;
+}

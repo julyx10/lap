@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
-import { getAlbum } from '@/common/api';
-import { libConfig } from '@/common/config';
+import { getAlbum } from '@/shared/api';
+import { libConfig } from '@/app/config';
 
 const albumPathCache = new Map<string, string>();
 

@@ -2,10 +2,10 @@
  * Library Store - Per-library configuration
  */
 import { defineStore } from 'pinia';
-import { getCurrentLibraryState, saveLibraryState, getAppConfig } from '@/common/api';
-import { CULLING, LIB_ITEM } from '@/common/constants';
-import { setThumbLibraryId } from '@/common/utils';
-import { resetLibraryAccessibility } from '@/common/availability';
+import { getCurrentLibraryState, saveLibraryState, getAppConfig } from '@/shared/api';
+import { CULLING, LIB_ITEM } from '@/shared/lib/constants';
+import { setThumbLibraryId } from '@/shared/lib/utils';
+import { resetLibraryAccessibility } from '@/features/file-actions/lib/availability';
 
 // The app-level deep watcher calls save() for every store mutation. Keep the
 // last actual payload per library so runtime-only count refreshes do not turn
@@ -34,7 +34,7 @@ export const useLibraryStore = defineStore('libraryStore', {
     /** @type {'main' | 'collection'} */
     activePane: 'main',
 
-    /** @type {{ item: 'all-files' | 'favorites' | 'ratings' | 'culling' | 'subjects' | 'on-this-day' | 'recently-added', smartId: string | null, ratingsExpanded: boolean, cullingExpanded: boolean, subjectsExpanded: boolean, subjectCounts: Record<string, number>, counts: { all: number, favorite: number, today: number, recentlyAdded: number, rated: number, unrated: number, ratings: Record<number, number>, culling: Record<string, number> } }} */
+    /** @type {{ item: 'all-files' | 'favorites' | 'ratings' | 'culling' | 'subjects' | 'on-this-day' | 'recently-added', smartId: string | null, ratingsExpanded: boolean, cullingExpanded: boolean, subjectsExpanded: boolean, activateTick: number, subjectCounts: Record<string, number>, counts: { all: number, favorite: number, today: number, recentlyAdded: number, rated: number, unrated: number, ratings: Record<number, number>, culling: Record<string, number> } }} */
     library: {
       item: LIB_ITEM.ALL,
       smartId: null,
@@ -64,6 +64,7 @@ export const useLibraryStore = defineStore('libraryStore', {
 
     /** @type {Array<{ id: string, name: string, description: string, source: 'rules', query: { version: number, match: 'all' | 'any', rules: Array<{ id: string, field: string, operator: string, value: any }> }, group: { type: number }, sort: { type: number, order: number }, coverFileId: number | null, count: number | null, createdAt: number, updatedAt: number }>} */
     smartAlbums: [],          // custom smart albums
+    /** @type {number[]} */
     dedupPreferredFolderIds: [],
 
     /** @type {{ selectedId: number | null, activateTick: number, counts: Record<string, number> }} */
@@ -102,6 +103,7 @@ export const useLibraryStore = defineStore('libraryStore', {
       date: null,             // selected date (1-31), -1 means selecting a month
     },
 
+    /** @type {{ make: string | null, model: string | null, lensMake: string | null, lensModel: string | null }} */
     /** @type {{ make: string | null, model: string | null, lensMake: string | null, lensModel: string | null }} */
     camera: {
       make: null,             // selected camera make

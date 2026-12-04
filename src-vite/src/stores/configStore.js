@@ -2,16 +2,16 @@
  * Config Store - Global application configuration
 */
 import { defineStore } from 'pinia';
-import { i18n, loadLanguage } from '@/common/i18n';
+import { i18n, loadLanguage } from '@/app/i18n';
 let languageRequest = 0;
 let pendingUserLanguageRequest = 0;
-import { SIDEBAR, MAP_MARKER_SIZES } from '@/common/constants';
-import { defaultFileInfoFields } from '@/common/fileInfoFields';
+import { SIDEBAR, MAP_MARKER_SIZES } from '@/shared/lib/constants';
+import { defaultFileInfoFields } from '@/shared/lib/fileInfoFields';
 
 export const useConfigStore = defineStore('configStore', {
   state: () => ({
     main: {
-      sidebarIndex: SIDEBAR.ALBUM, // toolbar index
+      sidebarIndex: /** @type {number} */ (SIDEBAR.ALBUM), // toolbar index
       maxLibraryCount: 20,        // max library count
       maxCollectionCount: 100,    // max collection count
       selectionChunkSize: 200,    // virtual list fetch chunk size
@@ -157,10 +157,10 @@ export const useConfigStore = defineStore('configStore', {
       appearance: 1,              // appearance (0: light; 1: dark; 2: follow system)
       lightThemeId: 'light',      // stable light theme id
       darkThemeId: 'dark',        // stable dark theme id
-      customThemes: [],           // user-created daisyUI themes
+      customThemes: /** @type {any[]} */ ([]), // user-created daisyUI themes
       scale: 1,                   // root font-size scale
       showToolTip: true,          // show button tooltip
-      statusBarFields: null,
+      statusBarFields: /** @type {any[] | null} */ (null),
       showStatusBar: true,        // show status bar
       autoCheckUpdates: true,      // automatically check for updates
       fileDeleteBehavior: 'trash',
@@ -214,8 +214,8 @@ export const useConfigStore = defineStore('configStore', {
       loopVideo: false,          // loop video (only effective when autoPlayVideo is off)
       // showComment: false,        // show comment
       externalApps: {
-        image: { defaultId: null, apps: [] },
-        video: { defaultId: null, apps: [] },
+        image: { defaultId: /** @type {string | null} */ (null), apps: /** @type {any[]} */ ([]) },
+        video: { defaultId: /** @type {string | null} */ (null), apps: /** @type {any[]} */ ([]) },
       },
 
       // image search settings

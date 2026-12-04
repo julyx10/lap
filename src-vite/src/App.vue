@@ -16,10 +16,10 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { useConfigStore } from '@/stores/configStore';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useUIStore } from '@/stores/uiStore';
-import { isMac, SCALE_VALUES } from '@/common/utils';
+import { isMac, SCALE_VALUES } from '@/shared/lib/utils';
 import { useAppTheme } from '@/composables/useAppearance';
-import { matchesShortcut } from '@/common/shortcuts';
-import ToastContainer from '@/components/ToastContainer.vue';
+import { matchesShortcut } from '@/shared/lib/shortcuts';
+import ToastContainer from '@/app/components/ToastContainer.vue';
 
 const libConfig = useLibraryStore();
 const isReady = ref(false);
@@ -151,7 +151,7 @@ const handleKeyDown = (event) => {
   }
 
   // Inputs that handle their own keys must not trigger global shortcuts (Enter is file.rename on
-  // macOS). SearchBox/MoveTo/ImportOrganize are deliberately excluded — they rely on this channel.
+  // macOS). MoveTo/ImportOrganize are deliberately excluded — they rely on this channel.
   const uiStore = useUIStore();
   // MoveTo buttons activate locally; forwarding Enter would also confirm the move.
   if (

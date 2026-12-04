@@ -1,12 +1,12 @@
 <template>
   
-  <div class="w-screen h-screen flex flex-col overflow-hidden select-none bg-base-300 text-base-content/70">
+  <div class="w-screen h-screen flex flex-col overflow-hidden select-none bg-canvas t-text-secondary">
     <transition name="fade">
       <div
         v-if="isSwitchingLibrary"
-        class="absolute inset-0 z-60 bg-base-300/60 backdrop-blur-sm flex items-center justify-center"
+        class="absolute inset-0 z-60 bg-canvas/60 backdrop-blur-sm flex items-center justify-center"
       >
-        <span class="loading loading-spinner loading-lg text-primary"></span>
+        <span class="loading loading-spinner loading-lg text-brand"></span>
       </div>
     </transition>
 
@@ -18,7 +18,7 @@
 
       <!-- left pane -->
       <div
-        v-if="!uiStore.isFullScreen"
+        v-if="!config.mediaViewer.isFullScreen"
         ref="leftPanelRootRef"
         tabindex="-1"
         :class="[
@@ -30,7 +30,7 @@
         @focus="uiStore.setActivePane('left-sidebar')"
       >
           <div
-            class="absolute inset-y-0 left-0 bg-base-200 rounded-box"
+            class="absolute inset-y-0 left-0 bg-panel rounded-box"
             :class="isDraggingSplitter ? '' : 'transition-[width] duration-200 ease-in-out'"
             :style="{ width: leftPanelVisualExpanded ? leftPanelWidth : '4rem' }"
           ></div>
@@ -45,7 +45,7 @@
                 :buttonSize="'large'"
                 :icon="item.icon"
                 text=""
-                :tooltip="(item as any).tooltip || item.text"
+                :tooltip="item.text"
                 tooltipPlacement="right"
                 :selected="config.main.sidebarIndex === item.index"
                 :disabled="item.disabled"
@@ -76,7 +76,7 @@
             <ContextMenu :menuItems="getLibraryMenuItems">
               <template #trigger="{ toggle }">
                 <button
-                  class="p-2 flex items-center gap-1 border border-base-200 rounded-box text-base-content/70 hover:bg-base-100/30 hover:border-base-100/15 hover:text-base-content cursor-pointer transition-colors"
+                  class="p-2 flex items-center gap-1 border border-base-200 rounded-box t-text-secondary hover:bg-surface/30 hover:border-base-100/15 t-text-hover cursor-pointer transition-colors"
                   @click="toggle"
                 >
                   <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
@@ -101,7 +101,7 @@
           <!-- panel-->
           <div
             v-if="leftPanelMounted || libraryEmpty"
-            class="absolute inset-y-0 left-16 pt-10 px-1 border-l border-base-content/5 flex flex-col overflow-hidden transition-[transform,opacity] duration-200 ease-in-out"
+            class="absolute inset-y-0 left-16 pt-10 px-1 border-l border-line/5 flex flex-col overflow-hidden transition-[transform,opacity] duration-200 ease-in-out"
             :class="leftPanelVisualExpanded ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0 pointer-events-none'"
             :style="{ width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - 4rem)` }"
           >
@@ -140,7 +140,7 @@
         </div>
       
       <!-- splitter -->
-      <div v-if="!uiStore.isFullScreen"
+      <div v-if="!config.mediaViewer.isFullScreen"
         class="w-1 shrink-0"
         :class="{
           'cursor-col-resize splitter-indicator splitter-vertical': leftPanelLayoutExpanded,
@@ -159,14 +159,14 @@
       >
         <div v-if="databaseCorrupted" class="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center" role="alert">
           <h2 class="text-lg font-medium">{{ $t('library.database_corrupted') }}</h2>
-          <p class="text-sm text-base-content/60">{{ $t('library.database_corrupted_hint') }}</p>
+          <p class="text-sm t-text-secondary">{{ $t('library.database_corrupted_hint') }}</p>
         </div>
         <Content v-else-if="databaseCorrupted === false" ref="contentRef" :key="libraryVersion" :titlebar="activeSidebarButton.text" :libraryEmpty="libraryEmpty" @startup-ready="finishStartup"/>
       </div>
     </div>
 
     <!-- logo -->
-    <!-- <div class="fixed bottom-2 left-6 text-xs text-base-content/30">
+    <!-- <div class="fixed bottom-2 left-6 text-xs t-text-muted">
       <span>{{ appName }}</span>
     </div> -->
 
@@ -184,35 +184,36 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref, computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
 import { emit, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getName } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
-import { applyAlbumAccess, recheckOfflineAlbums } from '@/common/albumRecovery';
-import { config, libConfig } from '@/common/config';
-import { useAppUpdater } from '@/common/updater';
+import { applyAlbumAccess, recheckOfflineAlbums } from '@/features/albums/lib/albumRecovery';
+import { config, libConfig } from '@/app/config';
+import { useAppUpdater } from '@/shared/platform/updater';
 import { useUIStore } from '@/stores/uiStore';
-import { isWin, isMac, isLinux, SCALE_VALUES } from '@/common/utils';
-import { matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
-import { SIDEBAR, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, PANEL_ANIMATION_MS } from '@/common/constants';
-import { getAppConfig, getLibraryVisibleCounts, switchLibrary, cancelIndexing, cancelFaceIndex } from '@/common/api';
+import { isWin, isMac, isLinux, SCALE_VALUES } from '@/shared/lib/utils';
+import { matchesShortcut, ShortcutPlatform } from '@/shared/lib/shortcuts';
+import { SIDEBAR, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, PANEL_ANIMATION_MS } from '@/shared/lib/constants';
+import { getAppConfig, getLibraryVisibleCounts, switchLibrary, cancelIndexing, cancelFaceIndex } from '@/shared/api';
 
 // vue components
-import Library from '@/components/Library.vue';
-import AlbumList from '@/components/AlbumList.vue';
-const SmartAlbumList = defineAsyncComponent(() => import('@/components/SmartAlbumList.vue'));
-const Tag = defineAsyncComponent(() => import('@/components/Tag.vue'));
-const Calendar = defineAsyncComponent(() => import('@/components/Calendar.vue'));
-const Location = defineAsyncComponent(() => import('@/components/Location.vue'));
-const Person = defineAsyncComponent(() => import('@/components/Person.vue'));
-const Camera = defineAsyncComponent(() => import('@/components/Camera.vue'));
+import Library from '@/features/sidebar/Library.vue';
+import AlbumList from '@/features/albums/AlbumList.vue';
+const SmartAlbumList = defineAsyncComponent(() => import('@/features/albums/SmartAlbumList.vue'));
+const Tag = defineAsyncComponent(() => import('@/features/sidebar/Tag.vue'));
+const Calendar = defineAsyncComponent(() => import('@/features/sidebar/Calendar.vue'));
+const Location = defineAsyncComponent(() => import('@/features/sidebar/Location.vue'));
+const Person = defineAsyncComponent(() => import('@/features/sidebar/Person.vue'));
+const Camera = defineAsyncComponent(() => import('@/features/sidebar/Camera.vue'));
 
-import TitleBar from '@/components/TitleBar.vue';
-import TButton from '@/components/TButton.vue';
-import Content from '@/components/Content.vue';
-import ContextMenu from '@/components/ContextMenu.vue';
-import CollectionTray from '@/components/CollectionTray.vue';
-const ManageLibraries = defineAsyncComponent(() => import('@/components/ManageLibraries.vue'));
+import TitleBar from '@/app/components/TitleBar.vue';
+import TButton from '@/components/ui/TButton.vue';
+import Content from '@/features/content/Content.vue';
+import ContextMenu from '@/components/ui/ContextMenu.vue';
+import CollectionTray from '@/features/sidebar/CollectionTray.vue';
+const ManageLibraries = defineAsyncComponent(() => import('@/features/sidebar/ManageLibraries.vue'));
 import iconLogo from '@/assets/images/icon.png';
 
 import {
@@ -228,7 +229,7 @@ import {
   IconCalendar,
   IconFolders,
   IconFolderCog
-} from '@/common/icons';
+} from '@/shared/lib/icons';
 
 const isSwitchingLibrary = ref(false);
 const libraryVersion = ref(0);
@@ -266,12 +267,16 @@ const checkLibraryEmpty = async () => {
 
 /// i18n
 const { locale, messages } = useI18n();
-const localeMsg = computed(() => messages.value[locale.value] as any);
+const localeMsg = computed(() => getLocaleMessages(messages.value, locale.value));
 
 const uiStore = useUIStore();
 
 // Panel component ref
-const panelRef = ref<any>(null);
+type SidebarPanelRef = {
+  clickNewAlbum?: () => void | Promise<void>;
+  openAlbumEdit?: (albumId: number) => void | Promise<void>;
+};
+const panelRef = ref<SidebarPanelRef | null>(null);
 const contentRef = ref<any>(null);
 const leftPanelRootRef = ref<HTMLElement | null>(null);
 const showPanel = computed({
@@ -505,7 +510,7 @@ onMounted(async () => {
   unlistenAddAlbumRequested = await listen('add-album-requested', async () => {
     if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
     await nextTick();
-    (panelRef.value as any)?.clickNewAlbum?.();
+    void panelRef.value?.clickNewAlbum?.();
   });
 
   unlistenEditAlbumRequested = await listen('edit-album-requested', async (event: any) => {
@@ -514,7 +519,7 @@ onMounted(async () => {
     if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
     showPanel.value = true;
     await nextTick();
-    (panelRef.value as any)?.openAlbumEdit?.(albumId);
+    void panelRef.value?.openAlbumEdit?.(albumId);
   });
 
   unlistenAlbumsRefreshed = await listen('albums-refreshed', async (event: any) => {

@@ -1,19 +1,19 @@
 <template>
-  <div class="w-screen h-screen flex flex-col bg-base-300 text-base-content/70 overflow-hidden">
+  <div class="w-screen h-screen flex flex-col bg-canvas t-text-secondary overflow-hidden">
     <!-- Title Bar -->
     <TitleBar :titlebar="$t('sidebar.settings')" :resizable="false" viewName="Settings" class="shrink-0 z-50" />
 
     <div class="flex flex-1 overflow-hidden relative">
       <!-- Sidebar -->
-      <div class="w-40 m-1 p-2 bg-base-200/30 flex flex-col rounded-box overflow-y-auto shrink-0 select-none">
+      <div class="w-40 m-1 p-2 bg-panel/30 flex flex-col rounded-box overflow-y-auto shrink-0 select-none">
         <div
           v-for="tab in settingsTabs"
           :key="tab.id"
           :class="[
             'px-3 py-2 rounded-box cursor-pointer transition-colors duration-200 flex items-center text-base',
             config.settings.tabIndex === tab.id
-              ? 'bg-base-100 text-primary' 
-              : 'hover:text-base-content hover:bg-base-100/30'
+              ? 'bg-surface text-brand'
+              : 't-text-hover hover:bg-surface/30'
           ]"
           @click="config.settings.tabIndex = tab.id"
         >
@@ -22,58 +22,54 @@
       </div>
 
       <!-- Main Content -->
-      <div class="px-4 flex-1 overflow-y-auto scrollbar-hide bg-base-300 cursor-default select-none">
-          
+      <div class="px-4 flex-1 overflow-y-auto scrollbar-hide bg-canvas cursor-default select-none">
+
         <!-- General Tab -->
         <div v-if="config.settings.tabIndex === SETTINGS_TAB.GENERAL" class="flex flex-col space-y-2">
-          
+
           <!-- languange -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.general.section_language') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.general.section_language')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.select_language') }}</div>
-                <div v-if="config.settings.language !== 'en'" class="ui-section-label-desp">Select language</div>
+                <div v-if="config.settings.language !== 'en'" class="t-field-hint">Select language</div>
               </div>
               <select class="select  select-bordered select-sm min-w-32" :value="config.settings.language" @change="changeLanguage(($event.target as HTMLSelectElement).value)">
                 <option v-for="(lang, index) in languages" :key="index" :value="lang.value">{{ lang.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.date_time_format') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-40" v-model="config.settings.dateTimeFormat">
                 <option v-for="option in dateTimeFormatOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- appearance -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.general.section_appearance') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.general.section_appearance')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.appearance') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.appearance">
                 <option v-for="(item, index) in appearanceOptions" :key="index" :value="item.value">{{ item.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.theme') }}</div>
               </div>
               <div class="flex items-center gap-1">
                 <select :key="JSON.stringify(themeOptions)" class="select select-bordered select-sm min-w-32" :value="currentTheme" @change="selectTheme">
-                  <optgroup :label="$t('settings.general.theme_builtin')" class="text-base-content/30 [&>option]:text-base-content/70">
+                  <optgroup :label="$t('settings.general.theme_builtin')" class="t-text-muted [&>option]:t-text-secondary">
                     <option v-for="option in builtinThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                   </optgroup>
-                  <optgroup :label="$t('settings.general.theme_custom')" class="text-base-content/30 [&>option]:text-base-content/70">
+                  <optgroup :label="$t('settings.general.theme_custom')" class="t-text-muted [&>option]:t-text-secondary">
                     <option v-for="option in customThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     <option value="__new__">{{ $t('settings.general.theme_new') }}</option>
                   </optgroup>
@@ -87,35 +83,33 @@
                 />
               </div>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.font_size') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.scale">
                 <option v-for="(option, index) in scaleOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- display -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.general.section_interface') }}</span>
-            </div>
-            <div class="ui-section-row py-1">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.general.section_interface')" />
+            <div class="t-section-row py-1">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.show_tool_tip') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.showToolTip" />
             </div>
-            <div class="ui-section-row py-1">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row py-1">
+              <div class="t-field-label">
                 <div>{{ $t('settings.general.show_status_bar') }}</div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
                 <button
                   :disabled="!config.settings.showStatusBar"
-                  class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                  class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                   @click="showStatusBarFieldsDialog = true"
                 >
                   {{ $t('statusbar.customize') }}
@@ -128,7 +122,7 @@
                 />
               </div>
             </div>
-          </div>
+          </TSection>
 
         </div>
 
@@ -136,103 +130,97 @@
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.GRID" class="flex flex-col space-y-2">
 
           <!-- grid view -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.section_grid') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.grid.section_grid')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.style') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.style">
                 <option v-for="(option, index) in gridStyleOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.scaling') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling" :disabled="config.settings.grid.style !== 0 && config.settings.grid.style !== 1">
                 <option v-for="(option, index) in gridScalingOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.spacing') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.spacing">
                 <option v-for="(label, value) in localeMsg.settings.grid.spacing_options" :key="value" :value="value">{{ label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.thumbnail_corners') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.thumbnailCorners">
                 <option v-for="option in thumbnailCornerOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.show_thumbnail_badges') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.thumbnailBadge">
                 <option v-for="option in thumbnailBadgeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.label_primary') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelPrimary" :disabled="config.settings.grid.style !== 0">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.label_secondary') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelSecondary" :disabled="config.settings.grid.style !== 0">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.hover_info_tooltip') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverInfoTooltip" />
             </div>
-          </div>
+          </TSection>
 
           <!-- filmstrip -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.filmstrip_view.title') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.grid.filmstrip_view.title')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.filmstrip_view.preview_position') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.previewPosition">
                 <option v-for="(option, index) in filmStripViewPreviewPositionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- map -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.section_map') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.grid.section_map')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.grid.map_marker_size') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.mapMarkerSize">
                 <option v-for="(option, index) in mapMarkerSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
         </div>
 
@@ -240,12 +228,10 @@
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.IMAGE_VIEW" class="flex flex-col space-y-2">
 
           <!-- navigation -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_navigation') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.image_view.section_navigation')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.mouse_wheel') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.mouseWheelMode">
@@ -254,40 +240,38 @@
                 </option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.navigator_view') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewMode">
                   <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
               </div>
                 <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewSize">
                   <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <label class="ui-section-row">
-              <span class="flex flex-col gap-0.5 ui-section-label">
+            <label class="t-section-row">
+              <span class="t-field-label">
                 <span>{{ $t('image_viewer.sharpness_grid') }}</span>
-                <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
+                <span class="t-field-hint">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
               </span>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.navigatorSharpnessGrid" />
             </label>
-          </div>
+          </TSection>
 
           <!-- view -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_view') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.image_view.section_view')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.view_background') }}</div>
-                <div class="ui-section-label-desp">
+                <div class="t-field-hint">
                   {{ $t('settings.image_view.view_background_hint') }}
                 </div>
               </div>
@@ -295,105 +279,99 @@
                 <option v-for="option in viewBackgroundOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.slide_show_transition') }}</div>
               </div>
                 <select class="select select-bordered select-sm min-w-32" v-model="config.settings.slideShowTransition">
                   <option v-for="(option, index) in slideShowTransitionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- video -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_video') }}</span>
-            </div>
-            <div class="ui-section-row h-8">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.image_view.section_video')" />
+            <div class="t-section-row h-8">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.auto_play_video') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.autoPlayVideo" />
             </div>
-            <div class="ui-section-row h-8">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row h-8">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_view.loop_video') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.loopVideo" />
             </div>
-          </div>
+          </TSection>
 
         </div>
 
         <!-- RAW Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.RAW" class="flex flex-col space-y-2">
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.raw.section_pairs') }}</span>
-            </div>
-            <div class="ui-section-row gap-3">
-              <label for="raw-group-pairs" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.raw.section_pairs')" />
+            <div class="t-section-row gap-3">
+              <label for="raw-group-pairs" class="min-w-0 t-field-label">
                 <span>{{ $t('settings.browse.group_raw_jpeg_pairs') }}</span>
-                <span class="ui-section-label-desp">{{ $t('settings.browse.group_raw_jpeg_pairs_hint') }}</span>
+                <span class="t-field-hint">{{ $t('settings.browse.group_raw_jpeg_pairs_hint') }}</span>
               </label>
               <input id="raw-group-pairs" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.groupRawJpegPairs" />
             </div>
-            <div v-if="config.settings.groupRawJpegPairs" class="ui-section-row gap-3">
-              <label for="raw-pair-source" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div v-if="config.settings.groupRawJpegPairs" class="t-section-row gap-3">
+              <label for="raw-pair-source" class="min-w-0 t-field-label">
                 <span>{{ $t('settings.raw.pair_source') }}</span>
-                <span class="ui-section-label-desp">{{ $t('settings.raw.pair_source_hint') }}</span>
+                <span class="t-field-hint">{{ $t('settings.raw.pair_source_hint') }}</span>
               </label>
               <select id="raw-pair-source" class="select select-bordered select-sm w-40 shrink-0 max-w-full" v-model="config.settings.rawPairDisplaySource">
                 <option value="jpeg">{{ $t('settings.raw.pair_jpeg') }}</option>
                 <option value="raw">RAW</option>
               </select>
             </div>
-          </div>
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span id="raw-preview-heading" >{{ $t('settings.raw.preview_mode') }}</span>
-            </div>
-            <div v-for="field in rawPreviewFields" :key="field.key" class="ui-section-row gap-3">
-              <label :for="field.key" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          </TSection>
+          <TSection as="div">
+            <TSectionHeader>
+              <template #title><span id="raw-preview-heading">{{ $t('settings.raw.preview_mode') }}</span></template>
+            </TSectionHeader>
+            <div v-for="field in rawPreviewFields" :key="field.key" class="t-section-row gap-3">
+              <label :for="field.key" class="min-w-0 t-field-label">
                 <span>{{ $t('settings.raw.' + field.key) }}</span>
-                <span v-if="field.hint" class="ui-section-label-desp">{{ $t('settings.raw.' + field.hint) }}</span>
+                <span v-if="field.hint" class="t-field-hint">{{ $t('settings.raw.' + field.hint) }}</span>
               </label>
               <select :id="field.key" class="select select-bordered select-sm w-48 shrink-0 max-w-full" v-model="config.settings[field.key]">
                 <option v-for="option in field.options" :key="option" :value="option">{{ $t('settings.raw.option_' + option) }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
         </div>
 
         <!-- Metadata Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.METADATA" class="flex flex-col space-y-2">
-          <section aria-labelledby="metadata-import-heading" class="ui-section">
-            <div class="ui-section-header">
-              <span id="metadata-import-heading" role="heading" aria-level="2" >{{ $t('settings.metadata.section_import') }}</span>
-            </div>
-            <div class="ui-section-row gap-4">
-              <label for="metadata-import" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection aria-labelledby="metadata-import-heading">
+            <TSectionHeader>
+              <template #title><span id="metadata-import-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_import') }}</span></template>
+            </TSectionHeader>
+            <div class="t-section-row gap-4">
+              <label for="metadata-import" class="min-w-0 t-field-label">
                 <span>{{ $t('settings.metadata.import') }}</span>
-                <span id="metadata-import-hint" class="ui-section-label-desp">{{ $t('settings.metadata.import_hint') }}</span>
+                <span id="metadata-import-hint" class="t-field-hint">{{ $t('settings.metadata.import_hint') }}</span>
               </label>
               <input id="metadata-import" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.importXmpSidecars" aria-describedby="metadata-import-hint" />
             </div>
-          </section>
+          </TSection>
         </div>
 
         <!-- Search Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.IMAGE_SEARCH" class="flex flex-col overflow-hidden space-y-2">
 
           <!-- image search -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_search.search_image') }}</span>
-            </div>
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.image_search.search_image')" />
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.image_search.search_model') }}</div>
-                <div class="ui-section-label-desp">
+                <div class="t-field-hint">
                   {{ imageSearchModelHint }}
                 </div>
               </div>
@@ -413,7 +391,7 @@
               </select>
             </div>
             <div v-if="isDownloadingMultilingualModel" class="px-2 pt-1 space-y-1">
-              <div class="flex items-center justify-between ui-section-label-desp">
+              <div class="flex items-center justify-between t-field-hint">
                 <span>{{ $t('settings.image_search.downloading_multilingual_model') }}</span>
                 <span>{{ multilingualModelDownloadSizeText }}</span>
               </div>
@@ -424,7 +402,7 @@
                   max="100"
                 ></progress>
                 <button
-                  class="btn btn-ghost btn-xs h-6 min-h-0 w-6 p-0 text-base-content/30 hover:text-base-content"
+                  class="btn btn-ghost btn-xs h-6 min-h-0 w-6 p-0 t-text-muted t-text-hover"
                   :title="$t('image_viewer.toolbar.pause')"
                   :aria-label="$t('image_viewer.toolbar.pause')"
                   @click="cancelMultilingualModelDownload"
@@ -433,97 +411,91 @@
                 </button>
               </div>
             </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div>{{ $t('settings.image_search.similarity') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.image_search.similarity_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.image_search.similarity_hint') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.imageSearch.thresholdIndex">
                 <option v-for="(option, index) in similarityOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- similar photos -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.similar_photos.title') }}</span>
-            </div>
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.similar_photos.title')" />
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.similar_photos.grouping_strictness') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.similar_photos.grouping_strictness_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.similar_photos.grouping_strictness_hint') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32 shrink-0" v-model="similarPhotoGroupingThresholdIndex">
                 <option v-for="(option, index) in similarPhotoGroupingOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
 
           <!-- face recognition -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.face_recognition.title') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.face_recognition.title')" />
+            <div class="t-section-row">
+              <div class="t-field-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.enable') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 t-bg-warning-soft cursor-default">
                     BETA
                   </span>
                 </div>
-                <div class="ui-section-label-desp">{{ $t('settings.face_recognition.beta_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.face_recognition.beta_hint') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.face.enabled" />
             </div>
-            <div v-if="config.settings.face.enabled" class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div v-if="config.settings.face.enabled" class="t-section-row">
+              <div class="t-field-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.similarity') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 t-bg-warning-soft cursor-default">
                     BETA
                   </span>
                 </div>
-                <div class="ui-section-label-desp">{{ $t('settings.face_recognition.cluster_threshold_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.face_recognition.cluster_threshold_hint') }}</div>
               </div>
                 <select class="select select-bordered select-sm min-w-32" v-model="config.settings.face.clusterThresholdIndex" :disabled="!config.settings.face.enabled">
                   <option v-for="(option, index) in faceClusterOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-          </div>
+          </TSection>
         </div>
 
         <!-- Advanced Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.ADVANCED" class="flex flex-col space-y-2">
-          <section class="ui-section" aria-labelledby="file-delete-settings">
-            <div class="ui-section-header">
-              <h2 id="file-delete-settings" >{{ $t('settings.advanced.file_delete_section') }}</h2>
-            </div>
-            <label class="ui-section-row gap-4">
-              <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection aria-labelledby="file-delete-settings">
+            <TSectionHeader>
+              <template #title><h2 id="file-delete-settings">{{ $t('settings.advanced.file_delete_section') }}</h2></template>
+            </TSectionHeader>
+            <label class="t-section-row gap-4">
+              <span class="min-w-0 t-field-label">
                 <span>{{ $t('settings.advanced.file_delete_behavior') }}</span>
-                <span class="ui-section-label-desp">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
+                <span class="t-field-hint">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
               </span>
               <select v-model="config.settings.fileDeleteBehavior" class="select select-bordered select-sm w-auto min-w-36 shrink-0">
                 <option value="trash">{{ $t('msgbox.move_to_trash.title') }}</option>
                 <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
               </select>
             </label>
-          </section>
+          </TSection>
 
 
           <!-- thumbnail cache -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.advanced.thumbnail_cache.section_thumbnail_cache') }}</span>
-            </div>
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.advanced.thumbnail_cache.section_thumbnail_cache')" />
 
             <!-- cache location -->
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.advanced.thumbnail_cache.current_location') }}</div>
-                <div class="ui-section-label-desp truncate" :title="thumbnailCacheDir">
+                <div class="t-field-hint truncate" :title="thumbnailCacheDir">
                   {{ hasCustomThumbnailCache ? thumbnailCacheDir : $t('settings.database.system_default') }}
                 </div>
                 <div v-if="!thumbnailCacheAvailable" class="text-xs text-warning" role="status">
@@ -532,7 +504,7 @@
               </div>
               <div class="shrink-0 flex items-center gap-2">
                 <button
-                  class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                  class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                   :disabled="isChangingThumbnailCache || isChangingDbStorage"
                   @click="chooseThumbnailCacheDir"
                 >
@@ -550,48 +522,46 @@
             </div>
 
             <!-- cache quality -->
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.advanced.thumbnail_cache.thumbnail_quality') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.advanced.thumbnail_cache.thumbnail_quality_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.advanced.thumbnail_cache.thumbnail_quality_hint') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-40 shrink-0" :value="config.settings.thumbnailSize" @change="onThumbnailSizeChange">
                 <option v-for="option in thumbnailQualityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>
                   {{ $t(cleanupKey + '.title') }}<span role="status">（{{ thumbnailCacheSizeText }}）</span>
                 </div>
-                <div class="ui-section-label-desp">{{ $t(cleanupKey + '.hint') }}</div>
+                <div class="t-field-hint">{{ $t(cleanupKey + '.hint') }}</div>
               </div>
               <button
-                class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                 :disabled="!cleanupLibraryCount || cleanupOpen || isChangingThumbnailCache || isChangingDbStorage"
                 @click="cleanThumbnailCache"
               >
                 {{ $t(cleanupKey + '.button') }}
               </button>
             </div>
-          </div>
+          </TSection>
 
           <!-- data -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.database.section_storage') }}</span>
-            </div>
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.database.section_storage')" />
 
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.database.current_location') }}</div>
-                <div class="ui-section-label-desp truncate" :title="dbStorageDir || ''">
+                <div class="t-field-hint truncate" :title="dbStorageDir || ''">
                   {{ hasCustomDbStorage ? (dbStorageDir || '-') : $t('settings.database.system_default') }}
                 </div>
               </div>
               <div class="shrink-0 flex items-center gap-2">
                 <button
-                  class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                  class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                   :disabled="isChangingDbStorage || isChangingThumbnailCache"
                   @click="selectDbStorageDir"
                 >
@@ -608,51 +578,49 @@
               </div>
             </div>
 
-            <div class="ui-section-row gap-4">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="t-field-label">
                 <div>{{ $t('settings.database.backup_title') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.database.backup_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.database.backup_hint') }}</div>
               </div>
               <button
-                class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                 @click="showBackupDialog = true"
               >
                 {{ $t('settings.database.backup') }}
               </button>
             </div>
 
-            <div class="ui-section-row gap-4">
-              <div class="flex flex-col gap-0.5 ui-section-label">
+            <div class="t-section-row gap-4">
+              <div class="t-field-label">
                 <div>{{ $t('settings.database.restore_title') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.database.restore_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.database.restore_hint') }}</div>
               </div>
               <button
-                class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
+                class="btn btn-sm btn-ghost rounded-box bg-surface border border-line/30 t-text-secondary t-text-hover"
                 @click="showRestoreDialog = true"
               >
                 {{ $t('settings.database.restore') }}
               </button>
             </div>
-          </div>
+          </TSection>
 
           <!-- map -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.advanced.map.section_map') }}</span>
-            </div>
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+          <TSection as="div">
+            <TSectionHeader :title="$t('settings.advanced.map.section_map')" />
+            <div class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.advanced.map.map_provider') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.advanced.map.map_provider_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.advanced.map.map_provider_hint') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-40 shrink-0" v-model="config.settings.mapProvider">
                 <option v-for="option in mapProviderOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div v-if="config.settings.mapProvider === 'tianditu'" class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <div v-if="config.settings.mapProvider === 'tianditu'" class="t-section-row gap-4">
+              <div class="min-w-0 t-field-label">
                 <div>{{ $t('settings.advanced.map.tianditu_token') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.advanced.map.tianditu_token_hint') }}</div>
+                <div class="t-field-hint">{{ $t('settings.advanced.map.tianditu_token_hint') }}</div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
                 <div class="relative">
@@ -677,32 +645,18 @@
                 </span>
               </div>
             </div>
-          </div>
+          </TSection>
 
-          <!-- diagnostics -->
-          <!-- <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.advanced.section_diagnostics') }}</span>
-            </div>
-            <div class="ui-section-row py-1">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.advanced.debug_mode') }}</div>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.debugMode" />
-            </div>
-          </div> -->
         </div>
 
         <!-- Shortcuts Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.SHORTCUTS" class="@container flex flex-col space-y-2">
-          <div
+          <TSection
             v-for="section in shortcutSections"
             :key="section.key"
-            class="ui-section"
+            as="div"
           >
-            <div class="ui-section-header">
-              <span >{{ section.title }}</span>
-            </div>
+            <TSectionHeader :title="section.title" />
             <div class="sr-only" role="list">
               <div v-for="item in section.items" :key="item.actionId" role="listitem">
                 <div v-for="(row, rowIndex) in item.rows" :key="rowIndex">
@@ -725,14 +679,14 @@
                   <div
                     v-for="(row, rowIndex) in item.rows"
                     :key="rowIndex"
-                    class="ui-section-row min-h-9 gap-4 py-1"
+                    class="t-section-row min-h-9 gap-4 py-1"
                   >
-                    <div class="min-w-0 ui-section-label">{{ row.label }}</div>
+                    <div class="min-w-0 t-section-label">{{ row.label }}</div>
                     <div class="shrink-0 flex items-center gap-1">
                       <kbd
                         v-for="(key, keyIndex) in row.keys"
                         :key="keyIndex"
-                        class="kbd text-base-content/70"
+                        class="kbd t-text-secondary"
                       >
                         {{ key }}
                       </kbd>
@@ -741,7 +695,7 @@
                 </div>
               </div>
             </div>
-          </div>
+          </TSection>
         </div>
         <!-- About Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.ABOUT" class="py-2">
@@ -791,10 +745,10 @@
       @cancel="cancelThumbnailMigration"
     >
       <div class="p-1 space-y-4">
-        <p class="text-sm text-base-content/60">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
-        <div class="text-sm text-base-content/75 break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
+        <p class="text-sm t-text-secondary">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
+        <div class="text-sm t-text-secondary break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
         <div class="space-y-2 text-sm" role="status" aria-live="polite">
-          <div class="flex items-center justify-between gap-2 text-base-content/75">
+          <div class="flex items-center justify-between gap-2 t-text-secondary">
             <span>{{ thumbnailMigrationStatusText }}</span>
             <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
           </div>
@@ -850,9 +804,10 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { emit, listen } from '@tauri-apps/api/event';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
-import { config, libConfig } from '@/common/config';
-import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
+import { config, libConfig } from '@/app/config';
+import { normalizeThumbnailSize } from '@/shared/lib/thumbnailProfiles';
+import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/shared/lib/constants';
 import {
   getAppConfig,
   cleanUnusedThumbnailCache,
@@ -871,27 +826,30 @@ import {
   downloadMultilingualImageSearchModel,
   cancelMultilingualImageSearchModelDownload,
   listenImageSearchModelDownloadProgress,
-} from '@/common/api';
-import { formatFileSize, isLinux, isMac, SCALE_VALUES } from '@/common/utils';
+} from '@/shared/api';
+import { formatFileSize, isLinux, isMac, SCALE_VALUES } from '@/shared/lib/utils';
+import { getErrorCode, getErrorMessage } from '@/shared/lib/utils';
 import { useAppearance } from '@/composables/useAppearance';
-import { BUILTIN_THEMES, sanitizeCustomTheme, themeLabel, type CustomTheme, type ThemeAppearance } from '@/common/themes';
-import { getShortcutLabels, ShortcutActionId, ShortcutPlatform } from '@/common/shortcuts';
-import { useToast } from '@/common/toast';
-import { IconClose, IconEdit, IconRestore } from '@/common/icons';
+import { BUILTIN_THEMES, sanitizeCustomTheme, themeLabel, type CustomTheme, type ThemeAppearance } from '@/shared/lib/themes';
+import { getShortcutLabels, ShortcutActionId, ShortcutPlatform } from '@/shared/lib/shortcuts';
+import { useToast } from '@/shared/lib/toast';
+import { IconClose, IconEdit, IconRestore } from '@/shared/lib/icons';
 
-import TitleBar from '@/components/TitleBar.vue';
-import SettingsAbout from '@/components/SettingsAbout.vue';
-import MessageBox from '@/components/MessageBox.vue';
-import StatusBarFieldsDialog from '@/components/StatusBarFieldsDialog.vue';
-import ThemeEditorDialog from '@/components/ThemeEditorDialog.vue';
-import ModalDialog from '@/components/ModalDialog.vue';
-import BackupDialog from '@/components/BackupDialog.vue';
-import RestoreDialog from '@/components/RestoreDialog.vue';
-import TButton from '@/components/TButton.vue';
+import TitleBar from '@/app/components/TitleBar.vue';
+import SettingsAbout from '@/features/settings/SettingsAbout.vue';
+import MessageBox from '@/components/ui/MessageBox.vue';
+import StatusBarFieldsDialog from '@/features/dialogs/statusbar/StatusBarFieldsDialog.vue';
+import ThemeEditorDialog from '@/features/dialogs/theme/ThemeEditorDialog.vue';
+import ModalDialog from '@/components/ui/ModalDialog.vue';
+import TSection from '@/components/ui/TSection.vue';
+import TSectionHeader from '@/components/ui/TSectionHeader.vue';
+import BackupDialog from '@/features/dialogs/backup/BackupDialog.vue';
+import RestoreDialog from '@/features/dialogs/backup/RestoreDialog.vue';
+import TButton from '@/components/ui/TButton.vue';
 
 /// i18n
 const { locale, messages, t } = useI18n();
-const localeMsg = computed(() => messages.value[config.settings.language] as any);
+const localeMsg = computed(() => getLocaleMessages(messages.value, config.settings.language));
 const toast = useToast();
 const shortcutPlatform: ShortcutPlatform = isMac ? 'mac' : (isLinux ? 'linux' : 'windows');
 const settingsTabs = [
@@ -905,7 +863,11 @@ const settingsTabs = [
   { id: SETTINGS_TAB.SHORTCUTS, label: 'settings.shortcuts.title' },
   { id: SETTINGS_TAB.ABOUT, label: 'settings.about.title' },
 ];
-const rawPreviewFields = [
+const rawPreviewFields: Array<{
+  key: keyof typeof config.settings;
+  hint: string;
+  options: string[];
+}> = [
   { key: 'rawPreviewSource', hint: 'preview_source_hint', options: ['embedded', 'rendered', 'brightened'] },
 ];
 
@@ -1131,10 +1093,9 @@ function openThemeEditor(editExisting = false) {
 function saveCustomTheme(theme: CustomTheme) {
   const next = customThemes.value.filter(item => item.id !== theme.id);
   next.push(theme);
-  config.$patch({ settings: {
-    customThemes: next,
-    ...(theme.appearance === 'light' ? { lightThemeId: theme.id } : { darkThemeId: theme.id }),
-  } });
+  config.settings.customThemes = next;
+  if (theme.appearance === 'light') config.settings.lightThemeId = theme.id;
+  else config.settings.darkThemeId = theme.id;
   showThemeEditor.value = false;
 }
 function deleteCustomTheme(id: string) {
@@ -1201,7 +1162,7 @@ const tiandituTokenStatusLabel = computed(() => {
 
 const tiandituTokenStatusClass = computed(() => {
   if (tiandituTokenStatus.value === 'saved') return 'text-success';
-  return 'text-base-content/40';
+  return 't-text-muted';
 });
 
 function onTiandituTokenInput() {
@@ -1336,7 +1297,7 @@ const slideShowTransitionOptions = computed(() => {
 
 const filmStripViewPreviewPositionOptions = computed(() => {
   const options = localeMsg.value.settings.grid.filmstrip_view.preview_position_options;
-  return options.map((label, i) => ({ label, value: i }));
+  return options.map((label: string, i: number) => ({ label, value: i }));
 });
 
 // Define the similarity options
@@ -1400,21 +1361,22 @@ const syncImageSearchModelStatus = async () => {
 
 // Define the face cluster threshold options
 const faceClusterOptions = computed(() => {
-  const options = localeMsg.value.settings.face_recognition?.cluster_threshold_options || 
+  const options = localeMsg.value.settings.face_recognition?.cluster_threshold_options ||
     ['Very High', 'High', 'Medium', 'Low'];
   // Map index as value since v-model is clusterThresholdIndex
   return options.map((label: string, i: number) => ({ label, value: i }));
 });
 
+type ShortcutLabels = typeof localeMsg.value.settings.shortcuts;
 type ShortcutDisplayItem = {
   actionId: ShortcutActionId;
-  labelKey: string;
-  advanceLabelKey?: string;
+  labelKey: keyof ShortcutLabels['actions'];
+  advanceLabelKey?: keyof ShortcutLabels['actions'];
   keys?: string[];
   backgroundValue?: number;
 };
 
-const shortcutDisplaySections: Array<{ key: string; items: ShortcutDisplayItem[] }> = [
+const shortcutDisplaySections: Array<{ key: keyof ShortcutLabels['sections']; items: ShortcutDisplayItem[] }> = [
   {
     key: 'global',
     items: [
@@ -1533,7 +1495,7 @@ const shortcutSections = computed(() => {
   });
 });
 
-function getShortcutActionLabelKey(item: ShortcutDisplayItem): string {
+function getShortcutActionLabelKey(item: ShortcutDisplayItem): keyof ShortcutLabels['actions'] {
   if (item.actionId === 'file.reveal' && shortcutPlatform === 'mac') {
     return 'reveal_in_finder';
   }
@@ -1618,7 +1580,7 @@ const onImageSearchModelChange = async (event: Event) => {
       config.settings.imageSearch.model = nextModel;
     } catch (error) {
       select.value = String(previousModel);
-      toast.error(error?.message || String(error));
+      toast.error(getErrorMessage(error));
     }
     return;
   }
@@ -1629,7 +1591,7 @@ const onImageSearchModelChange = async (event: Event) => {
       config.settings.imageSearch.model = nextModel;
     } catch (error) {
       select.value = String(previousModel);
-      toast.error(error?.message || String(error));
+      toast.error(getErrorMessage(error));
     }
     return;
   }
@@ -1683,7 +1645,7 @@ const startMultilingualModelDownload = async (previousModel: number) => {
     }
     isDownloadingMultilingualModel.value = false;
     config.settings.imageSearch.model = previousModel;
-    const errorMessage = typeof error === 'string' ? error : error?.message;
+    const errorMessage = getErrorMessage(error);
     toast.error(errorMessage || localeMsg.value.settings.image_search.multilingual_model_download_failed);
   }
 };
@@ -1721,7 +1683,7 @@ onMounted(async () => {
   dbStorageDir.value = (await getDbStorageDir()) || '';
   hasCustomDbStorage.value = await isUsingCustomDbStorage();
   try {
-    const cacheLocation = await getThumbnailCacheLocation() as any;
+    const cacheLocation = await getThumbnailCacheLocation();
     thumbnailCacheDir.value = cacheLocation.path;
     hasCustomThumbnailCache.value = cacheLocation.custom;
     thumbnailCacheAvailable.value = cacheLocation.available !== false;
@@ -1729,7 +1691,7 @@ onMounted(async () => {
     toast.error(String(error));
   }
 
-  
+
   cleanupLibraryCount.value = (await getAppConfig())?.libraries?.length ?? 0;
 
   // Show window after mount
@@ -1985,10 +1947,10 @@ async function prepareThumbnailMigration(newDir: string | null) {
     if (request !== thumbnailMigrationPreviewRequest || !showThumbnailMigrationDialog.value) return;
     thumbnailCacheProgress.value = { phase: 'counting', completed: 0, total };
     thumbnailMigrationPreview.value = 'ready';
-  } catch (error: any) {
+  } catch (error) {
     if (request !== thumbnailMigrationPreviewRequest || !showThumbnailMigrationDialog.value) return;
-    thumbnailMigrationPreview.value = error?.code === 'SOURCE_UNAVAILABLE' ? 'unavailable' : 'error';
-    if (thumbnailMigrationPreview.value === 'error') thumbnailMigrationError.value = error?.message || String(error);
+    thumbnailMigrationPreview.value = getErrorCode(error) === 'SOURCE_UNAVAILABLE' ? 'unavailable' : 'error';
+    if (thumbnailMigrationPreview.value === 'error') thumbnailMigrationError.value = getErrorMessage(error);
   }
 }
 
@@ -2007,10 +1969,10 @@ async function cancelThumbnailMigration() {
       if (await cancelThumbnailCacheMigration(operationId)) return;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-  } catch (error: any) {
+  } catch (error) {
     if (thumbnailMigrationOperationId === operationId) {
       thumbnailMigrationCancelling.value = false;
-      thumbnailMigrationError.value = error?.message || String(error);
+      thumbnailMigrationError.value = getErrorMessage(error);
     }
   }
 }
@@ -2110,7 +2072,7 @@ async function chooseDbStorageDir() {
       toast.success(localeMsg.value.settings?.database?.change_success || 'Library data has been moved successfully');
     }
   } catch (error: any) {
-    toast.error(error?.message || String(error));
+    toast.error(getErrorMessage(error));
   } finally {
     isChangingDbStorage.value = false;
   }
@@ -2145,7 +2107,7 @@ async function confirmResetDbStorageDir() {
       toast.success(localeMsg.value.settings?.database?.restore_default_success || 'Library data has been moved back to the default location');
     }
   } catch (error: any) {
-    toast.error(error?.message || String(error));
+    toast.error(getErrorMessage(error));
   } finally {
     isChangingDbStorage.value = false;
   }

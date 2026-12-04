@@ -2,7 +2,7 @@
 
   <div
     :class="[
-      'relative w-screen h-screen flex flex-col overflow-hidden bg-base-300 text-base-content/70',
+      'relative w-screen h-screen flex flex-col overflow-hidden bg-canvas t-text-secondary',
       isFullScreen ? 'fixed top-0 left-0 z-50' : '',
     ]"
     @mousemove="handleRootMouseMove"
@@ -57,8 +57,8 @@
         />
 
         <!--
-        <div v-if="config.settings.showComment && fileInfo?.comments?.length > 0" 
-          class="absolute flex m-2 p-2 bottom-0 left-0 right-0 text-sm bg-base-100/30 rounded-box select-text" 
+        <div v-if="config.settings.showComment && fileInfo?.comments?.length > 0"
+          class="absolute flex m-2 p-2 bottom-0 left-0 right-0 text-sm bg-surface/30 rounded-box select-text"
         >
           <IconComment class="t-icon-size-sm shrink-0 mr-2"></IconComment>
           {{ fileInfo?.comments }}
@@ -158,7 +158,7 @@
               />
               <div
                 v-if="isPaneAvailable(pane) && activePane === pane"
-                class="absolute inset-0 z-90 border border-primary/70 pointer-events-none"
+                class="absolute inset-0 z-90 border border-brand/70 pointer-events-none"
               />
             </div>
           </div>
@@ -172,7 +172,7 @@
           :showToolbar="true"
           :showWindowControls="true"
           :isFullScreen="isFullScreen"
-          :file="null"
+          :file="undefined"
           :fileIndex="-1"
           :fileCount="0"
           :canInteract="false"
@@ -181,7 +181,7 @@
           @toggle-full-screen="toggleNativeFullScreen"
           @close="closeWindow"
         />
-        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 text-base-content/30">
+        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 t-text-muted">
           <IconSearch class="w-8 h-8" />
           <span>{{ $t('tooltip.not_found.files') }}</span>
         </div>
@@ -190,7 +190,7 @@
 
     <div
       v-if="showEmbeddedStatusBar"
-      class="absolute bottom-0 left-0 right-0 z-30 h-8 bg-base-300/80 backdrop-blur-md"
+      class="absolute bottom-0 left-0 right-0 z-30 h-8 bg-canvas/80 backdrop-blur-md"
     >
       <StatusBar
         :selected-file="activeFileInfo"
@@ -291,21 +291,22 @@
 
 <script setup lang="ts">
 
-import { getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
-import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
-import { isOriginalStorageUnavailable, isOriginalUnavailable, setAlbumAccessibility, resetFileAccessibility } from '@/common/availability';
+import { getVisibleEditableMetadataFields } from '@/shared/lib/fileInfoFields';
+import EditMetadataDialog from "@/features/dialogs/metadata/EditMetadataDialog.vue";
+import { isOriginalStorageUnavailable, isOriginalUnavailable, setAlbumAccessibility, resetFileAccessibility } from '@/features/file-actions/lib/availability';
 import { ref, shallowRef, watch, computed, nextTick, onMounted, onUnmounted, reactive } from 'vue';
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { emit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
-import { useToast } from '@/common/toast';
+import { getLocaleMessages } from '@/shared/lib/localeMessages';
+import { useToast } from '@/shared/lib/toast';
 import { useUIStore } from '@/stores/uiStore';
-import { config, libConfig } from '@/common/config';
-import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
-import { matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
-import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/common/metadataSync';
-import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common/video';
+import { config, libConfig } from '@/app/config';
+import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/shared/lib/utils';
+import { matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/shared/lib/shortcuts';
+import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/features/file-info/lib/metadataSync';
+import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/features/media/lib/video';
 import {
   batchDeleteFiles,
   getFileCollections,
@@ -329,36 +330,36 @@ import {
   setFileRating,
   setFileCullingFlag,
   setFileRotate,
-} from '@/common/api';
+} from '@/shared/api';
 
 import {
   buildDeleteRetryTargets, buildFileDeleteTargets, copyFilePathsForFiles, copyFilesToClipboard,
   countDeleteTargets, countRawPairTargets, countSingleTargets, isOriginalUnavailableActionError,
   rawPairCompanionFormat, renameSingleFile, resolveExternalAppTarget, revealFile, shouldConfirmDelete,
   type FileDeletePlan,
-} from '@/common/fileActions';
-import ContextMenu from '@/components/ContextMenu.vue';
-import { useFileMenuItems } from '@/common/fileMenu';
-import MediaViewer from '@/components/MediaViewer.vue';
-import MessageBox from '@/components/MessageBox.vue';
-import TButton from '@/components/TButton.vue';
-import StatusBar from '@/components/StatusBar.vue';
-import TaggingDialog from '@/components/TaggingDialog.vue';
-import AddToCollectionDialog from '@/components/AddToCollectionDialog.vue';
-import RenameFileDialog from '@/components/RenameFileDialog.vue';
-import FileDeleteDialog from '@/components/FileDeleteDialog.vue';
-import MoveTo from '@/components/MoveTo.vue';
-import FileConflictDialog from '@/components/FileConflictDialog.vue';
-import PrintImage from '@/components/PrintImage.vue';
+} from '@/features/file-actions/lib/fileActions';
+import ContextMenu from '@/components/ui/ContextMenu.vue';
+import { useFileMenuItems } from '@/features/file-actions/lib/fileMenu';
+import MediaViewer from '@/features/media/MediaViewer.vue';
+import MessageBox from '@/components/ui/MessageBox.vue';
+import TButton from '@/components/ui/TButton.vue';
+import StatusBar from '@/app/components/StatusBar.vue';
+import TaggingDialog from '@/features/dialogs/tagging/TaggingDialog.vue';
+import AddToCollectionDialog from '@/features/dialogs/collection/AddToCollectionDialog.vue';
+import RenameFileDialog from '@/features/dialogs/rename/RenameFileDialog.vue';
+import FileDeleteDialog from '@/features/dialogs/delete/FileDeleteDialog.vue';
+import MoveTo from '@/features/dialogs/move/MoveTo.vue';
+import FileConflictDialog from '@/features/dialogs/conflict/FileConflictDialog.vue';
+import PrintImage from '@/features/montage/PrintImage.vue';
 
-import { 
+import {
   IconSearch,
   IconComment,
- } from '@/common/icons';
+ } from '@/shared/lib/icons';
 
 /// i18n
 const { locale, messages, t } = useI18n();
-const localeMsg = computed(() => messages.value[locale.value] as any);
+const localeMsg = computed(() => getLocaleMessages(messages.value, locale.value));
 const uiStore = useUIStore();
 const toast = useToast();
 
@@ -516,7 +517,7 @@ onMounted(async() => {
   window.addEventListener('resize', handleResize);
 
   const urlParams = new URLSearchParams(window.location.search);
-  
+
   fileId.value    = Number(urlParams.get('fileId'));
   fileIndex.value = Number(urlParams.get('fileIndex'));
   fileCount.value = Number(urlParams.get('fileCount'));
@@ -558,7 +559,7 @@ onMounted(async() => {
     }));
   });
 
-  // Listen 
+  // Listen
   unlistenImg = await listen('update-img', async (event: any) => {
     if(uiStore.inputStack.length > 0) {
       return;
@@ -613,7 +614,18 @@ onMounted(async() => {
 
 
   unlistenGridView = await listen('message-from-content', (event) => {
-    const { message, fileId: targetFileId, changes, rotateDelta = 90 } = event.payload as any;
+    const { message, fileId: targetFileId, changes, rotateDelta = 90 } = event.payload as {
+      message: string;
+      fileId?: number;
+      changes?: {
+        culling_flag?: number;
+        cullingFlag?: number;
+        rating?: number;
+        is_favorite?: number | boolean;
+        [key: string]: unknown;
+      };
+      rotateDelta?: number;
+    };
     console.log('message-from-content:', message, targetFileId);
     switch (message) {
       case 'rotate':
@@ -628,8 +640,9 @@ onMounted(async() => {
         }
         break;
       case 'file-saved': {
-        const savedFile = (event.payload as any).file;
-        const savedId = Number((event.payload as any).fileId || savedFile?.id || 0);
+        const payload = event.payload as { file?: { id?: number; file_path?: string } ; fileId?: number };
+        const savedFile = payload.file;
+        const savedId = Number(payload.fileId || savedFile?.id || 0);
         if (savedId > 0 && savedFile) {
           applyFileMetaToPanes(savedId, savedFile);
           for (const pane of allPanes) {
@@ -646,11 +659,11 @@ onMounted(async() => {
       case 'update-file-meta': {
         const incomingCulling = changes?.culling_flag ?? changes?.cullingFlag;
         if (incomingCulling !== undefined) {
-          cullingSync.recordExternalMetadata(targetFileId, Number(incomingCulling));
+          cullingSync.recordExternalMetadata(Number(targetFileId ?? 0), Number(incomingCulling));
         }
-        if (changes?.rating !== undefined) ratingSync.recordExternalMetadata(targetFileId, Number(changes.rating));
-        if (changes?.is_favorite !== undefined) favoriteSync.recordExternalMetadata(targetFileId, Number(changes.is_favorite));
-        applyFileMetaToPanes(targetFileId, changes || {});
+        if (changes?.rating !== undefined) ratingSync.recordExternalMetadata(Number(targetFileId ?? 0), Number(changes.rating));
+        if (changes?.is_favorite !== undefined) favoriteSync.recordExternalMetadata(Number(targetFileId ?? 0), Number(changes.is_favorite));
+        applyFileMetaToPanes(Number(targetFileId ?? 0), changes || {});
         break;
       }
       default:
@@ -722,7 +735,7 @@ onMounted(async() => {
       ? event.payload.deletedIndices.map((index: any) => Number(index)).filter((index: number) => index >= 0)
       : [];
     const shiftForIndex = (index: number) =>
-      deletedIndices.reduce((shift, deletedIndex) => shift + (deletedIndex < index ? 1 : 0), 0);
+      deletedIndices.reduce((shift: number, deletedIndex: number) => shift + (deletedIndex < index ? 1 : 0), 0);
     if (!isCompareModeSession.value) {
       if (fileIndex.value >= 0 && !deletedIds.includes(fileId.value)) {
         fileIndex.value = Math.max(0, fileIndex.value - shiftForIndex(fileIndex.value));
@@ -765,7 +778,7 @@ onMounted(async() => {
   }, 500);
 
   await handleResize();
-  
+
   // Show window after mount (if it was created hidden)
   try {
     await appWindow.show();
@@ -780,7 +793,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
   document.documentElement.style.fontSize = '';
   clearSlideShowTimer();
-  
+
   // unlisten
   unlistenImg();
   unlistenGridView();
@@ -843,6 +856,7 @@ async function openExternalApp(pane: Pane, appId?: string) {
     return;
   }
   try {
+    if (target.kind !== 'image' && target.kind !== 'video') return;
     await openFilesWithApp(target.paths, target.appPath);
   } catch (error) {
     toast.error(String(error).includes('File is online-only')
@@ -893,7 +907,7 @@ function requestDelete(pane: Pane, permanently = config.settings.fileDeleteBehav
     return;
   }
   const plan: FileDeletePlan = {
-    libraryId: libConfig._libraryId,
+    libraryId: String(libConfig._libraryId || ''),
     requestId: 0,
     files: buildFileDeleteTargets([file], Boolean(config.settings.groupRawJpegPairs)),
   };
@@ -1308,11 +1322,11 @@ function getViewerRef(pane: Pane) {
 }
 
 function paneBorderClass(pane: Pane) {
-  if (splitCount.value !== 4) return pane === 'left' ? 'border-r border-base-content/10' : '';
+  if (splitCount.value !== 4) return pane === 'left' ? 'border-r border-line/10' : '';
   return {
-    left: 'border-r border-b border-base-content/10',
-    right: 'border-b border-base-content/10',
-    bottomLeft: 'border-r border-base-content/10',
+    left: 'border-r border-b border-line/10',
+    right: 'border-b border-line/10',
+    bottomLeft: 'border-r border-line/10',
     bottomRight: '',
   }[pane];
 }
@@ -1389,7 +1403,7 @@ const handleResize = async () => {
       isFullScreen.value = await appWindow.isFullscreen();
     };
     await checkFullScreen();
-    setTimeout(checkFullScreen, 600); 
+    setTimeout(checkFullScreen, 600);
   }
 };
 
@@ -1406,7 +1420,6 @@ watch(() => config.settings.language, (newLanguage) => {
 // watch full screen
 watch(() => isFullScreen.value, async (newFullScreen) => {
   if (!config.imageViewer) {
-    (config as any).imageViewer = { isSyncViewport: false, isFullScreen: false };
   }
   config.imageViewer.isFullScreen = newFullScreen;
 
@@ -1444,12 +1457,11 @@ watch(() => isFullScreen.value, async (newFullScreen) => {
         await appWindow.setFullscreen(newFullScreen);
     }
   }
-}); 
+});
 
 watch(() => isSyncViewport.value, (isSync) => {
   if (!isCompareModeSession.value) return;
   if (!config.imageViewer) {
-    (config as any).imageViewer = { isSyncViewport: false, isFullScreen: false };
   }
   config.imageViewer.isSyncViewport = isSync;
 });
@@ -1510,7 +1522,7 @@ watch(() => fileIndex.value, async (newIndex) => {
   if(newIndex === -1) {
     stopSlideShow();
     iconRotate.value = 0; // reset rotation
-  } 
+  }
 });
 
 // Check if current file is a video
@@ -1703,7 +1715,7 @@ function clickPrev(pane: Pane = 'left') {
   if (currentIndex > 0) {
     requestFileAtIndex(currentIndex - 1, pane);
   } else {
-    viewerRef?.showMessage((localeMsg.value as any).tooltip.image_viewer.first_image);
+    viewerRef?.showMessage(localeMsg.value.tooltip.image_viewer.first_image);
   }
 }
 
@@ -1717,11 +1729,11 @@ function clickNext(pane: Pane = 'left') {
     requestFileAtIndex(0, pane);
     return;
   }
-  
+
   if (currentIndex < fileCount.value - 1) {
     requestFileAtIndex(currentIndex + 1, pane);
   } else {
-    viewerRef?.showMessage((localeMsg.value as any).tooltip.image_viewer.last_image);
+    viewerRef?.showMessage(localeMsg.value.tooltip.image_viewer.last_image);
   }
 }
 
@@ -2273,7 +2285,7 @@ async function setActiveDesktopWallpaper(pane: Pane) {
     ? String(file.live_photo_video_path || '')
     : null;
   try {
-    await setDesktopWallpaper(file.file_path, companionPath || null);
+    await setDesktopWallpaper(file.file_path, companionPath || undefined);
     toast.success(t('tooltip.set_desktop_wallpaper.success'));
   } catch (error) {
     toast.error(t('tooltip.set_desktop_wallpaper.failed'));

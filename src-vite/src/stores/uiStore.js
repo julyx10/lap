@@ -12,6 +12,7 @@ export const useUIStore = defineStore('ui', {
     countUpdateRequest: null,
     countUpdateTick: 0,
     mapActive: false,
+    /** @type {{ filePath: string | null, brightness: number, contrast: number, saturation: number, hue: number, blur: number, filter: string | null, resize: { width: number, height: number } | null }} */
     activeAdjustments: {
       filePath: null,
       brightness: 0,
