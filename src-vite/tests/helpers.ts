@@ -10,6 +10,8 @@ const i18n = createI18n({
   messages: { en },
 });
 
+export const testI18n = i18n;
+
 export function mountWithI18n(component: Component, options: MountingOptions<any> = {}) {
   return mount(component, {
     ...options,

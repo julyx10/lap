@@ -15,7 +15,9 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ label: 'main', emit: vi.fn(async () => {}) }),
-  WebviewWindow: class WebviewWindow {},
+  WebviewWindow: class WebviewWindow {
+    static getByLabel = vi.fn(async () => null);
+  },
 }));
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({

@@ -11753,6 +11753,7 @@ defineExpose({
   focusContent: activateContentPane,
   refreshCenteredGridLayout: refreshGridLayoutPreservingScroll,
   selectAll: selectAllInCurrentList,
+  selectNone: selectNoneInCurrentList,
 });
 
 const { baseline: browserFilterBaseline, matched: browserFilterMatched } = useBrowserFilterCounts({
