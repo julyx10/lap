@@ -3,10 +3,10 @@
 Captured after the first Vitest migration:
 
 ```text
-Statements  5.13%  (1,568 / 30,533)
-Branches    4.26%  (1,006 / 23,579)
-Functions   5.65%    (357 / 6,316)
-Lines       5.13%  (1,361 / 26,518)
+Statements  7.75%  (2,369 / 30,533)
+Branches    5.15%  (1,215 / 23,576)
+Functions   7.72%    (488 / 6,316)
+Lines       7.85%  (2,082 / 26,518)
 ```
 
 The low total is expected: large SFCs such as `Content.vue`, `Settings.vue`,

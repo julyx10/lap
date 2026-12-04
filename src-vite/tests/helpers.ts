@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n';
+import en from '@/locales/en.json';
 import { mount, type MountingOptions } from '@vue/test-utils';
 import type { Component } from 'vue';
 
@@ -6,11 +7,7 @@ const i18n = createI18n({
   legacy: false,
   locale: 'en',
   fallbackLocale: 'en',
-  messages: {
-    en: {
-      'menu.tag.clear_search': 'Clear search',
-    },
-  },
+  messages: { en },
 });
 
 export function mountWithI18n(component: Component, options: MountingOptions<any> = {}) {
