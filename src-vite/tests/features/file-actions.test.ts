@@ -1,15 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import {
-  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets,
-  countRawPairTargets, countSingleTargets, dispatchFileAction, getClipboardFilePaths,
-  getMediaKind, isOriginalUnavailableActionError, rawPairCompanionFormat, renameSingleFile,
-  resolveExternalAppTarget, revealFile, shouldConfirmDelete,
+  buildDeleteRetryTargets,
+  buildFileDeleteTargets,
+  copyFilesToClipboard,
+  countDeleteTargets,
+  countRawPairTargets,
+  countSingleTargets,
+  dispatchFileAction,
+  getClipboardFilePaths,
+  getMediaKind,
+  isOriginalUnavailableActionError,
+  rawPairCompanionFormat,
+  renameSingleFile,
+  resolveExternalAppTarget,
+  revealFile,
+  shouldConfirmDelete,
 } from '@/features/file-actions/lib/fileActions';
 import {
-  getAlbumAccessibility, getUnavailableAlbumIds, isFolderUnavailable, isOriginalStorageUnavailable,
-  isOriginalUnavailable, requiresLocalContent, requiresOriginalAction, resetFileAccessibility,
-  setAlbumAccessibility, setFileAccessibility, setFolderAccessibility,
+  getAlbumAccessibility,
+  getUnavailableAlbumIds,
+  isFolderUnavailable,
+  isOriginalStorageUnavailable,
+  isOriginalUnavailable,
+  requiresLocalContent,
+  requiresOriginalAction,
+  resetFileAccessibility,
+  setAlbumAccessibility,
+  setFileAccessibility,
+  setFolderAccessibility,
 } from '@/features/file-actions/lib/availability';
 
 vi.mock('@/shared/api', () => ({
@@ -20,7 +39,11 @@ vi.mock('@/shared/api', () => ({
 }));
 
 const file = (overrides: Record<string, unknown> = {}) => ({
-  id: 1, name: 'photo.jpg', file_path: '/photo.jpg', file_type: 1, ...overrides,
+  id: 1,
+  name: 'photo.jpg',
+  file_path: '/photo.jpg',
+  file_type: 1,
+  ...overrides,
 });
 
 describe('file actions', () => {
@@ -28,8 +51,10 @@ describe('file actions', () => {
   it('dispatches rating/culling/external handlers and handlers map', () => {
     const hooks = {
       run: vi.fn((handler: () => void) => handler()),
-      onRating: vi.fn(), onCulling: vi.fn(),
-      onExternalApp: vi.fn(), onManageExternalApps: vi.fn(),
+      onRating: vi.fn(),
+      onCulling: vi.fn(),
+      onExternalApp: vi.fn(),
+      onManageExternalApps: vi.fn(),
     };
     const handler = vi.fn();
     expect(dispatchFileAction('rating-3', {}, hooks)).toBe(true);
@@ -54,8 +79,8 @@ describe('file actions', () => {
 
   it('resolves external app targets', () => {
     const lookup = {
-      externalAppsFor: (kind: string) => kind === 'image' ? [{ id: 'app', path: '/app' }] : [],
-      defaultExternalApp: (kind: string) => kind === 'image' ? { path: '/default' } : null,
+      externalAppsFor: (kind: string) => (kind === 'image' ? [{ id: 'app', path: '/app' }] : []),
+      defaultExternalApp: (kind: string) => (kind === 'image' ? { path: '/default' } : null),
     };
     expect(resolveExternalAppTarget([], undefined, lookup)).toEqual({ kind: 'empty' });
     expect(resolveExternalAppTarget([file()], undefined, lookup)).toMatchObject({ kind: 'image', appPath: '/default' });
@@ -66,7 +91,10 @@ describe('file actions', () => {
   it('deduplicates clipboard paths and respects limit', () => {
     const pair = { file_path: '/raw.dng', live_photo_video_path: '/video.mov', media_subtype: 'raw_jpeg_pair' };
     expect(getClipboardFilePaths([pair], true)).toEqual({ paths: ['/raw.dng', '/video.mov'], filesOnly: true });
-    expect(getClipboardFilePaths([file(), file({ file_path: '/b.jpg' })], false, 1)).toEqual({ paths: ['/photo.jpg'], filesOnly: false });
+    expect(getClipboardFilePaths([file(), file({ file_path: '/b.jpg' })], false, 1)).toEqual({
+      paths: ['/photo.jpg'],
+      filesOnly: false,
+    });
   });
 
   it('copies files with offline and accessibility handling', async () => {
@@ -80,7 +108,9 @@ describe('file actions', () => {
   it('renames only changed files and reveals valid paths', async () => {
     expect(await renameSingleFile(file(), 'photo', 'jpg')).toMatchObject({ unchanged: true });
     expect(await renameSingleFile(file(), 'renamed', 'jpg')).toMatchObject({
-      fileName: 'renamed.jpg', filePath: '/photo.jpg#1#renamed.jpg', unchanged: false,
+      fileName: 'renamed.jpg',
+      filePath: '/photo.jpg#1#renamed.jpg',
+      unchanged: false,
     });
     expect(revealFile(null)).toBe(false);
     expect(revealFile(file())).toBe(true);
@@ -88,8 +118,11 @@ describe('file actions', () => {
 
   it('builds delete plans and counts paired targets', () => {
     const pair = file({
-      id: 1, name: 'raw.dng', media_subtype: 'raw_jpeg_pair',
-      live_photo_video_id: 2, live_photo_video_path: '/raw.jpg',
+      id: 1,
+      name: 'raw.dng',
+      media_subtype: 'raw_jpeg_pair',
+      live_photo_video_id: 2,
+      live_photo_video_path: '/raw.jpg',
     });
     const single = file({ id: 3, name: 'single.jpg', file_path: '/single.jpg' });
     const targets = buildFileDeleteTargets([pair, single], true);
@@ -116,7 +149,10 @@ describe('file actions', () => {
 });
 
 describe('availability', () => {
-  beforeEach(() => { setActivePinia(createPinia()); resetFileAccessibility(); });
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    resetFileAccessibility();
+  });
 
   it('tracks file/folder/album availability', () => {
     setAlbumAccessibility(1, false);

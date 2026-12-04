@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { filterOptions, highlightSegments, normalizeQuery, optionLeafLabel } from '@/shared/lib/searchableOptions';
 import {
-  initialActiveIndex, isOptionSelected, moveActiveIndex, resolveActiveOption,
-  resolveDisplayLabel, resolveSelectedOption,
+  initialActiveIndex,
+  isOptionSelected,
+  moveActiveIndex,
+  resolveActiveOption,
+  resolveDisplayLabel,
+  resolveSelectedOption,
 } from '@/shared/lib/searchableSelectState';
 
 const options = [
@@ -22,8 +26,8 @@ describe('searchable options', () => {
 
   it('normalizes and ranks matches', () => {
     expect(normalizeQuery('  CAKE  ')).toBe('cake');
-    expect(filterOptions(options, 'cake').map(o => o.value)).toEqual([1, 2]);
-    expect(filterOptions(options, 'eos').map(o => o.value)).toEqual([4]);
+    expect(filterOptions(options, 'cake').map((o) => o.value)).toEqual([1, 2]);
+    expect(filterOptions(options, 'eos').map((o) => o.value)).toEqual([4]);
     expect(filterOptions(options, '').length).toBe(4);
     expect(filterOptions(options, 'cake', 1)).toHaveLength(1);
   });

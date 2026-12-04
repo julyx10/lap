@@ -10,32 +10,68 @@ import { SIDEBAR } from '@/shared/lib/constants';
 type QueryCall = { name: string; args: unknown[] };
 const { queryCalls } = vi.hoisted(() => ({ queryCalls: [] as QueryCall[] }));
 const queryNames = [
-  'getCollectionCountAndSum', 'getCollectionFiles', 'getCollectionGroupFileIds',
-  'getCollectionGroupedQueryRows', 'getCollectionQueryFileIds', 'getGroupedFilePosition',
-  'getGroupedQueryRows', 'getGroupFileIds', 'getQueryCountAndSum', 'getQueryFileIds',
-  'getQueryFilePosition', 'getQueryFiles', 'getQueryTimeLine', 'getSmartGroupedQueryRows',
-  'getSmartGroupFileIds', 'getSmartQueryCountAndSum', 'getSmartQueryFileIds',
-  'getSmartQueryFilePosition', 'getSmartQueryFiles', 'getSmartQueryTimeLine',
+  'getCollectionCountAndSum',
+  'getCollectionFiles',
+  'getCollectionGroupFileIds',
+  'getCollectionGroupedQueryRows',
+  'getCollectionQueryFileIds',
+  'getGroupedFilePosition',
+  'getGroupedQueryRows',
+  'getGroupFileIds',
+  'getQueryCountAndSum',
+  'getQueryFileIds',
+  'getQueryFilePosition',
+  'getQueryFiles',
+  'getQueryTimeLine',
+  'getSmartGroupedQueryRows',
+  'getSmartGroupFileIds',
+  'getSmartQueryCountAndSum',
+  'getSmartQueryFileIds',
+  'getSmartQueryFilePosition',
+  'getSmartQueryFiles',
+  'getSmartQueryTimeLine',
 ];
 vi.mock('@/shared/api', () => {
-  const capture = (name: string) => (...args: unknown[]) => {
-    queryCalls.push({ name, args });
-    return Promise.resolve([]);
-  };
-  return Object.fromEntries([
-    'getCollectionCountAndSum', 'getCollectionFiles', 'getCollectionGroupFileIds',
-    'getCollectionGroupedQueryRows', 'getCollectionQueryFileIds', 'getGroupedFilePosition',
-    'getGroupedQueryRows', 'getGroupFileIds', 'getQueryCountAndSum', 'getQueryFileIds',
-    'getQueryFilePosition', 'getQueryFiles', 'getQueryTimeLine', 'getSmartGroupedQueryRows',
-    'getSmartGroupFileIds', 'getSmartQueryCountAndSum', 'getSmartQueryFileIds',
-    'getSmartQueryFilePosition', 'getSmartQueryFiles', 'getSmartQueryTimeLine',
-  ].map(name => [name, capture(name)]));
+  const capture =
+    (name: string) =>
+    (...args: unknown[]) => {
+      queryCalls.push({ name, args });
+      return Promise.resolve([]);
+    };
+  return Object.fromEntries(
+    [
+      'getCollectionCountAndSum',
+      'getCollectionFiles',
+      'getCollectionGroupFileIds',
+      'getCollectionGroupedQueryRows',
+      'getCollectionQueryFileIds',
+      'getGroupedFilePosition',
+      'getGroupedQueryRows',
+      'getGroupFileIds',
+      'getQueryCountAndSum',
+      'getQueryFileIds',
+      'getQueryFilePosition',
+      'getQueryFiles',
+      'getQueryTimeLine',
+      'getSmartGroupedQueryRows',
+      'getSmartGroupFileIds',
+      'getSmartQueryCountAndSum',
+      'getSmartQueryFileIds',
+      'getSmartQueryFilePosition',
+      'getSmartQueryFiles',
+      'getSmartQueryTimeLine',
+    ].map((name) => [name, capture(name)]),
+  );
 });
 
 describe('browser filters', () => {
   beforeEach(() => {
     Object.assign(browserFilters, {
-      favorite: -1, rating: -1, culling: -1, tags: -1, ratingOp: 'gte',
+      favorite: -1,
+      rating: -1,
+      culling: -1,
+      tags: -1,
+      ratingOp: 'gte',
     });
   });
 
@@ -74,7 +110,13 @@ describe('content queries', () => {
     const queries = useContentQueries(() => false);
     await queries.getQueryFiles({ searchFolder: '/a' }, 0, 0);
     expect(queryCalls[0]).toMatchObject({ name: 'getQueryFiles' });
-    expect((queryCalls[0].args[0] as ContentQueryParams).browserFilters).toEqual({ favorite: 1, rating: -1, culling: -1, tags: -1, ratingOp: 'gte' });
+    expect((queryCalls[0].args[0] as ContentQueryParams).browserFilters).toEqual({
+      favorite: 1,
+      rating: -1,
+      culling: -1,
+      tags: -1,
+      ratingOp: 'gte',
+    });
   });
 
   it('suppresses filters for smart albums', async () => {
@@ -108,19 +150,35 @@ describe('browser filter counts', () => {
   afterEach(() => scope.stop());
   function fixture(open = true) {
     scope = effectScope();
-    const state = reactive({ source: 'query', libraryId: 'one', collectionId: null as number | null,
-      params: { searchFolder: '/photos', searchFileType: 2 } });
+    const state = reactive({
+      source: 'query',
+      libraryId: 'one',
+      collectionId: null as number | null,
+      params: { searchFolder: '/photos', searchFileType: 2 },
+    });
     const filters = reactive({ favorite: 1, rating: -1, culling: -1, tags: -1, ratingOp: 'gte' });
     const search = reactive({ matched: 3, baseline: 10 as number | null });
     const count = vi.fn(async (_context: unknown, _params: ContentQueryParams): Promise<number[]> => [4, 100]);
-    const opened = ref(open), loading = ref(false);
+    const opened = ref(open),
+      loading = ref(false);
     const context = vi.fn(() => ({ ...state }));
-    const result = scope.run(() => useBrowserFilterCounts({
-      open: opened, loading, filters, context, searchCounts: () => ({ ...search }), count,
-    }))!;
+    const result = scope.run(() =>
+      useBrowserFilterCounts({
+        open: opened,
+        loading,
+        filters,
+        context,
+        searchCounts: () => ({ ...search }),
+        count,
+      }),
+    )!;
     return { state, filters, search, count, opened, loading, context, ...result };
   }
-  const settle = async () => { await nextTick(); await Promise.resolve(); await nextTick(); };
+  const settle = async () => {
+    await nextTick();
+    await Promise.resolve();
+    await nextTick();
+  };
 
   it('does not read query context or count while closed; opening issues one pair', async () => {
     const f = fixture(false);
@@ -132,8 +190,16 @@ describe('browser filter counts', () => {
     f.opened.value = true;
     await settle();
     expect(f.count).toHaveBeenCalledTimes(2);
-    expect(f.count.mock.calls[0][1]).toMatchObject({searchFolder:'/other', searchFileType:2, browserFilters:{rating:5}});
-    expect(f.count.mock.calls[1][1]).toMatchObject({searchFolder:'/other', searchFileType:0, browserFilters:{rating:-1}});
+    expect(f.count.mock.calls[0][1]).toMatchObject({
+      searchFolder: '/other',
+      searchFileType: 2,
+      browserFilters: { rating: 5 },
+    });
+    expect(f.count.mock.calls[1][1]).toMatchObject({
+      searchFolder: '/other',
+      searchFileType: 0,
+      browserFilters: { rating: -1 },
+    });
   });
 
   it('ignores result-count updates for normal queries and deduplicates equal query snapshots', async () => {
@@ -165,28 +231,32 @@ describe('browser filter counts', () => {
   it('invalidates pending results on close, library switch and disposal', async () => {
     const f = fixture(false);
     const pending: ((value: number[]) => void)[] = [];
-    f.count.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
+    f.count.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
     f.opened.value = true;
     await nextTick();
     f.state.libraryId = 'two';
     await nextTick();
-    pending[0]([99]); pending[1]([100]);
+    pending[0]([99]);
+    pending[1]([100]);
     await settle();
     expect(f.matched.value).toBeNull();
-    pending[2]([2]); pending[3]([5]);
+    pending[2]([2]);
+    pending[3]([5]);
     await settle();
     expect(f.matched.value).toBe(2);
     f.filters.rating = 4;
     await nextTick();
     f.opened.value = false;
     await nextTick();
-    pending[4]([88]); pending[5]([99]);
+    pending[4]([88]);
+    pending[5]([99]);
     await settle();
     expect(f.matched.value).toBeNull();
     f.opened.value = true;
     await nextTick();
     scope.stop();
-    pending[6]([66]); pending[7]([77]);
+    pending[6]([66]);
+    pending[7]([77]);
     await settle();
     expect(f.matched.value).toBeNull();
   });

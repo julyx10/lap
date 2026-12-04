@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  allFileInfoFields, cameraSettingsFieldApplies, cameraSettingsSelectionKey,
-  defaultFileInfoFields, getVisibleEditableMetadataFields, normalizeFileInfoFields,
+  allFileInfoFields,
+  cameraSettingsFieldApplies,
+  cameraSettingsSelectionKey,
+  defaultFileInfoFields,
+  getVisibleEditableMetadataFields,
+  normalizeFileInfoFields,
 } from '@/shared/lib/fileInfoFields';
 
 describe('file info fields', () => {
   it('normalizes unknown values against the canonical order', () => {
     expect(normalizeFileInfoFields(null)).toEqual(defaultFileInfoFields);
-    expect(normalizeFileInfoFields(['location.map', 'file.name', 'unknown'])).toEqual([
-      'file.name', 'location.map',
-    ]);
+    expect(normalizeFileInfoFields(['location.map', 'file.name', 'unknown'])).toEqual(['file.name', 'location.map']);
     expect(normalizeFileInfoFields([])).toEqual([]);
   });
 

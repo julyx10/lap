@@ -158,7 +158,7 @@ function showPlaybackFeedback() {
 const isFit = ref(false);
 const scale = ref(1);
 const viewportOffset = ref({ x: 0, y: 0 });
-const rotate = ref(0);
+const displayRotate = ref(0);
 const noTransition = ref(false);
 const activeVideo = ref(0);
 const playerInstanceId = globalThis.crypto?.randomUUID?.()
@@ -325,14 +325,14 @@ const updateTransform = (options: boolean | { resetRotation?: boolean, recalcSca
   if (noTransition.value) video.classList.add('no-transition');
   else video.classList.remove('no-transition');
 
-  if (resetRotation) rotate.value = props.rotate;
+  if (resetRotation) displayRotate.value = props.rotate;
 
   const videoWidth = player?.videoWidth();
   const videoHeight = player?.videoHeight();
   const transformContainer = getTransformContainer(player);
   const containerWidth = transformContainer?.clientWidth;
   const containerHeight = transformContainer?.clientHeight;
-  const isRotated = rotate.value % 180 !== 0;
+  const isRotated = displayRotate.value % 180 !== 0;
 
   // IMPORTANT: Set dimensions to natural size to prevent clipping inside the tag
   if (videoWidth && videoHeight) {
@@ -377,7 +377,7 @@ const updateTransform = (options: boolean | { resetRotation?: boolean, recalcSca
     };
   }
 
-  video.style.transform = `translate(calc(-50% + ${viewportOffset.value.x}px), calc(-50% + ${viewportOffset.value.y}px)) rotate(${rotate.value}deg) scale(${scale.value})`;
+  video.style.transform = `translate(calc(-50% + ${viewportOffset.value.x}px), calc(-50% + ${viewportOffset.value.y}px)) rotate(${displayRotate.value}deg) scale(${scale.value})`;
 
   emit('scale', { scale: scale.value, displayScale: scale.value, minScale: 0.1, maxScale: 8 });
   emit('viewport-change', { scale: scale.value, isZoomFit: isFit.value, fileType: 2 });
@@ -607,7 +607,7 @@ const loadVideo = async (filePath: string) => {
 
     noTransition.value = true;
     isFit.value = props.isZoomFit;
-    rotate.value = props.rotate;
+    displayRotate.value = props.rotate;
     viewportOffset.value = { x: 0, y: 0 };
     if (!applyViewportState(props.viewportState)) {
       updateTransform({ resetRotation: true, recalcScale: true });
@@ -1002,7 +1002,7 @@ watch(() => [props.filePath, props.originalUnavailable], ([newPath]) => {
 });
 
 watch(() => props.rotate, (val) => {
-  rotate.value = val;
+  displayRotate.value = val;
   updateTransform();
 });
 
@@ -1074,7 +1074,7 @@ const zoomActual = () => {
   zoomAtPosition(0, 0, 1);
 };
 const rotateView = (delta = 90) => {
-  rotate.value += delta;
+  displayRotate.value += delta;
   updateTransform();
 };
 const togglePlay = () => {
@@ -1123,7 +1123,7 @@ function applyViewportState(
 
   scale.value = Math.max(0.1, Math.min(8, nextScale * sourceScale));
   // A source pane's Fit scale may not fit this video's dimensions.
-  const isRotatedForFit = rotate.value % 180 !== 0;
+  const isRotatedForFit = displayRotate.value % 180 !== 0;
   const fitWidth = isRotatedForFit ? videoHeight : videoWidth;
   const fitHeight = isRotatedForFit ? videoWidth : videoHeight;
   const fitScale = fitWidth && fitHeight && containerWidth && containerHeight
@@ -1133,7 +1133,7 @@ function applyViewportState(
     && Math.abs(scale.value - fitScale) <= fitScale * 0.001;
 
   if (hasPosition && videoWidth && videoHeight && containerWidth && containerHeight) {
-    const isRotated = rotate.value % 180 !== 0;
+    const isRotated = displayRotate.value % 180 !== 0;
     const width = (isRotated ? videoHeight : videoWidth) * scale.value;
     const height = (isRotated ? videoWidth : videoHeight) * scale.value;
     const normX = Math.min(Math.max(Number(viewport.normX ?? 0.5), 0), 1);

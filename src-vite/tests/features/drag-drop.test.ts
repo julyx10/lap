@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  fileUrlToPath, getDroppedDirectoryNames, getExternalDropKind, getExternalDropPaths,
-  getExternalDropUris, getExternalFileDropPaths, getExternalHttpDropUrls, hasExternalDropIntent,
+  fileUrlToPath,
+  getDroppedDirectoryNames,
+  getExternalDropKind,
+  getExternalDropPaths,
+  getExternalDropUris,
+  getExternalFileDropPaths,
+  getExternalHttpDropUrls,
+  hasExternalDropIntent,
 } from '@/shared/platform/externalDrop';
 import { isReturningNativeFileDrag, isWindowDragEdge, MAX_NATIVE_DRAG_FILES } from '@/shared/platform/nativeDrag';
 
@@ -44,9 +50,11 @@ describe('external drop parsing', () => {
     expect(getExternalDropKind(dataTransfer({}, [], [{ webkitGetAsEntry: () => fileEntry }]))).toBe('files');
     expect(getExternalDropKind(dataTransfer({}, [], [{ webkitGetAsEntry: () => dirEntry }]))).toBe('folders');
     expect(getDroppedDirectoryNames(dataTransfer({}, [], [{ webkitGetAsEntry: () => dirEntry }]))).toEqual(['folder']);
-    expect(getExternalDropKind(dataTransfer({}, [], [
-      { webkitGetAsEntry: () => fileEntry }, { webkitGetAsEntry: () => dirEntry },
-    ]))).toBe('mixed');
+    expect(
+      getExternalDropKind(
+        dataTransfer({}, [], [{ webkitGetAsEntry: () => fileEntry }, { webkitGetAsEntry: () => dirEntry }]),
+      ),
+    ).toBe('mixed');
     expect(getExternalDropKind(dataTransfer({}, [], [{ kind: 'file', type: '' }]))).toBe('unknown');
   });
 });

@@ -15,7 +15,7 @@ describe('montage layout', () => {
     expect(computeMontageLayout(photos, 0, 'grid', style, 1)).toEqual([]);
   });
 
-  it.each(['card', 'grid', 'mosaic', 'masonry', 'pile'] as const)('keeps %s items inside the page', mode => {
+  it.each(['card', 'grid', 'mosaic', 'masonry', 'pile'] as const)('keeps %s items inside the page', (mode) => {
     const items = computeMontageLayout(photos, 1.5, mode, style, 42);
     expect(items).toHaveLength(photos.length);
     for (const item of items) {

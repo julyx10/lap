@@ -7,15 +7,33 @@ function setup(field: 'rating' | 'culling_flag' | 'is_favorite' = 'rating') {
   const commits: Array<[number, number, boolean]> = [];
   const errors: Array<[number, number | null]> = [];
   const resolvers: Array<(value: number | null) => void> = [];
-  const persist = vi.fn(() => new Promise<number | null>(resolve => { resolvers.push(resolve); }));
-  const enqueue = (value: number) => tracker.enqueueMetadataUpdate({
-    fileId: 1, value, knownConfirmed: 3, pane: 'left', advance: true,
-    applyOptimistic: (id, next) => applied.push([id, next]),
+  const persist = vi.fn(
+    () =>
+      new Promise<number | null>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  const enqueue = (value: number) =>
+    tracker.enqueueMetadataUpdate({
+      fileId: 1,
+      value,
+      knownConfirmed: 3,
+      pane: 'left',
+      advance: true,
+      applyOptimistic: (id, next) => applied.push([id, next]),
+      persist,
+      onCommit: (id, next, settled) => commits.push([id, next, settled]),
+      onError: (id, confirmed) => errors.push([id, confirmed]),
+    });
+  return {
+    tracker,
+    applied,
+    commits,
+    errors,
     persist,
-    onCommit: (id, next, settled) => commits.push([id, next, settled]),
-    onError: (id, confirmed) => errors.push([id, confirmed]),
-  });
-  return { tracker, applied, commits, errors, persist, enqueue, resolve: (value: number | null) => resolvers.shift()?.(value) };
+    enqueue,
+    resolve: (value: number | null) => resolvers.shift()?.(value),
+  };
 }
 
 describe('metadata sync tracker', () => {
@@ -55,8 +73,14 @@ describe('metadata sync tracker', () => {
     await vi.waitFor(() => expect(fixture.persist).toHaveBeenCalledTimes(2));
     fixture.resolve(5);
     await Promise.all([first, second]);
-    expect(fixture.applied).toEqual([[1, 4], [1, 5]]);
-    expect(fixture.commits).toEqual([[1, 4, false], [1, 5, true]]);
+    expect(fixture.applied).toEqual([
+      [1, 4],
+      [1, 5],
+    ]);
+    expect(fixture.commits).toEqual([
+      [1, 4, false],
+      [1, 5, true],
+    ]);
   });
 
   it('applies pending metadata to loaded file info', () => {

@@ -22,30 +22,41 @@ describe('tag tree', () => {
   });
 
   it('builds rows with depth, distinct paths and collapse boundaries', () => {
-    expect(tagRows(tags).map(t => [t.id, t.depth])).toEqual([
-      [4, 0], [5, 1], [1, 0], [2, 1], [3, 2],
+    expect(tagRows(tags).map((t) => [t.id, t.depth])).toEqual([
+      [4, 0],
+      [5, 1],
+      [1, 0],
+      [2, 1],
+      [3, 2],
     ]);
-    expect(tagRows(tags, '', [1]).map(t => t.id)).toEqual([4, 5, 1]);
+    expect(tagRows(tags, '', [1]).map((t) => t.id)).toEqual([4, 5, 1]);
     expect(ancestorIds(tags, 3)).toEqual([2, 1]);
     expect([...subtreeIds(tags, 1)].sort((a, b) => a - b)).toEqual([1, 2, 3]);
   });
 
   it('filters by leaf/path while keeping ancestors', () => {
-    expect(tagRows(tags, 'paris', [1, 4]).map(t => t.id)).toEqual([4, 5, 1, 2, 3]);
-    expect(tagRows(tags, 'france', [1]).map(t => t.id)).toEqual([1, 2, 3]);
+    expect(tagRows(tags, 'paris', [1, 4]).map((t) => t.id)).toEqual([4, 5, 1, 2, 3]);
+    expect(tagRows(tags, 'france', [1]).map((t) => t.id)).toEqual([1, 2, 3]);
     expect(tagRows(tags, 'missing')).toEqual([]);
-    expect(tagRows(tags, '', [], 3).filter(t => t.depth === 0).map(t => t.id)).toEqual([1, 4]);
+    expect(
+      tagRows(tags, '', [], 3)
+        .filter((t) => t.depth === 0)
+        .map((t) => t.id),
+    ).toEqual([1, 4]);
   });
 
   it('keeps drafts last among siblings', () => {
     const draft = { id: -1, name: 'A draft', path: 'A draft', parent_id: 1, count: 0 };
     const rows = tagRows([...tags, draft], '', [], 1, -1);
-    expect(rows.filter(t => t.parent_id === 1).at(-1)?.id).toBe(-1);
+    expect(rows.filter((t) => t.parent_id === 1).at(-1)?.id).toBe(-1);
   });
 
   it('handles deep trees iteratively', () => {
     const deep = Array.from({ length: 2000 }, (_, index) => ({
-      id: index + 1, parent_id: index || null, name: `node-${index}`, path: `node-${index}`,
+      id: index + 1,
+      parent_id: index || null,
+      name: `node-${index}`,
+      path: `node-${index}`,
     }));
     const rows = tagRows(deep);
     expect(rows).toHaveLength(2000);

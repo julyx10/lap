@@ -18,7 +18,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/**/*.{ts,vue}'],
+      include: ['src/**/*.{ts,vue,js}'],
       exclude: ['src/**/*.d.ts', 'src/locales/**', 'src/assets/icons/**'],
     },
   },

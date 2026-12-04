@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { getAlbumQueueIndex, getAlbumScanIcon, getAlbumScanState, shouldAnimateAlbumScanIcon } from '@/features/albums/lib/scanStatus';
+import {
+  getAlbumQueueIndex,
+  getAlbumScanIcon,
+  getAlbumScanState,
+  shouldAnimateAlbumScanIcon,
+} from '@/features/albums/lib/scanStatus';
 import { normalizeStatusBarFields } from '@/shared/lib/statusBarFields';
 import { cardItemMetrics, thumbnailSpacing } from '@/shared/lib/thumbnailSpacing';
 import {
-  gridSizeFromPosition, gridSizePositionFromGridSize, normalizeGridSizePosition,
-  normalizeThumbnailSize, thumbnailProfile,
+  gridSizeFromPosition,
+  gridSizePositionFromGridSize,
+  normalizeGridSizePosition,
+  normalizeThumbnailSize,
+  thumbnailProfile,
 } from '@/shared/lib/thumbnailProfiles';
 import { shuffled } from '@/features/montage/lib/montageLayout';
 import { getMatchingPaneFileInfo } from '@/features/file-info/lib/metadataSync';
@@ -34,11 +42,13 @@ describe('album scan status', () => {
 describe('status bar fields', () => {
   it('applies defaults and preserves known order', () => {
     const fields = normalizeStatusBarFields(null);
-    expect(fields.find(field => field.key === 'name')?.visible).toBe(true);
-    expect(fields.find(field => field.key === 'folder')?.visible).toBe(true);
-    expect(fields.find(field => field.key === 'dimension')?.visible).toBe(true);
-    expect(fields.find(field => field.key === 'camera')?.visible).toBe(false);
-    expect(normalizeStatusBarFields([{ key: 'camera', visible: true }]).find(field => field.key === 'camera')?.visible).toBe(true);
+    expect(fields.find((field) => field.key === 'name')?.visible).toBe(true);
+    expect(fields.find((field) => field.key === 'folder')?.visible).toBe(true);
+    expect(fields.find((field) => field.key === 'dimension')?.visible).toBe(true);
+    expect(fields.find((field) => field.key === 'camera')?.visible).toBe(false);
+    expect(
+      normalizeStatusBarFields([{ key: 'camera', visible: true }]).find((field) => field.key === 'camera')?.visible,
+    ).toBe(true);
   });
 
   it('migrates legacy color fields and drops unknown keys', () => {
@@ -47,8 +57,8 @@ describe('status bar fields', () => {
       { key: 'colorSpace', visible: true },
       { key: 'unknown', visible: true },
     ]);
-    expect(fields.find(field => field.key === 'colorInfo')?.visible).toBe(true);
-    expect(fields.some(field => field.key === 'unknown')).toBe(false);
+    expect(fields.find((field) => field.key === 'colorInfo')?.visible).toBe(true);
+    expect(fields.some((field) => field.key === 'unknown')).toBe(false);
   });
 });
 

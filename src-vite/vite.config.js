@@ -1,9 +1,10 @@
-import { defineConfig } from 'vite'
-import vueDevTools from 'vite-plugin-vue-devtools'
-import vue from '@vitejs/plugin-vue'
-import tailwindcss from "@tailwindcss/vite";
-import svgLoader from 'vite-svg-loader'
-import path from 'path'
+import { defineConfig } from 'vite';
+import vueDevTools from 'vite-plugin-vue-devtools';
+import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
+import svgLoader from 'vite-svg-loader';
+import path from 'path';
+import { fileURLToPath } from 'node:url';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -17,19 +18,19 @@ export default defineConfig(({ mode }) => ({
     }),
     mode === 'development' && vueDevTools(),
     tailwindcss(),
-    svgLoader()
+    svgLoader(),
   ],
   server: {
-    port: 3580
+    port: 3580,
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(path.dirname(fileURLToPath(import.meta.url)), './src'),
     },
   },
   build: {
     outDir: './dist',
     emptyOutDir: true,
     sourcemap: false,
-  }
+  },
 }));

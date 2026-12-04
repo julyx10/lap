@@ -571,6 +571,7 @@ import ContentTitle from '@/features/content/ContentTitle.vue';
 import ContentToolbar from '@/features/content/ContentToolbar.vue';
 import { useBrowserFilterCounts } from '@/features/content/useBrowserFilterCounts';
 import { useContentQueries, type ContentQueryParams } from '@/features/content/useContentQueries';
+import { getKeyboardTargetIndex, getSelectionRange } from '@/features/content/lib/contentSelection';
 import ContentNavButton from '@/features/content/ContentNavButton.vue';
 import { thumbnailSpacing, cardItemMetrics } from '@/shared/lib/thumbnailSpacing';
 import { browserFilters, passesBrowserFilters } from '@/features/content/lib/browserFilters';
@@ -4219,8 +4220,9 @@ async function hydrateSelectionRange(startIndex: number, endIndex: number) {
 }
 
 async function selectRangeFromSingleSelection(anchorIndex: number, targetIndex: number) {
-  const start = Math.min(anchorIndex, targetIndex);
-  const end = Math.max(anchorIndex, targetIndex);
+  const range = getSelectionRange(anchorIndex, targetIndex);
+  if (!range) return;
+  const { start, end } = range;
   if (!await hydrateSelectionRange(start, end)) {
     toast.error(t('info_panel.selection_load_failed'));
     return;
@@ -4251,8 +4253,9 @@ async function handleItemSelectToggled(index: number, shiftKey: boolean = false)
 
   if (shiftKey && lastSelectedIndex.value !== -1 && lastSelectedIndex.value !== index) {
     // Range selection: select all items between lastSelectedIndex and index
-    const start = Math.min(lastSelectedIndex.value, index);
-    const end = Math.max(lastSelectedIndex.value, index);
+    const range = getSelectionRange(lastSelectedIndex.value, index);
+    if (!range) return;
+    const { start, end } = range;
 
     // Set all items in range to the same selection state as the target item
     const targetState = !targetItem.isSelected;
@@ -4283,13 +4286,16 @@ function toggleKeyboardSelection(direction: 'prev' | 'next' | 'up' | 'down') {
 
   const currentIndex = selectedItemIndex.value;
   const vertical = direction === 'up' || direction === 'down';
-  const nextIndex = vertical
-    ? usesGeometryNavigation.value
+  const nextIndex = getKeyboardTargetIndex({
+    currentIndex,
+    direction,
+    itemCount: fileList.value.length,
+    columnCount: gridViewRef.value?.getColumnCount() || 1,
+    geometryIndex: vertical && usesGeometryNavigation.value
       ? gridViewRef.value?.getNextItemIndex(currentIndex, direction) ?? -1
-      : Math.max(0, Math.min(fileList.value.length - 1,
-        currentIndex + (direction === 'down' ? 1 : -1) * (gridViewRef.value?.getColumnCount() || 1)))
-    : direction === 'next' ? currentIndex + 1 : currentIndex - 1;
-  if (currentIndex < 0 || nextIndex < 0 || nextIndex >= fileList.value.length || nextIndex === currentIndex) return false;
+      : undefined,
+  });
+  if (nextIndex < 0 || nextIndex === currentIndex) return false;
   const requestId = currentContentRequestId;
 
   checkUnsavedChanges(() => {

@@ -16,8 +16,8 @@ const theme: CustomTheme = {
 
 describe('custom themes', () => {
   it('lists both builtin appearances', () => {
-    expect(BUILTIN_THEMES.some(theme => theme.appearance === 'light')).toBe(true);
-    expect(BUILTIN_THEMES.some(theme => theme.appearance === 'dark')).toBe(true);
+    expect(BUILTIN_THEMES.some((theme) => theme.appearance === 'light')).toBe(true);
+    expect(BUILTIN_THEMES.some((theme) => theme.appearance === 'dark')).toBe(true);
   });
 
   it('serializes only allowed tokens', () => {

@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
-import { clearFolderFileCounts, getCountedFolderPaths, getFolderFileCount, setFolderFileCount } from '@/composables/useAlbumSelection';
+import {
+  clearFolderFileCounts,
+  getCountedFolderPaths,
+  getFolderFileCount,
+  setFolderFileCount,
+} from '@/composables/useAlbumSelection';
 
 const getAlbum = vi.fn();
 vi.mock('@/shared/api', () => ({ getAlbum: (...args: any[]) => getAlbum(...args) }));

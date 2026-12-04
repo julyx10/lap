@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildCountryChildren } from '@/features/map/locationTree';
-import { buildPhotoClusterIndex, clusterPhotoPoints, createPhotoClusterCache, photoClusterInView, projectPhotoPoint } from '@/features/map/mapClusters';
+import {
+  buildPhotoClusterIndex,
+  clusterPhotoPoints,
+  createPhotoClusterCache,
+  photoClusterInView,
+  projectPhotoPoint,
+} from '@/features/map/mapClusters';
 
 describe('location tree', () => {
   const regions = [
@@ -9,10 +15,10 @@ describe('location tree', () => {
   ];
 
   it('merges regions and direct places with stable sorting', () => {
-    expect(buildCountryChildren(regions, 0, 'en').map(c => c.name)).toEqual(['Bavaria', 'Berlin', 'Munich']);
-    expect(buildCountryChildren(regions, 1, 'en').map(c => c.name)).toEqual(['Munich', 'Berlin', 'Bavaria']);
-    expect(buildCountryChildren(regions, 2, 'en').map(c => c.name)).toEqual(['Berlin', 'Bavaria', 'Munich']);
-    expect(buildCountryChildren(regions, 3, 'en').map(c => c.name)).toEqual(['Munich', 'Bavaria', 'Berlin']);
+    expect(buildCountryChildren(regions, 0, 'en').map((c) => c.name)).toEqual(['Bavaria', 'Berlin', 'Munich']);
+    expect(buildCountryChildren(regions, 1, 'en').map((c) => c.name)).toEqual(['Munich', 'Berlin', 'Bavaria']);
+    expect(buildCountryChildren(regions, 2, 'en').map((c) => c.name)).toEqual(['Berlin', 'Bavaria', 'Munich']);
+    expect(buildCountryChildren(regions, 3, 'en').map((c) => c.name)).toEqual(['Munich', 'Bavaria', 'Berlin']);
   });
 });
 

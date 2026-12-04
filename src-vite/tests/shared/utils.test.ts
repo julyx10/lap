@@ -1,17 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildFolderBreadcrumbs, combineFileName, extractFileName, formatCameraInfo,
-  formatCaptureSettingValue, formatDimensionText, formatDuration, formatFileSize,
-  formatFolderBreadcrumb, formatGpsCoordinates, formatVideoDurationBadge,
-  getFolderName, getFolderPath, getFullPath, getMediaItemSize, getRelativePath,
-  getSelectOptions, isValidFileName, normalizePathForCompare, separator,
-  shortenFilename, isWithinRootPath,
+  buildFolderBreadcrumbs,
+  combineFileName,
+  extractFileName,
+  formatCameraInfo,
+  formatCaptureSettingValue,
+  formatDimensionText,
+  formatDuration,
+  formatFileSize,
+  formatFolderBreadcrumb,
+  formatGpsCoordinates,
+  formatVideoDurationBadge,
+  getFolderName,
+  getFolderPath,
+  getFullPath,
+  getMediaItemSize,
+  getRelativePath,
+  getSelectOptions,
+  isValidFileName,
+  normalizePathForCompare,
+  separator,
+  shortenFilename,
+  isWithinRootPath,
 } from '@/shared/lib/utils';
 
 describe('shared utils', () => {
   it('maps option labels to numeric values', () => {
     expect(getSelectOptions(['Name', 'Date'])).toEqual([
-      { label: 'Name', value: 0 }, { label: 'Date', value: 1 },
+      { label: 'Name', value: 0 },
+      { label: 'Date', value: 1 },
     ]);
   });
   it('formats media and file size', () => {
@@ -58,7 +75,8 @@ describe('shared utils', () => {
     expect(isWithinRootPath(path, root)).toBe(true);
     expect(isWithinRootPath(root, path)).toBe(false);
     expect(buildFolderBreadcrumbs(path, root, 'Album')).toEqual([
-      { label: 'Album', path: root }, { label: 'day1', path },
+      { label: 'Album', path: root },
+      { label: 'day1', path },
     ]);
     expect(formatFolderBreadcrumb(path, root, 'Album')).toBe('Album > day1');
   });
