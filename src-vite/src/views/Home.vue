@@ -16,14 +16,17 @@
     <!-- Main Content -->
     <div class="flex-1 flex overflow-hidden">
 
+      <div v-if="!uiStore.isFullScreen" class="relative z-10 flex shrink-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
+        :class="{ 'overflow-hidden': !sidebarVisualVisible }" :inert="!showPanel"
+        :style="{ width: sidebarLayoutVisible ? `calc(${leftPanelLayoutExpanded ? leftPanelWidth : '4rem'} + 0.25rem)` : '0px', transform: sidebarVisualVisible ? 'translateX(0)' : 'translateX(calc(-100% - 0.25rem))' }">
       <!-- left pane -->
       <div
-        v-if="!uiStore.isFullScreen"
+        v-if="!uiStore.isFullScreen && sidebarMounted"
         ref="leftPanelRootRef"
         tabindex="-1"
         :class="[
           'relative flex my-1 ml-1 z-10 select-none outline-none',
-          !leftPanelLayoutExpanded && isMac ? 'mt-12 mb-8': '',
+          !sidebarFullHeight && isMac ? 'mt-12 mb-8': '',
         ]"
         :style="{ width: leftPanelLayoutExpanded ? leftPanelWidth : '4rem' }"
         data-tauri-drag-region
@@ -37,7 +40,8 @@
 
           <!-- side bar -->
           <div 
-            class="fixed top-14 min-w-16 bottom-10 z-10 flex flex-col items-center space-y-1" 
+            class="fixed min-w-16 bottom-10 z-10 flex flex-col items-center space-y-1"
+            :style="{ top: showDesktopTitleBar ? '1rem' : '3.5rem' }"
             data-tauri-drag-region
           >
             <div v-for="item in visibleButtons" :key="item.index">
@@ -67,10 +71,17 @@
             />
           </div>
 
+          <!-- Clip the moving pane at the icon rail; keep the rail stationary. -->
+          <div class="absolute inset-y-0 left-16 overflow-hidden"
+            :class="{ 'pointer-events-none': !leftPanelVisualExpanded }"
+            :style="{ width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - 4rem)` }"
+            :inert="!showLeftPane">
+          <div class="absolute inset-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
+            :class="leftPanelVisualExpanded ? 'translate-x-0' : '-translate-x-full'">
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 left-17 right-0 z-10 h-10 flex items-center"
+            class="absolute top-0 left-1 right-0 z-10 h-10 mr-1 flex items-center"
             data-tauri-drag-region
           >
             <ContextMenu :menuItems="getLibraryMenuItems">
@@ -87,7 +98,7 @@
             <div class="flex-1"></div>
             <button
               v-if="updateAvailable || isInstallingUpdate || isUpdateReadyToRestart || isReleaseNoteVisible"
-              class="badge badge-sm border-0 px-2 py-2 font-medium transition-colors shrink-0"
+              class="badge badge-sm border-0 p-2 font-medium transition-colors shrink-0"
               :class="isUpdateActionEnabled ? 'badge-primary cursor-pointer' : 'badge-neutral/60 cursor-default'"
               :disabled="isInstallingUpdate"
               :title="updateButtonTooltip"
@@ -96,14 +107,15 @@
               <span v-if="isInstallingUpdate" class="loading loading-spinner loading-xs"></span>
               <span>{{ updateButtonText }}</span>
             </button>
+            <TButton :icon="IconLeftPaneOff"
+              :tooltip="$t('sidebar.hide_sidebar')" :shortcut="sidebarShortcut"
+              @click="toggleSidebar" />
           </div>
 
           <!-- panel-->
           <div
             v-if="leftPanelMounted || libraryEmpty"
-            class="absolute inset-y-0 left-16 pt-10 px-1 border-l border-base-content/5 flex flex-col overflow-hidden transition-[transform,opacity] duration-200 ease-in-out"
-            :class="leftPanelVisualExpanded ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0 pointer-events-none'"
-            :style="{ width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - 4rem)` }"
+            class="absolute inset-0 pt-10 px-1 border-l border-base-content/5 flex flex-col overflow-hidden"
           >
 
             <!-- Component panel (flex-1 to fill remaining space) -->
@@ -137,10 +149,14 @@
               @toggle-expanded="toggleCollectionTray"
             />
           </div>
+          </div>
+          </div>
         </div>
       
+      </div>
+
       <!-- splitter -->
-      <div v-if="!uiStore.isFullScreen"
+      <div v-if="!uiStore.isFullScreen && sidebarLayoutVisible"
         class="w-1 shrink-0"
         :class="{
           'cursor-col-resize splitter-indicator splitter-vertical': leftPanelLayoutExpanded,
@@ -153,7 +169,7 @@
       <!-- content area -->
       <div 
         :class="[
-          'flex-1 flex relative',
+          'flex-1 flex relative z-0',
           showDesktopTitleBar ? 'rounded-tl-box' : '',
         ]"
       >
@@ -161,7 +177,17 @@
           <h2 class="text-lg font-medium">{{ $t('library.database_corrupted') }}</h2>
           <p class="text-sm text-base-content/60">{{ $t('library.database_corrupted_hint') }}</p>
         </div>
-        <Content v-else-if="databaseCorrupted === false" ref="contentRef" :key="libraryVersion" :titlebar="activeSidebarButton.text" :libraryEmpty="libraryEmpty" @startup-ready="finishStartup"/>
+        <TButton v-if="databaseCorrupted && !showPanel && !uiStore.isFullScreen"
+          class="absolute top-2 z-10" :class="isMac ? 'left-20' : 'left-2'"
+          :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
+          @click="toggleSidebar" />
+        <Content v-else-if="databaseCorrupted === false" ref="contentRef" :key="libraryVersion" :titlebar="activeSidebarButton.text" :libraryEmpty="libraryEmpty" @startup-ready="finishStartup">
+          <template v-if="!showPanel && !uiStore.isFullScreen" #title-leading>
+            <TButton :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
+              @click="toggleSidebar" />
+            <IconSeparator class="size-6 shrink-0 text-base-content/15" aria-hidden="true" />
+          </template>
+        </Content>
       </div>
     </div>
 
@@ -193,7 +219,7 @@ import { config, libConfig } from '@/common/config';
 import { useAppUpdater } from '@/common/updater';
 import { useUIStore } from '@/stores/uiStore';
 import { isWin, isMac, isLinux, SCALE_VALUES } from '@/common/utils';
-import { matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
+import { getShortcutLabel, matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
 import { SIDEBAR, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, PANEL_ANIMATION_MS } from '@/common/constants';
 import { getAppConfig, getLibraryVisibleCounts, switchLibrary, cancelIndexing, cancelFaceIndex } from '@/common/api';
 
@@ -227,7 +253,7 @@ import {
   IconArrowDown,
   IconCalendar,
   IconFolders,
-  IconFolderCog
+  IconFolderCog, IconLeftPaneOn, IconLeftPaneOff, IconSeparator
 } from '@/common/icons';
 
 const isSwitchingLibrary = ref(false);
@@ -279,9 +305,46 @@ const showPanel = computed({
   set: (value: boolean) => { config.leftPanel.show = value; },
 });
 
-const leftPanelMounted = ref(showPanel.value);
-const leftPanelVisualExpanded = ref(showPanel.value);
-const leftPanelLayoutExpanded = ref(showPanel.value);
+// Panel expansion is local; whole-sidebar visibility keeps its existing setting.
+const showLeftPane = ref(true);
+const sidebarShortcut = getShortcutLabel('app.sidebar.toggle');
+function toggleSidebar() { showPanel.value = !showPanel.value; }
+
+const sidebarMounted = ref(showPanel.value);
+const sidebarVisualVisible = ref(showPanel.value);
+const sidebarLayoutVisible = ref(showPanel.value);
+let sidebarAnimationTimer: ReturnType<typeof setTimeout> | null = null;
+let sidebarAnimationVersion = 0;
+watch(showPanel, async visible => {
+  const version = ++sidebarAnimationVersion;
+  if (sidebarAnimationTimer) clearTimeout(sidebarAnimationTimer);
+  sidebarAnimationTimer = null;
+  if (visible) {
+    sidebarMounted.value = true;
+    sidebarLayoutVisible.value = true;
+    await nextTick();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    if (version !== sidebarAnimationVersion) return;
+    sidebarVisualVisible.value = true;
+    await contentRef.value?.refreshCenteredGridLayout?.();
+  } else {
+    if (uiStore.activePane === 'left-sidebar') contentRef.value?.focusContent?.();
+    sidebarVisualVisible.value = false;
+    sidebarAnimationTimer = setTimeout(async () => {
+      if (version !== sidebarAnimationVersion) return;
+      sidebarAnimationTimer = null;
+      sidebarLayoutVisible.value = false;
+      sidebarMounted.value = false;
+      await nextTick();
+      await contentRef.value?.refreshCenteredGridLayout?.();
+    }, PANEL_ANIMATION_MS);
+  }
+});
+
+const leftPanelMounted = ref(showLeftPane.value);
+const leftPanelVisualExpanded = ref(showLeftPane.value);
+const leftPanelLayoutExpanded = ref(showLeftPane.value);
+const sidebarFullHeight = ref(showLeftPane.value);
 let leftPanelAnimationTimer: ReturnType<typeof setTimeout> | null = null;
 let leftPanelAnimationVersion = 0;
 
@@ -298,13 +361,15 @@ async function commitLeftPanelLayout(expanded: boolean) {
   await contentRef.value?.refreshCenteredGridLayout?.();
 }
 
-watch(showPanel, async (expanded) => {
+watch(showLeftPane, async (expanded) => {
   clearLeftPanelAnimationTimer();
   const animationVersion = ++leftPanelAnimationVersion;
 
   if (expanded) {
+    sidebarFullHeight.value = true;
     leftPanelMounted.value = true;
     await nextTick();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     if (animationVersion !== leftPanelAnimationVersion) return;
     leftPanelVisualExpanded.value = true;
     leftPanelAnimationTimer = setTimeout(() => {
@@ -319,6 +384,7 @@ watch(showPanel, async (expanded) => {
   leftPanelAnimationTimer = setTimeout(() => {
     if (animationVersion !== leftPanelAnimationVersion) return;
     leftPanelAnimationTimer = null;
+    sidebarFullHeight.value = false;
     void commitLeftPanelLayout(false).then(() => {
       if (animationVersion !== leftPanelAnimationVersion) return;
       leftPanelMounted.value = false;
@@ -478,7 +544,10 @@ async function finishStartup() {
   if (config.settings.autoCheckUpdates !== false) void checkForUpdates(false);
 }
 watch(databaseCorrupted, corrupted => {
-  if (corrupted) void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => finishStartup())));
+  if (!corrupted) return;
+  // Keep the library switcher reachable without changing persisted sidebar visibility.
+  showLeftPane.value = true;
+  void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => finishStartup())));
 });
 
 // Migrate the removed Search destination, including asynchronously restored settings.
@@ -513,6 +582,7 @@ onMounted(async () => {
     if (albumId <= 0) return;
     if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
     showPanel.value = true;
+    showLeftPane.value = true;
     await nextTick();
     (panelRef.value as any)?.openAlbumEdit?.(albumId);
   });
@@ -539,6 +609,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  sidebarAnimationVersion++;
+  leftPanelAnimationVersion++;
+  if (sidebarAnimationTimer) clearTimeout(sidebarAnimationTimer);
+
   window.removeEventListener('focus', handleAccessRecovery);
   clearLeftPanelAnimationTimer();
   window.removeEventListener('keydown', handleHomeKeyDown);
@@ -567,7 +641,7 @@ function handleHomeKeyDown(event: KeyboardEvent) {
   if (event.key === 'Tab' && uiStore.inputStack.length === 0) {
     event.preventDefault();
     event.stopPropagation();
-    if (uiStore.activePane === 'left-sidebar' || !leftPanelRootRef.value) {
+    if (uiStore.activePane === 'left-sidebar' || !showPanel.value || !leftPanelRootRef.value) {
       contentRef.value?.focusContent?.();
     } else {
       uiStore.setActivePane('left-sidebar');
@@ -595,7 +669,7 @@ function handleHomeKeyDown(event: KeyboardEvent) {
 
   event.preventDefault();
   event.stopPropagation();
-  showPanel.value = !showPanel.value;
+  toggleSidebar();
 }
 
 const doSwitchLibrary = async (libraryId: string) => {
@@ -672,9 +746,9 @@ function clickSidebar(index: number) {
   activateMainPanel();
   if (libraryEmpty.value && index !== SIDEBAR.ALBUM) return;
   if (config.main.sidebarIndex === index) {
-    showPanel.value = !showPanel.value;
+    showLeftPane.value = !showLeftPane.value;
   } else {
-    showPanel.value = true;
+    showLeftPane.value = true;
     config.main.sidebarIndex = index;
   }
 }
@@ -685,7 +759,7 @@ function activateMainPanel() {
 
 // Dragging the splitter
 function startDraggingSplitter(event: MouseEvent) {
-  if(!leftPanelLayoutExpanded.value) return; // no expanded left pane
+  if(!leftPanelLayoutExpanded.value || !showPanel.value) return; // no expanded left pane
 
   isDraggingSplitter.value = true;
   document.addEventListener('mousemove', handleMouseMove);
@@ -715,7 +789,7 @@ const collectionTrayStyle = computed(() => {
 });
 
 const showBottomCollectionTray = computed(() =>
-  showPanel.value &&
+  showLeftPane.value &&
   config.libraryPanel.collections !== false &&
   !libraryEmpty.value
 );

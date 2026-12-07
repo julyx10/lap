@@ -23,12 +23,14 @@
 
     <!-- title bar -->
     <div
-      v-if="!showWelcomeContent"
+      v-if="!showWelcomeContent || (!config.leftPanel.show && !uiStore.isFullScreen)"
+      :class="{ 'pl-20': isMac && !config.leftPanel.show && !uiStore.isFullScreen }"
       class="absolute top-0 left-0 right-0 px-2 h-12 flex flex-row flex-nowrap items-center justify-between bg-base-300 z-30 overflow-hidden"
       data-tauri-drag-region
     >
       <!-- title -->
       <div class="mr-1 flex flex-row items-center gap-1 min-w-0 flex-1 overflow-hidden" data-tauri-drag-region>
+        <slot name="title-leading" />
         <TButton v-if="tempViewMode !== 'none'"
           :icon="IconPrev"
           :buttonSize="'medium'"
