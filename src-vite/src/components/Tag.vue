@@ -37,42 +37,7 @@
       <SortMenuButton v-model="config.settings.tagSort" kind="category" />
     </div>
     <div v-if="tags.length > 0" class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isSearchFocused
-            ? 'border-2 border-primary'
-            : 'border border-base-content/10 hover:border-base-content/30',
-        ]"
-        @click="searchInputRef?.focus()"
-      >
-        <IconSearch
-          class="ml-2 w-4 h-4 shrink-0"
-          :class="isSearchFocused ? 'text-primary/70' : 'text-base-content/30'"
-        />
-        <input
-          ref="searchInputRef"
-          type="text"
-          v-model="search"
-          :placeholder="$t('menu.tag.search')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none"
-          maxlength="255"
-          @focus="isSearchFocused = true"
-          @blur="isSearchFocused = false"
-        />
-        <button
-          v-if="search"
-          type="button"
-          :title="$t('menu.tag.clear_search')"
-          class="cursor-pointer mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70"
-          @click.stop="
-            search = '';
-            searchInputRef?.focus();
-          "
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput ref="searchInputRef" v-model="search" :placeholder="$t('menu.tag.search')" :maxlength="255" />
     </div>
 
     <div ref="tagList" class="grow min-h-0 overflow-y-auto overflow-x-hidden">
@@ -180,6 +145,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 import {
   ref,
   computed,
@@ -192,7 +158,7 @@ import { emit as emitEvent, listen } from "@tauri-apps/api/event";
 import { useI18n } from "vue-i18n";
 import { useToast } from "@/common/toast";
 import { useUIStore } from "@/stores/uiStore";
-import { selectFilterTag, exitTagFilter, enterTagFilter } from '@/common/tagFilter';
+import { selectFilterTag, exitTagFilter, enterTagFilter, sameTagFilter } from '@/common/tagFilter';
 import { useLibraryChangeRefresh } from "@/composables/useLibraryChangeRefresh";
 import { config, libConfig } from "@/common/config";
 import { SIDEBAR } from "@/common/constants";
@@ -216,7 +182,6 @@ import {
   IconClose,
   IconMultiSelect,
   IconMore,
-  IconSearch,
   IconTag,
   IconTagAdd,
   IconRight,
@@ -237,8 +202,7 @@ const uiStore = useUIStore();
 const tagsChangeSource = crypto.randomUUID();
 const tags = ref<LibraryTag[]>([]);
 const search = ref("");
-const searchInputRef = ref<HTMLInputElement | null>(null);
-const isSearchFocused = ref(false);
+const searchInputRef = ref<InstanceType<typeof SearchInput> | null>(null);
 const loading = ref(true);
 const failed = ref(false);
 const saving = ref(false);
@@ -310,7 +274,7 @@ async function handleFilterEscape(event: KeyboardEvent) {
   // A new task lets preview/fullscreen handlers consume Escape before we recheck.
   await new Promise<void>(resolve => setTimeout(resolve, 0));
   if (!canHandle()) return;
-  if (search.value && searchInputRef.value === document.activeElement) search.value = '';
+  if (search.value && searchInputRef.value?.input === document.activeElement) search.value = '';
   else exitMultiFilter();
 }
 function selectTag(tag: LibraryTag, event?: MouseEvent) {
@@ -586,13 +550,23 @@ async function load() {
 useLibraryChangeRefresh(load);
 onMounted(async () => {
   window.addEventListener("keydown", handleFilterEscape, true);
-  const stop = await listen<{ source?: string; patchedTagId?: number; library?: string }>(
+  const stop = await listen<{ source?: string; deletedTagIds?: number[]; patchedTagId?: number; patchedTagFilter?: { ids: number[]; any: boolean }; library?: string }>(
     "tags-changed",
     async (event) => {
       if (event.payload?.source === tagsChangeSource) return;
+      const library = libConfig._libraryId;
+      const deletedIds = event.payload?.library === library ? event.payload?.deletedTagIds : undefined;
+      const filterIds = libConfig.tag.multi ? libConfig.tag.selectedIds : [libConfig.tag.id];
+      const affectsView = !deletedIds || filterIds.some(id => {
+        if (id == null) return false;
+        const branch = subtreeIds(tags.value, Number(id));
+        return deletedIds.some(deleted => branch.has(deleted));
+      });
       await load();
-      if (!disposed && config.main.sidebarIndex === SIDEBAR.TAG
-        && !(event.payload?.library === libConfig._libraryId && event.payload?.patchedTagId === Number(libConfig.tag.id)))
+      if (!disposed && library === libConfig._libraryId && affectsView && config.main.sidebarIndex === SIDEBAR.TAG
+        && !(event.payload?.library === libConfig._libraryId && (libConfig.tag.multi
+          ? sameTagFilter(event.payload?.patchedTagFilter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny) })
+          : event.payload?.patchedTagId === Number(libConfig.tag.id))))
         libConfig.tag.activateTick++;
     },
   );

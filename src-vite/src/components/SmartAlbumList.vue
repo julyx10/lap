@@ -13,33 +13,7 @@
     </div>
 
     <div class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isSmartAlbumSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-          customSmartAlbums.length === 0 ? 'opacity-50' : '',
-        ]"
-      >
-        <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isSmartAlbumSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-        <input
-          v-model="smartAlbumSearch"
-          type="text"
-          :disabled="customSmartAlbums.length === 0"
-          :placeholder="$t('album.search_smart_albums')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-          @focus="isSmartAlbumSearchFocused = true"
-          @blur="isSmartAlbumSearchFocused = false"
-        />
-        <button
-          v-if="smartAlbumSearch"
-          type="button"
-          :disabled="customSmartAlbums.length === 0"
-          class="cursor-pointer disabled:cursor-default mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-          @click="smartAlbumSearch = ''"
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput v-model="smartAlbumSearch" :placeholder="$t('album.search_smart_albums')" :disabled="customSmartAlbums.length === 0" />
     </div>
 
     <div v-if="filteredSmartAlbums.length > 0" class="flex min-h-0 flex-1 transform-gpu overflow-hidden rounded-box">
@@ -55,8 +29,8 @@
         :revertOnSpill="true"
         :bubble-scroll="false"
         :animation="150"
-        @start="onDragStart"
-        @end="onDragEnd"
+        @start="setReorderDragging(true); onDragStart()"
+        @end="setReorderDragging(false); onDragEnd($event)"
         @drop.stop
         class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto select-none"
       >
@@ -72,7 +46,7 @@
           >
             <IconDragHandle
               v-if="reorderingSmartAlbumId === smartAlbum.id && canReorderSmartAlbums"
-              class="smart-album-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30"
+              class="smart-album-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30"
               :title="$t('menu.album.reorder')"
               @click.stop
             />
@@ -133,20 +107,23 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { listen } from '@tauri-apps/api/event';
 import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus';
 import { config, libConfig } from '@/common/config';
 import { useUIStore } from '@/stores/uiStore';
-import { getThumbUrl, getThumbnailDataUrl, getThumbnailDataUrlInflight, isWin, setThumbnailDataUrlInflight } from '@/common/utils';
+import { useReorderCursor, getThumbUrl, getThumbnailDataUrl, getThumbnailDataUrlInflight, isWin, setThumbnailDataUrlInflight } from '@/common/utils';
 import { getFileThumbById, getSmartQueryCountAndSum } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
-import { IconAdd, IconClose, IconDragHandle, IconEdit, IconMore, IconError, IconOrder, IconSearch, IconTrash } from '@/common/icons';
+import { IconAdd, IconDragHandle, IconEdit, IconMore, IconError, IconOrder, IconTrash } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import SmartAlbumEdit from '@/components/SmartAlbumEdit.vue';
 import MessageBox from '@/components/MessageBox.vue';
+
+const setReorderDragging = useReorderCursor();
 
 const customSmartAlbums = ref<any[]>([]);
 const uiStore = useUIStore();
@@ -162,7 +139,6 @@ const reorderingSmartAlbumId = ref<string | null>(null);
 const isDraggingSmartAlbum = ref(false);
 const smartAlbumSearch = ref('');
 const canReorderSmartAlbums = computed(() => customSmartAlbums.value.length > 1 && !smartAlbumSearch.value.trim());
-const isSmartAlbumSearchFocused = ref(false);
 let smartAlbumCoverLoadToken = 0;
 let smartCountRequest = 0;
 let smartCountsDisposed = false;

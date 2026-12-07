@@ -237,6 +237,7 @@
       v-if="showAddToCollectionDialog"
       position-key="edit-collection"
       :fileIds="collectionFileIds"
+      :file-name="activeFileInfo?.name || ''"
       @applied="handleCollectionsAdded"
       @deleted="handleCollectionDeleted"
       @cancel="showAddToCollectionDialog = false"

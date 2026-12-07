@@ -77,8 +77,8 @@
             :revertOnSpill="true"
             :bubble-scroll="false"
             :disabled="reorderingCollectionId === null || !canReorderCollections"
-            @start="onReorderStart"
-            @end="onReorderEnd"
+            @start="setReorderDragging(true); onReorderStart()"
+            @end="setReorderDragging(false); onReorderEnd($event)"
             @drop.stop
           >
             <div
@@ -95,7 +95,7 @@
             >
             <IconDragHandle
               v-if="reorderingCollectionId === collection.id && canReorderCollections"
-              class="collection-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30"
+              class="collection-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30"
               :title="$t('menu.album.reorder')"
               @click.stop
             />
@@ -173,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+import { useReorderCursor } from '@/common/utils';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
@@ -185,6 +186,8 @@ import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus';
 import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import TButton from '@/components/TButton.vue';
+
+const setReorderDragging = useReorderCursor();
 
 const props = defineProps({
   expanded: {

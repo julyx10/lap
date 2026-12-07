@@ -52,7 +52,8 @@
           <IconRestore class="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <div v-if="count > 0" class="mb-2 flex flex-wrap gap-1.5">
+      <div class="mb-2 flex min-h-6 flex-wrap gap-1.5">
+        <span v-if="!count" class="inline-flex h-6 items-center text-xs text-base-content/60">{{ tr("no_filter") }}</span>
         <button
           v-for="chip in chips"
           :key="chip.key"

@@ -43,6 +43,8 @@
                 :revertOnSpill="true"
                 :bubble-scroll="false"
                 :animation="150"
+                @start="setReorderDragging(true)"
+                @end="setReorderDragging(false)"
               >
                 <li
                   v-for="(folderId, index) in preferredFolderIds"
@@ -56,7 +58,7 @@
                   @keydown.space.self.prevent="selectedFolder = folderId"
                 >
                   <IconDragHandle
-                    class="preferred-folder-drag-handle size-4 shrink-0 cursor-grab text-base-content/30"
+                    class="preferred-folder-drag-handle size-4 shrink-0 cursor-ns-resize text-base-content/30"
                     :class="selectedFolder !== folderId && folderActionVisibility"
                     aria-hidden="true"
                   />
@@ -70,7 +72,7 @@
                   <TButton
                     class="shrink-0"
                     :class="selectedFolder !== folderId && folderActionVisibility"
-                    :icon="IconTrash"
+                    :icon="IconRemove"
                     buttonSize="small"
                     :tooltip="$t('menu.album.remove')"
                     @click.stop="removeFolder(index)"
@@ -139,15 +141,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { VueDraggable } from 'vue-draggable-plus';
 import { getAllAlbumFoldersIncludingExcluded, getAllAlbums } from '@/common/api';
-import { buildFolderBreadcrumbs } from '@/common/utils';
+import { useReorderCursor, buildFolderBreadcrumbs } from '@/common/utils';
 import { config, libConfig } from '@/common/config';
-import { IconAdd, IconDragHandle, IconFolder, IconTrash } from '@/common/icons';
+import { IconAdd, IconDragHandle, IconFolder, IconRemove, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import Breadcrumb from './Breadcrumb.vue';
 import ModalDialog from './ModalDialog.vue';
 import PanelActionButton from './PanelActionButton.vue';
 import PreferredFolderDialog from './PreferredFolderDialog.vue';
 import TButton from './TButton.vue';
+
+const setReorderDragging = useReorderCursor();
 
 const emit = defineEmits<{ cancel: [] }>();
 const uiStore = useUIStore();

@@ -29,7 +29,7 @@ test('Escape clears a focused search first, then exits and restores the original
  const state={id:5,multi:true,selectedIds:[3,5],matchAny:false,previousId:3};
  const search={value:'travel'};const input={};
  const handle=new Function('libConfig','editor','document','search','searchInputRef','exitMultiFilter','uiStore','config','SIDEBAR',`const disposed=false;${js};return handleFilterEscape;`)(
-  {tag:state,activePane:'main'},{value:null},{querySelector:()=>null,activeElement:input},search,{value:input},()=>exitTagFilter(state),{inputStack:[],activePane:'left-sidebar'},{main:{sidebarIndex:1}},{TAG:1});
+  {tag:state,activePane:'main'},{value:null},{querySelector:()=>null,activeElement:input},search,{value:{input}},()=>exitTagFilter(state),{inputStack:[],activePane:'left-sidebar'},{main:{sidebarIndex:1}},{TAG:1});
  const event={key:'Escape',preventDefault(){},stopImmediatePropagation(){}};
  await handle(event);assert.equal(search.value,'');assert.equal(state.multi,true);
  await handle(event);assert.equal(state.multi,false);assert.equal(state.id,3);

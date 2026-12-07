@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog class="w-125"
+  <ModalDialog class="tagging-dialog w-125"
     :title="dialogTitle"
     :position-key="positionKey"
     @cancel="clickCancel"
@@ -13,35 +13,21 @@
         <IconTagAdd class="size-4" />{{ $t("msgbox.new_tag.title") }}
       </button></template
     >
-    <section class="space-y-3">
-      <div
-        class="flex items-center rounded-box border border-base-content/20 bg-base-100"
-      >
-        <IconSearch class="ml-2 size-4 text-base-content/40" />
-        <input
-          ref="tagSearchInputRef"
-          v-model="tagSearch"
-          class="w-full min-w-0 px-2 py-1 bg-transparent text-sm focus:outline-none"
-          :placeholder="$t('menu.tag.search')"
-        />
-        <button
-          v-if="tagSearch"
-          class="cursor-pointer p-1 text-base-content/40"
-          @click="tagSearch = ''"
-        >
-          <IconClose class="size-4" />
-        </button>
-        <button type="button" class="p-1 mr-1 shrink-0 cursor-pointer"
-          :class="showSelectedOnly ? 'text-primary' : 'text-base-content/40 hover:text-base-content'"
-          :title="$t('tag.show_selected_only')" :aria-label="$t('tag.show_selected_only')"
-          :aria-pressed="showSelectedOnly" @click="showSelectedOnly = !showSelectedOnly">
-          <IconFilter class="size-4" />
-        </button>
-      </div>
+    <section class="flex min-h-0 flex-col gap-3">
+      <SearchInput ref="tagSearchInputRef" v-model="tagSearch" :placeholder="$t('menu.tag.search')">
+        <template #actions>
+          <button type="button" class="shrink-0 cursor-pointer"
+            :class="showSelectedOnly ? 'text-primary' : 'text-base-content/70 hover:text-base-content'"
+            :title="$t('tag.show_selected_only')" :aria-label="$t('tag.show_selected_only')"
+            :aria-pressed="showSelectedOnly" @pointerdown.prevent="toggleSelectedFilter" @click="toggleSelectedFilter">
+            <IconFilter class="size-4" />
+          </button>
+        </template>
+      </SearchInput>
       <div
         ref="tagListContainer"
-        class="relative rounded-box p-2 bg-base-100/30 border border-base-content/10"
-        :style="{ height: `min(50vh, max(192px, ${tagContentHeight + 18}px))` }"
+        class="relative min-h-0 shrink rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
+        :style="{ height: `min(50vh, max(192px, ${tagContentHeight + 2}px))` }"
         role="tree"
         :aria-busy="isLoadingCatalog || isLoadingTags"
       >
@@ -56,36 +42,32 @@
           :aria-expanded="
             tag.hasChildren ? !collapsed.includes(tag.id) : undefined
           "
-          class="group h-full flex items-center py-2 pl-1 pr-1 rounded-box hover:bg-base-content/5 cursor-pointer select-none"
+          class="group/tag-row h-full flex items-center py-2 pl-1 pr-1 rounded-box dialog-choice-row text-base"
           :class="{
-            'text-primary': selectedTags.has(tag.id),
-            'ring-2 ring-primary': focusedTagIndex === index,
+            'sidebar-item-selected': focusedTagIndex === index,
+            'sidebar-item-hover': focusedTagIndex !== index,
           }"
-          @click="toggleTag(tag.id)"
+          @click="focusedTagIndex = index"
         >
           <div class="flex items-center flex-1 min-w-0" :style="{ paddingLeft: `${tag.depth * 16}px` }">
-          <button
-            v-if="tag.hasChildren"
-            class="size-5 shrink-0 flex items-center justify-center cursor-pointer"
-            @click.stop="toggleBranch(tag.id)"
-          >
-            <IconRight
-              class="size-5 p-0.5"
-              :class="{ 'rotate-90': !collapsed.includes(tag.id) || tagSearch }"
-            />
+          <button v-if="tag.hasChildren" type="button"
+            class="size-4 mr-1 shrink-0 flex items-center justify-center cursor-pointer text-base-content/70 hover:text-base-content"
+            :aria-label="tag.name" :aria-expanded="!collapsed.includes(tag.id) || !!tagSearch"
+            @keydown.enter.stop @keydown.space.stop @click.stop="toggleBranch(tag.id)">
+            <IconRight class="size-4 transition-transform duration-200"
+              :class="{ 'rotate-90': !collapsed.includes(tag.id) || tagSearch }" />
           </button>
-          <span v-else class="size-5 shrink-0" aria-hidden="true" />
-          <input
-            type="checkbox"
-            class="checkbox checkbox-xs mx-1 shrink-0"
-            :class="{ 'checkbox-primary': selectedTags.has(tag.id) || intermediateTags.has(tag.id) }"
-            :disabled="!canEditTags || !!editor"
-            :checked="selectedTags.has(tag.id)"
-            :indeterminate="intermediateTags.has(tag.id)"
-            @click.stop
-            @change="toggleTag(tag.id)"
-          />
-          <IconTag class="w-5 h-5 pr-1 shrink-0" />
+          <span v-else class="size-4 mr-1 shrink-0" aria-hidden="true" />
+          <label v-if="!editor || tag.id !== (editor.id ?? -1)" class="dialog-choice-label"
+            :class="{ 'dialog-choice-checked': selectedTags.has(tag.id) }" @click.stop>
+            <input type="checkbox" class="checkbox checkbox-xs"
+              :class="{ 'checkbox-primary': selectedTags.has(tag.id) || intermediateTags.has(tag.id) }"
+              :disabled="!canEditTags || !!editor" :checked="selectedTags.has(tag.id)"
+              :indeterminate="intermediateTags.has(tag.id)"
+              @change="focusedTagIndex = index; toggleTag(tag.id)" />
+            <IconTag class="w-4 h-4 shrink-0" />
+            <span class="truncate">{{ tag.name }}</span>
+          </label>
           <TagNameInput
             v-if="editor && tag.id === (editor.id ?? -1)"
             :key="tag.id"
@@ -98,17 +80,16 @@
             @cancel="cancelEditor"
             @clear-error="error = ''"
           />
-          <span v-else class="min-w-0 flex-1 truncate">{{
-            tagSearch && !showSelectedOnly ? tag.path : tag.name
-          }}</span>
+
           </div>
           <div
             v-if="!editor"
-            class="hidden group-hover:flex shrink-0"
+            class="shrink-0"
+            :class="focusedTagIndex === index ? 'flex' : 'hidden group-hover/tag-row:flex'"
             @click.stop
           >
             <button
-              class="p-1 text-base-content/40 hover:text-primary cursor-pointer"
+              class="p-1 text-base-content/30 hover:text-primary cursor-pointer"
               :disabled="!canEditTags"
               :title="$t('tag.add_child')"
               @click="edit(undefined, tag.id)"
@@ -116,7 +97,7 @@
               <IconTagAdd class="size-4" />
             </button>
             <button
-              class="p-1 text-base-content/40 hover:text-base-content cursor-pointer"
+              class="p-1 text-base-content/30 hover:text-base-content cursor-pointer"
               :disabled="!canEditTags"
               :title="$t('menu.tag.rename')"
               @click="edit(tag)"
@@ -124,7 +105,7 @@
               <IconRename class="size-4" />
             </button>
             <button
-              class="p-1 text-base-content/40 hover:text-error cursor-pointer"
+              class="p-1 text-base-content/30 hover:text-error cursor-pointer"
               :disabled="!canEditTags"
               :title="$t('tag.delete_tag')"
               @click="prepareDelete(tag)"
@@ -150,7 +131,7 @@
         {{ $t("tag.load_failed") }}
       </p>
     </section>
-    <div class="mt-4 flex justify-end gap-4">
+    <div class="mt-4 flex shrink-0 justify-end gap-4">
       <button
         class="t-button-default"
         :disabled="isApplyingTags"
@@ -181,6 +162,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 import {
   ref,
   computed,
@@ -204,9 +186,7 @@ import {
 import {
   IconTagAdd,
   IconTag,
-  IconClose,
   IconRename,
-  IconSearch,
   IconTrash,
   IconRight,
   IconFilter
@@ -231,7 +211,7 @@ const props = defineProps({
   positionKey: { type: String, default: "" },
   fileName: { type: String, default: "" },
 });
-const emit = defineEmits(["ok", "cancel", "states-changed"]);
+const emit = defineEmits(["ok", "cancel", "states-changed", "deleted"]);
 const uiStore = useUIStore();
 const toast = useToast();
 const { t } = useI18n();
@@ -245,7 +225,7 @@ const dialogTitle = computed(() => {
 });
 const tagSearch = ref("");
 const showSelectedOnly = ref(false);
-const tagSearchInputRef = ref<HTMLInputElement | null>(null);
+const tagSearchInputRef = ref<InstanceType<typeof SearchInput> | null>(null);
 const collapsed = ref<number[]>([]);
 const focusedTagIndex = ref(-1);
 const isLoadingTags = ref(true);
@@ -300,25 +280,27 @@ const tagListContainer = ref<HTMLElement | null>(null);
 const tagScroller = ref<InstanceType<typeof VirtualScroll> | null>(null);
 const tagListWidth = ref(0);
 const tagGeometry = computed(() => {
-  let y = 0;
+  let y = 8;
   return filteredTags.value.map(tag => {
     const height = TAG_ROW_HEIGHT;
-    const box = { x: 0, y, width: tagListWidth.value, height };
+    const box = { x: 8, y, width: Math.max(0, tagListWidth.value - 16), height };
     y += height;
     return box;
   });
 });
 const tagContentHeight = computed(() => {
   const last = tagGeometry.value.at(-1);
-  return last ? last.y + last.height : 0;
+  return last ? last.y + last.height + 8 : 0;
 });
 function scrollToTag(index: number) {
   const box = tagGeometry.value[index];
   const viewport = tagScroller.value?.$el as HTMLElement | undefined;
   if (!box || !viewport) return;
-  if (box.y < viewport.scrollTop) tagScroller.value?.scrollToPosition(box.y);
-  else if (box.y + box.height > viewport.scrollTop + viewport.clientHeight)
-    tagScroller.value?.scrollToPosition(box.y + box.height - viewport.clientHeight);
+  const top = index === 0 ? 0 : box.y;
+  const bottom = index === tagGeometry.value.length - 1 ? tagContentHeight.value : box.y + box.height;
+  if (top < viewport.scrollTop) tagScroller.value?.scrollToPosition(top);
+  else if (bottom > viewport.scrollTop + viewport.clientHeight)
+    tagScroller.value?.scrollToPosition(bottom - viewport.clientHeight);
 }
 const editorTagIndex = computed(() => editor.value
   ? filteredTags.value.findIndex(tag => tag.id === (editor.value!.id ?? -1))
@@ -548,16 +530,20 @@ async function prepareDelete(tag: LibraryTag) {
 }
 async function confirmDelete() {
   if (!deleteTarget.value || !canEditTags.value) return;
+  const library = libConfig._libraryId;
+  const deletedTagIds = [...subtreeIds(allTags.value, deleteTarget.value.id)];
   isCreatingTag.value = true;
   try {
     if (!(await deleteTag(deleteTarget.value.id)))
       throw new Error("delete failed");
+    if (disposed || library !== libConfig._libraryId) return;
     deleteTarget.value = null;
+    emit("deleted", { library, deletedTagIds });
     await loadAllTags();
     await loadExistingTagsForFiles(true);
     const states = await applyTagsToFiles(props.fileIds, [], []);
     if (states !== null) emit("states-changed", states);
-    await tauriEmit("tags-changed", { source: tagsChangeSource });
+    await tauriEmit("tags-changed", { source: tagsChangeSource, library, deletedTagIds });
   } catch {
     toast.error(t("tag.delete_failed"));
   } finally {
@@ -575,18 +561,28 @@ async function clickOk() {
     .map(([id]) => id);
   const library = libConfig._libraryId;
   const tagId = Number(libConfig.tag.id);
+  const filter = libConfig.tag.multi ? {
+    ids: [...libConfig.tag.selectedIds].map(Number), any: Boolean(libConfig.tag.matchAny),
+    branches: libConfig.tag.selectedIds.map(id => [...subtreeIds(allTags.value, Number(id))]),
+  } : undefined;
   const branch = add.length === 0 && remove.length > 0 && allTags.value.some(tag => tag.id === tagId)
     ? subtreeIds(allTags.value, tagId) : null;
   try {
     const result = await applyTagsToFiles(props.fileIds, add, remove);
     if (library !== libConfig._libraryId || disposed) return;
     if (result !== null) {
-      emit("ok", result, branch ? { library, tagId, branch } : null);
+      emit("ok", result, add.length === 0 && remove.length > 0 && (filter || branch)
+        ? { library, tagId, branch: branch ?? new Set<number>(), filter } : null);
     }
   } finally {
     isApplyingTags.value = false;
   }
 }
+function toggleSelectedFilter(event: MouseEvent) {
+  if (event.button !== 0 || (event.type === 'click' && event.detail !== 0)) return;
+  showSelectedOnly.value = !showSelectedOnly.value;
+}
+
 function clickCancel() {
   if (!isApplyingTags.value) emit("cancel");
 }
@@ -598,13 +594,18 @@ function handleKeyDown(event: KeyboardEvent) {
     event.defaultPrevented
   )
     return;
+  if (event.isComposing) return;
   if (event.key === "Escape") {
-    if (focusedTagIndex.value >= 0) {
-      focusedTagIndex.value = -1;
-      tagSearchInputRef.value?.focus();
+    event.preventDefault();
+    if (tagSearch.value) {
+      tagSearchInputRef.value?.clear();
     } else clickCancel();
     return;
   }
+  const target = event.target as HTMLElement | null;
+  const fromSearch = target === tagSearchInputRef.value?.input;
+  const navigatingFromSearch = fromSearch && (event.key === "ArrowDown" || event.key === "ArrowUp");
+  if (!navigatingFromSearch && target?.closest("input, textarea, select, button, a[href], [contenteditable]:not([contenteditable=false])")) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const last = filteredTags.value.length - 1;
@@ -641,18 +642,21 @@ onMounted(async () => {
   uiStore.pushInputHandler("TaggingDialog");
   window.addEventListener("keydown", handleKeyDown);
   tagListObserver = new ResizeObserver(() => {
-    tagListWidth.value = Math.max(0, (tagListContainer.value?.clientWidth ?? 0) - 16);
+    tagListWidth.value = Math.max(0, (tagScroller.value?.$el as HTMLElement | undefined)?.clientWidth ?? 0);
   });
   // ModalDialog renders its slot on the next tick, after it becomes visible.
   void nextTick(() => {
     if (disposed || !tagListContainer.value) return;
-    tagListWidth.value = Math.max(0, tagListContainer.value.clientWidth - 16);
+    tagListWidth.value = Math.max(0, (tagScroller.value?.$el as HTMLElement | undefined)?.clientWidth ?? 0);
     tagListObserver?.observe(tagListContainer.value);
+    if (tagScroller.value?.$el) tagListObserver?.observe(tagScroller.value.$el);
   });
   // Catalog and selection reads must not wait for event subscription.
   void Promise.all([loadAllTags(), loadExistingTagsForFiles()]).then(async () => {
     await nextTick();
-    if (!disposed) tagSearchInputRef.value?.focus();
+    if (disposed) return;
+    if (focusedTagIndex.value < 0 && filteredTags.value.length) focusedTagIndex.value = 0;
+    tagSearchInputRef.value?.focus();
   });
   const stop = await listen<{ source?: string }>(
     "tags-changed",
@@ -687,3 +691,10 @@ watch([tagSearch, showSelectedOnly], () => {
   tagScroller.value?.scrollToPosition(0);
 });
 </script>
+
+<style scoped>
+/* Keep the dialog body fixed; only the virtual tag viewport scrolls. */
+:deep(.tagging-dialog > div:last-child) {
+  overflow: hidden;
+}
+</style>

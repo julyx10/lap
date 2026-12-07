@@ -438,6 +438,7 @@
       "tagged": "Tagged",
       "untagged": "Untagged",
       "reset": "Reset filters",
+      "no_filter": "No filter",
       "rated": "Rated",
       "remove": "Remove filter",
       "clear_all": "Clear all",

@@ -51,33 +51,7 @@
     </div>
 
     <div class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isPersonSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-          personSearchDisabled ? 'opacity-50' : '',
-        ]"
-      >
-        <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isPersonSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-        <input
-          v-model="personSearch"
-          type="text"
-          :disabled="personSearchDisabled"
-          :placeholder="$t('menu.person.search')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-          @focus="isPersonSearchFocused = true"
-          @blur="isPersonSearchFocused = false"
-        />
-        <button
-          v-if="personSearch"
-          type="button"
-          :disabled="personSearchDisabled"
-          class="cursor-pointer disabled:cursor-default mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-          @click="personSearch = ''"
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
     </div>
 
     <!-- Person List -->
@@ -205,6 +179,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
@@ -218,7 +193,6 @@ import {
   IconTrash,
   IconUpdate,
   IconClose,
-  IconSearch,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -263,7 +237,6 @@ const isLoadingMorePersons = ref(false);
 const hasMorePersons = ref(false);
 const allPersonCount = ref(0);
 const personSearch = ref('');
-const isPersonSearchFocused = ref(false);
 // Disable search only for a truly empty library; never lock it on a zero-match
 // search (allPersonCount now reflects the query), so the user can always clear it.
 const personSearchDisabled = computed(

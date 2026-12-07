@@ -192,17 +192,19 @@ test("tag list measures width after the modal slot mounts and ignores a closed d
   for (const closed of [false, true]) {
     const tagListContainer = { value: null };
     const tagListWidth = { value: 0 };
+    const tagScroller = { value: null };
     const ticks = [], observed = [];
-    new Function('ResizeObserver', 'nextTick', 'disposed', 'tagListContainer', 'tagListWidth',
-      'let tagListObserver; ' + dialog.slice(start, end))(
+    new Function('ResizeObserver', 'nextTick', 'disposed', 'tagListContainer', 'tagListWidth', 'tagScroller',
+      'let tagListObserver; ' + ts.transpile(dialog.slice(start, end), {target:ts.ScriptTarget.ES2022}))(
       class { observe(element) { observed.push(element); } },
-      callback => ticks.push(callback), closed, tagListContainer, tagListWidth,
+      callback => ticks.push(callback), closed, tagListContainer, tagListWidth, tagScroller,
     );
     assert.equal(observed.length, 0);
     tagListContainer.value = { clientWidth: 480 };
+    tagScroller.value = { $el: { clientWidth: 449 } };
     ticks.forEach(callback => callback());
-    assert.equal(tagListWidth.value, closed ? 0 : 464);
-    assert.equal(observed.length, closed ? 0 : 1);
+    assert.equal(tagListWidth.value, closed ? 0 : 449);
+    assert.equal(observed.length, closed ? 0 : 2);
   }
 });
 
@@ -503,7 +505,7 @@ test('inline tag additions refresh the active query and removals reuse its patch
   const start = source.indexOf('async function handleInlineTagsChanged('), end = source.indexOf('async function updateFileHasTags(', start);
   const notifications = [], removals = [];
   const context = {library:'library',source:'inline',tagId:7,branch:new Set([7]),add:true};
-  const deps = {libConfig:{_libraryId:'library'},syncTagStates:async()=>{},isTagRemovalView:()=>true,
+  const deps = {libConfig:{_libraryId:'library',tag:{multi:false}},syncTagStates:async()=>{},isTagRemovalView:()=>true,
     tauriEmit:(...args)=>notifications.push(args),updateFileHasTags:async(...args)=>removals.push(args)};
   const handler = new Function(...Object.keys(deps),ts.transpile(source.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return handleInlineTagsChanged;')(...Object.values(deps));
   await handler([],context);

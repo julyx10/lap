@@ -27,3 +27,12 @@ export function exitTagFilter(state: TagFilterState) {
   state.multi = false;
   state.selectedIds = [];
 }
+
+/** Compare filter membership independently of selection order. */
+export function sameTagFilter(left: { ids: number[]; any: boolean } | null | undefined,
+  right: { ids: number[]; any: boolean } | null | undefined): boolean {
+  if (!left || !right || left.any !== right.any) return false;
+  const ids = new Set(left.ids.map(Number));
+  const other = new Set(right.ids.map(Number));
+  return ids.size === other.size && [...other].every(id => ids.has(id));
+}

@@ -338,3 +338,35 @@ select option {
   opacity: 1;
   transition: opacity 150ms ease;
 }
+
+/* Dialog rows keep activation separate from native checkbox labels. */
+.dialog-choice-row {
+  @apply cursor-pointer select-none transition-colors;
+}
+.dialog-choice-label {
+  @apply inline-flex min-w-0 max-w-full items-center gap-2 cursor-pointer text-base-content/70;
+}
+.dialog-choice-label > .checkbox {
+  flex-shrink: 0;
+}
+.dialog-choice-label,
+.dialog-choice-label > .checkbox {
+  transition: color 150ms ease-in-out, border-color 150ms ease-in-out;
+}
+.dialog-choice-label:hover,
+.dialog-choice-label.dialog-choice-checked {
+  @apply text-primary;
+}
+.dialog-choice-label:hover > .checkbox:not(:checked):not(:disabled) {
+  @apply text-primary border-primary;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog-choice-label,
+  .dialog-choice-label > .checkbox { transition: none; }
+}
+
+/* Keep vertical reorder cursors stable over rows and Sortable fallback clones. */
+html.reorder-dragging,
+html.reorder-dragging * {
+  cursor: ns-resize !important;
+}

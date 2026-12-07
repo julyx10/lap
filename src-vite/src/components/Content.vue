@@ -635,6 +635,7 @@
     position-key="edit-tag"
     @ok="updateFileHasTags"
     @states-changed="syncTagStates"
+    @deleted="handleTagsDeleted"
     @cancel="showTaggingDialog = false"
   />
 
@@ -642,6 +643,7 @@
   <AddToCollectionDialog
     v-if="showAddToCollectionDialog"
     :fileIds="fileIdsToAddToCollection"
+    :file-name="fileList.find(file => file?.id === fileIdsToAddToCollection[0])?.name || ''"
     position-key="edit-collection"
     @applied="handleCollectionsAdded"
     @deleted="handleCollectionDeleted"
@@ -738,11 +740,13 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
-         getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
+         getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
          updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
+import { sameTagFilter } from '@/common/tagFilter';
+import { subtreeIds } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
 import {
@@ -6882,7 +6886,7 @@ watch(
     libraryId: libConfig._libraryId,
     sidebar: config.main.sidebarIndex,
     pane: libConfig.activePane,
-    collectionId: libConfig.collection.selectedId,
+    collectionId: libConfig.activePane === 'collection' ? libConfig.collection.selectedId : null,
     libraryItem: libConfig.library.item,
     smartId: libConfig.library.smartId,
     searchText: libConfig.search.searchText,
@@ -6915,7 +6919,7 @@ watch(
   () => [
     config.main.sidebarIndex,      // toolbar index
     libConfig.activePane,          // main content or collection tray
-    libConfig.collection.selectedId, // collection
+    libConfig.activePane === 'collection' ? libConfig.collection.selectedId : null, // collection
     (libConfig.library as any).item, // library
     libConfig.library.smartId,
     libConfig.album.id, libConfig.album.folderId, libConfig.album.folderPath, libConfig.album.selected, // album
@@ -11303,17 +11307,34 @@ async function updateSelectedImage(index: number) {
 }
 
 type TagFileState = { file_id: number; has_tags: boolean };
-type TagRemovalContext = { library: string; tagId: number; branch: Set<number> };
+type TagRemovalContext = {
+  library: string; tagId: number; branch: Set<number>;
+  filter?: { ids: number[]; any: boolean; branches: number[][] };
+};
 
-function isTagRemovalView({ library, tagId }: TagRemovalContext) {
-  return !libConfig.tag.multi && library === libConfig._libraryId && config.main.sidebarIndex === SIDEBAR.TAG
-    && currentQuerySource.value === 'query' && Number(currentQueryParams.value.tagId) === tagId
+function isTagRemovalView({ library, tagId, filter }: TagRemovalContext) {
+  if (library !== libConfig._libraryId || config.main.sidebarIndex !== SIDEBAR.TAG
+    || currentQuerySource.value !== 'query') return false;
+  if (filter) return libConfig.tag.multi
+    && sameTagFilter(filter, currentQueryParams.value.tagFilter)
+    && sameTagFilter(filter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny) });
+  return !libConfig.tag.multi && Number(currentQueryParams.value.tagId) === tagId
     && Number(libConfig.tag.id) === tagId;
 }
 
 async function handleInlineTagsChanged(states: TagFileState[], context: TagRemovalContext & { source: string; add: boolean }) {
   if (context.library !== libConfig._libraryId) return;
   if (!context.add) {
+    if (libConfig.tag.multi) {
+      const filter = { ids: [...libConfig.tag.selectedIds].map(Number),
+        any: Boolean(libConfig.tag.matchAny), branches: [] as number[][] };
+      const tags = await getAllTags();
+      if (context.library !== libConfig._libraryId) return;
+      if (Array.isArray(tags)) {
+        filter.branches = filter.ids.map(id => [...subtreeIds(tags, id)]);
+        context = { ...context, filter };
+      }
+    }
     await updateFileHasTags(states, context, context.source);
     return;
   }
@@ -11332,7 +11353,7 @@ async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemova
     await syncTagStates(fileStates);
     if (removal && version === tagRemovalRestoreVersion) {
       patched = await patchTagRemoval(fileStates, removal, version);
-      if (!patched && version === tagRemovalRestoreVersion && isTagRemovalView(removal) && !pendingScopeSelectionChange
+      if (!patched && !removal.filter && version === tagRemovalRestoreVersion && isTagRemovalView(removal) && !pendingScopeSelectionChange
         && !contentQueryRefreshPending && selectedItemIndex.value >= 0) {
         const index = selectedItemIndex.value;
         const ids = [...fileList.value.slice(index, index + 8),
@@ -11347,7 +11368,9 @@ async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemova
   } finally {
     showTaggingDialog.value = false;
     void tauriEmit('tags-changed', patched && removal
-      ? { ...(source ? { source } : {}), library: removal.library, patchedTagId: removal.tagId }
+      ? { ...(source ? { source } : {}), library: removal.library, ...(removal.filter
+        ? { patchedTagFilter: { ids: removal.filter.ids, any: removal.filter.any } }
+        : { patchedTagId: removal.tagId }) }
       : source ? { source } : undefined);
   }
 }
@@ -11366,10 +11389,15 @@ async function patchTagRemoval(fileStates: TagFileState[], removal: TagRemovalCo
   // Bound the serial membership lookups for large selections.
   if (fileStates.filter(state => state.has_tags).length > 24) return false;
   const removed = new Set<number>();
+  const branches = removal.filter?.branches.map(ids => new Set(ids));
   for (const file of affected) {
     const tags = states.get(file.id)?.has_tags ? await getTagsForFile(file.id) : [];
     if (!Array.isArray(tags) || !isCurrent()) return false;
-    if (!tags.some(tag => removal.branch.has(Number(tag.id)))) removed.add(file.id);
+    const matches = (branch: Set<number>) => tags.some(tag => branch.has(Number(tag.id)));
+    const remains = branches
+      ? branches.length > 0 && (removal.filter!.any ? branches.some(matches) : branches.every(matches))
+      : matches(removal.branch);
+    if (!remains) removed.add(file.id);
   }
   if (!removed.size) return true;
   const oldIndex = selectedItemIndex.value;
@@ -11417,6 +11445,30 @@ async function patchTagRemoval(fileStates: TagFileState[], removal: TagRemovalCo
       endIndex: Math.min(range.end, fileList.value.length - 1) });
   }
   return true;
+}
+
+async function handleTagsDeleted({ library }: { library: string; deletedTagIds: number[] }) {
+  const request = currentContentRequestId;
+  if (library !== libConfig._libraryId) return;
+  // A deleted last tag can remove tagged rows or introduce unseen untagged rows.
+  if (browserFilters.tags === 0 || browserFilters.tags === 1) {
+    void updateContent();
+    return;
+  }
+  const candidates = fileList.value.filter(file => isRealFileItem(file) && file.has_tags);
+  for (let offset = 0; offset < candidates.length; offset += 500) {
+    const batch = candidates.slice(offset, offset + 500);
+    const files = await getFilesByIds(batch.map(file => file.id));
+    if (library !== libConfig._libraryId || request !== currentContentRequestId || !Array.isArray(files)) return;
+    const byId = new Map(files.map(file => [Number(file.id), file]));
+    for (const file of batch) {
+      const updated = byId.get(Number(file.id));
+      if (!updated) continue;
+      file.has_tags = Boolean(updated.has_tags);
+      file.tags = undefined;
+    }
+  }
+  await updateSelectedImage(selectedItemIndex.value);
 }
 
 async function syncTagStates(fileStates: TagFileState[]) {
@@ -11486,16 +11538,34 @@ async function handleCollectionsAdded({ fileIds = [], results, removedCollection
   if (failed > 0) toast.error(t('collection.add_failed_toast', { count: failed }));
 }
 
-function handleCollectionDeleted(collectionId: number) {
+async function handleCollectionDeleted(collectionId: number) {
   if (Number(currentCollectionId.value) === Number(collectionId)) {
     libConfig.activePane = 'main';
     libConfig.collection.selectedId = null;
     config.main.sidebarIndex = SIDEBAR.LIBRARY;
     libConfig.library.item = LIB_ITEM.ALL;
+    return; // The existing view watcher loads the new target.
   }
-  // Deleting a collection changes has_collections for every file in it, so
-  // refresh the file list to clear stale collection badges / membership.
-  void tauriEmit('refresh-content');
+
+  // Refresh membership metadata without replacing rows, selection or scroll position.
+  const library = libConfig._libraryId;
+  const request = currentContentRequestId;
+  const candidates = fileList.value.filter(file => isRealFileItem(file) && file.has_collections);
+  for (let offset = 0; offset < candidates.length; offset += 500) {
+    const files = await getFilesByIds(candidates.slice(offset, offset + 500).map(file => file.id));
+    if (library !== libConfig._libraryId || request !== currentContentRequestId) return;
+    if (!Array.isArray(files)) return;
+    const byId = new Map(files.map(file => [Number(file.id), file]));
+    for (const file of candidates.slice(offset, offset + 500)) {
+      const updated = byId.get(Number(file.id));
+      if (!updated) continue;
+      file.has_collections = Boolean(updated.has_collections);
+      file.collectionVersion = Number(file.collectionVersion || 0) + 1;
+      syncFileMetaToImageViewer(file.id, {
+        has_collections: file.has_collections, collectionVersion: file.collectionVersion,
+      });
+    }
+  }
 }
 
 // Track current thumbnail request to enable cancellation when switching folders

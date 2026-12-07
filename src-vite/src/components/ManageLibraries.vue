@@ -40,7 +40,8 @@
             :revertOnSpill="true"
             :bubble-scroll="false"
             :disabled="showAddInput || isRenaming"
-            @end="onDragEnd"
+            @end="setReorderDragging(false); onDragEnd($event)"
+            @start="setReorderDragging(true)"
           >
           <div
             v-for="lib in libraries"
@@ -58,7 +59,7 @@
             <div class="flex w-4 shrink-0 items-center justify-center">
               <IconDragHandle
                 v-if="!showAddInput && !isRenaming"
-                class="drag-handle size-4 cursor-grab text-base-content/30"
+                class="drag-handle size-4 cursor-ns-resize text-base-content/30"
                 :class="selectedLibraryId === lib.id
                   ? 'w-6 shrink-0 opacity-100'
                   : 'w-6 shrink-0 opacity-0 transition-all duration-200 delay-200 group-hover:opacity-100'"
@@ -177,7 +178,7 @@ import {
   reorderLibraries, 
   getLibraryInfo,
 } from '@/common/api';
-import { isValidFileName, formatFileSize } from '@/common/utils';
+import { useReorderCursor, isValidFileName, formatFileSize } from '@/common/utils';
 import ModalDialog from '@/components/ModalDialog.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -190,6 +191,8 @@ import {
   IconAdd,
   IconMore,
 } from '@/common/icons';
+
+const setReorderDragging = useReorderCursor();
 
 const props = defineProps({
   isNewLibrary: { type: Boolean, default: false },

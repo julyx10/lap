@@ -38,49 +38,24 @@
     </div>
 
     <div v-if="isMainPane" class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isFolderSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-          !isLoading && albums.length === 0 ? 'opacity-50' : '',
-        ]"
-      >
-        <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isFolderSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-        <input
-          v-model="folderSearch"
-          type="text"
-          :disabled="!isLoading && albums.length === 0"
-          :placeholder="$t('album.search_folders')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-          @focus="isFolderSearchFocused = true"
-          @blur="isFolderSearchFocused = false"
-          @keydown.esc.stop="folderSearch = ''"
-        />
-        <span v-if="isFolderSearchLoading" class="loading loading-spinner loading-xs mr-2 text-base-content/30"></span>
-        <button
-          type="button"
-          :title="$t('album.favorite_folders_only')"
-          :aria-pressed="favoriteFoldersOnly"
-          class="cursor-pointer disabled:cursor-default"
-          :class="[
-            'p-2 rounded-box disabled:opacity-30',
-            favoriteFoldersOnly ? 'text-primary!' : 'text-base-content/30 hover:text-base-content/70',
-          ]"
-          :disabled="!isLoading && albums.length === 0"
-          @click="favoriteFoldersOnly = !favoriteFoldersOnly"
-        >
-          <component :is="favoriteFoldersOnly ? IconHeartFilled : IconHeart" class="w-4 h-4 cursor-pointer" />
-        </button>
-        <button
-          v-if="folderSearch"
-          type="button"
-          :disabled="!isLoading && albums.length === 0"
-          class="cursor-pointer disabled:cursor-default mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-          @click="folderSearch = ''"
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput v-model="folderSearch" :placeholder="$t('album.search_folders')" :disabled="!isLoading && albums.length === 0" :loading="isFolderSearchLoading">
+        <template #actions>
+          <button
+            type="button"
+            :title="$t('album.favorite_folders_only')"
+            :aria-pressed="favoriteFoldersOnly"
+            class="cursor-pointer disabled:cursor-default"
+            :class="[
+              'rounded-box disabled:opacity-30',
+              favoriteFoldersOnly ? 'text-primary!' : 'text-base-content/70 hover:text-base-content',
+            ]"
+            :disabled="!isLoading && albums.length === 0"
+            @click="favoriteFoldersOnly = !favoriteFoldersOnly"
+          >
+            <component :is="favoriteFoldersOnly ? IconHeartFilled : IconHeart" class="w-4 h-4 cursor-pointer" />
+          </button>
+        </template>
+      </SearchInput>
     </div>
 
     <div class="flex min-h-0 flex-1 transform-gpu overflow-hidden rounded-box">
@@ -106,8 +81,8 @@
           :revertOnSpill="true"
           :bubble-scroll="false"
           :animation="150"
-          @start="onDragStart"
-          @end="onDragEnd"
+          @start="setReorderDragging(true); onDragStart()"
+          @end="setReorderDragging(false); onDragEnd($event)"
         >
           <li
             v-for="album in visibleAlbums"
@@ -133,7 +108,7 @@
             >
               <IconDragHandle
                 v-if="reorderingAlbumId === album.id && !isFolderFiltering"
-                class="album-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30"
+                class="album-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30"
                 :title="$t('menu.album.reorder')"
                 @click.stop
                 @dblclick.stop
@@ -311,6 +286,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 
 import { applyAlbumAccess } from '@/common/albumRecovery';
 import { useToast } from '@/common/toast';
@@ -323,7 +299,7 @@ import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus'
 import { listen, emit as tauriEmit } from '@tauri-apps/api/event';
 import { config, libConfig } from '@/common/config';
 import { useUIStore } from '@/stores/uiStore';
-import {
+import { useReorderCursor,
   scrollToFolder,
   getThumbUrl,
   getThumbnailDataUrl,
@@ -364,12 +340,12 @@ import {
   IconDragHandle,
   IconOrder,
   IconFolders,
-  IconSearch,
-  IconClose,
   IconHeart,
   IconHeartFilled,
 } from '@/common/icons';
 import { SIDEBAR } from '@/common/constants';
+
+const setReorderDragging = useReorderCursor();
 
 const props = withDefaults(defineProps<{
   selectionSource: SelectionSource;
@@ -582,7 +558,6 @@ const canCreateSelectedFolder = computed(() => !!selectedFolderTree.value?.canCr
 const albumCovers = ref<Record<number, string>>({});
 const folderSearch = ref('');
 const favoriteFoldersOnly = ref(false);
-const isFolderSearchFocused = ref(false);
 const isFolderSearchLoading = ref(false);
 const folderSearchFolders = ref<AlbumFolderRecord[]>([]);
 let folderSearchRequest = 0;
