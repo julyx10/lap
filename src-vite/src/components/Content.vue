@@ -1608,7 +1608,10 @@ watch([fileList, contentReady], () => {
   selectedItemIndex.value = fileList.value.length > 0
     ? Math.min(Math.max(selectedItemIndex.value, 0), fileList.value.length - 1)
     : -1;
-  if (fileList.value.length === 0) pendingFocusedFileId = null;
+  if (fileList.value.length === 0) {
+    pendingFocusedFileId = null;
+    showQuickView.value = false;
+  }
   if (pendingSelectionRestore) {
     void restoreSelectionAfterFileListRefresh();
   } else if (pendingFocusedFileId && fileList.value.length > 0) {
@@ -8628,7 +8631,7 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
 
 let contentUpdateSeq = 0;
 
-async function updateContent(force = false, preserveMultiSelection = selectMode.value) {
+async function updateContent(force = false, preserveMultiSelection = selectMode.value, preserveQuickView = false) {
   pendingScopeSelectionChange = false;
   const updateSeq = ++contentUpdateSeq;
   const newIndex = config.main.sidebarIndex;
@@ -8653,7 +8656,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
 
   // Reset temp view mode on any content update
   tempViewMode.value = 'none';
-  showQuickView.value = false;
+  if (!preserveQuickView) showQuickView.value = false;
   isSlideShow.value = false;
   stopSlideShow();
 
@@ -9998,7 +10001,7 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
           }
           for (const file of updatedFiles) clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
           fileInfoRevision.value++;
-          const refresh = updateContent(true);
+          const refresh = updateContent(true, selectMode.value, showQuickView.value);
           retryRequest = currentContentRequestId;
           await refresh;
         }
