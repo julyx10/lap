@@ -744,7 +744,7 @@ fn import_sources(
                 .or_else(|| crate::t_utils::systemtime_to_timestamp(fs::metadata(file_path).ok()?.modified().ok()));
             Some((value.cloned(), taken))
         } else {
-            file_type.and_then(|file_type| crate::t_sqlite::AFile::native_capture_date(file_path, file_type).ok())
+            file_type.and_then(|file_type| crate::t_sqlite::AFile::native_capture_date(file_path, file_type, None).ok())
         };
     }
     if let Some(fresh) = fresh_capture {
@@ -2642,7 +2642,7 @@ mod export_tests {
         ).unwrap();
         image::RgbImage::new(8, 8).save(&media).unwrap();
         let path = media.to_str().unwrap();
-        let native = crate::t_sqlite::AFile::native_capture_date(path, 1).unwrap();
+        let native = crate::t_sqlite::AFile::native_capture_date(path, 1, None).unwrap();
         let sidecar = media.with_extension("xmp");
         let write_date = |original, created| {
             fs::write(&sidecar, packet(&format!(

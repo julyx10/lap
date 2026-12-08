@@ -2855,6 +2855,10 @@ impl AFile {
             t_utils::detect_file_format_label(file_path, file_type)
         };
 
+        let deep = if matches!(file_type, 1 | 2 | 3) {
+            crate::metadata::embedded::read(Path::new(file_path))
+        } else { Default::default() };
+
         if file_type == 1 || file_type == 3 {
             // Image file — reuse the pre-read header when it contains EXIF.
             // Some older JPEGs place EXIF after large APP segments (such as an
@@ -2920,13 +2924,13 @@ impl AFile {
             gps_longitude = lon;
             gps_altitude = alt;
 
-            taken_date = Self::get_exif_field(&exif, CaptureField::DateTimeOriginal.exif())
-                .and_then(|exif_date| t_utils::meta_date_to_timestamp(&exif_date))
-                .or(file_info.modified);
+            (e_date_time, taken_date) = Self::photo_capture_date(
+                &exif, file_header_deref, &deep,
+                raw_info.as_ref().and_then(|info| info.meta.timestamp), file_info.modified,
+            );
 
             e_make = Self::get_exif_field(&exif, CaptureField::Make.exif());
             e_model = Self::get_exif_field(&exif, CaptureField::Model.exif());
-            e_date_time = Self::get_exif_field(&exif, CaptureField::DateTimeOriginal.exif());
             e_software = Self::get_exif_field(&exif, CaptureField::Software.exif());
             e_artist = Self::get_exif_field(&exif, CaptureField::Artist.exif());
             e_copyright = Self::get_exif_field(&exif, CaptureField::Copyright.exif());
@@ -3007,18 +3011,12 @@ impl AFile {
                     if e_lens_model.is_none() {
                         e_lens_model = meta.lens_model;
                     }
-                    if taken_date == file_info.modified {
-                        if let Some(ts) = meta.timestamp {
-                            taken_date = Some(ts);
-                        }
-                    }
                 }
             }
 
             // Binary String Fallback if metadata is still missing (Industry standard for tough files)
             if e_make.is_none()
                 || e_model.is_none()
-                || e_date_time.is_none()
                 || e_software.is_none()
                 || e_lens_make.is_none()
                 || e_lens_model.is_none()
@@ -3030,10 +3028,6 @@ impl AFile {
                     }
                     if e_model.is_none() {
                         e_model = Self::scrape_ascii_from_tag(data, tiff_base, 0x0110);
-                    }
-                    if e_date_time.is_none() {
-                        e_date_time = Self::scrape_ascii_from_tag(data, tiff_base, 0x9003)
-                            .or_else(|| Self::scrape_ascii_from_tag(data, tiff_base, 0x0132));
                     }
                     if e_software.is_none() {
                         e_software = Self::scrape_ascii_from_tag(data, tiff_base, 0x0131);
@@ -3060,21 +3054,11 @@ impl AFile {
                     e_lens_make = t_lens::infer_lens_make(model).map(|s| s.to_string());
                 }
             }
-
-            // Re-update taken_date if we found e_date_time via binary fallback
-            taken_date = Self::capture_date_with_fallback(
-                taken_date, file_info.modified, e_date_time.as_deref());
-        } else if file_type == 2 {
-            taken_date = e_date_time
-                .as_ref()
-                .and_then(|dt| t_utils::meta_date_to_timestamp(dt))
-                .or(file_info.modified);
         }
 
         // Deep metadata supplements missing fields without replacing values
         // already supplied by EXIF, video probing, or LibRaw.
         if matches!(file_type, 1 | 2 | 3) {
-            let deep = crate::metadata::embedded::read(Path::new(file_path));
             icc_profile = deep.icc_profile;
             color_space = deep.color_space;
             bit_depth = deep.bit_depth;
@@ -3091,9 +3075,11 @@ impl AFile {
             if e_lens_make.is_none() {
                 e_lens_make = e_lens_model.as_deref().and_then(t_lens::infer_lens_make).map(str::to_owned);
             }
-            e_date_time = e_date_time.or(deep.date);
-            taken_date = Self::capture_date_with_fallback(
-                taken_date, file_info.modified, e_date_time.as_deref());
+            if file_type == 2 {
+                e_date_time = e_date_time.or(deep.date);
+                taken_date = e_date_time.as_deref()
+                    .and_then(t_utils::meta_date_to_timestamp).or(file_info.modified);
+            }
             if gps_latitude.is_none() && gps_longitude.is_none() {
                 gps_latitude = deep.latitude;
                 gps_longitude = deep.longitude;
@@ -3204,26 +3190,49 @@ impl AFile {
         Ok(file)
     }
 
-    fn capture_date_with_fallback(taken: Option<i64>, modified: Option<i64>, date: Option<&str>) -> Option<i64> {
-        if taken == modified {
-            date.and_then(t_utils::meta_date_to_timestamp).or(taken)
-        } else { taken }
+    // A display date and its timestamp always come from the same valid candidate.
+    fn photo_capture_date(
+        exif: &Option<exif::Exif>,
+        header: Option<&[u8]>,
+        deep: &crate::metadata::embedded::Metadata,
+        raw_timestamp: Option<i64>,
+        modified: Option<i64>,
+    ) -> (Option<String>, Option<i64>) {
+        let tiff_base = header.and_then(Self::find_tiff_base);
+        let read = |tag, binary_tag, backend: Option<&str>| {
+            let parse = |date: String| t_utils::meta_date_to_timestamp(&date).map(|taken| (date, taken));
+            Self::get_exif_field(exif, tag).and_then(parse)
+                .or_else(|| header.and_then(|bytes| Self::scrape_ascii_from_tag(bytes, tiff_base, binary_tag)).and_then(parse))
+                .or_else(|| backend.map(str::to_owned).and_then(parse))
+        };
+        let selected = read(CaptureField::DateTimeOriginal.exif(), 0x9003, deep.date.as_deref())
+            // Preserve LibRaw's native capture timestamp ahead of weaker image dates.
+            .or_else(|| raw_timestamp.and_then(|taken| {
+                let local = chrono::DateTime::from_timestamp(taken, 0)?.with_timezone(&chrono::Local);
+                Some((local.format("%Y:%m:%d %H:%M:%S").to_string(), taken))
+            }))
+            .or_else(|| read(CaptureField::DateTimeDigitized.exif(), 0x9004, deep.digitized_date.as_deref()))
+            .or_else(|| read(exif::Tag::DateTime, 0x0132, None));
+        match selected {
+            Some((date, taken)) => (Some(date), Some(taken)),
+            None => (None, modified),
+        }
     }
 
-    pub(crate) fn native_capture_date(file_path: &str, file_type: i64) -> Result<(Option<String>, Option<i64>), String> {
-        let file = Self::new(0, file_path, file_type)?;
-        Ok((file.e_date_time, file.taken_date))
-    }
-
-    /// Read the capture timestamp used by Lap before a file is imported.
-    /// This keeps date-organized imports consistent with the timestamp shown
-    /// after the same file has been indexed.
-    pub fn capture_timestamp_with_raw_info(file_path: &str, file_type: i64, raw_info: Option<&t_libraw::RawInfo>) -> Result<i64, String> {
+    /// Read native capture text and timestamp without extracting dimensions or geocoding.
+    /// Shared by date-organized imports and restoration after an XMP date override is removed.
+    pub(crate) fn native_capture_date(
+        file_path: &str,
+        file_type: i64,
+        raw_info: Option<&t_libraw::RawInfo>,
+    ) -> Result<(Option<String>, Option<i64>), String> {
         let modified = t_utils::systemtime_to_timestamp(
             std::fs::metadata(file_path).map_err(|e| e.to_string())?.modified().ok());
-        let taken = if file_type == 2 {
-            t_video::get_video_metadata(file_path)?.e_date_time
-                .as_deref().and_then(t_utils::meta_date_to_timestamp).or(modified)
+        let date = if file_type == 2 {
+            let date = t_video::get_video_metadata(file_path)?.e_date_time
+                .or_else(|| crate::metadata::embedded::read(Path::new(file_path)).date);
+            let taken = date.as_deref().and_then(t_utils::meta_date_to_timestamp).or(modified);
+            (date, taken)
         } else if file_type == 1 || file_type == 3 {
             use std::io::Read;
             let header = std::fs::File::open(file_path).ok().and_then(|mut file| {
@@ -3236,25 +3245,26 @@ impl AFile {
                         .then(|| t_image::read_exif_permissive(file_path)).flatten()
                 })
             } else { t_image::read_exif_permissive(file_path) };
-            let mut date = Self::get_exif_field(&exif, CaptureField::DateTimeOriginal.exif());
-            let mut taken = date.as_deref().and_then(t_utils::meta_date_to_timestamp).or(modified);
-            if file_type == 3 && taken == modified {
-                let timestamp = match raw_info {
+            let has_original = Self::get_exif_field(&exif, CaptureField::DateTimeOriginal.exif())
+                .as_deref().and_then(t_utils::meta_date_to_timestamp).is_some();
+            // Keep the common EXIF path cheap; use the backend only for a missing/invalid original.
+            let deep = if has_original { Default::default() }
+                else { crate::metadata::embedded::read(Path::new(file_path)) };
+            let raw_timestamp = if file_type == 3 && !has_original {
+                match raw_info {
                     Some(info) => info.meta.timestamp,
                     None => t_libraw::get_raw_meta(file_path).ok().and_then(|meta| meta.timestamp),
-                };
-                taken = timestamp.or(taken);
-            }
-            if date.is_none() {
-                if let Some(bytes) = header.as_deref() {
-                    let tiff_base = Self::find_tiff_base(bytes);
-                    date = Self::scrape_ascii_from_tag(bytes, tiff_base, 0x9003)
-                        .or_else(|| Self::scrape_ascii_from_tag(bytes, tiff_base, 0x0132));
                 }
-            }
-            Self::capture_date_with_fallback(taken, modified, date.as_deref())
-        } else { modified };
-        taken.ok_or_else(|| format!("Could not read a date from: {}", file_path))
+            } else { None };
+            Self::photo_capture_date(&exif, header.as_deref(), &deep, raw_timestamp, modified)
+        } else { (None, modified) };
+        Ok(date)
+    }
+
+    /// Read the same timestamp used by scans before deciding an import destination.
+    pub fn capture_timestamp_with_raw_info(file_path: &str, file_type: i64, raw_info: Option<&t_libraw::RawInfo>) -> Result<i64, String> {
+        Self::native_capture_date(file_path, file_type, raw_info)?.1
+            .ok_or_else(|| format!("Could not read a date from: {}", file_path))
     }
 
     pub(crate) fn geocode(
@@ -13228,5 +13238,136 @@ mod album_relink_tests {
             .unwrap();
         assert_eq!(root, c.old);
         assert_eq!(album, c.old);
+    }
+}
+
+#[cfg(test)]
+mod capture_date_tests {
+    use super::*;
+
+    struct Photo {
+        dir: PathBuf,
+        path: PathBuf,
+    }
+    impl Drop for Photo {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+    impl Photo {
+        fn new(original: Option<&str>, digitized: Option<&str>, modified: Option<&str>) -> Self {
+            let dir = std::env::temp_dir().join(format!("lap-capture-date-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&dir).unwrap();
+            let path = dir.join("developed.jpg");
+            image::RgbImage::new(2, 2).save(&path).unwrap();
+            let fields: Vec<_> = [(Tag::DateTimeOriginal, original), (Tag::DateTimeDigitized, digitized), (Tag::DateTime, modified)]
+                .into_iter().filter_map(|(tag, date)| date.map(|date| exif::Field {
+                    tag, ifd_num: In::PRIMARY, value: Value::Ascii(vec![date.as_bytes().to_vec()]),
+                })).collect();
+            if !fields.is_empty() {
+                let mut writer = exif::experimental::Writer::new();
+                for field in &fields { writer.push_field(field); }
+                let mut tiff = std::io::Cursor::new(Vec::new());
+                writer.write(&mut tiff, true).unwrap();
+                let tiff = tiff.into_inner();
+                let jpeg = fs::read(&path).unwrap();
+                let mut output = jpeg[..2].to_vec();
+                output.extend_from_slice(&[0xff, 0xe1]);
+                output.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+                output.extend_from_slice(b"Exif\0\0");
+                output.extend_from_slice(&tiff);
+                output.extend_from_slice(&jpeg[2..]);
+                fs::write(&path, output).unwrap();
+            }
+            Self { dir, path }
+        }
+    }
+
+    #[test]
+    fn capture_dates_match_for_scan_import_and_native_refresh() {
+        let original = "2020:01:02 03:04:05";
+        let digitized = "2021:02:03 04:05:06";
+        let modified = "2026:12:01 08:00:00";
+        for (original, digitized, modify, expected) in [
+            (Some(original), Some(digitized), Some(modified), Some(original)),
+            (None, Some(digitized), Some(modified), Some(digitized)),
+            (Some("invalid"), Some(digitized), Some(modified), Some(digitized)),
+            (None, None, Some(modified), Some(modified)),
+            (None, None, None, None),
+        ] {
+            let photo = Photo::new(original, digitized, modify);
+            let path = photo.path.to_str().unwrap();
+            let file = AFile::new(0, path, 1).unwrap();
+            let taken = expected.and_then(t_utils::meta_date_to_timestamp)
+                .or_else(|| t_utils::FileInfo::new(path).unwrap().modified);
+            assert_eq!(file.e_date_time.as_deref(), expected);
+            assert_eq!(file.taken_date, taken);
+            assert_eq!(AFile::native_capture_date(path, 1, None).unwrap(), (file.e_date_time.clone(), taken));
+            assert_eq!(Some(AFile::capture_timestamp_with_raw_info(path, 1, None).unwrap()), taken);
+        }
+    }
+
+    #[test]
+    fn capture_date_prefers_backend_original_over_native_create_date_and_preserves_raw_timestamp() {
+        let photo = Photo::new(None, Some("2021:02:03 04:05:06"), Some("2026:12:01 08:00:00"));
+        let exif = t_image::read_exif_permissive(photo.path.to_str().unwrap());
+        let header = fs::read(&photo.path).unwrap();
+        let original = "2020:01:02 03:04:05";
+        let deep = crate::metadata::embedded::Metadata { date: Some(original.into()), ..Default::default() };
+        let taken = t_utils::meta_date_to_timestamp(original).unwrap();
+        assert_eq!(AFile::photo_capture_date(&exif, Some(&header), &deep, None, Some(1)), (Some(original.into()), Some(taken)));
+        let selected = AFile::photo_capture_date(&exif, Some(&header), &Default::default(), Some(taken), Some(1));
+        assert_eq!(selected.1, Some(taken));
+        assert_eq!(selected.0.as_deref().and_then(t_utils::meta_date_to_timestamp), Some(taken));
+        let deep = crate::metadata::embedded::read(&photo.path);
+        assert_eq!(deep.digitized_date.as_deref().and_then(t_utils::meta_date_to_timestamp), t_utils::meta_date_to_timestamp("2021:02:03 04:05:06"));
+        let raw_info = t_libraw::RawInfo {
+            dimensions: Some((2, 2)),
+            meta: t_libraw::RawMeta {
+                make: None, model: None, software: None, artist: None, description: None,
+                timestamp: Some(taken), iso_speed: None, shutter: None, aperture: None,
+                focal_len: None, flash_used: None, lens_make: None, lens_model: None,
+            },
+        };
+        let path = photo.path.to_str().unwrap();
+        let file = AFile::new_with_raw_info(0, path, 3, Some(raw_info.clone())).unwrap();
+        assert_eq!(AFile::native_capture_date(path, 3, Some(&raw_info)).unwrap(), (file.e_date_time, file.taken_date));
+        assert_eq!(AFile::capture_timestamp_with_raw_info(path, 3, Some(&raw_info)).unwrap(), taken);
+    }
+
+    #[test]
+    fn explicit_refresh_repairs_saved_dates_without_losing_catalog_edits() {
+        let original = "2020:01:02 03:04:05";
+        let exported = "2026:12:01 08:00:00";
+        let photo = Photo::new(None, Some(original), Some(exported));
+        TEST_DB_PATH.with(|path| path.replace(Some(photo.dir.join("catalog.db").to_str().unwrap().to_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(910627,'fixture',?1)", [photo.dir.to_str().unwrap()]).unwrap();
+        let folder = AFolder::add_to_db(910627, photo.dir.to_str().unwrap()).unwrap();
+        let mut old = AFile::new(folder.id.unwrap(), photo.path.to_str().unwrap(), 1).unwrap();
+        old.e_date_time = Some(exported.into());
+        old.taken_date = t_utils::meta_date_to_timestamp(exported);
+        old.rating = Some(4);
+        old.is_favorite = Some(true);
+        old.comments = Some("Keep this comment".into());
+        old.insert().unwrap();
+        let id = AFile::fetch(folder.id.unwrap(), photo.path.to_str().unwrap()).unwrap().unwrap().id.unwrap();
+        conn.execute_batch("INSERT INTO atags(id,name) VALUES(910627,'keep');
+            INSERT INTO acollections(id,name,created_at,updated_at) VALUES(910627,'keep',0,0);").unwrap();
+        conn.execute("INSERT INTO afile_tags(file_id,tag_id) VALUES(?1,910627)", [id]).unwrap();
+        conn.execute("INSERT INTO acollections_files(collection_id,file_id,added_at) VALUES(910627,?1,0)", [id]).unwrap();
+        let refreshed = AFile::refresh_metadata(id, true).unwrap();
+        assert!(!refreshed.skipped);
+        assert_eq!(refreshed.file.id, Some(id));
+        assert_eq!(refreshed.file.e_date_time.as_deref(), Some(original));
+        assert_eq!(refreshed.file.taken_date, t_utils::meta_date_to_timestamp(original));
+        assert_eq!(refreshed.file.rating, Some(4));
+        assert_eq!(refreshed.file.is_favorite, Some(true));
+        assert_eq!(refreshed.file.comments.as_deref(), Some("Keep this comment"));
+        for table in ["afile_tags", "acollections_files"] {
+            assert_eq!(conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE file_id=?1"), [id], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        }
     }
 }

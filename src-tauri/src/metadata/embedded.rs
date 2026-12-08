@@ -21,6 +21,7 @@ pub struct Metadata {
     pub lens_make: Option<String>,
     pub lens_model: Option<String>,
     pub date: Option<String>,
+    pub digitized_date: Option<String>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub altitude: Option<f64>,
@@ -368,6 +369,10 @@ fn map_tags(tags: &[Tag], fallback_xmp_keywords: bool) -> Metadata {
         lens_make: string(CaptureField::LensMake.backend_name()),
         lens_model: string(CaptureField::LensModel.backend_name()).or_else(|| resolved_lens_id(tags)),
         date: string(CaptureField::DateTimeOriginal.backend_name()),
+        // EXIF CreateDate is DateTimeDigitized, not the filesystem or a video creation date.
+        digitized_date: tags.iter()
+            .filter(|tag| tag.group.family0 == "EXIF" && tag.name == CaptureField::DateTimeDigitized.backend_name())
+            .find_map(text),
         latitude: gps.map(|(a, _)| a),
         longitude: gps.map(|(_, b)| b),
         // Altitude reference differs between EXIF and composite output; leave it
