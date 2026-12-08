@@ -559,6 +559,41 @@ pub fn generate_directory_thumbnails(
     t_image::generate_directory_thumbnails(dir_path, output_dir, thumbnail_size)
 }
 
+/// Compare the catalog with a recursively enumerated target directory.
+#[tauri::command]
+pub async fn preview_album_relink(
+    library_id: String,
+    album_id: i64,
+    expected_path: String,
+    target: Option<String>,
+    request_id: String,
+    on_progress: tauri::ipc::Channel<crate::t_utils::RelinkProgress>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::preview_album_relink(&library_id, album_id, &expected_path, target.as_deref(), &request_id,
+            |progress| on_progress.send(progress).map_err(|_| "album.relink.errors.cancelled".into()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn cancel_album_relink(request_id: String) {
+    t_utils::cancel_album_relink(&request_id);
+}
+
+/// Relink an album to a new path.
+#[tauri::command]
+pub async fn relink_album(
+    app_handle: tauri::AppHandle,
+    library_id: String,
+    album_id: i64,
+    expected_path: String,
+    target: String,
+) -> Result<Album, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::relink_album(&app_handle, &library_id, album_id, &expected_path, &target)
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// get one album
 #[tauri::command]
 pub fn get_album(album_id: i64) -> Result<Album, String> {

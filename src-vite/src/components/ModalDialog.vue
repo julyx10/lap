@@ -31,7 +31,7 @@
         </div>
 
         <!-- dialog content -->
-        <div class="px-3 pb-3 flex-1 min-h-0 flex flex-col overflow-y-auto">
+        <div class="px-3 pb-3 flex-1 min-h-0 flex flex-col" :class="scrollable ? 'overflow-y-auto' : 'overflow-hidden'">
           <slot></slot>
         </div>
       </div>
@@ -49,6 +49,7 @@ defineOptions({ inheritAttrs: false });
 
 const props = defineProps({
   hideClose: Boolean,
+  scrollable: { type: Boolean, default: true },
   title: { 
     type: String, 
     required: true

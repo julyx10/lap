@@ -46,6 +46,32 @@
     "database_corrupted_hint": "請嘗試切換到其他媒體庫。"
   },
   "album": {
+    "relink": {
+      "title": "重新關聯相簿",
+      "action": "重新關聯",
+      "unavailable_hint": "目前位置無法存取。如果資料夾已移動，請使用「重新關聯」更新位置。",
+      "current": "目前位置",
+      "summary": "{files} 個檔案 · {folders} 個資料夾 · {size}（資料庫記錄）",
+      "new_location": "新位置",
+      "change": "變更…",
+      "choose": "選擇資料夾…",
+      "errors": {
+        "changed": "相簿位置已變更，請重新開啟關聯對話框。",
+        "catalog": "無法讀取相簿記錄，請重試。",
+        "unavailable": "無法讀取所選資料夾或其中的檔案，請檢查存取權限後重試。",
+        "same": "請選擇其他資料夾。",
+        "overlap": "此位置與其他相簿重疊，請選擇其他資料夾。",
+        "scan": "請先完成或取消相簿掃描。",
+        "cancelled": "檢查已取消。",
+        "failed": "無法完成操作，請重試。"
+      },
+      "comparison": "{matched} 個相符，{changed} 個大小不同，{missing} 個遺失，{added} 個新增。",
+      "checking": "已檢查 {checked} 個檔案…",
+      "zero": "沒有相符的檔案。我已瞭解，仍要關聯到此位置。",
+      "hint": "將相簿重新關聯至新資料夾，並保留現有整理資訊和中繼資料。",
+      "saving": "正在關聯…",
+      "success": "相簿位置已更新"
+    },
     "drop": {
       "add": "拖入資料夾以新增",
       "separate": "請分別拖入檔案與資料夾。",
@@ -79,9 +105,11 @@
       "scanned_files": "已掃描",
       "indexed_files": "已索引",
       "skipped_files": "已跳過",
+      "skipped_files_hint": "不支援的檔案，例如文字檔、PDF 文件和壓縮檔等。",
       "merged_files": "配對檔案",
       "merged_files_hint": "RAW 配對與 Live Photo 的伴隨檔案，與主照片合併顯示。",
       "failed_files": "失敗",
+      "pending_files": "待處理",
       "files_to_scan": "待掃描",
       "scanning": "掃描中",
       "scanning_files": "{current}/{total} 個檔案（{size}）",

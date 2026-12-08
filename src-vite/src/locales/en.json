@@ -48,6 +48,32 @@
     "database_corrupted_hint": "Please try switching to another library."
   },
   "album": {
+    "relink": {
+      "title": "Relink Album",
+      "action": "Relink",
+      "unavailable_hint": "The current location is unavailable. If the folder has moved, use Relink to update its location.",
+      "current": "Current location",
+      "summary": "{files} files · {folders} folders · {size} (catalog records)",
+      "new_location": "New location",
+      "change": "Change…",
+      "choose": "Choose folder…",
+      "errors": {
+        "changed": "The album location changed. Reopen Relink and try again.",
+        "catalog": "Could not read the album records. Please try again.",
+        "unavailable": "Could not read the selected folder or one of its files. Check access and try again.",
+        "same": "Choose a different folder.",
+        "overlap": "This location overlaps another album. Choose a different folder.",
+        "scan": "Finish or cancel the album scan before relinking.",
+        "cancelled": "The check was cancelled.",
+        "failed": "Could not complete the operation. Please try again."
+      },
+      "comparison": "{matched} files match, {changed} differ in size, {missing} are missing, and {added} are new.",
+      "checking": "Checked {checked} files…",
+      "zero": "No files match. I understand and want to relink to this location.",
+      "hint": "Relink this album to a new folder while preserving its organization and metadata.",
+      "saving": "Relinking…",
+      "success": "Album location updated"
+    },
     "drop": {
       "add": "Drag a folder to add",
       "separate": "Drag files and folders separately.",
@@ -81,9 +107,11 @@
       "scanned_files": "Scanned",
       "indexed_files": "Indexed",
       "skipped_files": "Skipped",
+      "skipped_files_hint": "Unsupported files, such as text files, PDF documents, and archives.",
       "merged_files": "Paired files",
       "merged_files_hint": "Companion files for RAW pairs and Live Photos, shown with the main photo.",
       "failed_files": "Failed",
+      "pending_files": "Pending",
       "files_to_scan": "To scan",
       "scanning": "Scanning",
       "scanning_files": "{current}/{total} files ({size})",

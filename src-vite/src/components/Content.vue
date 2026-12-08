@@ -809,7 +809,7 @@ const getCollectionQueryFileIds = (id: number, params: any, ...args: any[]) => (
 const PhotoMapView = defineAsyncComponent(() => import('@/components/PhotoMapView.vue'));
 import ContextMenu from '@/components/ContextMenu.vue';
 import { MAX_NATIVE_DRAG_FILES, createDragPreview, isWindowDragEdge, isNativeFileDragActive, isReturningNativeFileDrag, startNativeFileDrag } from '@/common/nativeDrag';
-import { isOriginalStorageUnavailable, isOriginalUnavailable, setFileAccessibility, setFolderAccessibility, requiresOriginalAction } from '@/common/availability';
+import { isOriginalStorageUnavailable, isOriginalUnavailable, setFileAccessibility, setFolderAccessibility, setAlbumAccessibility, resetFileAccessibility, requiresOriginalAction } from '@/common/availability';
 import { useFileMenuItems } from '@/common/fileMenu';
 import {
   buildDeleteRetryTargets, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
@@ -6266,6 +6266,29 @@ onMounted( async() => {
           refreshFileGeometryLayout();
           updateContent(true);
         }
+        break;
+      }
+      case 'album-relinked': {
+        const { albumId, oldPath, newPath } = event.payload as any;
+        if (!oldPath || !newPath) break;
+        setAlbumAccessibility(Number(albumId), true);
+        resetFileAccessibility(newPath);
+        const session = imageViewerSession.value;
+        const files = session.mode === 'compare' ? [...fileList.value, ...session.files] : fileList.value;
+        for (const file of new Set(files)) {
+          if (Number(file?.album_id) !== albumId || !isWithinRootPath(file?.file_path || '', oldPath)) continue;
+          file.file_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + file.file_path.slice(oldPath.length);
+          const companionPath = file.live_photo_video_path;
+          if (companionPath && isWithinRootPath(companionPath, oldPath)) {
+            file.live_photo_video_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + companionPath.slice(oldPath.length);
+          }
+          file.album_accessible = true;
+        }
+        // A root-path change does not request a filesystem refresh of the selected folder.
+        const prefix = lastSyncedAlbumFolder.split(':').slice(0, 2).join(':') + ':';
+        const syncedPath = lastSyncedAlbumFolder.slice(prefix.length);
+        if (isWithinRootPath(syncedPath, oldPath)) lastSyncedAlbumFolder = prefix + newPath + syncedPath.slice(oldPath.length);
+        fileInfoRevision.value++;
         break;
       }
       case 'file-moved': {

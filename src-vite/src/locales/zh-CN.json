@@ -46,6 +46,32 @@
     "database_corrupted_hint": "请尝试切换到其他库。"
   },
   "album": {
+    "relink": {
+      "title": "重新关联相册",
+      "action": "重新关联",
+      "unavailable_hint": "当前位置不可访问。如果文件夹已移动，请使用“重新关联”更新位置。",
+      "current": "当前位置",
+      "summary": "{files} 个文件 · {folders} 个文件夹 · {size}（数据库记录）",
+      "new_location": "新位置",
+      "change": "更改…",
+      "choose": "选择文件夹…",
+      "errors": {
+        "changed": "相册位置已更改，请重新打开关联对话框。",
+        "catalog": "无法读取相册记录，请重试。",
+        "unavailable": "无法读取所选文件夹或其中的文件，请检查访问权限后重试。",
+        "same": "请选择其他文件夹。",
+        "overlap": "此位置与其他相册重叠，请选择其他文件夹。",
+        "scan": "请先完成或取消相册扫描。",
+        "cancelled": "检查已取消。",
+        "failed": "操作未能完成，请重试。"
+      },
+      "comparison": "{matched} 个一致，{changed} 个大小不同，{missing} 个缺失，{added} 个新增。",
+      "checking": "已检查 {checked} 个文件…",
+      "zero": "没有匹配的文件。我已了解，仍要关联到此位置。",
+      "hint": "将相册重新关联到新文件夹，并保留现有整理信息和元数据。",
+      "saving": "正在关联…",
+      "success": "相册位置已更新"
+    },
     "drop": {
       "add": "拖入文件夹以添加",
       "separate": "请分别拖入文件和文件夹。",
@@ -79,9 +105,11 @@
       "scanned_files": "已扫描",
       "indexed_files": "已索引",
       "skipped_files": "已跳过",
+      "skipped_files_hint": "不支持的文件，例如文本文件、PDF 文档和压缩包等。",
       "merged_files": "配对文件",
       "merged_files_hint": "RAW 配对与 Live Photo 的伴随文件，与主照片合并显示。",
       "failed_files": "失败",
+      "pending_files": "待处理",
       "files_to_scan": "待扫描",
       "scanning": "正在扫描",
       "scanning_files": "{current}/{total} 个文件 ({size})",

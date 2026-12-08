@@ -240,7 +240,208 @@ pub struct AlbumDisplayOrder {
     pub display_order: i64,
 }
 
+pub(crate) struct RelinkCatalog {
+    pub files: u64,
+    pub folders: u64,
+    pub size: u64,
+    pub unmatched: u64,
+    pub entries: HashMap<PathBuf, Vec<u64>>,
+}
+
 impl Album {
+    // Relinking changes catalog paths only. Disk files and catalog identities stay intact.
+    pub(crate) fn relink_locations(
+        conn: &Connection,
+        album_id: i64,
+        expected_path: &str,
+    ) -> Result<Vec<String>, String> {
+        let current: String = conn
+            .query_row("SELECT path FROM albums WHERE id=?1", [album_id], |r| {
+                r.get(0)
+            })
+            .map_err(|_| "album.relink.errors.catalog")?;
+        if current != expected_path {
+            return Err("album.relink.errors.changed".into());
+        }
+        let mut stmt = conn
+            .prepare("SELECT path FROM albums WHERE id!=?1 ORDER BY id")
+            .map_err(|_| "album.relink.errors.catalog")?;
+        let paths = stmt
+            .query_map([album_id], |r| r.get(0))
+            .map_err(|_| "album.relink.errors.catalog")?
+            .collect::<Result<Vec<String>, _>>()
+            .map_err(|_| "album.relink.errors.catalog")?;
+        Ok(paths)
+    }
+
+    // Persist across restarts: ordinary browsing must not discard missing Relink records.
+    pub(crate) fn relink_is_protected(album_id: i64) -> Result<bool, String> {
+        let conn = open_conn()?;
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='album_relink_protection')",
+            [], |r| r.get(0),
+        ).map_err(|e| e.to_string())?;
+        if !exists {
+            return Ok(false);
+        }
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM album_relink_protection WHERE album_id=?1)",
+            [album_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn clear_relink_protection(album_id: i64) -> Result<(), String> {
+        if Self::relink_is_protected(album_id)? {
+            open_conn()?
+                .execute(
+                    "DELETE FROM album_relink_protection WHERE album_id=?1",
+                    [album_id],
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn relink_catalog(
+        conn: &Connection,
+        album_id: i64,
+        expected_path: &str,
+        include_entries: bool,
+    ) -> Result<RelinkCatalog, String> {
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(|_| "album.relink.errors.catalog")?;
+        let current: String = tx
+            .query_row("SELECT path FROM albums WHERE id=?1", [album_id], |r| {
+                r.get(0)
+            })
+            .map_err(|_| "album.relink.errors.catalog")?;
+        if current != expected_path {
+            return Err("album.relink.errors.changed".into());
+        }
+        let folders = tx
+            .query_row(
+                "SELECT COUNT(*) FROM afolders WHERE album_id=?1",
+                [album_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| "album.relink.errors.catalog")?;
+        let mut catalog = RelinkCatalog {
+            files: 0,
+            folders,
+            size: 0,
+            unmatched: 0,
+            entries: HashMap::new(),
+        };
+        if !include_entries {
+            let (files, size) = tx.query_row("SELECT COUNT(*),COALESCE(SUM(a.size),0) FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE f.album_id=?1", [album_id], |r| Ok((r.get(0)?,r.get(1)?))).map_err(|_| "album.relink.errors.catalog")?;
+            catalog.files = files;
+            catalog.size = size;
+            tx.commit().map_err(|_| "album.relink.errors.catalog")?;
+            return Ok(catalog);
+        }
+        let mut stmt = tx.prepare("SELECT f.path,a.name,a.size FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE f.album_id=?1").map_err(|_| "album.relink.errors.catalog")?;
+        let rows = stmt
+            .query_map([album_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|_| "album.relink.errors.catalog")?;
+        for row in rows {
+            let (folder, name, size) = row.map_err(|_| "album.relink.errors.catalog")?;
+            let size = size.max(0) as u64;
+            catalog.files += 1;
+            catalog.size += size;
+            let relative = Path::new(&folder)
+                .strip_prefix(expected_path)
+                .ok()
+                .map(|folder| folder.join(name));
+            if let Some(relative) = relative.filter(|path| {
+                path.components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            }) {
+                catalog.entries.entry(relative).or_default().push(size);
+            } else {
+                catalog.unmatched += 1;
+            }
+        }
+        drop(stmt);
+        tx.commit().map_err(|_| "album.relink.errors.catalog")?;
+        Ok(catalog)
+    }
+
+    pub(crate) fn apply_relink(
+        conn: &mut rusqlite::Connection,
+        album_id: i64,
+        expected_path: &str,
+        target: &str,
+        expected_locations: &[String],
+    ) -> Result<(), String> {
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        if Self::relink_locations(&tx, album_id, expected_path)? != expected_locations {
+            return Err("album.relink.errors.changed".into());
+        }
+        let mut stmt = tx
+            .prepare("SELECT id,path FROM afolders WHERE album_id=?1")
+            .map_err(|e| e.to_string())?;
+        let folders = stmt
+            .query_map([album_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        drop(stmt);
+        for (id, path) in folders {
+            let Ok(relative) = Path::new(&path).strip_prefix(expected_path) else {
+                // Do not guess, delete, or merge historical records outside the current tree.
+                continue;
+            };
+            if relative
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                continue;
+            }
+            let updated = if relative.as_os_str().is_empty() {
+                PathBuf::from(target)
+            } else {
+                Path::new(target).join(relative)
+            };
+            tx.execute(
+                "UPDATE afolders SET path=?2,name=CASE WHEN ?3 THEN ?4 ELSE name END WHERE id=?1",
+                rusqlite::params![
+                    id,
+                    updated.to_str(),
+                    relative.as_os_str().is_empty(),
+                    t_utils::get_file_name(target)
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        // Inodes are filesystem-local, including historical folders outside the old root.
+        tx.execute("UPDATE afolders SET inode=NULL WHERE album_id=?1", [album_id])
+            .map_err(|e| e.to_string())?;
+        tx.execute("UPDATE afiles SET inode=NULL WHERE folder_id IN (SELECT id FROM afolders WHERE album_id=?1)", [album_id])
+            .map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE albums SET path=?2 WHERE id=?1",
+            rusqlite::params![album_id, target],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS album_relink_protection (
+            album_id INTEGER PRIMARY KEY REFERENCES albums(id) ON DELETE CASCADE
+        )").map_err(|e| e.to_string())?;
+        tx.execute("INSERT OR IGNORE INTO album_relink_protection VALUES (?1)", [album_id])
+            .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub fn allows_file_type(&self, file_type: i64) -> bool {
         let bit = match file_type { 1 => 1, 2 => 2, 3 => 4, _ => return true };
         self.file_types & bit != 0
@@ -955,6 +1156,9 @@ impl AFolder {
                 ],
             )
             .map_err(|e| e.to_string())?;
+        }
+        for (old_path, new_path) in &moves {
+            tx.execute("UPDATE albums SET path=?3 WHERE id=?1 AND path=?2", params![album_id, old_path, new_path]).map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
@@ -4183,9 +4387,23 @@ impl AFile {
     ) -> Result<(Self, i32), String> {
         let _xmp_scan = crate::metadata::xmp::sidecar_scan(last_scan_time);
         // Check if the file exists
-        let existing_file = Self::fetch(folder_id, file_path)?;
+        let mut existing_file = Self::fetch(folder_id, file_path)?;
         // Opening an online-only file downloads it: decide from its attributes first.
         let metadata = std::fs::metadata(file_path).map_err(|e| e.to_string())?;
+        // Re-establish identity by the matched path after Relink, even for unchanged files.
+        if let Some(file) = existing_file.as_mut().filter(|file| file.inode.is_none()) {
+            #[cfg(unix)]
+            let inode = {
+                use std::os::unix::fs::MetadataExt;
+                metadata.ino() as i64
+            };
+            #[cfg(windows)]
+            let inode = t_utils::FileInfo::new(file_path)?.inode as i64;
+            if inode != 0 && let Some(id) = file.id {
+                Self::update_column(id, "inode", &inode)?;
+                file.inode = Some(inode);
+            }
+        }
         let action = cloud_scan_action(
             t_utils::is_cloud_only(&metadata),
             existing_file.as_ref(),
@@ -12697,5 +12915,318 @@ mod scoped_image_search_tests {
                 .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
             assert_eq!(ids, expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod album_relink_tests {
+    use super::*;
+    struct Catalog {
+        dir: PathBuf,
+        conn: rusqlite::Connection,
+        old: String,
+        target: String,
+    }
+    impl Drop for Catalog {
+        fn drop(&mut self) {
+            if let Ok(empty) = rusqlite::Connection::open_in_memory() {
+                drop(std::mem::replace(&mut self.conn, empty));
+            }
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+    impl Catalog {
+        fn apply(&mut self) -> Result<(), String> {
+            let locations = Album::relink_locations(&self.conn, 1, &self.old)?;
+            let target = t_utils::validate_relink_location(&self.old, &self.target, &locations)?;
+            Album::apply_relink(&mut self.conn, 1, &self.old, target.to_str().unwrap(), &locations)
+        }
+
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("lap-relink-{}", uuid::Uuid::new_v4()));
+            let old = dir.join("offline").to_str().unwrap().to_owned();
+            let target = dir.join("new");
+            fs::create_dir_all(target.join("child")).unwrap();
+            fs::write(target.join("same.jpg"), b"123").unwrap();
+            fs::write(target.join("child/changed.jpg"), b"12345").unwrap();
+            let conn = rusqlite::Connection::open(dir.join("catalog.db")).unwrap();
+            conn.execute_batch("PRAGMA foreign_keys=ON;
+                CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT UNIQUE);
+                CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER REFERENCES albums(id) ON DELETE CASCADE,path TEXT,name TEXT,inode INTEGER);
+                CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER REFERENCES afolders(id) ON DELETE CASCADE,name TEXT,size INTEGER,rating INTEGER,comments TEXT,inode INTEGER);
+                CREATE TABLE tags(file_id INTEGER REFERENCES afiles(id) ON DELETE CASCADE,tag TEXT);
+                CREATE TABLE collections(file_id INTEGER REFERENCES afiles(id) ON DELETE CASCADE,collection TEXT);").unwrap();
+            conn.execute("INSERT INTO albums VALUES(1,?1)", [&old])
+                .unwrap();
+            conn.execute("INSERT INTO afolders(id,album_id,path,name) VALUES(10,1,?1,'offline')", [&old])
+                .unwrap();
+            conn.execute(
+                "INSERT INTO afolders(id,album_id,path,name) VALUES(11,1,?1,'child')",
+                [Path::new(&old).join("child").to_str().unwrap()],
+            )
+            .unwrap();
+            conn.execute_batch("INSERT INTO afiles(id,folder_id,name,size,rating,comments) VALUES(100,10,'same.jpg',3,5,'keep'),(101,11,'changed.jpg',3,4,'changed'),(102,11,'missing.jpg',4,3,'missing');
+                INSERT INTO tags VALUES(102,'important'); INSERT INTO collections VALUES(100,'archive');").unwrap();
+            Self {
+                dir,
+                conn,
+                old,
+                target: target.to_str().unwrap().to_owned(),
+            }
+        }
+    }
+    #[test]
+    fn relink_invalidates_old_inodes_before_scanning_another_filesystem() {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                TEST_DB_PATH.with(|path| path.replace(None));
+            }
+        }
+        let mut c = Catalog::new();
+        let inode = t_utils::FileInfo::new(&c.target).unwrap().inode as i64;
+        assert_ne!(inode, 0);
+        c.conn
+            .execute("UPDATE afolders SET inode=?1 WHERE id=11", [inode])
+            .unwrap();
+        c.conn.execute("UPDATE afiles SET inode=123", []).unwrap();
+        c.conn
+            .execute(
+                "INSERT INTO afolders(id,album_id,path,name,inode) VALUES(12,1,?1,'legacy',?2)",
+                params![c.dir.join("legacy").to_str().unwrap(), inode],
+            )
+            .unwrap();
+        c.apply().unwrap();
+        assert_eq!(
+            c.conn
+                .query_row(
+                    "SELECT COUNT(*) FROM afolders WHERE inode IS NOT NULL",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            c.conn
+                .query_row(
+                    "SELECT COUNT(*) FROM afiles WHERE inode IS NOT NULL",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            0
+        );
+        TEST_DB_PATH
+            .with(|path| path.replace(Some(c.dir.join("catalog.db").to_str().unwrap().to_owned())));
+        let _reset = Reset;
+        let target = fs::canonicalize(&c.target).unwrap();
+        assert!(
+            AFolder::migrate_path_by_inode(1, target.to_str().unwrap(), Some(inode))
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            c.conn
+                .query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            c.conn
+                .query_row("SELECT tag FROM tags WHERE file_id=102", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "important"
+        );
+    }
+
+    #[test]
+    fn relink_commit_rechecks_catalog_changes_without_touching_the_filesystem() {
+        let mut c = Catalog::new();
+        let locations = Album::relink_locations(&c.conn, 1, &c.old).unwrap();
+        let target = t_utils::validate_relink_location(&c.old, &c.target, &locations).unwrap();
+        c.conn
+            .execute(
+                "INSERT INTO albums VALUES(2,?1)",
+                [target.to_str().unwrap()],
+            )
+            .unwrap();
+        assert_eq!(
+            Album::apply_relink(&mut c.conn, 1, &c.old, target.to_str().unwrap(), &locations)
+                .unwrap_err(),
+            "album.relink.errors.changed"
+        );
+        assert_eq!(
+            c.conn
+                .query_row("SELECT path FROM albums WHERE id=1", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            c.old
+        );
+        c.conn.execute("DELETE FROM albums WHERE id=2", []).unwrap();
+        // Losing access after preflight must not trigger a filesystem probe under commit locks.
+        fs::remove_dir_all(&target).unwrap();
+        Album::apply_relink(&mut c.conn, 1, &c.old, target.to_str().unwrap(), &locations).unwrap();
+        assert_eq!(
+            c.conn
+                .query_row("SELECT path FROM albums WHERE id=1", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            target.to_str().unwrap()
+        );
+    }
+
+    #[test]
+    fn relink_checks_offline_catalog_and_preserves_identities_and_missing_metadata() {
+        let mut c = Catalog::new();
+        let catalog = Album::relink_catalog(&c.conn, 1, &c.old, true).unwrap();
+        assert_eq!(catalog.files, 3); assert_eq!(catalog.folders, 2); assert_eq!(catalog.size, 10);
+        assert_eq!(catalog.entries.len(), 3);
+        let before: Vec<(i64, i64, String, i64, String)> = c
+            .conn
+            .prepare("SELECT id,folder_id,name,rating,comments FROM afiles ORDER BY id")
+            .unwrap()
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        c.apply().unwrap();
+        let after: Vec<(i64, i64, String, i64, String)> = c
+            .conn
+            .prepare("SELECT id,folder_id,name,rating,comments FROM afiles ORDER BY id")
+            .unwrap()
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(before, after);
+        let path: String = c
+            .conn
+            .query_row("SELECT path FROM afolders WHERE id=11", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            Path::new(&path),
+            fs::canonicalize(&c.target).unwrap().join("child")
+        );
+        assert_eq!(
+            c.conn
+                .query_row("SELECT tag FROM tags WHERE file_id=102", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "important"
+        );
+        assert_eq!(
+            c.conn
+                .query_row(
+                    "SELECT collection FROM collections WHERE file_id=100",
+                    [],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "archive"
+        );
+        assert!(!Path::new(&c.old).exists());
+        assert_eq!(
+            fs::read(Path::new(&c.target).join("same.jpg")).unwrap(),
+            b"123"
+        );
+    }
+    #[test]
+    fn relink_catalog_reads_100_000_rows_into_one_path_index() {
+        let c = Catalog::new();
+        c.conn.execute_batch("WITH RECURSIVE n(id) AS (SELECT 1000 UNION ALL SELECT id+1 FROM n WHERE id<100999) INSERT INTO afiles(id,folder_id,name,size,rating,comments) SELECT id,10,printf('image-%d.jpg',id),1,0,'' FROM n;").unwrap();
+        let catalog = Album::relink_catalog(&c.conn, 1, &c.old, true).unwrap();
+        assert_eq!(catalog.files, 100003);
+        assert_eq!(catalog.entries.len(), 100003);
+    }
+
+    #[test]
+    fn mixed_historical_roots_are_missing_and_preserved_during_relink() {
+        let mut c = Catalog::new();
+        let legacy = c.dir.join("legacy").to_str().unwrap().to_owned();
+        c.conn.execute("INSERT INTO afolders(id,album_id,path,name) VALUES(12,1,?1,'legacy')", [&legacy]).unwrap();
+        c.conn.execute("INSERT INTO afiles(id,folder_id,name,size,rating,comments) VALUES(103,12,'same.jpg',3,5,'historic metadata')", []).unwrap();
+        c.conn.execute("INSERT INTO afolders(id,album_id,path,name) VALUES(13,1,?1,'duplicate root')", [format!("{}{}", c.old, std::path::MAIN_SEPARATOR)]).unwrap();
+        c.conn.execute("INSERT INTO afiles(id,folder_id,name,size,rating,comments) VALUES(104,13,'same.jpg',3,4,'duplicate metadata')", []).unwrap();
+        let catalog = Album::relink_catalog(&c.conn, 1, &c.old, true).unwrap();
+        assert_eq!(catalog.files, 5);
+        assert_eq!(catalog.unmatched, 1);
+        assert_eq!(catalog.entries[Path::new("same.jpg")].len(), 2);
+        c.apply().unwrap();
+        assert_eq!(c.conn.query_row("SELECT path FROM afolders WHERE id=12", [], |r| r.get::<_,String>(0)).unwrap(), legacy);
+        assert_eq!(c.conn.query_row("SELECT comments FROM afiles WHERE id=103", [], |r| r.get::<_,String>(0)).unwrap(), "historic metadata");
+        assert_eq!(c.conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_,i64>(0)).unwrap(), 5);
+    }
+
+    #[test]
+    fn root_folder_migration_updates_the_album_root_in_the_same_transaction() {
+        let mut c = Catalog::new();
+        let renamed = c.dir.join("renamed").to_str().unwrap().to_owned();
+        AFolder::apply_path_migrations(&mut c.conn, 1, vec![(c.old.clone(), renamed.clone())]).unwrap();
+        let album: String = c.conn.query_row("SELECT path FROM albums WHERE id=1", [], |r| r.get(0)).unwrap();
+        assert_eq!(album, renamed);
+        assert_eq!(c.conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_,i64>(0)).unwrap(), 3);
+    }
+
+    #[test]
+    fn relink_preserves_outside_records_without_guessing_the_root() {
+        let mut c = Catalog::new();
+        let renamed = c.dir.join("renamed");
+        c.conn.execute("UPDATE afolders SET path=?1 WHERE id=10", [renamed.to_str().unwrap()]).unwrap();
+        c.conn.execute("UPDATE afolders SET path=?1 WHERE id=11", [renamed.join("child").to_str().unwrap()]).unwrap();
+        let catalog = Album::relink_catalog(&c.conn, 1, &c.old, true).unwrap();
+        assert_eq!(catalog.unmatched, 3);
+        assert!(catalog.entries.is_empty());
+        c.apply().unwrap();
+        assert_eq!(c.conn.query_row("SELECT path FROM afolders WHERE id=10", [], |r| r.get::<_,String>(0)).unwrap(), renamed.to_str().unwrap());
+        assert_eq!(c.conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_,i64>(0)).unwrap(), 3);
+    }
+
+    #[test]
+    fn relink_rejects_overlap_inaccessible_and_stale_locations() {
+        let c = Catalog::new();
+        assert!(Album::relink_locations(&c.conn, 1, "stale").is_err());
+        assert!(t_utils::validate_relink_location(&c.old, &c.old, &[]).is_err());
+        c.conn
+            .execute(
+                "INSERT INTO albums VALUES(2,?1)",
+                [Path::new(&c.target).join("child").to_str().unwrap()],
+            )
+            .unwrap();
+        assert!(t_utils::validate_relink_location(
+            &c.old,
+            &c.target,
+            &Album::relink_locations(&c.conn, 1, &c.old).unwrap()
+        )
+        .unwrap_err()
+        .contains("album.relink.errors.overlap"));
+        c.conn.execute("DELETE FROM albums WHERE id=2", []).unwrap();
+        assert!(t_utils::validate_relink_location(
+            &c.old,
+            Path::new(&c.target).join("child").to_str().unwrap(),
+            &[],
+        )
+        .is_ok());
+    }
+    #[test]
+    fn relink_rolls_back_all_folder_updates_when_a_later_update_fails() {
+        let mut c = Catalog::new();
+        c.conn.execute_batch("CREATE TRIGGER reject_relink BEFORE UPDATE OF path ON afolders WHEN OLD.id=11 BEGIN SELECT RAISE(ABORT,'rejected'); END;").unwrap();
+        assert!(c.apply().is_err());
+        let root: String = c
+            .conn
+            .query_row("SELECT path FROM afolders WHERE id=10", [], |r| r.get(0))
+            .unwrap();
+        let album: String = c
+            .conn
+            .query_row("SELECT path FROM albums WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(root, c.old);
+        assert_eq!(album, c.old);
     }
 }

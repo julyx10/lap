@@ -1,6 +1,6 @@
 <template>
-  <ModalDialog class="w-115" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
-    <div role="tablist" class="mx-1 mb-2 flex gap-4 border-b border-base-content/10 select-none" :aria-label="$t('album.edit.title')">
+  <ModalDialog class="w-115" :scrollable="activeTab !== 'exclusions'" :inert="relinkOpen || undefined" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
+    <div role="tablist" class="mx-1 mb-2 flex shrink-0 gap-4 border-b border-base-content/10 select-none" :aria-label="$t('album.edit.title')">
       <button
         v-for="tab in ['general', 'exclusions']"
         :key="tab"
@@ -20,26 +20,29 @@
       <div class="ui-section">
         <div class="ui-section-row gap-4">
           <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.folder') }}</div>
-          <div class="h-8 flex min-w-0 flex-1 items-center justify-end gap-2">
-            <input v-if="selectedFolder !== ''"
-              type="text"
-              readonly
-              :value="selectedFolder"
-              class="w-full bg-transparent border-none p-0 text-sm text-base-content/70 focus:border-none focus:ring-0 focus:outline-none"
-            />
-            <IconExclamation v-if="!isNewAlbum && album?.is_accessible === false" class="size-4 shrink-0 text-warning/70" :aria-label="t('offline.original_unavailable')" />
-            <button v-if="selectedFolder === ''"
-              class="btn btn-primary btn-sm rounded-box"
-              @click="clickSelectFolder"
-            >
-              <IconNewFolder class="w-4 h-4" />
-              {{ $t('album.edit.select_folder') }}
-            </button>
-            <TButton v-if="isNewAlbum && selectedFolder !== ''"
-              :icon="IconNewFolder"
-              :selected="true"
-              @click="clickSelectFolder"
-            />
+          <div class="min-w-0 flex-1">
+            <div class="h-8 flex items-center justify-end gap-2">
+              <input v-if="selectedFolder !== ''"
+                type="text"
+                readonly
+                :value="selectedFolder"
+                class="w-full bg-transparent border-none p-0 text-sm text-base-content/70 focus:border-none focus:ring-0 focus:outline-none"
+              />
+              <button v-if="!isNewAlbum && album?.is_accessible === false" class="btn btn-sm shrink-0" :disabled="busy || isScanning" @click="openRelink">{{ t('album.relink.action') }}…</button>
+              <button v-if="selectedFolder === ''"
+                class="btn btn-primary btn-sm rounded-box"
+                @click="clickSelectFolder"
+              >
+                <IconNewFolder class="w-4 h-4" />
+                {{ $t('album.edit.select_folder') }}
+              </button>
+              <TButton v-if="isNewAlbum && selectedFolder !== ''"
+                :icon="IconNewFolder"
+                :selected="true"
+                @click="clickSelectFolder"
+              />
+            </div>
+            <p v-if="!isNewAlbum && album?.is_accessible === false" class="mt-1 text-xs text-warning/70">{{ t('album.relink.unavailable_hint') }}</p>
           </div>
         </div>
 
@@ -71,75 +74,47 @@
           </div>
         </div>
 
-        <template v-if="!isNewAlbum">
-          <div class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.created_at') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ createdAt }}</div>
-          </div>
-          <div class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.modified_at') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ modifiedAt }}</div>
-          </div>
-        </template>
       </div>
 
-      <div v-if="selectedFolder !== ''" class="ui-section">
-        <div class="ui-section-header">
-          <span >{{ $t('album.edit.section_scan') }}</span>
-        </div>
-        <div class="ui-section-row gap-4">
-          <div class="ui-section-label w-32 shrink-0">
-            {{ isNewAlbum ? $t('album.edit.files_to_scan') : (isScanning ? $t('album.edit.scanning') : $t('album.edit.scanned_files')) }}
-          </div>
-          <div class="min-w-0 flex-1 text-sm text-base-content/70" :class="{ 'animate-pulse': scanDisplayCount < 0 }">
+      <div v-if="selectedFolder !== ''" class="ui-section space-y-2">
+        <div class="ui-section-header flex flex-wrap items-center justify-between gap-2">
+          <span>{{ $t('album.edit.section_scan') }}</span>
+          <span class="text-sm font-normal text-base-content/70">
             <template v-if="isScanning">
-              {{ $t('album.edit.scanning_files', { current: scanDisplayCount.toLocaleString(), total: scanTotalCount.toLocaleString(), size: formatFileSize(scanTotalSize) }) }}
+              {{ scanTotalCount > 0
+                ? $t('album.edit.scanning_files', { current: scanDisplayCount.toLocaleString(), total: scanBarTotal.toLocaleString(), size: formatFileSize(scanTotalSize) })
+                : $t('album.edit.scanning') }}
             </template>
-            <template v-else-if="isNewAlbum && previewError">
-              <span class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
-            </template>
+            <span v-else-if="isNewAlbum && previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
             <template v-else>
-              {{ scanDisplayCount >= 0 ? $t('album.edit.files_count', { count: scanDisplayCount.toLocaleString(), size: formatFileSize(scanDisplaySize) }) : $t('album.edit.files_counting') }}
-              <span v-if="isNewAlbum && previewLoading && previewCount !== null" class="loading loading-spinner loading-xs ml-2" :aria-label="$t('album.edit.preview_updating')"></span>
+              {{ scanDisplayCount >= 0 ? formatFileCount(scanDisplayCount, scanDisplaySize) : $t('album.edit.files_counting') }}
+              <span v-if="isNewAlbum && previewLoading" class="loading loading-spinner loading-xs ml-1" :aria-label="$t('album.edit.preview_updating')"></span>
             </template>
-          </div>
+          </span>
         </div>
-        <template v-if="!isNewAlbum || isScanning">
-          <div v-if="indexedSummaryCount > 0" class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.indexed_files') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">
-              {{ $t('album.edit.files_count', { count: indexedSummaryCount.toLocaleString(), size: formatFileSize(indexedSummarySize) }) }}
-            </div>
+        <template v-if="!isNewAlbum">
+          <progress v-if="isScanning && scanTotalCount <= 0" class="progress progress-primary w-full" :aria-label="$t('album.edit.scanning')"></progress>
+          <div v-else-if="scanBarTotal > 0" class="flex h-2 overflow-hidden rounded-full bg-base-content/10" role="img" :aria-label="scanBarDescription">
+            <span v-for="segment in scanSegments" :key="segment.key" :class="segment.color" :style="{ width: `${segment.count / scanBarTotal * 100}%` }" aria-hidden="true"></span>
           </div>
-          <div v-if="displaySkippedCount > 0" class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.skipped_files') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">
-              {{ $t('album.edit.files_count', { count: displaySkippedCount.toLocaleString(), size: formatFileSize(displaySkippedSize) }) }}
-            </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <span v-for="segment in scanSegments" :key="segment.key" class="flex min-w-0 items-center gap-1.5" :class="segment.key === 'failed' ? 'text-error/70' : 'text-base-content/70'">
+              <span class="size-2 shrink-0 rounded-full" :class="segment.color" aria-hidden="true"></span>
+              <span>{{ $t(segment.label) }} {{ segment.count.toLocaleString() }}</span>
+              <InfoTooltip v-if="(segment.key === 'merged' || segment.key === 'skipped') && activeTab === 'general'" :hover-delay="500" :label="$t(segment.label)" :text="$t(`${segment.label}_hint`)" />
+            </span>
           </div>
-          <div v-if="!isScanning && mergedFileCount > 0" class="ui-section-row gap-4">
-            <div class="ui-section-label flex w-32 shrink-0 items-center gap-0.5">
-              <span>{{ $t('album.edit.merged_files') }}</span>
-              <InfoTooltip v-if="activeTab === 'general'" :hover-delay="500" :label="$t('album.edit.merged_files')" :text="$t('album.edit.merged_files_hint')" />
-            </div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ formatFileCount(mergedFileCount, mergedFileSize) }}</div>
-          </div>
-          <div v-if="displayFailedCount > 0" class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.failed_files') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-error/70">{{ formatFileCount(displayFailedCount, displayFailedSize) }}</div>
-          </div>
-          <div v-if="!isScanning" class="ui-section-row gap-4">
-            <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.last_scan_time') }}</div>
-            <div class="min-w-0 flex-1 text-sm text-base-content/70">{{ lastScanTime }}</div>
-          </div>
+          <p v-if="!isScanning" class="ui-section-label-desp">
+            {{ $t('album.edit.last_scan_time') }}: {{ lastScanTime }}
+          </p>
         </template>
       </div>
     </section>
 
-    <section v-show="activeTab === 'exclusions'" class="space-y-2 text-sm max-h-[60vh] overflow-y-auto pr-1 select-none">
-      <fieldset :disabled="busy || !selectedFolder" class="space-y-2">
-        <div class="ui-section">
-          <div class="ui-section-header">
+    <section v-show="activeTab === 'exclusions'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-sm select-none">
+      <fieldset :disabled="busy || !selectedFolder" class="flex min-h-0 flex-1 flex-col gap-2">
+        <div class="ui-section shrink-0">
+          <div class="ui-section-header shrink-0">
             <span >{{ $t('album.edit.file_types') }}</span>
             <InfoTooltip :hover-delay="500" :label="$t('album.edit.file_types')" :text="$t('album.edit.file_types_hint')" />
           </div>
@@ -151,8 +126,8 @@
           </div>
           <p v-if="fileTypes === 0" class="text-error">{{ $t('album.edit.file_types_required') }}</p>
         </div>
-        <div class="ui-section">
-          <div class="ui-section-header">
+        <div class="ui-section shrink-0">
+          <div class="ui-section-header shrink-0">
             <label for="album-pixel-filter" >{{ $t('album.edit.pixel_filter') }}</label>
             <InfoTooltip :hover-delay="500" :label="$t('album.edit.pixel_filter')" :text="$t('album.edit.pixel_hint')" />
           </div>
@@ -161,15 +136,15 @@
             <option v-for="size in [160, 320, 640]" :key="size" :value="size">{{ size }} px</option>
           </select>
         </div>
-        <div class="ui-section">
-          <div class="ui-section-header">
+        <div class="ui-section flex min-h-0 flex-col">
+          <div class="ui-section-header shrink-0">
             <span >{{ $t('album.edit.excluded_folders') }}</span>
             <InfoTooltip :hover-delay="500" :label="$t('album.edit.excluded_folders')" :text="$t('album.edit.excluded_hint')" />
           </div>
           <div
             v-if="folderOptions.length > 8"
             :class="[
-              'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
+              'h-8 flex shrink-0 items-center rounded-box transition-colors bg-base-100/40',
               isFolderSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
             ]"
           >
@@ -197,7 +172,7 @@
           <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
           <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
           <p v-else-if="!folderOptions.length" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
-          <div class="mt-2 max-h-40 overflow-y-auto rounded-box border border-base-content/5 bg-base-100/30 p-1">
+          <div class="mt-2 min-h-0 max-h-40 overflow-y-auto overscroll-contain rounded-box border border-base-content/5 bg-base-100/30 p-1">
             <label
               v-for="folder in visibleFolders"
               :key="folder"
@@ -212,8 +187,8 @@
         </div>
       </fieldset>
 
-      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section select-none" role="status" aria-live="polite" :aria-busy="previewLoading">
-        <div class="ui-section-header">
+      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section shrink-0 select-none" role="status" aria-live="polite" :aria-busy="previewLoading">
+        <div class="ui-section-header shrink-0">
           <span >{{ $t('album.edit.section_scan_preview') }}</span>
         </div>
         <div class="ui-section-row gap-4">
@@ -246,7 +221,7 @@
     </section>
 
     <!-- cancel and OK buttons -->
-    <div class="mt-4 flex justify-end space-x-4 select-none">
+    <div class="mt-4 flex shrink-0 justify-end space-x-4 select-none">
       <button 
         class="t-button-default"
         :disabled="busy"
@@ -265,6 +240,7 @@
       </button>
     </div>
   </ModalDialog>
+  <AlbumRelinkDialog v-if="relinkOpen" :album="album" @cancel="relinkOpen = false" @relinked="handleRelinked" />
 </template>
 
 <script setup lang="ts">
@@ -279,9 +255,10 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { getAlbumScanState } from '@/common/scanStatus';
 
 import ModalDialog from '@/components/ModalDialog.vue';
+import AlbumRelinkDialog from '@/components/AlbumRelinkDialog.vue';
 import TButton from '@/components/TButton.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
-import { IconNewFolder, IconFolder, IconSearch, IconClose, IconExclamation } from '@/common/icons';
+import { IconNewFolder, IconFolder, IconSearch, IconClose } from '@/common/icons';
 
 const props = defineProps({
   busy: { type: Boolean, default: false },
@@ -302,9 +279,19 @@ const { t } = useI18n();
 const toast = useToast();
 const isNewAlbum = computed(() => props.albumId <= 0);
 const album = ref<any>(null);
-const createdAt = computed(() => formatTimestamp(Number(album.value?.created_at || 0), 'date_time'));
-const modifiedAt = computed(() => formatTimestamp(Number(album.value?.modified_at || 0), 'date_time'));
 const lastScanTime = computed(() => formatTimestamp(Number(album.value?.last_scan_time || 0) / 1000, 'date_time'));
+
+const relinkOpen = ref(false);
+function openRelink() {
+  clearTimeout(countTimer);
+  ++countRequest;
+  relinkOpen.value = true;
+}
+function handleRelinked(updated: any) {
+  album.value = updated;
+  selectedFolder.value = updated.path;
+  relinkOpen.value = false;
+}
 
 // select folder
 const selectedFolder = ref('');
@@ -359,7 +346,7 @@ async function getPreviewCounts(path: string, settings: typeof filters.value) {
 }
 
 async function refreshCount() {
-  if (countRunning || disposed || !selectedFolder.value) return;
+  if (countRunning || disposed || relinkOpen.value || !selectedFolder.value) return;
   const request = countRequest;
   const path = selectedFolder.value;
   const settings = JSON.parse(JSON.stringify(filters.value));
@@ -367,9 +354,10 @@ async function refreshCount() {
   try {
     if (!historyLoaded && !isNewAlbum.value) {
       const savedCounts = await getPreviewCounts(path, JSON.parse(initialFilters.value));
-      if (disposed) return;
+      if (disposed || request !== countRequest) return;
       if (savedCounts) {
-        [, totalImageCount.value, totalImageSize.value, totalVideoCount.value, totalVideoSize.value] = savedCounts;
+        totalImageSize.value = savedCounts[2];
+        totalVideoSize.value = savedCounts[4];
         historyLoaded = true;
       }
     }
@@ -422,28 +410,19 @@ const inputNameValue = ref('');
 const inputDescriptionValue = ref('');
 
 // total file count of the album (from disk probe)
-const totalImageCount = ref(-1);
 const totalImageSize = ref(-1);
-const totalVideoCount = ref(0);
 const totalVideoSize = ref(0);
 
 // indexing progress
 const indexedCount = ref(0);
-const totalCount = ref(0);
-const discoveredCount = ref(0);
-const scannedSize = ref(0);
 const skippedCount = ref(0);
-const skippedSize = ref(0);
 const failedCount = ref(0);
-const failedSize = ref(0);
 const scanTotalCount = ref(-1);
 const scanTotalSize = ref(0);
 const skippedFileCount = computed(() => Number(album.value?.skipped_count || 0));
 const skippedFileSize = computed(() => Number(album.value?.skipped_size || 0));
 const failedFileCount = computed(() => Number(album.value?.failed_count || 0));
-const failedFileSize = computed(() => Number(album.value?.failed_size || 0));
 const mergedFileCount = computed(() => Number(album.value?.merged_count || 0));
-const mergedFileSize = computed(() => Number(album.value?.merged_size || 0));
 const isScanning = computed(() => {
   if (isNewAlbum.value) return false;
   return getAlbumScanState({
@@ -454,28 +433,38 @@ const isScanning = computed(() => {
   }) === 'scanning';
 });
 
-const indexedFileCount = computed(() => totalImageCount.value + totalVideoCount.value);
 const indexedFileSize = computed(() => totalImageSize.value + totalVideoSize.value);
 const scanDisplayCount = computed(() => isNewAlbum.value
   ? (previewCount.value ?? -1)
   : isScanning.value
-    ? discoveredCount.value + skippedCount.value
+    ? indexedCount.value + skippedCount.value + failedCount.value
     : Number(album.value?.total || 0) + mergedFileCount.value + skippedFileCount.value + failedFileCount.value);
 const scanDisplaySize = computed(() => isNewAlbum.value
   ? previewSize.value
-  : isScanning.value
-    ? scannedSize.value
   : indexedFileSize.value + skippedFileSize.value);
 const indexedSummaryCount = computed(() => Math.max(0, isScanning.value
-  ? discoveredCount.value - failedCount.value
+  ? indexedCount.value
   : Number(album.value?.total || 0)));
-const indexedSummarySize = computed(() => Math.max(0, isScanning.value
-  ? scannedSize.value - skippedSize.value - failedSize.value
-  : indexedFileSize.value - mergedFileSize.value - failedFileSize.value));
 const displaySkippedCount = computed(() => isScanning.value ? skippedCount.value : skippedFileCount.value);
-const displaySkippedSize = computed(() => isScanning.value ? skippedSize.value : skippedFileSize.value);
 const displayFailedCount = computed(() => isScanning.value ? failedCount.value : failedFileCount.value);
-const displayFailedSize = computed(() => isScanning.value ? failedSize.value : failedFileSize.value);
+
+const scanBarTotal = computed(() => Math.max(0, scanDisplayCount.value,
+  isScanning.value ? scanTotalCount.value : 0));
+const scanSegments = computed(() => [
+  { key: 'indexed', label: 'album.edit.indexed_files', count: indexedSummaryCount.value,
+    color: 'bg-primary' },
+  { key: 'skipped', label: 'album.edit.skipped_files', count: displaySkippedCount.value,
+    color: 'bg-base-content/40' },
+  { key: 'merged', label: 'album.edit.merged_files', count: isScanning.value ? 0 : mergedFileCount.value,
+    color: 'bg-info' },
+  { key: 'failed', label: 'album.edit.failed_files', count: displayFailedCount.value,
+    color: 'bg-error' },
+  { key: 'pending', label: 'album.edit.pending_files', count: isScanning.value
+    ? Math.max(0, scanBarTotal.value - scanDisplayCount.value) : 0,
+    color: 'bg-base-content/10' },
+].filter(segment => segment.count > 0));
+const scanBarDescription = computed(() => scanSegments.value
+  .map(segment => `${t(segment.label)} ${segment.count.toLocaleString()}`).join(', '));
 
 const formatFileCount = (count: number, size: number) => size > 0
   ? t('album.edit.files_count', { count: count.toLocaleString(), size: formatFileSize(size) })
@@ -489,6 +478,8 @@ watch(() => selectedFolder.value, async (newPath) => {
   subfolders.value = [];
   foldersError.value = false;
   folderSearch.value = '';
+  previewCache.clear();
+  historyLoaded = false;
   if (!newPath) return;
   if (isNewAlbum.value) {
     inputNameValue.value = getFolderName(newPath);
@@ -513,16 +504,11 @@ onMounted(async () => {
   
   // listen for index progress
   unlistenIndexProgress = await listenIndexProgress((event: any) => {
-    const { album_id, current, discovered, total, current_size, skipped, skipped_size, failed, failed_size, scan_total, scan_total_size } = event.payload;
+    const { album_id, current, skipped, failed, scan_total, scan_total_size } = event.payload;
     if (Number(album_id) === Number(props.albumId)) {
       indexedCount.value = current;
-      totalCount.value = total;
-      discoveredCount.value = Number(discovered || 0);
-      scannedSize.value = Number(current_size || 0);
       skippedCount.value = Number(skipped || 0);
-      skippedSize.value = Number(skipped_size || 0);
       failedCount.value = Number(failed || 0);
-      failedSize.value = Number(failed_size || 0);
       scanTotalCount.value = Number(scan_total || 0);
       scanTotalSize.value = Number(scan_total_size || 0);
     }
@@ -589,6 +575,7 @@ const clickSelectFolder = async () => {
 function handleKeyDown(event: KeyboardEvent) {
   if (!uiStore.isInputActive('AlbumEdit')) return;
 
+  if (relinkOpen.value) return;
   const { key } = event;
   const activeElement = document.activeElement;
 
@@ -642,6 +629,7 @@ const clickOk = async () => {
 };
 
 const clickCancel = () => {
+  if (relinkOpen.value) return;
   if (props.busy) return;
   emit('cancel');
 };

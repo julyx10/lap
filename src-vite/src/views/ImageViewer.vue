@@ -629,6 +629,25 @@ onMounted(async() => {
           iconRotate.value += rotateDelta;
         }
         break;
+      case 'album-relinked': {
+        const { albumId, oldPath, newPath } = event.payload as any;
+        if (!oldPath || !newPath) break;
+        setAlbumAccessibility(Number(albumId), true);
+        resetFileAccessibility(newPath);
+        for (const file of new Set(allPanes.map(getFileInfoByPane))) {
+          if (Number(file?.album_id) !== albumId || !file?.file_path) continue;
+          const relative = file.file_path.slice(oldPath.length);
+          if (file.file_path === oldPath || (file.file_path.startsWith(oldPath) && (/[\\/]$/.test(oldPath) || /^[\\/]/.test(relative)))) {
+            file.file_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + relative;
+            const companionPath = file.live_photo_video_path;
+            if (companionPath && isWithinRootPath(companionPath, oldPath)) {
+              file.live_photo_video_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + companionPath.slice(oldPath.length);
+            }
+            file.album_accessible = true;
+          }
+        }
+        break;
+      }
       case 'file-saved': {
         const savedFile = (event.payload as any).file;
         const savedId = Number((event.payload as any).fileId || savedFile?.id || 0);
