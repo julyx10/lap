@@ -3370,6 +3370,7 @@ impl AFile {
     fn update(file_id: i64, file: &Self, import_xmp: bool) -> Result<usize, String> {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute("UPDATE axmp_sync_control SET paused=paused+1", []).map_err(|e| e.to_string())?;
         let result = tx.execute(
             "UPDATE afiles SET
                 name = ?1, name_pinyin = ?2, size = ?3, file_type = ?4, format_label = ?5, created_at = ?6, modified_at = ?7, inode = ?8,
@@ -3456,6 +3457,7 @@ impl AFile {
             tx.execute("UPDATE axmp_imports SET fingerprint=NULL WHERE file_id=?1 AND fingerprint IS NOT NULL", [file_id])
                 .map_err(|e| e.to_string())?;
         }
+        tx.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -10620,7 +10622,18 @@ fn is_corruption_error(err: &str) -> bool {
 }
 
 /// A pooled connection that returns to the global pool on Drop.
-pub(crate) struct PooledConn(Option<(String, Connection)>, t_storage::DbConnectionLease);
+pub(crate) struct PooledConn(
+    Option<(String, Connection)>,
+    t_storage::DbConnectionLease,
+    Arc<crate::metadata::xmp::writeback::QueueNotification>,
+);
+
+impl PooledConn {
+    fn new(entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
+        let notification = crate::metadata::xmp::writeback::observe_queue(&entry.1);
+        Self(Some(entry), lease, notification)
+    }
+}
 
 #[cfg(test)]
 thread_local! {
@@ -10629,6 +10642,9 @@ thread_local! {
 
 impl Drop for PooledConn {
     fn drop(&mut self) {
+        if let Some((path, _)) = &self.0 {
+            self.2.returned(path);
+        }
         #[cfg(test)]
         if TEST_DB_PATH.with(|path| path.borrow().is_some()) {
             return;
@@ -10689,7 +10705,7 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
     if let Some(path) = TEST_DB_PATH.with(|path| path.borrow().clone()) {
         let conn = Connection::open(&path).map_err(|e| e.to_string())?;
         setup_conn(&conn)?;
-        return Ok(PooledConn(Some((path, conn)), lease));
+        return Ok(PooledConn::new((path, conn), lease));
     }
     let current_path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
@@ -10700,12 +10716,12 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
         // Only reuse connections pointing to the same DB file
         while let Some((path, conn)) = pool.pop() {
             if path == current_path {
-                return Ok(PooledConn(Some((path, conn)), lease));
+                return Ok(PooledConn::new((path, conn), lease));
             }
             // Stale connection for a different library — drop it
         }
     }
-    Ok(PooledConn(Some(create_conn()?), lease))
+    Ok(PooledConn::new(create_conn()?, lease))
 }
 
 /// create all tables if not exists
@@ -10734,7 +10750,10 @@ pub fn create_db() -> Result<(), String> {
     // Catch page-level corruption that surfaces while the migrations open the db read-write, so
     // the flag is raised and the UI shows the switch-library banner instead of raw errors.
     match create_db_internal() {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            crate::metadata::xmp::writeback::database_changed(&path);
+            Ok(())
+        }
         Err(err) if is_corruption_error(&err) => {
             eprintln!("create_db: database corruption detected for '{}': {}", path, err);
             mark_db_corrupted(&path);

@@ -6182,6 +6182,7 @@ onMounted( async() => {
   document.addEventListener('drop', domDrop);
 
   unlistenImageViewer = await listen('message-from-image-viewer', async (event) => {
+    if ((event.payload as any)?.libraryId && (event.payload as any).libraryId !== libConfig._libraryId) return;
     const { message } = event.payload as any;
     switch (message) {
       case 'request-file-at-index':

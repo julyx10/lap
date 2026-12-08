@@ -34,11 +34,39 @@
         </div>
       </div>
     </div>
+    <button v-if="xmpStatus && xmpStatus.pending > 0" type="button" :class="progressClass"
+      :title="$t('settings.metadata.tasks_title')" @click="openXmpDialog">
+      <component :is="xmpWaiting > 0 ? IconUpdate : IconUpdateDot" class="t-icon-size-xs shrink-0"
+        :class="{ 'animate-spin': xmpWaiting > 0 }" />
+      <span class="truncate text-right">{{ $t(xmpStatus.failed ? 'settings.metadata.failed_short' : 'settings.metadata.pending_short', { count: xmpStatus.failed || xmpWaiting }) }}</span>
+    </button>
+    <ModalDialog v-if="showXmpDialog" class="w-[32rem]" :title="$t('settings.metadata.tasks_title')" @cancel="showXmpDialog = false">
+      <div class="flex min-h-0 flex-col gap-3">
+        <p v-if="xmpStatus" role="status">{{ xmpStatus.pending
+          ? $t('settings.metadata.write_status', { pending: xmpWaiting, failed: xmpStatus.failed })
+          : $t('settings.metadata.saved') }}</p>
+        <p v-if="xmpError" role="alert" class="break-words text-error">{{ xmpError }}</p>
+        <p v-if="xmpStatus?.failures.some(failure => failure.conflict)" class="text-xs text-base-content/50">{{ $t('settings.metadata.conflict_hint') }}</p>
+        <ul v-if="xmpStatus?.failures.length" class="max-h-[50vh] overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 divide-y divide-base-content/10">
+          <li v-for="failure in xmpStatus.failures" :key="failure.fileId" class="flex flex-col gap-2 p-3">
+            <p class="break-words text-error">{{ failure.error }}</p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'retry')">{{ $t('settings.metadata.retry') }}</button>
+              <template v-if="failure.conflict">
+                <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'read')">{{ $t('settings.metadata.read_external') }}</button>
+                <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'overwrite')">{{ $t('settings.metadata.overwrite') }}</button>
+              </template>
+            </div>
+          </li>
+        </ul>
+        <p v-if="xmpStatus && xmpStatus.failed > xmpStatus.failures.length" class="text-xs text-base-content/50">{{ $t('settings.metadata.more_failures', { count: xmpStatus.failures.length }) }}</p>
+      </div>
+    </ModalDialog>
     <ContextMenu ref="menu" :menu-items="menuItems"><template #trigger></template></ContextMenu>
     <StatusBarFieldsDialog v-if="showFieldsDialog" @cancel="showFieldsDialog = false" />
     <div
       v-if="showUpdateIcon"
-      class="ml-2 max-w-[40%] shrink-0 px-1 py-1 flex items-center gap-1 rounded-full bg-base-300 text-primary text-xs font-mono"
+      :class="progressClass"
     >
       <component :is="updateIconComponent" class="t-icon-size-xs shrink-0" :class="{ 'animate-spin': isUpdateAnimating }" />
       <span v-if="scanText" class="truncate text-right">{{ scanText }}</span>
@@ -49,7 +77,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { config } from '@/common/config';
+import { config, libConfig } from '@/common/config';
+import { invoke } from '@tauri-apps/api/core';
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { useUIStore } from '@/stores/uiStore';
+import { useToast } from '@/common/toast';
+import ModalDialog from '@/components/ModalDialog.vue';
 import { normalizeStatusBarFields } from '@/common/statusBarFields';
 import ContextMenu from '@/components/ContextMenu.vue';
 import StatusBarFieldsDialog from '@/components/StatusBarFieldsDialog.vue';
@@ -80,6 +113,104 @@ import {
   IconFolder,
   IconFolders,
 } from '@/common/icons';
+
+const progressClass = 'ml-2 max-w-[40%] shrink-0 px-1 py-1 flex items-center gap-1 rounded-full bg-base-300 text-primary text-xs font-mono';
+
+interface XmpWritebackStatus {
+  libraryId: string;
+  pending: number;
+  failed: number;
+  failures: { fileId: number; error: string; conflict: boolean }[];
+}
+const ui = useUIStore();
+const toast = useToast();
+const xmpStatus = ref<XmpWritebackStatus | null>(null);
+const xmpWaiting = computed(() => Math.max(0, (xmpStatus.value?.pending ?? 0) - (xmpStatus.value?.failed ?? 0)));
+const showXmpDialog = ref(false);
+const xmpBusy = ref(false);
+const xmpError = ref('');
+let xmpTimer: ReturnType<typeof setTimeout> | undefined;
+let unlistenXmp: UnlistenFn | undefined;
+let xmpRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+let xmpStopped = false;
+let xmpRequest = 0;
+
+async function refreshXmpStatus() {
+  const request = ++xmpRequest;
+  try {
+    const status = await invoke<XmpWritebackStatus>('get_xmp_writeback_status');
+    if (xmpStopped || request !== xmpRequest || status.libraryId !== libConfig._libraryId) return;
+    xmpStatus.value = status;
+    xmpError.value = '';
+  } catch (error) {
+    if (!xmpStopped && request === xmpRequest) xmpError.value = String(error);
+  }
+}
+async function pollXmpStatus() {
+  if (!xmpBusy.value) await refreshXmpStatus();
+  if (!xmpStopped) xmpTimer = setTimeout(pollXmpStatus, 30000);
+}
+async function startXmpUpdates() {
+  try {
+    const unlisten = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
+      if (xmpStopped || xmpBusy.value || payload.libraryId !== libConfig._libraryId || xmpRefreshTimer) return;
+      // Coalesce bursts of per-file commits without polling more frequently.
+      xmpRefreshTimer = setTimeout(() => {
+        xmpRefreshTimer = undefined;
+        if (!xmpStopped && !xmpBusy.value) void refreshXmpStatus();
+      }, 50);
+    });
+    if (xmpStopped) { unlisten(); return; }
+    unlistenXmp = unlisten;
+  } catch (error) {
+    console.error('Could not subscribe to XMP updates:', error);
+  }
+  if (!xmpStopped) void pollXmpStatus();
+}
+function openXmpDialog() {
+  showXmpDialog.value = true;
+  void refreshXmpStatus();
+}
+async function resolveXmp(fileId: number, action: 'retry' | 'read' | 'overwrite') {
+  const libraryId = xmpStatus.value?.libraryId;
+  if (!libraryId || xmpBusy.value) return;
+  xmpBusy.value = true;
+  ++xmpRequest;
+  try {
+    const changes = await invoke<Record<string, unknown> | null>('resolve_xmp_writeback', { libraryId, fileId, action });
+    if (changes && libraryId === libConfig._libraryId) {
+      const payload = { message: 'update-file-meta', libraryId, fileId, changes };
+      await Promise.all([emit('message-from-image-viewer', payload), emit('message-from-content', payload), emit('tags-changed')]);
+    }
+  } catch (error) {
+    toast.error(String(error));
+  } finally {
+    await refreshXmpStatus();
+    xmpBusy.value = false;
+  }
+}
+function handleXmpKeyDown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  showXmpDialog.value = false;
+}
+watch(showXmpDialog, visible => {
+  if (visible) {
+    ui.pushInputHandler('XmpWritebackDialog');
+    window.addEventListener('keydown', handleXmpKeyDown, true);
+  } else {
+    ui.removeInputHandler('XmpWritebackDialog');
+    window.removeEventListener('keydown', handleXmpKeyDown, true);
+  }
+});
+watch(() => libConfig._libraryId, () => {
+  ++xmpRequest;
+  xmpStatus.value = null;
+  xmpError.value = '';
+  showXmpDialog.value = false;
+  if (!xmpStopped) void refreshXmpStatus();
+});
 
 const props = defineProps({
   fileList: {
@@ -228,11 +359,18 @@ function measureFit() {
 }
 
 onMounted(() => {
+  void startXmpUpdates();
   fieldsResizeObserver = new ResizeObserver(scheduleFit);
   if (fieldsContainer.value) fieldsResizeObserver.observe(fieldsContainer.value);
   scheduleFit();
 });
 onBeforeUnmount(() => {
+  xmpStopped = true;
+  ui.removeInputHandler('XmpWritebackDialog');
+  window.removeEventListener('keydown', handleXmpKeyDown, true);
+  clearTimeout(xmpTimer);
+  clearTimeout(xmpRefreshTimer);
+  unlistenXmp?.();
   fieldsResizeObserver?.disconnect();
 });
 watch(fieldsContainer, (element) => {

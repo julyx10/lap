@@ -380,6 +380,20 @@
               <input id="metadata-import" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.importXmpSidecars" aria-describedby="metadata-import-hint" />
             </div>
           </section>
+          <section aria-labelledby="metadata-write-heading" class="ui-section">
+            <div class="ui-section-header">
+              <span id="metadata-write-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_write') }}</span>
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-auto-write" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.auto_write') }}</span>
+                <span id="metadata-auto-write-hint" class="ui-section-label-desp">{{ $t('settings.metadata.auto_write_hint') }}</span>
+              </label>
+              <input id="metadata-auto-write" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="autoWriteXmp ?? false" :disabled="autoWriteXmp === null || xmpBusy"
+                aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
+            </div>
+          </section>
         </div>
 
         <!-- Search Tab -->
@@ -847,6 +861,7 @@
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
@@ -911,6 +926,28 @@ const rawPreviewFields = [
 
 const appWindow = getCurrentWebviewWindow()
 let unlistenCloseRequested: (() => void) | null = null;
+
+const autoWriteXmp = ref<boolean | null>(null);
+const xmpBusy = ref(false);
+async function setXmpAutoWrite(event: Event) {
+  const input = event.target as HTMLInputElement;
+  xmpBusy.value = true;
+  try {
+    await invoke('set_xmp_auto_write', { enabled: input.checked });
+    autoWriteXmp.value = input.checked;
+  } catch (error) {
+    toast.error(String(error));
+    try {
+      const config = await getAppConfig();
+      if (config) autoWriteXmp.value = Boolean(config.auto_write_xmp);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  } finally {
+    input.checked = autoWriteXmp.value ?? false;
+    xmpBusy.value = false;
+  }
+}
 
 const cleanupKey = 'settings.advanced.thumbnail_cache.cleanup';
 const cleanupLibraryCount = ref(0);
@@ -1731,7 +1768,9 @@ onMounted(async () => {
   }
 
   
-  cleanupLibraryCount.value = (await getAppConfig())?.libraries?.length ?? 0;
+  const appConfig = await getAppConfig();
+  cleanupLibraryCount.value = appConfig?.libraries?.length ?? 0;
+  autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
 
   // Show window after mount
   await appWindow.show();

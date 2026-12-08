@@ -6,6 +6,40 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// File transactions may be prepared on one thread and committed on another.
+// A counted lease can travel with Guard; a std MutexGuard cannot. Mutations can
+// overlap as before, while XMP writers require exclusive access to their paths.
+static SIDECAR_ACTIVITY: std::sync::Mutex<(usize, bool)> = std::sync::Mutex::new((0, false));
+static SIDECAR_IDLE: std::sync::Condvar = std::sync::Condvar::new();
+pub(crate) struct SidecarLease { writer: bool }
+impl SidecarLease {
+    pub(crate) fn mutation() -> Result<Self, String> {
+        let state = SIDECAR_ACTIVITY.lock().map_err(|e| e.to_string())?;
+        let mut state = SIDECAR_IDLE.wait_while(state, |state| state.1).map_err(|e| e.to_string())?;
+        state.0 += 1;
+        Ok(Self { writer: false })
+    }
+    pub(crate) fn write() -> Result<Self, String> {
+        let state = SIDECAR_ACTIVITY.lock().map_err(|e| e.to_string())?;
+        let mut state = SIDECAR_IDLE.wait_while(state, |state| state.1 || state.0 > 0).map_err(|e| e.to_string())?;
+        state.1 = true;
+        Ok(Self { writer: true })
+    }
+    pub(crate) fn try_write() -> Result<Option<Self>, String> {
+        let mut state = SIDECAR_ACTIVITY.lock().map_err(|e| e.to_string())?;
+        if state.1 || state.0 > 0 { return Ok(None); }
+        state.1 = true;
+        Ok(Some(Self { writer: true }))
+    }
+}
+impl Drop for SidecarLease {
+    fn drop(&mut self) {
+        let mut state = SIDECAR_ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
+        if self.writer { state.1 = false; } else { state.0 -= 1; }
+        SIDECAR_IDLE.notify_all();
+    }
+}
+
 // Explicit UI batches own their indexes; commands in one batch are serialized so
 // shared RAW/JPEG sidecar ownership is updated before the next transfer plans.
 type TransferCache = std::sync::Arc<std::sync::Mutex<Cache>>;
@@ -494,6 +528,7 @@ pub(crate) struct Guard {
     committed: bool,
     cleanup_sources: bool,
     affected: Vec<PathBuf>,
+    _activity: SidecarLease,
 }
 impl Guard {
     pub(crate) fn new<'a>(
@@ -513,6 +548,7 @@ impl Guard {
         operation: Operation,
         cache: &mut Cache,
     ) -> Result<Self, String> {
+        let activity = SidecarLease::mutation()?;
         let mappings: Vec<_> = mappings.into_iter().collect();
         let planning = plan(mappings.iter().copied(), cache)?;
         let mut affected: Vec<_> = mappings
@@ -551,6 +587,7 @@ impl Guard {
             committed: false,
             cleanup_sources: operation == Operation::Move,
             affected,
+            _activity: activity,
         };
         for plan in planning.plans {
             let info = fs::symlink_metadata(&plan.old).map_err(|e| e.to_string())?;

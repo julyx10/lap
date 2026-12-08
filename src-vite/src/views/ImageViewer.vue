@@ -614,6 +614,7 @@ onMounted(async() => {
 
 
   unlistenGridView = await listen('message-from-content', (event) => {
+    if ((event.payload as any)?.libraryId && (event.payload as any).libraryId !== libConfig._libraryId) return;
     const { message, fileId: targetFileId, changes, rotateDelta = 90 } = event.payload as any;
     console.log('message-from-content:', message, targetFileId);
     switch (message) {

@@ -83,7 +83,7 @@ fn get_db_storage_dir_from_config(config: &AppConfig) -> Result<PathBuf, String>
     }
 }
 
-fn get_library_db_path_from_config(config: &AppConfig, library_id: &str) -> Result<String, String> {
+pub(crate) fn get_library_db_path_from_config(config: &AppConfig, library_id: &str) -> Result<String, String> {
     let db_dir = get_db_storage_dir_from_config(config)?;
     Ok(db_dir
         .join(format!("{}.db", library_id))

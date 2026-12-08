@@ -44,7 +44,7 @@ serde_json = "1"
 quick-xml = "0.37.5"
 plist = "1.8.0"
 memmap2 = "0.9"
-rusqlite = { version = "0.32.1", features = ["bundled", "collation"] }
+rusqlite = { version = "0.32.1", features = ["bundled", "collation", "hooks"] }
 chrono = "0.4"
 rstar = "0.12"
 csv = "1"
