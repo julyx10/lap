@@ -5993,6 +5993,9 @@ mod relink_comparison_tests {
         .unwrap();
         assert_eq!(result.missing, 100_002);
         assert_eq!(result.added, 2);
+    }
+}
+
 #[cfg(test)]
 mod junk_dir_tests {
     use super::*;
