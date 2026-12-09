@@ -2412,18 +2412,12 @@ pub fn reveal_path(path: &str) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        let target = Path::new(path);
-        let reveal_target = if target.is_dir() {
-            path.to_string()
+        if is_dir {
+            opener::open(path).map_err(|e| e.to_string())?;
         } else {
-            target
-                .parent()
-                .and_then(|parent| parent.to_str())
-                .ok_or_else(|| "Failed to resolve parent directory".to_string())?
-                .to_string()
-        };
-
-        opener::open(reveal_target).map_err(|e| e.to_string())?;
+            // Includes FileManager1, portal, and parent-directory fallbacks.
+            opener::reveal(path).map_err(|e| e.to_string())?;
+        }
     }
 
     Ok(())

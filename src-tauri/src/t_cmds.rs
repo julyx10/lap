@@ -1265,8 +1265,10 @@ pub fn delete_folder_permanently(folder_path: &str, library_id: &str, expected_i
 
 /// reveal a file or folder in the file explorer (or finder)
 #[tauri::command]
-pub fn reveal_path(path: &str) -> Result<(), String> {
-    t_utils::reveal_path(path)
+pub async fn reveal_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || t_utils::reveal_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// open an external URL or app-specific deep link
