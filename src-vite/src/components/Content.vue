@@ -8939,7 +8939,15 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
             getFileList(folderQueryParams(), requestId);
           }
         } else {
+          // A persisted selection can outlive the album row. Without a terminal call the
+          // loading state never resolves, so finish_startup never runs and every later
+          // refresh in this context lands back in this branch.
           contentTitle.value = "";
+          libConfig.album.id = 0;
+          libConfig.album.selected = false;
+          libConfig.album.folderId = null;
+          libConfig.album.folderPath = "";
+          showEmptyContent(requestId);
         }
       });
     }
