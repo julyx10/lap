@@ -4549,10 +4549,24 @@ async fn process_thumbnail_task(
         });
     }
 
-    if !matches!(task.file_type, 1 | 3) {
-        return Ok(true);
-    }
+    Ok(thumb_ok)
+}
 
+/// File types whose pipeline includes an AI embedding step after the thumbnail.
+fn file_type_needs_embedding(file_type: i64) -> bool {
+    matches!(file_type, 1 | 3)
+}
+
+/// Embedding-only task. Decoupled from the thumbnail task so the scan's
+/// thumbnail join (and therefore the `[scan]` completion line and
+/// `index_finished`) never waits on AI throughput; embeddings drain in their
+/// own JoinSet after the album is already usable.
+async fn process_embedding_task(
+    app_handle: tauri::AppHandle,
+    task: ThumbnailTask,
+    budget: ProcessingBudget,
+    tracker: Arc<Mutex<ProgressTracker>>,
+) -> Result<bool, String> {
     let _embedding_permit = budget
         .embedding
         .acquire()
@@ -4701,6 +4715,12 @@ pub async fn index_album_worker(
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    // Embeddings drain in their own set so the thumbnail join (scan completion)
+    // never serializes behind AI throughput (scan-end stall investigation).
+    let mut embedding_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    let mut thumb_tasks_spawned: u64 = 0;
+    let mut embedding_tasks_spawned: u64 = 0;
+    let scan_walk_started = std::time::Instant::now();
     // inode → catalog row, so a renamed file updates its existing row instead of being
     // re-inserted as a brand-new identity (which would CASCADE-drop tags, favorites,
     // faces and thumbnails from the swept old row).
@@ -4718,6 +4738,7 @@ pub async fn index_album_worker(
             println!("Indexing cancelled for album {}", album_id);
             is_cancelled = true;
             thumbnail_join_set.abort_all();
+            embedding_join_set.abort_all();
             break;
         }
 
@@ -4727,6 +4748,7 @@ pub async fn index_album_worker(
                 eprintln!("Album traversal failed for {}: {}", album.path, error);
                 traversal_failed = true;
                 thumbnail_join_set.abort_all();
+                embedding_join_set.abort_all();
                 break;
             }
         };
@@ -4831,12 +4853,23 @@ pub async fn index_album_worker(
                         continue;
                     }
                     if let Some(task) = outcome.task {
+                        let needs_embedding = file_type_needs_embedding(task.file_type);
                         thumbnail_join_set.spawn(process_thumbnail_task(
                             app_handle.clone(),
-                            task,
+                            task.clone(),
                             processing_budget.clone(),
                             tracker.clone(),
                         ));
+                        thumb_tasks_spawned += 1;
+                        if needs_embedding {
+                            embedding_join_set.spawn(process_embedding_task(
+                                app_handle.clone(),
+                                task,
+                                processing_budget.clone(),
+                                tracker.clone(),
+                            ));
+                            embedding_tasks_spawned += 1;
+                        }
                     }
                     with_progress_tracker(&tracker, |tracker| {
                         tracker.modify(|snapshot| {
@@ -4878,7 +4911,17 @@ pub async fn index_album_worker(
         }
     }
 
+    // Walk done: log spawn/join accounting so a scan-end stall between "all
+    // countable work complete" and the `[scan]` line localizes immediately.
+    let walk_elapsed = scan_walk_started.elapsed().as_secs_f64();
+    println!(
+        "[scan-thumbs] walk_done spawned={} embeds_spawned={} walk_s={:.1}",
+        thumb_tasks_spawned, embedding_tasks_spawned, walk_elapsed
+    );
+    let thumbs_join_started = std::time::Instant::now();
+    let mut thumb_tasks_joined: u64 = 0;
     while let Some(result) = thumbnail_join_set.join_next().await {
+        thumb_tasks_joined += 1;
         match result {
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
@@ -4890,6 +4933,18 @@ pub async fn index_album_worker(
                 }
             }
         }
+    }
+    println!(
+        "[scan-thumbs] joined={} spawned={} join_s={:.1}",
+        thumb_tasks_joined,
+        thumb_tasks_spawned,
+        thumbs_join_started.elapsed().as_secs_f64()
+    );
+    if thumb_tasks_joined != thumb_tasks_spawned {
+        eprintln!(
+            "[scan-thumbs] MISMATCH joined={} spawned={} — tasks vanished without completing",
+            thumb_tasks_joined, thumb_tasks_spawned
+        );
     }
 
     with_progress_tracker(&tracker, |tracker| tracker.emit_now());
@@ -4909,6 +4964,7 @@ pub async fn index_album_worker(
     }
 
     // Delete files that are in DB but not in file system (Mark-and-Sweep)
+    let cleanup_started = std::time::Instant::now();
     if scan_complete {
         if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
             eprintln!(
@@ -4987,14 +5043,16 @@ pub async fn index_album_worker(
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();
     println!(
-        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} time={:.1}s",
+        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} embedded={} time={:.1}s cleanup_s={:.1}",
         album_id,
         album.path,
         final_snapshot.processed,
         final_snapshot.skipped,
         merged_count,
         final_snapshot.failed,
-        elapsed
+        final_snapshot.search_ready,
+        elapsed,
+        cleanup_started.elapsed().as_secs_f64()
     );
 
     // 6. Emit finished
@@ -5032,6 +5090,38 @@ pub async fn index_album_worker(
             },
         )
         .map_err(|e| e.to_string())?;
+
+    // 7. Drain embeddings in the background. The album is already usable
+    // (index_finished emitted); this only tracks the AI tail to completion.
+    if embedding_tasks_spawned > 0 {
+        let embeds_started = std::time::Instant::now();
+        let mut embeds_joined: u64 = 0;
+        let mut embeds_failed: u64 = 0;
+        while let Some(result) = embedding_join_set.join_next().await {
+            embeds_joined += 1;
+            match result {
+                Ok(Ok(false)) => embeds_failed += 1,
+                Ok(Err(_)) => embeds_failed += 1,
+                Err(e) => {
+                    if !e.is_cancelled() {
+                        embeds_failed += 1;
+                        eprintln!("Embedding task join failed: {}", e);
+                    }
+                }
+                Ok(Ok(true)) => {}
+            }
+        }
+        println!(
+            "[scan-embeds] album={} joined={} spawned={} failed={} tail_s={:.1}",
+            album_id,
+            embeds_joined,
+            embedding_tasks_spawned,
+            embeds_failed,
+            embeds_started.elapsed().as_secs_f64()
+        );
+        // Final search-ready progress so listeners see the completed counts.
+        with_progress_tracker(&tracker, |tracker| tracker.emit_now());
+    }
 
     Ok(())
 }
