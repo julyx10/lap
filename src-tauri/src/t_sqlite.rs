@@ -10654,7 +10654,10 @@ impl DerefMut for PooledConn {
     }
 }
 
-fn setup_conn(conn: &Connection) -> Result<(), String> {
+    // DEFERRED 下"事务内先读后写"的升级在快照过期时立即返回 SQLITE_BUSY 且不咨询 busy_timeout
+    // （metadata/merge.rs 的导入事务即此形态，锁失败率随并发上升）。IMMEDIATE 让冲突退化为可等待的排队。
+fn setup_conn(conn: &mut Connection) -> Result<(), String> {
+    conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(|e| format!("Failed to set SQLite busy timeout: {}", e))?;
     conn.query_row("PRAGMA journal_mode = WAL", [], |row| {
@@ -10671,9 +10674,9 @@ fn setup_conn(conn: &Connection) -> Result<(), String> {
 fn create_conn() -> Result<(String, Connection), String> {
     let path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
-    let conn = Connection::open(&path)
+    let mut conn = Connection::open(&path)
         .map_err(|e| format!("Failed to open database connection: {}", e))?;
-    setup_conn(&conn)?;
+    setup_conn(&mut conn)?;
     Ok((path, conn))
 }
 
@@ -10687,8 +10690,8 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
     let lease = t_storage::DbConnectionLease::acquire()?;
     #[cfg(test)]
     if let Some(path) = TEST_DB_PATH.with(|path| path.borrow().clone()) {
-        let conn = Connection::open(&path).map_err(|e| e.to_string())?;
-        setup_conn(&conn)?;
+        let mut conn = Connection::open(&path).map_err(|e| e.to_string())?;
+        setup_conn(&mut conn)?;
         return Ok(PooledConn(Some((path, conn)), lease));
     }
     let current_path = t_storage::get_current_db_path()
