@@ -1416,6 +1416,10 @@
       "preview_mode": "RAW preview mode"
     },
     "metadata": {
+      "section_defaults": "Default values",
+      "default_creator": "Default creator",
+      "default_copyright": "Default copyright",
+      "defaults_hint": "Fill empty Creator and Copyright fields when editing metadata.",
       "tasks_title": "XMP save tasks",
       "saved": "All changes saved.",
       "more_failures": "Showing the first {count} items. More will appear as these are resolved.",

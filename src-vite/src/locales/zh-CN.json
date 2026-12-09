@@ -1413,6 +1413,10 @@
       "preview_mode": "RAW 预览方式"
     },
     "metadata": {
+      "section_defaults": "默认值",
+      "default_creator": "默认作者",
+      "default_copyright": "默认版权",
+      "defaults_hint": "编辑元数据时，自动填入空白的作者和版权字段。",
       "tasks_title": "XMP 保存任务",
       "saved": "所有修改已保存。",
       "more_failures": "仅显示前 {count} 项，处理后会显示其余任务。",

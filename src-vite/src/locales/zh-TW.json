@@ -1413,6 +1413,10 @@
       "preview_mode": "RAW 預覽模式"
     },
     "metadata": {
+      "section_defaults": "預設值",
+      "default_creator": "預設作者",
+      "default_copyright": "預設版權",
+      "defaults_hint": "編輯中繼資料時，自動填入空白的作者與版權欄位。",
       "tasks_title": "XMP 儲存任務",
       "saved": "所有修改已儲存。",
       "more_failures": "僅顯示前 {count} 項，處理後會顯示其餘任務。",

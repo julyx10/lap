@@ -394,6 +394,24 @@
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
             </div>
           </section>
+          <section aria-labelledby="metadata-defaults-heading" class="ui-section">
+            <div class="ui-section-header">
+              <span id="metadata-defaults-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_defaults') }}</span>
+            </div>
+            <p class="pb-1 ui-section-label-desp">{{ $t('settings.metadata.defaults_hint') }}</p>
+
+            <div class="ui-section-row gap-4 items-start">
+              <label for="metadata-default-creator" class="ui-section-label">{{ $t('settings.metadata.default_creator') }}</label>
+              <textarea id="metadata-default-creator" v-model="config.settings.defaultCreator"
+                class="textarea textarea-sm w-1/2 min-w-0 min-h-14 max-h-32 text-sm"
+                :placeholder="$t('file_info.metadata_placeholders.e_artist')" />
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-default-copyright" class="ui-section-label">{{ $t('settings.metadata.default_copyright') }}</label>
+              <input id="metadata-default-copyright" v-model="config.settings.defaultCopyright" type="text"
+                class="input input-sm w-1/2 min-w-0 text-sm" />
+            </div>
+          </section>
         </div>
 
         <!-- Search Tab -->
@@ -1878,6 +1896,10 @@ watch(() => config.settings.rawPreviewSource, (newValue) => {
 // grid view settings
 watch(() => config.settings.thumbnailSize, (newValue) => {
   emit('settings-thumbnailSize-changed', newValue);
+});
+
+watch(() => [config.settings.defaultCreator, config.settings.defaultCopyright], ([defaultCreator, defaultCopyright]) => {
+  emit('settings-metadata-defaults-changed', { defaultCreator, defaultCopyright });
 });
 
 watch(() => config.settings.mapProvider, (newValue) => {

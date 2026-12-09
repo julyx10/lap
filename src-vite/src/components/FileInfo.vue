@@ -1555,7 +1555,10 @@ function setMetadataInput(el: any) { metadataInput = el; }
 async function startInlineMetadata(key: string) {
   if (!props.fileInfo || savingMetadata.value || fileInfoBusy.value) return;
   metadataEdit.value = { key, file: props.fileInfo, library: libConfig._libraryId };
-  metadataDraft.value = props.fileInfo[key] ?? '';
+  const value = props.fileInfo[key] ?? '';
+  const defaultValue = key === 'e_artist' ? config.settings.defaultCreator
+    : key === 'e_copyright' ? config.settings.defaultCopyright : '';
+  metadataDraft.value = value.trim() ? value : defaultValue?.trim() || '';
   uiStore.pushInputHandler('FileInfo-metadata');
   await nextTick();
   metadataInput?.focus();

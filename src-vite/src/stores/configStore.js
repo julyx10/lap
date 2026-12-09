@@ -236,6 +236,8 @@ export const useConfigStore = defineStore('configStore', {
         clusterThresholdIndex: 2, // Default: Medium
       },
       importXmpSidecars: true,
+      defaultCreator: '',
+      defaultCopyright: '',
     },
   }),
 

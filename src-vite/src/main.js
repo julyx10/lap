@@ -145,6 +145,12 @@ if (isMainWindow) {
       config.settings.fileDeleteBehavior = event.payload
     }
   })
+  listen('settings-metadata-defaults-changed', ({ payload }) => {
+    if (typeof payload?.defaultCreator === 'string' && typeof payload?.defaultCopyright === 'string') {
+      config.settings.defaultCreator = payload.defaultCreator
+      config.settings.defaultCopyright = payload.defaultCopyright
+    }
+  })
   listen('settings-showToolTip-changed', (event) => {
     config.setShowToolTip(event.payload)
   })
