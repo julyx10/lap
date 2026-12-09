@@ -888,9 +888,7 @@ export async function getQueryFilePosition(params, fileId) {
       params,
       fileId,
     });
-    if (pos === 0 || pos) {
-      return pos;
-    }
+    return pos ?? -1;
   } catch (error) {
     console.error('getQueryFilePosition error:', error);
   }
