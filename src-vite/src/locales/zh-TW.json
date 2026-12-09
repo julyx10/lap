@@ -21,10 +21,10 @@
     "default_name": "收藏 {index}",
     "rename": "重新命名",
     "reorder": "重新排序",
-    "delete": "刪除",
-    "delete_confirm_title": "刪除收藏",
-    "delete_confirm_message": "刪除「{name}」？收藏內的檔案不會被刪除。",
-    "delete_confirm_ok": "刪除",
+    "delete": "移除",
+    "delete_confirm_title": "移除集合",
+    "delete_confirm_message": "移除「{name}」？集合中的檔案不會被刪除。",
+    "delete_confirm_ok": "移除",
     "empty_content": "收藏是空的",
     "drop_here": "將檔案拖到此處",
     "drop_action": "新增",
@@ -165,8 +165,9 @@
       "group": "群組",
       "sort": "排序",
       "order": "順序",
-      "delete": "刪除",
-      "delete_message": "智慧相簿「{name}」將被刪除。",
+      "delete": "移除",
+      "remove_title": "移除智慧相簿",
+      "delete_message": "智慧相簿「{name}」將被移除。",
       "validation_name": "請輸入智慧相簿名稱。",
       "validation_rule": "請至少新增一條完整規則。",
       "fields": {
@@ -376,19 +377,19 @@
     "no_selected_tags": "沒有已選標籤",
     "show_selected_only": "僅顯示已選標籤",
     "title": "標籤",
-    "delete_tag": "刪除標籤",
+    "delete_tag": "移除標籤",
     "edit_tag": "編輯標籤",
     "not_found": "找不到標籤",
     "name_exists": "已存在同名標籤",
     "name_save_failed": "無法儲存標籤名稱",
     "move_failed": "無法移動標籤",
-    "delete_failed": "無法刪除標籤",
+    "delete_failed": "無法移除標籤",
     "load_failed": "無法載入標籤狀態，請重試。",
     "root": "根層級標籤",
     "add_child": "新增子標籤",
     "invalid_name": "標籤名稱不能包含 , ; {'|'}。",
     "invalid_move": "無法將標籤移至自身或其子標籤下。",
-    "delete_tree": "將刪除此標籤及其子標籤，圖片不受影響。"
+    "delete_tree": "將移除此標籤及其子標籤，保留照片。"
   },
   "subject": {
     "title": "主題",
@@ -640,8 +641,8 @@
       "folders": "找不到資料夾",
       "favorite_folders": "找不到我的最愛資料夾",
       "favorite_folders_hint": "在相簿中將資料夾加入我的最愛，即可查看其檔案（含子資料夾）",
-      "folder_excluded": "此資料夾已從搜尋排除",
-      "folder_excluded_hint": "透過右鍵選單納入此資料夾，即可在此查看其檔案。",
+      "folder_hidden": "此資料夾已隱藏",
+      "folder_hidden_hint": "透過右鍵選單取消隱藏此資料夾，即可在此查看其檔案。",
       "tag": "找不到標籤",
       "tag_hint": "為檔案新增標籤即可在此查看",
       "calendar": "找不到行事曆項目",
@@ -716,7 +717,7 @@
       "invert": "反向選取"
     },
     "home": {
-      "delete": "刪除"
+      "delete": "移除"
     },
     "library": {
       "manage": "管理媒體庫..."
@@ -728,8 +729,8 @@
       "scan": "掃描相簿",
       "reorder": "重新排序",
       "pause_scan": "暫停掃描",
-      "include_in_search": "納入搜尋",
-      "exclude_from_search": "從搜尋排除",
+      "unhide_folder": "取消隱藏資料夾",
+      "hide_folder": "隱藏資料夾",
       "remove": "移除",
       "delete_folder": "刪除資料夾",
       "refresh_folders": "重新整理資料夾"
@@ -788,7 +789,7 @@
     },
     "tag": {
       "rename": "重新命名",
-      "delete": "刪除",
+      "delete": "移除",
       "search": "搜尋標籤",
       "clear_search": "清除搜尋"
     },
@@ -816,7 +817,7 @@
     },
     "reset_faces": {
       "title": "重設索引",
-      "content": "確定要刪除所有人臉資料嗎？此動作無法復原。",
+      "content": "確定要重設所有人臉資料嗎？此操作無法復原。",
       "ok": "重設"
     },
     "clear_search_history": {
@@ -825,9 +826,9 @@
       "ok": "清除"
     },
     "delete_person": {
-      "title": "刪除人物",
-      "content": "確定要刪除「{person}」嗎？",
-      "ok": "刪除"
+      "title": "移除人物",
+      "content": "確定要移除「{person}」嗎？",
+      "ok": "移除"
     },
     "drop_import": {
       "title": "無法匯入檔案",
@@ -989,8 +990,8 @@
       "title": "新增標籤"
     },
     "delete_tag": {
-      "title": "刪除「{tag}」？",
-      "ok": "刪除"
+      "title": "移除「{tag}」？",
+      "ok": "移除"
     },
     "select_folder": {
       "error": "無法選擇資料夾。"
@@ -1728,6 +1729,7 @@
         },
         "rolling_back": "正在復原…",
         "cancelled": "已取消，原快取已保留。",
+        "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在遷移縮圖…",
         "migration_hint": "將遷移所有圖庫的縮圖，全部成功後新位置才會生效。取消將保留目前的快取位置。",
@@ -1755,10 +1757,13 @@
       }
     },
     "database": {
+      "current_location_label": "目前位置",
+      "new_location_label": "新位置",
+      "start_move": "開始",
       "section_storage": "媒體庫資料維護",
       "current_location": "變更資料位置",
       "system_default": "系統預設",
-      "change_location": "變更",
+      "change_location": "變更...",
       "change_location_confirm": "選擇資料夾",
       "prechange_title": "變更資料位置",
       "prechange_message": "媒體庫資料儲存中繼資料、我的最愛、評分、標籤及其他整理資料。建議使用系統預設位置。若要移動，請使用本機資料夾以獲得較佳效能。",
@@ -1771,7 +1776,7 @@
       "cleanup_warning": "媒體庫資料已移動，但部分舊檔案無法移除：",
       "change_success": "媒體庫資料已成功移動",
       "restore_default_success": "媒體庫資料已移回預設位置",
-      "backup": "備份",
+      "backup": "備份...",
       "backup_title": "備份媒體庫",
       "backup_hint": "將所選媒體庫資料庫儲存為 ZIP 備份檔",
       "backup_dialog_title": "備份媒體庫",
@@ -1780,7 +1785,7 @@
       "backup_select_all": "全選",
       "backup_creating": "正在建立備份...",
       "backup_success": "備份已儲存到 {path}（{size}）",
-      "restore": "還原",
+      "restore": "還原...",
       "restore_title": "從備份還原",
       "restore_hint": "從 ZIP 備份檔還原媒體庫",
       "restore_dialog_title": "從備份還原",

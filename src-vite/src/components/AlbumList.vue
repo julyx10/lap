@@ -1170,13 +1170,12 @@ onBeforeUnmount(() => {
 });
 
 /// Add a new album
-const clickNewAlbum = async () => {
-  const folderPath = await openFolderDialog(t('album.edit.select_folder'));
-  if (!folderPath || albumDropBusy.value) return;
-  newAlbumFolderPath.value = folderPath;
+const clickNewAlbum = () => {
+  if (albumDropBusy.value || albumEditBusy.value || showAlbumEdit.value) return;
+  newAlbumFolderPath.value = '';
   editingAlbumId.value = 0;
-  showAlbumEdit.value = true;
   isNewAlbum.value = true;
+  showAlbumEdit.value = true;
 };
 
 // Refresh albums function

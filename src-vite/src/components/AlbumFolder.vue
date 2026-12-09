@@ -221,15 +221,18 @@ import {
   IconMore,
   IconNewFolder,
   IconRename,
-  IconFolderArrowRight,
+  IconFolderMoveTo,
   IconTrash,
   IconFolder,
   IconFolderOff,
+  IconHide,
+  IconUnhide,
   IconRefresh,
   IconClipboard,
   IconDownload,
   IconHeart,
-  IconHeartFilled
+  IconHeartFilled,
+  IconMoveTo
 } from '@/common/icons';
 
 // used for cross-component communication (Content.vue listens for this event)
@@ -474,7 +477,7 @@ const getMenuItemsForFolder = async (folder: any) => {
       children: [
         {
           label: t('menu.file.move_within_library'),
-          icon: IconFolderArrowRight,
+          icon: IconMoveTo,
           disabled: unavailable || isRoot,
           action: () => {
             showMoveTo.value = true;
@@ -482,6 +485,7 @@ const getMenuItemsForFolder = async (folder: any) => {
         },
         {
           label: t('menu.file.move_to_folder'),
+          icon: IconFolderMoveTo,
           disabled: unavailable || isRoot,
           action: () => {
             void clickMoveToFolder();
@@ -514,8 +518,8 @@ const getMenuItemsForFolder = async (folder: any) => {
       action: () => { void refreshFolders(folder); }
     },
     {
-      label: folder?.is_excluded_from_search ? localeMsg.value.menu.album.include_in_search : localeMsg.value.menu.album.exclude_from_search,
-      icon: folder?.is_excluded_from_search ? IconFolder : IconFolderOff,
+      label: folder?.is_excluded_from_search ? localeMsg.value.menu.album.unhide_folder : localeMsg.value.menu.album.hide_folder,
+      icon: folder?.is_excluded_from_search ? IconUnhide : IconHide,
       action: () => {
         toggleFolderSearchExcluded(folder);
       }

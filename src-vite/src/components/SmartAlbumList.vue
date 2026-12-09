@@ -95,7 +95,7 @@
     />
     <MessageBox
       v-if="showDeleteDialog"
-      :title="$t('album.smart_edit.delete')"
+      :title="$t('album.smart_edit.remove_title')"
       :message="$t('album.smart_edit.delete_message', { name: deletingSmartAlbum?.name || '' })"
       :OkText="$t('album.smart_edit.delete')"
       :cancelText="$t('msgbox.cancel')"
@@ -117,7 +117,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { useReorderCursor, getThumbUrl, getThumbnailDataUrl, getThumbnailDataUrlInflight, isWin, setThumbnailDataUrlInflight } from '@/common/utils';
 import { getFileThumbById, getSmartQueryCountAndSum } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
-import { IconAdd, IconDragHandle, IconEdit, IconMore, IconError, IconOrder, IconTrash } from '@/common/icons';
+import { IconAdd, IconDragHandle, IconEdit, IconMore, IconError, IconOrder, IconRemove } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import SmartAlbumEdit from '@/components/SmartAlbumEdit.vue';
@@ -291,7 +291,7 @@ const getMoreMenuItems = (smartAlbum: any) => [
   },
   {
     label: t('album.smart_edit.delete'),
-    icon: IconTrash,
+    icon: IconRemove,
     action: () => clickDeleteSmartAlbum(smartAlbum),
   },
 ];

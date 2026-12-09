@@ -23,10 +23,10 @@
     "default_name": "Collection {index}",
     "rename": "Rename",
     "reorder": "Reorder",
-    "delete": "Delete",
-    "delete_confirm_title": "Delete collection",
-    "delete_confirm_message": "Delete \"{name}\"? Files in the collection will not be deleted.",
-    "delete_confirm_ok": "Delete",
+    "delete": "Remove",
+    "delete_confirm_title": "Remove collection",
+    "delete_confirm_message": "Remove \"{name}\"? Files in the collection will not be deleted.",
+    "delete_confirm_ok": "Remove",
     "empty_content": "Collection is empty",
     "drop_here": "Drop files here",
     "drop_action": "Add",
@@ -167,8 +167,9 @@
       "group": "Group",
       "sort": "Sort",
       "order": "Order",
-      "delete": "Delete",
-      "delete_message": "The smart album '{name}' will be deleted.",
+      "delete": "Remove",
+      "remove_title": "Remove smart album",
+      "delete_message": "The smart album '{name}' will be removed.",
       "validation_name": "Enter a smart album name.",
       "validation_rule": "Add at least one complete rule.",
       "fields": {
@@ -378,19 +379,19 @@
     "no_selected_tags": "No selected tags",
     "show_selected_only": "Show selected tags only",
     "title": "Tags",
-    "delete_tag": "Delete tag",
+    "delete_tag": "Remove tag",
     "edit_tag": "Edit tags",
     "not_found": "No tags found",
     "name_exists": "A tag with this name already exists",
     "name_save_failed": "Could not save tag name",
     "move_failed": "Could not move tag",
-    "delete_failed": "Could not delete tag",
+    "delete_failed": "Could not remove tag",
     "load_failed": "Failed to load tag states. Try again.",
     "root": "Root level",
     "add_child": "New child tag",
     "invalid_name": "Tag names cannot contain , ; or {'|'}.",
     "invalid_move": "A tag cannot be moved into its own subtree.",
-    "delete_tree": "This tag and its subtags will be deleted. Images will be kept."
+    "delete_tree": "This tag and its subtags will be removed. Images will be kept."
   },
   "subject": {
     "title": "Subjects",
@@ -643,8 +644,8 @@
       "folders": "No folders found",
       "favorite_folders": "No favorite folders found",
       "favorite_folders_hint": "Favorite a folder in Albums to see its items, including subfolders",
-      "folder_excluded": "This folder is excluded from search",
-      "folder_excluded_hint": "Include this folder via the context menu to see its items here.",
+      "folder_hidden": "This folder is hidden",
+      "folder_hidden_hint": "Unhide this folder via the context menu to see its items here.",
       "tag": "No tags found",
       "tag_hint": "Add tags to your items to see them here",
       "calendar": "No calendar items found",
@@ -719,7 +720,7 @@
       "invert": "Invert selection"
     },
     "home": {
-      "delete": "Delete"
+      "delete": "Remove"
     },
     "library": {
       "manage": "Manage libraries..."
@@ -731,8 +732,8 @@
       "scan": "Scan album",
       "reorder": "Reorder",
       "pause_scan": "Pause scanning",
-      "include_in_search": "Include in search",
-      "exclude_from_search": "Exclude from search",
+      "unhide_folder": "Unhide folder",
+      "hide_folder": "Hide folder",
       "remove": "Remove",
       "delete_folder": "Delete folder",
       "refresh_folders": "Refresh folders"
@@ -791,7 +792,7 @@
     },
     "tag": {
       "rename": "Rename",
-      "delete": "Delete",
+      "delete": "Remove",
       "search": "Search tags",
       "clear_search": "Clear search"
     },
@@ -819,7 +820,7 @@
     },
     "reset_faces": {
       "title": "Reset index",
-      "content": "Are you sure you want to delete ALL face data? This cannot be undone.",
+      "content": "Are you sure you want to reset ALL face data? This cannot be undone.",
       "ok": "Reset"
     },
     "clear_search_history": {
@@ -828,9 +829,9 @@
       "ok": "Clear"
     },
     "delete_person": {
-      "title": "Delete person",
-      "content": "Are you sure you want to delete '{person}'?",
-      "ok": "Delete"
+      "title": "Remove person",
+      "content": "Are you sure you want to remove '{person}'?",
+      "ok": "Remove"
     },
     "drop_import": {
       "title": "Cannot import files",
@@ -992,8 +993,8 @@
       "title": "New tag"
     },
     "delete_tag": {
-      "title": "Delete “{tag}”?",
-      "ok": "Delete"
+      "title": "Remove “{tag}”?",
+      "ok": "Remove"
     },
     "select_folder": {
       "error": "Failed to select folder."
@@ -1731,6 +1732,7 @@
         },
         "rolling_back": "Rolling back…",
         "cancelled": "Cancelled. Original cache retained.",
+        "new_location_label": "New location",
         "new_location": "New location: {path}",
         "migrating": "Migrating thumbnails…",
         "migration_hint": "All libraries’ thumbnails will be moved. The new location takes effect only after migration succeeds. Cancelling keeps the current cache location.",
@@ -1758,10 +1760,13 @@
       }
     },
     "database": {
+      "current_location_label": "Current location",
+      "new_location_label": "New location",
+      "start_move": "Start",
       "section_storage": "Library data maintenance",
       "current_location": "Change data location",
       "system_default": "System default",
-      "change_location": "Change",
+      "change_location": "Change...",
       "change_location_confirm": "Choose folder",
       "prechange_title": "Change data location",
       "prechange_message": "Library data stores metadata, favorites, ratings, tags, and other organization data. The system default location is recommended. If you move it, use a local folder for better performance.",
@@ -1774,7 +1779,7 @@
       "cleanup_warning": "Library data was moved, but some old files could not be removed:",
       "change_success": "Library data has been moved successfully",
       "restore_default_success": "Library data has been moved back to the default location",
-      "backup": "Backup",
+      "backup": "Backup...",
       "backup_title": "Backup libraries",
       "backup_hint": "Save selected library databases to a ZIP backup file",
       "backup_dialog_title": "Backup libraries",
@@ -1783,7 +1788,7 @@
       "backup_select_all": "Select all",
       "backup_creating": "Creating backup...",
       "backup_success": "Backup saved to {path} ({size})",
-      "restore": "Restore",
+      "restore": "Restore...",
       "restore_title": "Restore from backup",
       "restore_hint": "Restore libraries from a backup ZIP file",
       "restore_dialog_title": "Restore from backup",

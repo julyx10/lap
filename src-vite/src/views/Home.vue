@@ -91,7 +91,7 @@
                   @click="toggle"
                 >
                   <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
-                  <IconArrowDown class="w-3 h-3 shrink-0 opacity-50" />
+                  <IconSelector class="w-4 h-4 shrink-0" />
                 </button>
               </template>
             </ContextMenu>
@@ -250,7 +250,7 @@ import {
   IconSettings,
   IconDot,
   IconPhotoAll,
-  IconArrowDown,
+  IconSelector,
   IconCalendar,
   IconFolders,
   IconFolderCog, IconLeftPaneOn, IconLeftPaneOff, IconSeparator

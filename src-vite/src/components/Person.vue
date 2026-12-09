@@ -190,7 +190,8 @@ import {
   IconPerson, 
   IconMore, 
   IconRename, 
-  IconTrash,
+  IconRemove,
+  IconRestore,
   IconUpdate,
   IconClose,
 } from '@/common/icons';
@@ -294,7 +295,7 @@ const personPanelMenuItems = computed(() => [
   { label: "-", action: null },
   {
     label: localeMsg.value.menu.person.reset_index,
-    icon: IconTrash,
+    icon: IconRestore,
     action: () => clickResetFaces(),
     disabled: isIndexing.value,
   },
@@ -321,8 +322,8 @@ const getMoreMenuItems = () => [
   },
   { label: "-", action: null },
   {
-    label: localeMsg.value.menu?.person?.delete || 'Delete',
-    icon: IconTrash,
+    label: t('menu.album.remove'),
+    icon: IconRemove,
     action: () => {
       showDeletePersonMsgbox.value = true;
     },

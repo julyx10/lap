@@ -21,10 +21,10 @@
     "default_name": "合集 {index}",
     "rename": "重命名",
     "reorder": "重新排序",
-    "delete": "删除",
-    "delete_confirm_title": "删除合集",
-    "delete_confirm_message": "删除“{name}”？合集中的文件不会被删除。",
-    "delete_confirm_ok": "删除",
+    "delete": "移除",
+    "delete_confirm_title": "移除集合",
+    "delete_confirm_message": "移除“{name}”？集合中的文件不会被删除。",
+    "delete_confirm_ok": "移除",
     "empty_content": "合集为空",
     "drop_here": "将文件拖放到这里",
     "drop_action": "添加",
@@ -165,8 +165,9 @@
       "group": "分组",
       "sort": "排序",
       "order": "顺序",
-      "delete": "删除",
-      "delete_message": "将删除智能相册“{name}”。",
+      "delete": "移除",
+      "remove_title": "移除智能相册",
+      "delete_message": "将移除智能相册“{name}”。",
       "validation_name": "请输入智能相册名称。",
       "validation_rule": "请至少添加一条完整规则。",
       "fields": {
@@ -376,19 +377,19 @@
     "no_selected_tags": "没有已选标签",
     "show_selected_only": "仅显示已选标签",
     "title": "标签",
-    "delete_tag": "删除标签",
+    "delete_tag": "移除标签",
     "edit_tag": "编辑标签",
     "not_found": "未找到标签",
     "name_exists": "已存在同名标签",
     "name_save_failed": "无法保存标签名称",
     "move_failed": "无法移动标签",
-    "delete_failed": "无法删除标签",
+    "delete_failed": "无法移除标签",
     "load_failed": "无法加载标签状态，请重试。",
     "root": "根级标签",
     "add_child": "新建子标签",
     "invalid_name": "标签名称不能包含 , ; {'|'}。",
     "invalid_move": "不能将标签移动到自身或其子标签下。",
-    "delete_tree": "将删除此标签及其子标签，图片不受影响。"
+    "delete_tree": "将移除此标签及其子标签，保留照片。"
   },
   "subject": {
     "title": "主题",
@@ -640,8 +641,8 @@
       "folders": "未找到文件夹",
       "favorite_folders": "未找到收藏的文件夹",
       "favorite_folders_hint": "在相册中收藏一个文件夹，即可在这里查看其文件和子文件夹内容",
-      "folder_excluded": "此文件夹已被排除在搜索范围外",
-      "folder_excluded_hint": "通过右键菜单将此文件夹包含到搜索中，即可在此查看其文件。",
+      "folder_hidden": "此文件夹已隐藏",
+      "folder_hidden_hint": "通过右键菜单取消隐藏此文件夹，即可在此查看其文件。",
       "tag": "未找到标签",
       "tag_hint": "给文件添加标签后，会显示在这里",
       "calendar": "未找到日历项",
@@ -716,7 +717,7 @@
       "invert": "反选"
     },
     "home": {
-      "delete": "删除"
+      "delete": "移除"
     },
     "library": {
       "manage": "管理库..."
@@ -728,8 +729,8 @@
       "scan": "扫描相册",
       "reorder": "重新排序",
       "pause_scan": "暂停扫描",
-      "include_in_search": "包含在搜索中",
-      "exclude_from_search": "从搜索中排除",
+      "unhide_folder": "取消隐藏文件夹",
+      "hide_folder": "隐藏文件夹",
       "remove": "移除",
       "delete_folder": "删除文件夹",
       "refresh_folders": "刷新文件夹"
@@ -788,7 +789,7 @@
     },
     "tag": {
       "rename": "重命名",
-      "delete": "删除",
+      "delete": "移除",
       "search": "搜索标签",
       "clear_search": "清空搜索"
     },
@@ -816,7 +817,7 @@
     },
     "reset_faces": {
       "title": "重置索引",
-      "content": "确定要删除所有面部数据吗？此操作无法撤销。",
+      "content": "确定要重置所有人脸数据吗？此操作无法撤销。",
       "ok": "重置"
     },
     "clear_search_history": {
@@ -825,9 +826,9 @@
       "ok": "清空"
     },
     "delete_person": {
-      "title": "删除人物",
-      "content": "确定要删除 '{person}' 吗？",
-      "ok": "删除"
+      "title": "移除人物",
+      "content": "确定要移除“{person}”吗？",
+      "ok": "移除"
     },
     "drop_import": {
       "title": "无法导入文件",
@@ -989,8 +990,8 @@
       "title": "新建标签"
     },
     "delete_tag": {
-      "title": "删除“{tag}”？",
-      "ok": "删除"
+      "title": "移除“{tag}”？",
+      "ok": "移除"
     },
     "select_folder": {
       "error": "选择文件夹失败。"
@@ -1728,6 +1729,7 @@
         },
         "rolling_back": "正在回滚…",
         "cancelled": "已取消，原缓存已保留。",
+        "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在迁移缩略图…",
         "migration_hint": "将迁移所有库的缩略图，全部成功后新位置才生效。取消将保留当前缓存位置。",
@@ -1755,10 +1757,13 @@
       }
     },
     "database": {
+      "current_location_label": "当前位置",
+      "new_location_label": "新位置",
+      "start_move": "开始",
       "section_storage": "资料库数据维护",
       "current_location": "更改数据位置",
       "system_default": "系统默认",
-      "change_location": "更改",
+      "change_location": "更改...",
       "change_location_confirm": "选择目录",
       "prechange_title": "更改数据位置",
       "prechange_message": "资料库数据包含元数据、收藏、评分、标签等整理信息。建议使用系统默认位置。如需更改，请使用本地文件夹以保证性能。",
@@ -1771,7 +1776,7 @@
       "cleanup_warning": "资料库数据已迁移，但部分旧文件未能删除：",
       "change_success": "资料库数据已成功迁移",
       "restore_default_success": "资料库数据已迁回默认位置",
-      "backup": "备份",
+      "backup": "备份...",
       "backup_title": "备份资料库",
       "backup_hint": "将选中的资料库数据库保存为ZIP备份文件",
       "backup_dialog_title": "备份资料库",
@@ -1780,7 +1785,7 @@
       "backup_select_all": "全选",
       "backup_creating": "正在创建备份...",
       "backup_success": "备份已保存到 {path}（{size}）",
-      "restore": "恢复",
+      "restore": "恢复...",
       "restore_title": "从备份恢复",
       "restore_hint": "从ZIP备份文件恢复资料库",
       "restore_dialog_title": "从备份恢复",

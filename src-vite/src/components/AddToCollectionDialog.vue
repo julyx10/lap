@@ -104,7 +104,7 @@
               <IconRename class="w-4 h-4" />
             </button>
             <button type="button" class="p-1 text-base-content/30 hover:text-error cursor-pointer" :title="$t('collection.delete')" @click.stop="deleteCollection(collection)">
-              <IconTrash class="w-4 h-4 cursor-pointer" />
+              <IconRemove class="w-4 h-4 cursor-pointer" />
             </button>
           </div>
         </div>
@@ -137,7 +137,7 @@ import { emit as tauriEmit } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { addFilesToCollection, createCollection, deleteCollection as deleteCollectionApi, getCollectionSelectionCounts, listCollections, removeFilesFromCollection, renameCollection } from '@/common/api';
-import { IconAdd, IconCollection, IconFilter, IconRename, IconTrash } from '@/common/icons';
+import { IconAdd, IconCollection, IconFilter, IconRename, IconRemove } from '@/common/icons';
 import { config, libConfig } from '@/common/config';
 import MessageBox from '@/components/MessageBox.vue';
 import ModalDialog from '@/components/ModalDialog.vue';

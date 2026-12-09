@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog class="w-115" :scrollable="activeTab !== 'exclusions'" :inert="relinkOpen || undefined" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
+  <ModalDialog class="w-115" :scrollable="false" :inert="relinkOpen || undefined" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
     <div role="tablist" class="mx-1 mb-2 flex shrink-0 gap-4 border-b border-base-content/10 select-none" :aria-label="$t('album.edit.title')">
       <button
         v-for="tab in ['general', 'exclusions']"
@@ -16,12 +16,12 @@
         {{ $t(`album.edit.tab_${tab}`) }}
       </button>
     </div>
-    <section v-show="activeTab === 'general'" class="space-y-2 select-none">
+    <section v-show="activeTab === 'general'" class="min-h-0 overflow-y-auto no-scrollbar space-y-2 select-none">
       <div class="ui-section">
         <div class="ui-section-row gap-4">
           <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.folder') }}</div>
           <div class="min-w-0 flex-1">
-            <div class="h-8 flex items-center justify-end gap-2">
+            <div class="h-8 flex items-center gap-2" :class="{ 'justify-end': selectedFolder !== '' }">
               <input v-if="selectedFolder !== ''"
                 type="text"
                 readonly
@@ -33,11 +33,12 @@
                 class="btn btn-primary btn-sm rounded-box"
                 @click="clickSelectFolder"
               >
-                <IconNewFolder class="w-4 h-4" />
+                <IconFolder class="w-4 h-4" />
                 {{ $t('album.edit.select_folder') }}
               </button>
               <TButton v-if="isNewAlbum && selectedFolder !== ''"
-                :icon="IconNewFolder"
+                :icon="IconEdit"
+                :tooltip="$t('album.edit.select_folder')"
                 :selected="true"
                 @click="clickSelectFolder"
               />
@@ -55,7 +56,7 @@
               type="text"
               maxlength="255"
               :disabled="selectedFolder === ''"
-              class="input input-xs h-6 w-full px-1.5 text-sm font-medium"
+              class="input input-xs w-full px-1.5 text-sm font-medium"
             />
           </div>
         </div>
@@ -172,7 +173,7 @@
           <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
           <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
           <p v-else-if="!folderOptions.length" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
-          <div class="mt-2 min-h-0 max-h-40 overflow-y-auto overscroll-contain rounded-box border border-base-content/5 bg-base-100/30 p-1">
+          <div v-if="selectedFolder" class="mt-2 min-h-0 max-h-40 overflow-y-auto overscroll-contain rounded-box border border-base-content/5 bg-base-100/30 p-1">
             <label
               v-for="folder in visibleFolders"
               :key="folder"
@@ -258,7 +259,7 @@ import ModalDialog from '@/components/ModalDialog.vue';
 import AlbumRelinkDialog from '@/components/AlbumRelinkDialog.vue';
 import TButton from '@/components/TButton.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
-import { IconNewFolder, IconFolder, IconSearch, IconClose } from '@/common/icons';
+import { IconFolder, IconSearch, IconClose, IconEdit } from '@/common/icons';
 
 const props = defineProps({
   busy: { type: Boolean, default: false },

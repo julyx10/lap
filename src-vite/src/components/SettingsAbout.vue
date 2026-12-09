@@ -44,7 +44,7 @@
             <a
               :href="packageInfo.repository"
               target="_blank"
-              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-xs transition-colors hover:bg-base-100/50 hover:text-primary"
+              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-sm transition-colors hover:bg-base-100/50 hover:text-primary"
             >
               <IconGithub class="t-icon-size-sm" />
               <span>{{ $t('settings.about.package.github') }}</span>
@@ -52,7 +52,7 @@
             <a
               :href="issuesUrl"
               target="_blank"
-              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-xs transition-colors hover:bg-base-100/50 hover:text-primary"
+              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-sm transition-colors hover:bg-base-100/50 hover:text-primary"
             >
               <IconFocus class="t-icon-size-sm" />
               <span>{{ $t('settings.about.package.feedback') }}</span>
@@ -60,7 +60,7 @@
             <a
               :href="privacyUrl"
               target="_blank"
-              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-xs transition-colors hover:bg-base-100/50 hover:text-primary"
+              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-sm transition-colors hover:bg-base-100/50 hover:text-primary"
             >
               <IconLock class="t-icon-size-sm" />
               <span>{{ $t('settings.about.package.privacy') }}</span>
@@ -74,7 +74,7 @@
               href="https://ko-fi.com/julyx10"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-xs transition-colors hover:bg-base-100/50 hover:text-primary"
+              class="inline-flex items-center gap-1.5 rounded-box px-2 py-1 text-sm transition-colors hover:bg-base-100/50 hover:text-primary"
             >
               <IconHeart class="t-icon-size-sm" />
               <span>{{ $t('settings.about.package.sponsor_action') }}</span>

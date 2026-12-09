@@ -11033,7 +11033,7 @@ const emptyFilesHint = computed(() => {
   if (imageSearchLanguageUnsupported.value) return localeMsg.value.tooltip.not_found.image_search_language_unsupported_hint;
   if (!showFolderFiles.value) return '';
   const notFound = localeMsg.value.tooltip.not_found;
-  if (isCurrentFolderExcluded.value) return notFound.folder_excluded_hint || '';
+  if (isCurrentFolderExcluded.value) return notFound.folder_hidden_hint || '';
   return '';
 });
 
