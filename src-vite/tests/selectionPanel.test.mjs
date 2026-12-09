@@ -23,7 +23,20 @@ function fixture({ show = true, grid = true, hydrated = true } = {}) {
     isRealFileItem: item => !!item?.id, ensureGroupedFileAtIndex: () => true,
     toast: { error() {} }, t: key => key,
     setItemSelected(index, selected) { values.fileList.value[index].isSelected = selected; },
+    // Real batch state so applySelectionBatch is exercised, not stubbed out.
+    selectedFileIds: new Set(), fileIdToGroupId: new Map(), groupMetaMap: new Map(),
+    selectedCount: ref(0), selectedSize: ref(0),
+    getMediaItemSize: file => Number(file?.size || 0),
+    updateGroupSelectedCount(groupId, count) { values.groupSelectedCountMap.value[groupId] = count; },
+    updateGroupSelectedSize(groupId, size) { values.groupSelectedSizeMap.value[groupId] = size; },
+    syncSelectionVersions() {},
   };
+  const start = source.indexOf('function applySelectionBatch(');
+  const batchCode = ts.transpile(source.slice(start, source.indexOf('function updateGroupSelectedCountForFile(', start)),
+    { target: ts.ScriptTarget.ES2022 });
+  assert.ok(start >= 0 && batchCode.includes('countDelta'), 'applySelectionBatch anchor is stale');
+  values.applySelectionBatch = new Function(...Object.keys(values), `${batchCode}; return applySelectionBatch;`)(
+    ...Object.values(values));
   return values;
 }
 

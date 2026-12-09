@@ -129,8 +129,9 @@ pub(crate) fn access() -> Result<RwLockReadGuard<'static, ()>, String> {
 
 pub(crate) fn root() -> Result<PathBuf, String> {
     match ROOT_CACHE.get(|| {
-        Ok(t_config::load_app_config()?
+        Ok(t_config::app_config()?
             .thumbnail_cache_dir
+            .as_deref()
             .map(PathBuf::from))
     })? {
         Some(path) => {
@@ -152,7 +153,7 @@ pub struct CacheLocation {
 }
 
 pub fn location() -> Result<CacheLocation, String> {
-    let custom = t_config::load_app_config()?.thumbnail_cache_dir;
+    let custom = t_config::app_config()?.thumbnail_cache_dir.clone();
     let available = custom.as_ref().is_none_or(|path| Path::new(path).is_dir());
     Ok(CacheLocation {
         available,

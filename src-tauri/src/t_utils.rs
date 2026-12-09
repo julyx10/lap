@@ -647,12 +647,29 @@ pub fn is_hidden(entry: &walkdir::DirEntry) -> bool {
             .map_or(false, |m| has_hidden_attribute(&m))
 }
 
+/// Vendor junk directories that only ever contain derived copies or metadata, never a
+/// user's originals. Inside a scan they masquerade as photos: Synology's `@eaDir` holds
+/// downscaled JPEGs of every sibling file, so indexing one turns each NAS photo into a
+/// duplicate pair that poisons dedup. This list is deliberately narrower than "anything
+/// that looks generated" — `node_modules` etc. can genuinely hold images a user wants,
+/// so those stay behind the album's own excluded_folders setting.
+const JUNK_DIR_NAMES: &[&str] = &["@eaDir", "#recycle", "__MACOSX", ".@__thumb"];
+
+/// Library bundles macOS treats as one document; their internals are metadata, not photos.
+const JUNK_DIR_SUFFIXES: &[&str] = &[".photoslibrary"];
+
+fn is_junk_dir_name(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    JUNK_DIR_NAMES.iter().any(|junk| name == *junk)
+        || JUNK_DIR_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+}
+
 /// Predicate for `WalkDir::filter_entry`. Always keeps the walk root (depth 0)
 /// so an explicitly-selected NTFS volume root — which can report
 /// `Hidden | System` attributes — is still traversed. Hidden filtering applies
 /// only below the root.
 pub fn is_visible_or_root(entry: &walkdir::DirEntry) -> bool {
-    entry.depth() == 0 || !is_hidden(entry)
+    entry.depth() == 0 || (!is_hidden(entry) && !is_junk_dir_name(entry.file_name()))
 }
 
 /// Hidden-file check for `std::fs::DirEntry` (used by fs::read_dir callers).
@@ -665,6 +682,13 @@ pub fn is_fs_entry_hidden(entry: &std::fs::DirEntry) -> bool {
             .map_or(false, |m| has_hidden_attribute(&m))
 }
 
+/// Same visibility rule as the WalkDir walkers, for `fs::read_dir` callers that decide
+/// whether a folder has (or lists) real children — keeps `@eaDir` from showing up as an
+/// expandable subtree in the folder tree.
+pub fn is_unwanted_child_entry(entry: &std::fs::DirEntry) -> bool {
+    is_fs_entry_hidden(entry) || is_junk_dir_name(&entry.file_name())
+}
+
 /// Detect whether a directory contains a visible direct subdirectory.
 /// This is only used to fill a missing or stale cache entry.
 pub fn detect_visible_subfolder(path: &Path) -> std::io::Result<bool> {
@@ -674,7 +698,7 @@ pub fn detect_visible_subfolder(path: &Path) -> std::io::Result<bool> {
             .file_type()
             .map(|file_type| file_type.is_dir())
             .unwrap_or(false)
-            && !is_fs_entry_hidden(&entry)
+            && !is_unwanted_child_entry(&entry)
         {
             return Ok(true);
         }
@@ -2973,7 +2997,7 @@ fn scan_new_child_folders(
 
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
-        if is_fs_entry_hidden(&entry) {
+        if is_unwanted_child_entry(&entry) {
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
@@ -3759,6 +3783,13 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
         if album_removal_pending(task.album_id) {
             return;
         }
+        // A folder sync queues one task per changed file, so it draws from the bulk pool like
+        // the indexing pipeline does instead of starting an unbounded number of decodes.
+        let Ok(_generation_permit) =
+            crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
+        else {
+            return;
+        };
         let file_path_for_thumb = task.file_path.clone();
         let file_type = task.file_type;
         let orientation = task.orientation;
@@ -4456,18 +4487,27 @@ struct ProcessingBudget {
     embedding: Arc<Semaphore>,
 }
 
+/// How much thumbnail generation this machine is sized for. Bulk generation draws its permit
+/// count from here so the pipeline budget and the queue cap cannot drift apart.
+pub(crate) fn thumb_generation_capacity() -> usize {
+    let logical_cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    ((logical_cores as f64) * 0.7).floor().max(1.0) as usize
+}
+
 impl ProcessingBudget {
     fn new() -> Self {
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let total_budget = ((logical_cores as f64) * 0.7).floor().max(1.0) as usize;
+        let total_budget = thumb_generation_capacity();
         let heavy_budget = if logical_cores <= 8 { 1 } else { 2 }.min(total_budget);
         let normal_budget = total_budget.saturating_sub(heavy_budget).max(1);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),
-            embedding: Arc::new(Semaphore::new(1)),
+            embedding: Arc::new(Semaphore::new(crate::t_ai::vision_slot_count())),
         }
     }
 }
@@ -4639,6 +4679,61 @@ fn should_use_heavy_lane(
     pixel_count >= 40_000_000 || width >= 8000 || height >= 8000
 }
 
+/// Identity of one catalog row for album-scan rename detection: the inode stored at insert
+/// time together with the row's current folder and name.
+#[derive(Clone, Debug)]
+pub struct AlbumInode {
+    pub file_id: i64,
+    pub folder_id: i64,
+    pub name: String,
+}
+
+/// Detect a renamed/moved file by inode and update its existing row, so tags, favorites,
+/// faces and thumbnails survive (a name-miss would CASCADE-delete all of them via the
+/// unseen sweep and re-index from scratch). Returns the updated row when the disk inode
+/// matches a catalog row under a different name. Mirrors the folder-sync detection.
+fn resolve_renamed_file(
+    album_id: i64,
+    parent_path: &str,
+    path_str: &str,
+    last_scan_time: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
+) -> Option<crate::t_sqlite::AFile> {
+    let ino = file_id(Path::new(path_str))?;
+    let entry = inode_map.get(&ino)?;
+    let new_name = get_file_name(path_str);
+    if entry.name == new_name {
+        return None;
+    }
+    let updated = if content_readable(path_str) {
+        crate::t_sqlite::AFile::update_file_info(entry.file_id, path_str, last_scan_time)
+    } else {
+        crate::t_sqlite::AFile::update_path(entry.file_id, path_str, last_scan_time)
+    };
+    match updated {
+        Ok(Some(file)) => {
+            // The file may also have moved between directories inside the album.
+            if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, parent_path)
+                && let Some(new_folder_id) = folder.id
+                && new_folder_id != entry.folder_id
+                && let Err(error) = crate::t_sqlite::AFile::move_to_folder(entry.file_id, new_folder_id)
+            {
+                eprintln!("Failed to move renamed file to its new folder: {error}");
+            }
+            eprintln!(
+                "[album-scan] rename detected: {} -> {} (file_id {} kept)",
+                entry.name, new_name, entry.file_id
+            );
+            Some(file)
+        }
+        result => {
+            let error = result.err().unwrap_or_else(|| "Catalog row not found".into());
+            eprintln!("Album scan rename update failed for {path_str}: {error}");
+            None
+        }
+    }
+}
+
 fn index_single_file(
     album_path: &str,
     album_id: i64,
@@ -4648,6 +4743,7 @@ fn index_single_file(
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     last_scan_time: i64,
     small_image_filter: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
 ) -> Option<FileIndexOutcome> {
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         let parent_path = Path::new(path_str)
@@ -4658,9 +4754,16 @@ fn index_single_file(
 
         if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
             if let Some(folder_id) = folder.id {
-                if let Ok((file, _)) =
-                    crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
-                {
+                let file = resolve_renamed_file(
+                    album_id,
+                    &parent_path,
+                    path_str,
+                    last_scan_time,
+                    inode_map,
+                )
+                .map(|file| (file, 0))
+                .or_else(|| crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time).ok());
+                if let Some((file, _)) = file {
                     if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
                         return Some(FileIndexOutcome { excluded: true, task: None,
                             processed_immediately: false, search_ready_immediately: false });
@@ -4752,7 +4855,7 @@ async fn process_thumbnail_task(
         .await
         .map_err(|e| format!("Failed to acquire thumbnail permit: {}", e))?;
 
-    let _global_thumb_permit = crate::t_sqlite::thumb_background_generation_permits().acquire_owned().await
+    let _global_thumb_permit = crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
         .map_err(|e| e.to_string())?;
     let task_for_thumb = task.clone();
     let thumb_ok = tauri::async_runtime::spawn_blocking(move || {
@@ -4798,10 +4901,24 @@ async fn process_thumbnail_task(
         });
     }
 
-    if !matches!(task.file_type, 1 | 3) {
-        return Ok(true);
-    }
+    Ok(thumb_ok)
+}
 
+/// File types whose pipeline includes an AI embedding step after the thumbnail.
+fn file_type_needs_embedding(file_type: i64) -> bool {
+    matches!(file_type, 1 | 3)
+}
+
+/// Embedding-only task. Decoupled from the thumbnail task so the scan's
+/// thumbnail join (and therefore the `[scan]` completion line and
+/// `index_finished`) never waits on AI throughput; embeddings drain in their
+/// own JoinSet after the album is already usable.
+async fn process_embedding_task(
+    app_handle: tauri::AppHandle,
+    task: ThumbnailTask,
+    budget: ProcessingBudget,
+    tracker: Arc<Mutex<ProgressTracker>>,
+) -> Result<bool, String> {
     let _embedding_permit = budget
         .embedding
         .acquire()
@@ -4950,6 +5067,20 @@ pub async fn index_album_worker(
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    // Embeddings drain in their own set so the thumbnail join (scan completion)
+    // never serializes behind AI throughput (scan-end stall investigation).
+    let mut embedding_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    let mut thumb_tasks_spawned: u64 = 0;
+    let mut embedding_tasks_spawned: u64 = 0;
+    let scan_walk_started = std::time::Instant::now();
+    // inode → catalog row, so a renamed file updates its existing row instead of being
+    // re-inserted as a brand-new identity (which would CASCADE-drop tags, favorites,
+    // faces and thumbnails from the swept old row).
+    let album_inodes: HashMap<u64, AlbumInode> = crate::t_cmds::with_current_library(&scan_library_id, || {
+        crate::t_sqlite::AFile::get_inode_map_by_album(album_id)
+            .map(|map| map.into_iter().map(|(ino, (id, folder, name))| (ino, AlbumInode { file_id: id, folder_id: folder, name })).collect())
+    })
+    .unwrap_or_default();
     for entry in WalkDir::new(&album.path)
         .into_iter()
         .filter_entry(|entry| is_visible_or_root(entry) && !album.excludes_path(entry.path()))
@@ -4959,6 +5090,7 @@ pub async fn index_album_worker(
             println!("Indexing cancelled for album {}", album_id);
             is_cancelled = true;
             thumbnail_join_set.abort_all();
+            embedding_join_set.abort_all();
             break;
         }
 
@@ -4968,6 +5100,7 @@ pub async fn index_album_worker(
                 eprintln!("Album traversal failed for {}: {}", album.path, error);
                 traversal_failed = true;
                 thumbnail_join_set.abort_all();
+                embedding_join_set.abort_all();
                 break;
             }
         };
@@ -5048,6 +5181,7 @@ pub async fn index_album_worker(
                     prefer_embedded_raw_thumbnail,
                     current_scan_time,
                     album.small_image_filter,
+                    &album_inodes,
                 ) {
                     let file_size = outcome
                         .task
@@ -5071,12 +5205,23 @@ pub async fn index_album_worker(
                         continue;
                     }
                     if let Some(task) = outcome.task {
+                        let needs_embedding = file_type_needs_embedding(task.file_type);
                         thumbnail_join_set.spawn(process_thumbnail_task(
                             app_handle.clone(),
-                            task,
+                            task.clone(),
                             processing_budget.clone(),
                             tracker.clone(),
                         ));
+                        thumb_tasks_spawned += 1;
+                        if needs_embedding {
+                            embedding_join_set.spawn(process_embedding_task(
+                                app_handle.clone(),
+                                task,
+                                processing_budget.clone(),
+                                tracker.clone(),
+                            ));
+                            embedding_tasks_spawned += 1;
+                        }
                     }
                     with_progress_tracker(&tracker, |tracker| {
                         tracker.modify(|snapshot| {
@@ -5118,7 +5263,17 @@ pub async fn index_album_worker(
         }
     }
 
+    // Walk done: log spawn/join accounting so a scan-end stall between "all
+    // countable work complete" and the `[scan]` line localizes immediately.
+    let walk_elapsed = scan_walk_started.elapsed().as_secs_f64();
+    println!(
+        "[scan-thumbs] walk_done spawned={} embeds_spawned={} walk_s={:.1}",
+        thumb_tasks_spawned, embedding_tasks_spawned, walk_elapsed
+    );
+    let thumbs_join_started = std::time::Instant::now();
+    let mut thumb_tasks_joined: u64 = 0;
     while let Some(result) = thumbnail_join_set.join_next().await {
+        thumb_tasks_joined += 1;
         match result {
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
@@ -5130,6 +5285,18 @@ pub async fn index_album_worker(
                 }
             }
         }
+    }
+    println!(
+        "[scan-thumbs] joined={} spawned={} join_s={:.1}",
+        thumb_tasks_joined,
+        thumb_tasks_spawned,
+        thumbs_join_started.elapsed().as_secs_f64()
+    );
+    if thumb_tasks_joined != thumb_tasks_spawned {
+        eprintln!(
+            "[scan-thumbs] MISMATCH joined={} spawned={} — tasks vanished without completing",
+            thumb_tasks_joined, thumb_tasks_spawned
+        );
     }
 
     with_progress_tracker(&tracker, |tracker| tracker.emit_now());
@@ -5149,6 +5316,7 @@ pub async fn index_album_worker(
     }
 
     // Delete files that are in DB but not in file system (Mark-and-Sweep)
+    let cleanup_started = std::time::Instant::now();
     if scan_complete {
         if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
             eprintln!(
@@ -5233,14 +5401,16 @@ pub async fn index_album_worker(
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();
     println!(
-        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} time={:.1}s",
+        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} embedded={} time={:.1}s cleanup_s={:.1}",
         album_id,
         album.path,
         final_snapshot.processed,
         final_snapshot.skipped,
         merged_count,
         final_snapshot.failed,
-        elapsed
+        final_snapshot.search_ready,
+        elapsed,
+        cleanup_started.elapsed().as_secs_f64()
     );
 
     // 6. Emit finished
@@ -5278,6 +5448,38 @@ pub async fn index_album_worker(
             },
         )
         .map_err(|e| e.to_string())?;
+
+    // 7. Drain embeddings in the background. The album is already usable
+    // (index_finished emitted); this only tracks the AI tail to completion.
+    if embedding_tasks_spawned > 0 {
+        let embeds_started = std::time::Instant::now();
+        let mut embeds_joined: u64 = 0;
+        let mut embeds_failed: u64 = 0;
+        while let Some(result) = embedding_join_set.join_next().await {
+            embeds_joined += 1;
+            match result {
+                Ok(Ok(false)) => embeds_failed += 1,
+                Ok(Err(_)) => embeds_failed += 1,
+                Err(e) => {
+                    if !e.is_cancelled() {
+                        embeds_failed += 1;
+                        eprintln!("Embedding task join failed: {}", e);
+                    }
+                }
+                Ok(Ok(true)) => {}
+            }
+        }
+        println!(
+            "[scan-embeds] album={} joined={} spawned={} failed={} tail_s={:.1}",
+            album_id,
+            embeds_joined,
+            embedding_tasks_spawned,
+            embeds_failed,
+            embeds_started.elapsed().as_secs_f64()
+        );
+        // Final search-ready progress so listeners see the completed counts.
+        with_progress_tracker(&tracker, |tracker| tracker.emit_now());
+    }
 
     Ok(())
 }
@@ -5791,5 +5993,46 @@ mod relink_comparison_tests {
         .unwrap();
         assert_eq!(result.missing, 100_002);
         assert_eq!(result.added, 2);
+#[cfg(test)]
+mod junk_dir_tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn junk_names_match_vendors_and_reject_real_folders() {
+        assert!(is_junk_dir_name(OsStr::new("@eaDir")));
+        assert!(is_junk_dir_name(OsStr::new("#recycle")));
+        assert!(is_junk_dir_name(OsStr::new("__MACOSX")));
+        assert!(is_junk_dir_name(OsStr::new(".@__thumb")));
+        assert!(is_junk_dir_name(OsStr::new("My Library.photoslibrary")));
+        assert!(!is_junk_dir_name(OsStr::new("eaDir")));
+        assert!(!is_junk_dir_name(OsStr::new("@eaDirx")));
+        assert!(!is_junk_dir_name(OsStr::new("photos")));
+        assert!(!is_junk_dir_name(OsStr::new("node_modules")));
+    }
+
+    #[test]
+    fn walker_prunes_junk_dirs_at_every_depth() {
+        let root = std::env::temp_dir().join(format!("lap-junk-walk-{}", uuid::Uuid::new_v4()));
+        let album = root.join("X");
+        fs::create_dir_all(album.join("@eaDir")).unwrap();
+        fs::create_dir_all(album.join("sub/@eaDir")).unwrap();
+        fs::create_dir_all(album.join("#recycle")).unwrap();
+        fs::write(album.join("photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("@eaDir/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("#recycle/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/photo_2.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/@eaDir/photo_2.jpg"), b"x").unwrap();
+
+        let mut files: Vec<String> = WalkDir::new(&album)
+            .into_iter()
+            .filter_entry(is_visible_or_root)
+            .flatten()
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| entry.path().strip_prefix(&album).unwrap().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        assert_eq!(files, vec!["photo_1.jpg".to_string(), "sub/photo_2.jpg".to_string()]);
+        let _ = fs::remove_dir_all(&root);
     }
 }

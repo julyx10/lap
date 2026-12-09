@@ -17,8 +17,8 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -28,12 +28,72 @@ use tokio::io::AsyncWriteExt;
 
 pub struct AiEngine {
     text_model: Option<Session>,
-    vision_model: Option<Session>,
+    vision: Option<Arc<VisionSlots>>,
     tokenizer: Option<Tokenizer>,
     text_model_kind: ImageSearchTextModel,
 }
 
 const AI_INTRA_THREADS: usize = 2;
+/// Each slot is a separate load of `vision_model.onnx` (~89 MB), so this stays small.
+const MAX_VISION_SLOTS: usize = 4;
+
+/// ONNX Runtime forbids running one `Session` on two threads at once, so image embedding
+/// parallelism comes from extra vision sessions rather than from a wider engine lock.
+pub struct VisionSlots {
+    sessions: Vec<Mutex<Session>>,
+    next: AtomicUsize,
+}
+
+/// Slots x `AI_INTRA_THREADS` is kept at about half the cores: the measured embed tail left
+/// most of an 8-core machine idle, while thumbnail generation still needs the other half.
+pub fn vision_slot_count() -> usize {
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    (cores / 4).clamp(1, MAX_VISION_SLOTS)
+}
+
+impl VisionSlots {
+    fn run(&self, image_input: Array4<f32>) -> Result<Vec<f32>, String> {
+        let index = self.next.fetch_add(1, Ordering::Relaxed) % self.sessions.len();
+        let mut session = self.sessions[index]
+            .lock()
+            .map_err(|_| "Vision session is unavailable".to_string())?;
+        let image_input_value = Value::from_array(image_input).map_err(|e| e.to_string())?;
+
+        let outputs = session
+            .run(inputs![
+                "pixel_values" => image_input_value,
+            ])
+            .map_err(|e| format!("Inference error: {}", e))?;
+
+        let embedding = if let Some(vals) = outputs.get("pooler_output") {
+            vals
+        } else if let Some(vals) = outputs.get("image_embeds") {
+            vals
+        } else {
+            &outputs[0]
+        };
+
+        let (_, embedding_data) = embedding
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("Failed to extract tensor: {}", e))?;
+
+        Ok(embedding_data.to_vec())
+    }
+
+    pub(crate) fn encode_path(&self, path: &str) -> Result<Vec<f32>, String> {
+        let img = image::open(path).map_err(|e| format!("Failed to open image: {}", e))?;
+        self.run(preprocess_image(img)?)
+    }
+
+    pub(crate) fn encode_bytes(&self, image_bytes: &[u8]) -> Result<Vec<f32>, String> {
+        let img = image::load_from_memory(image_bytes)
+            .map_err(|e| format!("Failed to load image from memory: {}", e))?;
+        self.run(preprocess_image(img)?)
+    }
+}
+
 const MULTILINGUAL_TEXT_MODEL_URL: &str =
     "https://github.com/julyx10/lap-binaries/releases/download/models/text_model.onnx";
 const MULTILINGUAL_TOKENIZER_URL: &str =
@@ -172,14 +232,14 @@ impl AiEngine {
     pub fn new() -> Self {
         Self {
             text_model: None,
-            vision_model: None,
+            vision: None,
             tokenizer: None,
             text_model_kind: ImageSearchTextModel::Default,
         }
     }
 
     pub fn load_models(&mut self, app: &AppHandle) -> Result<(), String> {
-        if self.text_model.is_some() && self.vision_model.is_some() {
+        if self.text_model.is_some() && self.vision.is_some() {
             return Ok(());
         }
 
@@ -188,9 +248,18 @@ impl AiEngine {
         let resource_dir = Self::resource_model_dir(app)?;
         let vision_model_path = resource_dir.join(t_common::AI_VISION_MODEL);
         // Load Vision Model
-        if self.vision_model.is_none() {
-            let vision_model = Self::load_session(&vision_model_path, "vision")?;
-            self.vision_model = Some(vision_model);
+        if self.vision.is_none() {
+            let mut sessions = Vec::new();
+            for _ in 0..vision_slot_count() {
+                sessions.push(Mutex::new(Self::load_session(
+                    &vision_model_path,
+                    "vision",
+                )?));
+            }
+            self.vision = Some(Arc::new(VisionSlots {
+                sessions,
+                next: AtomicUsize::new(0),
+            }));
         }
 
         if self.text_model.is_none() {
@@ -306,7 +375,7 @@ impl AiEngine {
     }
 
     fn ensure_embedding_dimensions_match(&mut self) -> Result<(), String> {
-        if self.vision_model.is_none() {
+        if self.vision.is_none() {
             return Ok(());
         }
         let text_dim = self.encode_text("__lap_embedding_probe__")?.len();
@@ -321,7 +390,7 @@ impl AiEngine {
     }
 
     pub fn is_loaded(&self) -> bool {
-        self.text_model.is_some() && self.vision_model.is_some() && self.tokenizer.is_some()
+        self.text_model.is_some() && self.vision.is_some() && self.tokenizer.is_some()
     }
 
     pub fn encode_text(&mut self, text: &str) -> Result<Vec<f32>, String> {
@@ -412,85 +481,51 @@ impl AiEngine {
         Ok(embedding_data.to_vec())
     }
 
-    pub fn encode_image(&mut self, image_path: &str) -> Result<Vec<f32>, String> {
-        if !self.is_loaded() {
-            return Err("AI models not loaded".to_string());
-        }
-
-        let image_input = self.preprocess_image(image_path)?;
-        self.run_vision_model(image_input)
-    }
-
-    pub fn encode_image_from_bytes(&mut self, image_bytes: &[u8]) -> Result<Vec<f32>, String> {
-        if !self.is_loaded() {
-            return Err("AI models not loaded".to_string());
-        }
-
-        let img = image::load_from_memory(image_bytes)
-            .map_err(|e| format!("Failed to load image from memory: {}", e))?;
-        let image_input = self.preprocess_dynamic_image(img)?;
-
-        self.run_vision_model(image_input)
-    }
-
-    fn run_vision_model(&mut self, image_input: Array4<f32>) -> Result<Vec<f32>, String> {
-        let image_input_value = Value::from_array(image_input).map_err(|e| e.to_string())?;
-
-        let outputs = self
-            .vision_model
-            .as_mut()
-            .unwrap()
-            .run(inputs![
-                "pixel_values" => image_input_value,
-            ])
-            .map_err(|e| format!("Inference error: {}", e))?;
-
-        let embedding = if let Some(vals) = outputs.get("pooler_output") {
-            vals
-        } else if let Some(vals) = outputs.get("image_embeds") {
-            vals
-        } else {
-            &outputs[0]
-        };
-
-        let (_, embedding_data) = embedding
-            .try_extract_tensor::<f32>()
-            .map_err(|e| format!("Failed to extract tensor: {}", e))?;
-
-        Ok(embedding_data.to_vec())
-    }
-
-    fn preprocess_image(&self, path: &str) -> Result<Array4<f32>, String> {
-        let img = image::open(path).map_err(|e| format!("Failed to open image: {}", e))?;
-        self.preprocess_dynamic_image(img)
-    }
-
-    fn preprocess_dynamic_image(&self, img: DynamicImage) -> Result<Array4<f32>, String> {
-        // resize to 224x224
-        let img = img.resize_exact(224, 224, image::imageops::FilterType::Triangle);
-        let rgb_img = img.to_rgb8();
-
-        // Normalize
-        let mean = [0.48145466, 0.4578275, 0.40821073];
-        let std = [0.26862954, 0.26130258, 0.27577711];
-
-        let mut array = Array::zeros((1, 3, 224, 224));
-
-        for (x, y, pixel) in rgb_img.enumerate_pixels() {
-            let r = (pixel[0] as f32 / 255.0 - mean[0]) / std[0];
-            let g = (pixel[1] as f32 / 255.0 - mean[1]) / std[1];
-            let b = (pixel[2] as f32 / 255.0 - mean[2]) / std[2];
-
-            array[[0, 0, y as usize, x as usize]] = r;
-            array[[0, 1, y as usize, x as usize]] = g;
-            array[[0, 2, y as usize, x as usize]] = b;
-        }
-
-        Ok(array)
+    fn run_vision_model(&self, image_input: Array4<f32>) -> Result<Vec<f32>, String> {
+        self.vision
+            .as_ref()
+            .ok_or_else(|| "AI models not loaded".to_string())?
+            .run(image_input)
     }
 }
 
+fn preprocess_image(img: DynamicImage) -> Result<Array4<f32>, String> {
+    // resize to 224x224
+    let img = img.resize_exact(224, 224, image::imageops::FilterType::Triangle);
+    let rgb_img = img.to_rgb8();
+
+    // Normalize
+    let mean = [0.48145466, 0.4578275, 0.40821073];
+    let std = [0.26862954, 0.26130258, 0.27577711];
+
+    let mut array = Array::zeros((1, 3, 224, 224));
+
+    for (x, y, pixel) in rgb_img.enumerate_pixels() {
+        let r = (pixel[0] as f32 / 255.0 - mean[0]) / std[0];
+        let g = (pixel[1] as f32 / 255.0 - mean[1]) / std[1];
+        let b = (pixel[2] as f32 / 255.0 - mean[2]) / std[2];
+
+        array[[0, 0, y as usize, x as usize]] = r;
+        array[[0, 1, y as usize, x as usize]] = g;
+        array[[0, 2, y as usize, x as usize]] = b;
+    }
+
+    Ok(array)
+}
+
 pub struct AiState(pub Mutex<AiEngine>);
+
+/// Short-lived: only taken to hand out the shared slots, never held across inference.
+pub fn vision_slots(state: &tauri::State<AiState>) -> Result<Arc<VisionSlots>, String> {
+    let engine = state
+        .0
+        .lock()
+        .map_err(|_| "AI state lock is unavailable".to_string())?;
+    engine
+        .vision
+        .clone()
+        .ok_or_else(|| "AI models not loaded".to_string())
+}
 
 async fn verify_downloaded_file(
     path: &Path,

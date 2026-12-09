@@ -705,8 +705,7 @@ pub async fn remove_album(state: State<'_, IndexCancellation>, id: i64) -> Resul
     };
     t_utils::release_album_sync_lock(id);
 
-    let library_id = crate::t_config::load_app_config()
-        .map(|c| c.current_library_id)
+    let library_id = crate::t_config::current_library_id()
         .unwrap_or_else(|_| "default".to_string());
     if let Err(error) = crate::t_cache_storage::remove_album_cache(&library_id, id) {
         eprintln!("Album {id} was removed, but its thumbnail cache could not be cleaned: {error}");
@@ -807,7 +806,7 @@ fn find_renamed_sibling_folder(
     };
 
     for entry in entries.flatten() {
-        if t_utils::is_fs_entry_hidden(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
+        if t_utils::is_unwanted_child_entry(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
             continue;
         }
         let path = entry.path().to_string_lossy().to_string();
@@ -4318,7 +4317,7 @@ pub fn prepare_motion_photo_video(file_id: i64) -> Result<String, String> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let library_id = t_config::load_app_config()?.current_library_id;
+    let library_id = t_config::current_library_id()?;
     let cache_dir = t_config::get_app_cache_dir()?
         .join(library_id)
         .join("motion");
@@ -4461,7 +4460,7 @@ pub async fn change_video_thumbnail(
     thumbnail_size: u32,
     seek_percent: u8,
 ) -> Result<Option<AThumb>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned().await.map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
@@ -4485,7 +4484,7 @@ pub async fn refresh_selected_file_info(
     thumbnail_size: Option<u32>,
     raw_display_options: Option<RawDisplayOptions>,
 ) -> Result<Option<FileRefreshResult>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned()
         .await
         .map_err(|e| e.to_string())?;

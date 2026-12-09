@@ -1932,6 +1932,49 @@ function applySelectionDelta(file: any, delta: number) {
   syncSelectionVersions();
 }
 
+// Batched range selection: mutate flags in the loop and recompute the summary once, so a
+// shift-range over N files costs one version bump / group-map rebuild instead of N.
+function applySelectionBatch(indexes: number[], selected: boolean) {
+  let countDelta = 0;
+  let sizeDelta = 0;
+  const groupDeltas = new Map<string, { count: number; size: number }>();
+  for (const index of indexes) {
+    const file = fileList.value[index];
+    if (!isRealFileItem(file)) continue;
+    const fileId = Number(file?.id || 0);
+    const previous = fileId > 0 ? selectedFileIds.has(fileId) : Boolean(file?.isSelected);
+    file.isSelected = selected;
+    if (fileId > 0) {
+      if (selected) selectedFileIds.add(fileId);
+      else selectedFileIds.delete(fileId);
+    }
+    if (previous === selected) continue;
+    const size = getMediaItemSize(file);
+    countDelta += selected ? 1 : -1;
+    sizeDelta += selected ? size : -size;
+    const groupId = fileIdToGroupId.get(fileId);
+    if (groupId) {
+      const entry = groupDeltas.get(groupId) ?? { count: 0, size: 0 };
+      entry.count += selected ? 1 : -1;
+      entry.size += selected ? size : -size;
+      groupDeltas.set(groupId, entry);
+    }
+  }
+  if (countDelta === 0 && sizeDelta === 0 && groupDeltas.size === 0) return;
+  selectedCount.value = Math.max(0, selectedCount.value + countDelta);
+  selectedSize.value = Math.max(0, selectedSize.value + sizeDelta);
+  for (const [groupId, delta] of groupDeltas) {
+    const meta = groupMetaMap.get(groupId);
+    const maxCount = Number(meta?.count || Number.MAX_SAFE_INTEGER);
+    const maxSize = Number(meta?.size || Number.MAX_SAFE_INTEGER);
+    const currentCount = Number(groupSelectedCountMap.value[groupId] || 0);
+    const currentSize = Number(groupSelectedSizeMap.value[groupId] || 0);
+    updateGroupSelectedCount(groupId, Math.min(maxCount, Math.max(0, currentCount + delta.count)));
+    updateGroupSelectedSize(groupId, Math.min(maxSize, Math.max(0, currentSize + delta.size)));
+  }
+  syncSelectionVersions();
+}
+
 function updateGroupSelectedCountForFile(file: any, delta: number) {
   const fileId = Number(file?.id || 0);
   if (!fileId) return;
@@ -2330,7 +2373,12 @@ watch(rightPanelContent, (content) => {
   if (content) renderedRightPanelContent.value = content;
 });
 
-const activeRightPanelWidth = computed(() => Number(config.rightPanel.width || 360));
+const activeRightPanelWidth = computed(() =>
+  rightPanelLiveWidth.value ?? Number(config.rightPanel.width || 360));
+// Live value during splitter drag: keeps the per-frame config writes (and the triple
+// serialization they trigger: persistedstate, $subscribe sync, library-state watch) off
+// the drag path. The store value is committed once on mouseup.
+const rightPanelLiveWidth = ref<number | null>(null);
 const shouldShowRightPanel = computed(() => config.rightPanel.show || (selectMode.value && selectionPanelOpen.value));
 const rightPanelMounted = ref(shouldShowRightPanel.value);
 const rightPanelVisualVisible = ref(shouldShowRightPanel.value);
@@ -3814,6 +3862,25 @@ const currentSmartQueryParams = ref<any | null>(null);
 const currentCollectionId = ref<number | null>(null);
 const currentSearchFileIds = ref<number[]>([]);
 let searchScopeCountAndSum: (() => Promise<any>) | null = null;
+
+// One full-embedding sweep per search: the list pass stores its result here, and
+// same-parameter count lookups (sidebar refresh, scoped count) read it instead of
+// re-invoking the backend scan.
+let lastImageSearch: { key: string; files: any[] } | null = null;
+function imageSearchKey(params: any) {
+  return JSON.stringify([
+    params?.searchText ?? '', params?.fileId ?? 0, params?.threshold ?? 0,
+    [...(params?.scopeFileIds ?? [])].sort((a: number, b: number) => a - b),
+  ]);
+}
+function rememberLastImageSearch(params: any, files: any[]) {
+  lastImageSearch = { key: imageSearchKey(params), files };
+}
+function readLastImageSearch(params: any): any[] | null {
+  return lastImageSearch && lastImageSearch.key === imageSearchKey(params)
+    ? lastImageSearch.files
+    : null;
+}
 const mapQueryParams = computed(() => (
   currentQuerySource.value === 'smart' && currentSmartQueryParams.value
     ? currentSmartQueryParams.value
@@ -4462,11 +4529,10 @@ async function selectRangeFromSingleSelection(anchorIndex: number, targetIndex: 
   showQuickView.value = false;
   stopSlideShow();
 
-  for (let i = start; i <= end; i++) {
-    if (isRealFileItem(fileList.value[i])) {
-      setItemSelected(i, true);
-    }
-  }
+  applySelectionBatch(
+    Array.from({ length: end - start + 1 }, (_, offset) => start + offset),
+    true,
+  );
 
   selectedItemIndex.value = targetIndex;
   lastSelectedIndex.value = targetIndex;
@@ -4488,11 +4554,10 @@ async function handleItemSelectToggled(index: number, shiftKey: boolean = false)
       toast.error(t('info_panel.selection_load_failed'));
       return;
     }
-    for (let i = start; i <= end; i++) {
-      if (isRealFileItem(fileList.value[i])) {
-        setItemSelected(i, targetState);
-      }
-    }
+    applySelectionBatch(
+      Array.from({ length: end - start + 1 }, (_, offset) => start + offset),
+      targetState,
+    );
   } else {
     // Single toggle
     setItemSelected(index, !targetItem.isSelected);
@@ -7274,12 +7339,15 @@ async function getSearchSidebarCountAndSum() {
   if (searchScopeCountAndSum) return searchScopeCountAndSum();
   const textParams = { ...currentQueryParams.value, searchFileType: 0, browserFilters: {} };
   const imageParams = { ...currentImageSearchParams.value, fileType: 0 };
+  const cachedFiles = readLastImageSearch(imageParams);
   const visualDisabled = imageSearchLanguageUnsupported.value;
   const subjectsOnly = config.main.sidebarIndex === SIDEBAR.LIBRARY
     && libConfig.library.item === LIB_ITEM.SUBJECTS;
   const [textResult, visualResult] = await Promise.all([
     subjectsOnly ? Promise.resolve([]) : getQueryFiles(textParams, 0, 0),
-    visualDisabled ? Promise.resolve([]) : searchSimilarImages(imageParams),
+    visualDisabled || cachedFiles
+      ? Promise.resolve(cachedFiles ?? [])
+      : searchSimilarImages(imageParams),
   ]);
   // A failed query must not overwrite the previous authoritative history count.
   if (!Array.isArray(textResult) || !Array.isArray(visualResult)) return null;
@@ -8395,6 +8463,7 @@ async function getImageSearchFileList(
 
     const result = await searchSimilarImages(currentImageSearchParams.value);
     if (requestId !== currentContentRequestId) return;
+    if (result) rememberLastImageSearch(currentImageSearchParams.value, result);
 
     if (result && !fileId && hasActiveToolbarSearch.value) {
       await getUnifiedSearchFileList(libConfig.search.searchText, requestId, result.map((file: any) => Number(file.id)));
@@ -8482,7 +8551,13 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
       searchFileType: 0, fileType: 0, browserFilters: {} };
     if (source === 'search') {
       const imageParams = { ...currentImageSearchParams.value, fileType: 0 };
-      searchScopeCountAndSum = async () => {
+      const cached = readLastImageSearch(imageParams);
+      searchScopeCountAndSum = cached ? async () => {
+        // The identical scan just produced the on-screen list; reuse it instead of
+        // sweeping every embedding again for a count.
+        const files = cached.filter(passesAlbumFilters);
+        return [files.length, files.reduce((sum, file) => sum + getMediaItemSize(file), 0)];
+      } : async () => {
         const result = await searchSimilarImages(imageParams);
         if (!Array.isArray(result)) return null;
         const files = result.filter(passesAlbumFilters);
@@ -8549,7 +8624,8 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
       }),
       (isDefaultModelUnsupportedLanguage
         ? Promise.resolve([])
-        : searchSimilarImages(currentImageSearchParams.value)
+        : Promise.resolve(readLastImageSearch(currentImageSearchParams.value))
+          .then(cached => cached ?? searchSimilarImages(currentImageSearchParams.value))
       ).catch(error => {
         console.error('Visual search failed:', error);
         visualSearchFailed = true;
@@ -8933,7 +9009,15 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
             getFileList(folderQueryParams(), requestId);
           }
         } else {
+          // A persisted selection can outlive the album row. Without a terminal call the
+          // loading state never resolves, so finish_startup never runs and every later
+          // refresh in this context lands back in this branch.
           contentTitle.value = "";
+          libConfig.album.id = 0;
+          libConfig.album.selected = false;
+          libConfig.album.folderId = null;
+          libConfig.album.folderPath = "";
+          showEmptyContent(requestId);
         }
       });
     }
@@ -12117,14 +12201,17 @@ function startDraggingInfoPanelSplitter(event: MouseEvent) {
 function handleMouseMove(event: MouseEvent) {
   if (isDraggingInfoPanel.value) {
     const deltaX = rightPanelDragStartX.value - event.clientX;
-    const newWidth = rightPanelDragStartWidth.value + deltaX;
-    config.rightPanel.width = clampRightPanelWidth(newWidth);
+    rightPanelLiveWidth.value = clampRightPanelWidth(rightPanelDragStartWidth.value + deltaX);
   }
 }
 
 function stopDragging() {
   // isDraggingFilmStripView.value = false;
   isDraggingInfoPanel.value = false;
+  if (rightPanelLiveWidth.value !== null) {
+    config.rightPanel.width = rightPanelLiveWidth.value;
+    rightPanelLiveWidth.value = null;
+  }
   rightPanelDragStartX.value = 0;
   rightPanelDragStartWidth.value = 0;
   document.removeEventListener('mousemove', handleMouseMove);
