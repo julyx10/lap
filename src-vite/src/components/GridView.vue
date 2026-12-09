@@ -907,8 +907,11 @@ function getFileIndex(item: any, displayIndex: number) {
 }
 
 function getThumbnailKey(item: any, displayIndex: number) {
+  // Identity, not position: a position-based key remounts every visible thumbnail when
+  // sorting/filtering shifts indexes, resetting load state and re-decoding data URLs.
   const file = getFileItem(item);
-  return `${getFileIndex(item, displayIndex)}:${file?.id || ''}`;
+  const scope = item?.type === 'group' ? `g${item.group_id ?? item.id ?? ''}` : '';
+  return `${scope}:${file?.id ?? `p${displayIndex}`}`;
 }
 
 function isGroupRow(item: any) {

@@ -2,7 +2,8 @@ import { createApp, watch } from 'vue'
 import { i18n, initializeLanguage, resolveSystemLanguage } from '@/common/i18n'
 import { locale as getSystemLanguage } from '@tauri-apps/plugin-os'
 import { createPinia } from 'pinia'
-import piniaPersistedState from 'pinia-plugin-persistedstate'
+import { createPersistedState } from 'pinia-plugin-persistedstate'
+import { debouncedLocalStorage } from '@/common/debouncedStorage'
 import { emit, listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -23,7 +24,7 @@ const app = createApp(App)
 
 // Create Pinia store and use the persisted state plugin
 const pinia = createPinia()
-pinia.use(piniaPersistedState)
+pinia.use(createPersistedState({ storage: debouncedLocalStorage }))
 app.use(pinia) // Use Pinia
 const config = useConfigStore() // Use the config store
 const currentWindowLabel = getCurrentWebviewWindow().label
@@ -74,8 +75,14 @@ listen('af-area-display-changed', (event) => {
 await getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 
 if (isMainWindow) {
+  // Cross-window settings sync. Debounced (trailing): bursty mutations — splitter drags,
+  // index progress, typing — otherwise stringify and emit the whole settings object per frame.
+  let settingsSyncTimer = null;
   config.$subscribe((_mutation, state) => {
-    void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
+    clearTimeout(settingsSyncTimer);
+    settingsSyncTimer = setTimeout(() => {
+      void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
+    }, 150);
   })
   watch(() => config.dedup.keepRules, () => {
     void emit('dedup-config-changed', JSON.parse(JSON.stringify(config.dedup)))

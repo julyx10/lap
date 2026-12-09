@@ -261,6 +261,10 @@ const libraryVersion = ref(0);
 const libraryEmpty = ref(false);
 // Mount library components only after the startup corruption check has completed.
 const databaseCorrupted = ref<boolean | null>(null);
+// Startup probe, issued immediately on mount so the Content gate (databaseCorrupted === false)
+// does not wait behind listener registration and getAppConfig. Consumed once by the first
+// checkLibraryEmpty; library switches probe afresh.
+let startupCorruptionProbe: Promise<boolean> | null = null;
 
 const checkLibraryEmpty = async () => {
   // Guard the corruption probe so this function never rejects: it is called fire-and-forget from
@@ -268,7 +272,8 @@ const checkLibraryEmpty = async () => {
   // and before emit('library-switched'). An unhandled rejection there would stick the overlay or
   // skip the switch notification. On IPC failure, keep the previous (non-corrupt) behaviour.
   try {
-    databaseCorrupted.value = await invoke<boolean>('is_database_corrupted');
+    databaseCorrupted.value = await (startupCorruptionProbe ?? invoke<boolean>('is_database_corrupted').catch(() => false));
+    startupCorruptionProbe = null;
   } catch {
     databaseCorrupted.value = false;
   }
@@ -557,46 +562,49 @@ watch(() => config.main.sidebarIndex, index => {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleHomeKeyDown);
-  unlistenOpenPreferences = await listen('app-open-preferences', () => {
-    void clickSettings();
-  });
-  unlistenOpenAbout = await listen('app-open-about', () => {
-    void clickSettings(SETTINGS_TAB.ABOUT);
-  });
-  unlistenMenuSelectAll = await listen('menu-select-all', () => {
-    contentRef.value?.selectAll?.();
-  });
-
-  appConfig.value = await getAppConfig();
+  // Fire the corruption probe first: it gates Content mounting and must not queue behind
+  // listener registration and the config fetch below.
+  startupCorruptionProbe = invoke<boolean>('is_database_corrupted').catch(() => false);
+  const register = (event: string, handler: any) => listen(event, handler)
+    .then((unlisten: any) => { return unlisten; });
+  const configFetch = getAppConfig()
+    .then((value: any) => { appConfig.value = value; })
+    .catch(() => {});
+  await Promise.all([
+    register('app-open-preferences', () => { void clickSettings(); })
+      .then((unlisten: any) => { unlistenOpenPreferences = unlisten; }),
+    register('app-open-about', () => { void clickSettings(SETTINGS_TAB.ABOUT); })
+      .then((unlisten: any) => { unlistenOpenAbout = unlisten; }),
+    register('menu-select-all', () => { contentRef.value?.selectAll?.(); })
+      .then((unlisten: any) => { unlistenMenuSelectAll = unlisten; }),
+    register('add-album-requested', async () => {
+      if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
+      await nextTick();
+      (panelRef.value as any)?.clickNewAlbum?.();
+    }).then((unlisten: any) => { unlistenAddAlbumRequested = unlisten; }),
+    register('edit-album-requested', async (event: any) => {
+      const albumId = Number(event.payload?.albumId || 0);
+      if (albumId <= 0) return;
+      if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
+      showPanel.value = true;
+      showLeftPane.value = true;
+      await nextTick();
+      (panelRef.value as any)?.openAlbumEdit?.(albumId);
+    }).then((unlisten: any) => { unlistenEditAlbumRequested = unlisten; }),
+    register('albums-refreshed', async (event: any) => {
+      const libraryId = event.payload?.libraryId || libConfig._libraryId;
+      if (libraryId !== libConfig._libraryId) return;
+      for (const album of event.payload?.albums || []) {
+        if (typeof album.is_accessible === 'boolean') {
+          await applyAlbumAccess(album, album.is_accessible, libraryId);
+        }
+      }
+      void checkLibraryEmpty();
+    }).then((unlisten: any) => { unlistenAlbumsRefreshed = unlisten; }),
+    configFetch,
+  ]);
 
   void checkLibraryEmpty();
-
-  unlistenAddAlbumRequested = await listen('add-album-requested', async () => {
-    if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
-    await nextTick();
-    (panelRef.value as any)?.clickNewAlbum?.();
-  });
-
-  unlistenEditAlbumRequested = await listen('edit-album-requested', async (event: any) => {
-    const albumId = Number(event.payload?.albumId || 0);
-    if (albumId <= 0) return;
-    if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
-    showPanel.value = true;
-    showLeftPane.value = true;
-    await nextTick();
-    (panelRef.value as any)?.openAlbumEdit?.(albumId);
-  });
-
-  unlistenAlbumsRefreshed = await listen('albums-refreshed', async (event: any) => {
-    const libraryId = event.payload?.libraryId || libConfig._libraryId;
-    if (libraryId !== libConfig._libraryId) return;
-    for (const album of event.payload?.albums || []) {
-      if (typeof album.is_accessible === 'boolean') {
-        await applyAlbumAccess(album, album.is_accessible, libraryId);
-      }
-    }
-    void checkLibraryEmpty();
-  });
   window.addEventListener('focus', handleAccessRecovery);
 
   try {
@@ -678,7 +686,7 @@ const doSwitchLibrary = async (libraryId: string) => {
     databaseCorrupted.value = null;
 
     // Save current library state before switching. Index progress is runtime-only.
-    await libConfig.save();
+    await libConfig.saveNow();
 
     // Prevent auto-save during shutdown of the current library's background work.
     libConfig._initialized = false;

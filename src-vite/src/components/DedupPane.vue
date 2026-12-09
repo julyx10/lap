@@ -99,7 +99,7 @@
           <div ref="similarSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
           <div
             class="ui-section min-h-0 shrink-0 flex flex-col"
-            :style="{ height: `${config.dedup.duplicateSetsHeight}%` }"
+            :style="{ height: `${duplicateSetsHeight}%` }"
           >
               <div class="ui-section-header">
                 <span >{{ $t('info_panel.dedup.similar.groups_title') }}</span>
@@ -307,7 +307,7 @@
       <div ref="dedupSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
         <div
           class="ui-section min-h-0 shrink-0 flex flex-col"
-          :style="{ height: `${config.dedup.duplicateSetsHeight}%` }"
+          :style="{ height: `${duplicateSetsHeight}%` }"
         >
           <div class="ui-section-header">
             <span >{{ $t('info_panel.dedup.groups_title') }}</span>
@@ -661,6 +661,10 @@ const similarThumbnailColumns = ref(1);
 const dedupSplitPaneRef = ref<HTMLElement | null>(null);
 const similarSplitPaneRef = ref<HTMLElement | null>(null);
 const isDraggingDuplicateSplitter = ref(false);
+// Live height during splitter drag; config (and its triple serialization) is written once on pointerup.
+const duplicateSetsLiveHeight = ref<number | null>(null);
+const duplicateSetsHeight = computed(() =>
+  duplicateSetsLiveHeight.value ?? Number(config.dedup.duplicateSetsHeight || 20));
 const isLoadingMoreDuplicateThumbnails = ref(false);
 let dedupScanReady = false;
 
@@ -1563,11 +1567,15 @@ function handleDuplicateSplitterMouseMove(event: PointerEvent) {
   if (!isDraggingDuplicateSplitter.value || !container) return;
   const rect = container.getBoundingClientRect();
   const nextHeight = ((event.clientY - rect.top) / rect.height) * 100;
-  config.dedup.duplicateSetsHeight = Math.max(20, Math.min(nextHeight, 80));
+  duplicateSetsLiveHeight.value = Math.max(20, Math.min(nextHeight, 80));
 }
 
 function stopDraggingDuplicateSplitter() {
   isDraggingDuplicateSplitter.value = false;
+  if (duplicateSetsLiveHeight.value !== null) {
+    config.dedup.duplicateSetsHeight = duplicateSetsLiveHeight.value;
+    duplicateSetsLiveHeight.value = null;
+  }
   document.removeEventListener('pointermove', handleDuplicateSplitterMouseMove);
   document.removeEventListener('pointerup', stopDraggingDuplicateSplitter);
   document.removeEventListener('pointercancel', stopDraggingDuplicateSplitter);

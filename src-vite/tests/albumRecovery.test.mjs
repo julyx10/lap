@@ -34,8 +34,11 @@ function fixture() {
   const recovery = new Function(...Object.keys(deps), compile(read('../src/common/albumRecovery.ts')) +
     '; return {applyAlbumAccess,recheckOfflineAlbums};')(...Object.values(deps));
   const home = read('../src/views/Home.vue');
-  const start = home.indexOf('async (event: any) => {', home.indexOf("unlistenAlbumsRefreshed = await listen('albums-refreshed'"));
-  const body = home.slice(start, home.indexOf('\n  });', start));
+  const registration = home.indexOf("register('albums-refreshed'");
+  const start = home.indexOf('async (event: any) => {', registration);
+  const body = home.slice(start, home.indexOf('\n    }).then(', start));
+  assert.ok(registration >= 0 && start > registration && body.length > 50,
+    'albums-refreshed handler anchor is stale');
   onRefreshed = new Function('libConfig', 'applyAlbumAccess', 'checkLibraryEmpty',
     ts.transpile('const handler = ' + body, { target: ts.ScriptTarget.ES2022 }) + ';return handler;')(
     libConfig, recovery.applyAlbumAccess, async () => calls.emptyChecks++);

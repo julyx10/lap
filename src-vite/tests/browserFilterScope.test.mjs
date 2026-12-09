@@ -6,6 +6,14 @@ import ts from 'typescript';
 const api = readFileSync(new URL('../src/common/api.js', import.meta.url), 'utf8');
 const content = readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
 
+// The one-sweep-per-search cache lives at module scope in Content.vue; slice it in so
+// these harnesses run the real cache-aware branch instead of a stub.
+const cacheStart = content.indexOf('let lastImageSearch');
+const cacheEnd = content.indexOf('const mapQueryParams = computed(', cacheStart);
+assert.ok(cacheStart >= 0 && cacheEnd > cacheStart, 'image search cache anchor is stale');
+const imageSearchCacheCode = ts.transpile(content.slice(cacheStart, cacheEnd),
+  { target: ts.ScriptTarget.ES2022 });
+
 test('shared count APIs leave sidebar predicates unchanged', async () => {
   for (const name of ['getQueryCountAndSum', 'getSmartQueryCountAndSum', 'getCollectionCountAndSum']) {
     const start = api.indexOf(`export async function ${name}(`);
@@ -73,7 +81,7 @@ test('scoped search preserves category count predicates after replacing the acti
       'currentQueryParams', 'currentSmartQueryParams', 'currentImageSearchParams',
       'getQueryCountAndSum', 'getCollectionCountAndSum', 'getSmartQueryCountAndSum',
       'searchSimilarImages', 'passesAlbumFilters', 'getMediaItemSize',
-      `let searchScopeCountAndSum; ${capture}; return searchScopeCountAndSum;`)(
+      `let searchScopeCountAndSum; ${imageSearchCacheCode}${capture}; return searchScopeCountAndSum;`)(
       [1, 2], { value: source }, { value: 7 }, query, smart,
       { value: { searchText: 'subject prompt', fileType: 4 } },
       count('query'), count('collection'), count('smart'),
