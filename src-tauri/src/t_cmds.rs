@@ -771,7 +771,7 @@ fn find_renamed_sibling_folder(
     };
 
     for entry in entries.flatten() {
-        if t_utils::is_fs_entry_hidden(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
+        if t_utils::is_unwanted_child_entry(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
             continue;
         }
         let path = entry.path().to_string_lossy().to_string();

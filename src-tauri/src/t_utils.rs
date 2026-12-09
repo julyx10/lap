@@ -647,12 +647,29 @@ pub fn is_hidden(entry: &walkdir::DirEntry) -> bool {
             .map_or(false, |m| has_hidden_attribute(&m))
 }
 
+/// Vendor junk directories that only ever contain derived copies or metadata, never a
+/// user's originals. Inside a scan they masquerade as photos: Synology's `@eaDir` holds
+/// downscaled JPEGs of every sibling file, so indexing one turns each NAS photo into a
+/// duplicate pair that poisons dedup. This list is deliberately narrower than "anything
+/// that looks generated" — `node_modules` etc. can genuinely hold images a user wants,
+/// so those stay behind the album's own excluded_folders setting.
+const JUNK_DIR_NAMES: &[&str] = &["@eaDir", "#recycle", "__MACOSX", ".@__thumb"];
+
+/// Library bundles macOS treats as one document; their internals are metadata, not photos.
+const JUNK_DIR_SUFFIXES: &[&str] = &[".photoslibrary"];
+
+fn is_junk_dir_name(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    JUNK_DIR_NAMES.iter().any(|junk| name == *junk)
+        || JUNK_DIR_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+}
+
 /// Predicate for `WalkDir::filter_entry`. Always keeps the walk root (depth 0)
 /// so an explicitly-selected NTFS volume root — which can report
 /// `Hidden | System` attributes — is still traversed. Hidden filtering applies
 /// only below the root.
 pub fn is_visible_or_root(entry: &walkdir::DirEntry) -> bool {
-    entry.depth() == 0 || !is_hidden(entry)
+    entry.depth() == 0 || (!is_hidden(entry) && !is_junk_dir_name(entry.file_name()))
 }
 
 /// Hidden-file check for `std::fs::DirEntry` (used by fs::read_dir callers).
@@ -665,6 +682,13 @@ pub fn is_fs_entry_hidden(entry: &std::fs::DirEntry) -> bool {
             .map_or(false, |m| has_hidden_attribute(&m))
 }
 
+/// Same visibility rule as the WalkDir walkers, for `fs::read_dir` callers that decide
+/// whether a folder has (or lists) real children — keeps `@eaDir` from showing up as an
+/// expandable subtree in the folder tree.
+pub fn is_unwanted_child_entry(entry: &std::fs::DirEntry) -> bool {
+    is_fs_entry_hidden(entry) || is_junk_dir_name(&entry.file_name())
+}
+
 /// Detect whether a directory contains a visible direct subdirectory.
 /// This is only used to fill a missing or stale cache entry.
 pub fn detect_visible_subfolder(path: &Path) -> std::io::Result<bool> {
@@ -674,7 +698,7 @@ pub fn detect_visible_subfolder(path: &Path) -> std::io::Result<bool> {
             .file_type()
             .map(|file_type| file_type.is_dir())
             .unwrap_or(false)
-            && !is_fs_entry_hidden(&entry)
+            && !is_unwanted_child_entry(&entry)
         {
             return Ok(true);
         }
@@ -2727,7 +2751,7 @@ fn scan_new_child_folders(
 
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
-        if is_fs_entry_hidden(&entry) {
+        if is_unwanted_child_entry(&entry) {
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
@@ -5502,4 +5526,48 @@ fn finder_path_validation_rejects_unsafe_names_and_accepts_safe_names() {
     assert!(finder_trash_path(&safe).is_some());
     assert!(finder_trash_path(&unsafe_name).is_none());
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(test)]
+mod junk_dir_tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn junk_names_match_vendors_and_reject_real_folders() {
+        assert!(is_junk_dir_name(OsStr::new("@eaDir")));
+        assert!(is_junk_dir_name(OsStr::new("#recycle")));
+        assert!(is_junk_dir_name(OsStr::new("__MACOSX")));
+        assert!(is_junk_dir_name(OsStr::new(".@__thumb")));
+        assert!(is_junk_dir_name(OsStr::new("My Library.photoslibrary")));
+        assert!(!is_junk_dir_name(OsStr::new("eaDir")));
+        assert!(!is_junk_dir_name(OsStr::new("@eaDirx")));
+        assert!(!is_junk_dir_name(OsStr::new("photos")));
+        assert!(!is_junk_dir_name(OsStr::new("node_modules")));
+    }
+
+    #[test]
+    fn walker_prunes_junk_dirs_at_every_depth() {
+        let root = std::env::temp_dir().join(format!("lap-junk-walk-{}", uuid::Uuid::new_v4()));
+        let album = root.join("X");
+        fs::create_dir_all(album.join("@eaDir")).unwrap();
+        fs::create_dir_all(album.join("sub/@eaDir")).unwrap();
+        fs::create_dir_all(album.join("#recycle")).unwrap();
+        fs::write(album.join("photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("@eaDir/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("#recycle/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/photo_2.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/@eaDir/photo_2.jpg"), b"x").unwrap();
+
+        let mut files: Vec<String> = WalkDir::new(&album)
+            .into_iter()
+            .filter_entry(is_visible_or_root)
+            .flatten()
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| entry.path().strip_prefix(&album).unwrap().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        assert_eq!(files, vec!["photo_1.jpg".to_string(), "sub/photo_2.jpg".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
 }
