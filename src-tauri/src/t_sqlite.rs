@@ -39,8 +39,11 @@ use walkdir::WalkDir;
 
 static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
 static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
-const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
+static THUMB_BULK_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+static THUMB_INTERACTIVE_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+/// Tiles the user is waiting on get their own slots so bulk indexing can never fill the
+/// queue. Kept at 4..=8 of the pipeline budget so peak decode memory cannot run away.
+const MAX_INTERACTIVE_THUMB_GENERATIONS: usize = 2;
 
 fn subtree_like_pattern(path: &str) -> String {
     let separator = std::path::MAIN_SEPARATOR;
@@ -159,9 +162,23 @@ fn thumb_background_tasks() -> &'static Mutex<HashSet<String>> {
     THUMB_BACKGROUND_TASKS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-pub(crate) fn thumb_background_generation_permits() -> Arc<Semaphore> {
-    THUMB_BACKGROUND_GENERATION_PERMITS
-        .get_or_init(|| Arc::new(Semaphore::new(MAX_BACKGROUND_THUMB_GENERATIONS)))
+pub(crate) fn thumb_bulk_generation_permits() -> Arc<Semaphore> {
+    THUMB_BULK_GENERATION_PERMITS
+        .get_or_init(|| {
+            // 2.2: bulk 与 interactive 共享总量预算。合并到 capacity-interactive(3)
+            // 被 arm K2 实测否决：入库/嵌入不受影响，但视频缩略图尾段被拖长数倍、
+            // [scan] 总时长 746s→1210s。回退到 bulk 5 + interactive 2（总量 7），
+            // 该配置有 arm D/J 的 RSS 565MB 实测背书（16GB/8 核安全）。
+            Arc::new(Semaphore::new(
+                crate::t_utils::thumb_generation_capacity().clamp(4, 8),
+            ))
+        })
+        .clone()
+}
+
+pub(crate) fn thumb_interactive_generation_permits() -> Arc<Semaphore> {
+    THUMB_INTERACTIVE_GENERATION_PERMITS
+        .get_or_init(|| Arc::new(Semaphore::new(MAX_INTERACTIVE_THUMB_GENERATIONS)))
         .clone()
 }
 
@@ -8884,7 +8901,7 @@ impl AThumb {
         let library_id = Self::get_current_library_id();
         tauri::async_runtime::spawn(async move {
             let Ok(_generation_permit) =
-                thumb_background_generation_permits().acquire_owned().await
+                thumb_bulk_generation_permits().acquire_owned().await
             else {
                 Self::finish_background_task(file_id, thumbnail_size);
                 return;

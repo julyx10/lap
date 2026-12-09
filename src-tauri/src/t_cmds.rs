@@ -4412,7 +4412,7 @@ pub async fn change_video_thumbnail(
     thumbnail_size: u32,
     seek_percent: u8,
 ) -> Result<Option<AThumb>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned().await.map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
@@ -4436,7 +4436,7 @@ pub async fn refresh_selected_file_info(
     thumbnail_size: Option<u32>,
     raw_display_options: Option<RawDisplayOptions>,
 ) -> Result<Option<FileRefreshResult>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned()
         .await
         .map_err(|e| e.to_string())?;

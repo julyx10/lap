@@ -152,7 +152,7 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     }).await;
                     if let Ok(Ok(Some((data, raw)))) = cached { responder.respond(if raw { raw_image_response(data) } else { image_response(data) }); return; }
                 }
-                let permits = t_sqlite::thumb_background_generation_permits();
+                let permits = t_sqlite::thumb_interactive_generation_permits();
                 let Ok(permit) = permits.acquire_owned().await else {
                     responder.respond(text_response(http::StatusCode::SERVICE_UNAVAILABLE, "thumbnail queue closed")); return;
                 };

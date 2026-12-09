@@ -3431,6 +3431,13 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
         if album_removal_pending(task.album_id) {
             return;
         }
+        // A folder sync queues one task per changed file, so it draws from the bulk pool like
+        // the indexing pipeline does instead of starting an unbounded number of decodes.
+        let Ok(_generation_permit) =
+            crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
+        else {
+            return;
+        };
         let file_path_for_thumb = task.file_path.clone();
         let file_type = task.file_type;
         let orientation = task.orientation;
@@ -4128,18 +4135,27 @@ struct ProcessingBudget {
     embedding: Arc<Semaphore>,
 }
 
+/// How much thumbnail generation this machine is sized for. Bulk generation draws its permit
+/// count from here so the pipeline budget and the queue cap cannot drift apart.
+pub(crate) fn thumb_generation_capacity() -> usize {
+    let logical_cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    ((logical_cores as f64) * 0.7).floor().max(1.0) as usize
+}
+
 impl ProcessingBudget {
     fn new() -> Self {
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let total_budget = ((logical_cores as f64) * 0.7).floor().max(1.0) as usize;
+        let total_budget = thumb_generation_capacity();
         let heavy_budget = if logical_cores <= 8 { 1 } else { 2 }.min(total_budget);
         let normal_budget = total_budget.saturating_sub(heavy_budget).max(1);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),
-            embedding: Arc::new(Semaphore::new(1)),
+            embedding: Arc::new(Semaphore::new(crate::t_ai::vision_slot_count())),
         }
     }
 }
@@ -4487,7 +4503,7 @@ async fn process_thumbnail_task(
         .await
         .map_err(|e| format!("Failed to acquire thumbnail permit: {}", e))?;
 
-    let _global_thumb_permit = crate::t_sqlite::thumb_background_generation_permits().acquire_owned().await
+    let _global_thumb_permit = crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
         .map_err(|e| e.to_string())?;
     let task_for_thumb = task.clone();
     let thumb_ok = tauri::async_runtime::spawn_blocking(move || {
