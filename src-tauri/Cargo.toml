@@ -22,6 +22,15 @@ opt-level = "z"
 panic = "abort"
 strip = true
 
+# Sampling-profiler builds need symbols; release is `strip = true`. Differs from
+# release only by opt-level, so the two are an A/B of "z" vs 3.
+# Never benchmark with `dev`: the crate itself is opt-level 0 there.
+[profile.profiling]
+inherits = "release"
+opt-level = 3
+debug = 1
+strip = false
+
 [profile.dev.package."*"]
 opt-level = 3
 
