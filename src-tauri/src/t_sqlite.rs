@@ -7636,55 +7636,35 @@ impl AFile {
         }
 
         // 4. Generate embedding
-        let mut engine = state.0.lock().unwrap();
+        // Only the per-slot lock is held across inference. Taking the engine lock here would put
+        // every embedder in the queue, which is what capped indexing at one image at a time.
+        let vision = t_ai::vision_slots(state)?;
 
-        let encode_original = |engine: &mut t_ai::AiEngine| {
+        let encode_original = || {
             if !t_utils::content_readable(&file_path) {
                 return Err("Skipped: the original is not local".to_string());
             }
-            engine.encode_image(&file_path)
+            vision.encode_path(&file_path)
+        };
+        // A panic inside ONNX Runtime must not take the indexing worker down with it.
+        let try_encode = |run: &dyn Fn() -> Result<Vec<f32>, String>, source: &str| {
+            panic::catch_unwind(AssertUnwindSafe(run))
+                .map_err(|_| format!("Embedding panic while encoding {source}: {file_path}"))?
         };
 
         // Optimized: Use thumbnail if available (much faster than loading original)
         // Fallback to original file if thumbnail is missing or fails to process
-        let embedding = match thumb {
+        let embedding = match &thumb {
             Ok(Some(thumb)) if thumb.thumb_data.is_some() => {
                 let thumb_bytes = thumb.thumb_data.as_ref().unwrap();
-                match panic::catch_unwind(AssertUnwindSafe(|| {
-                    engine.encode_image_from_bytes(thumb_bytes)
-                })) {
-                    Ok(res) => res.or_else(|_| {
-                        // If thumbnail processing fails (e.g. corrupted), try original
-                        match panic::catch_unwind(AssertUnwindSafe(|| {
-                            encode_original(&mut engine)
-                        })) {
-                            Ok(res2) => res2,
-                            Err(_) => Err(format!(
-                                "Embedding panic while encoding original image: {}",
-                                file_path
-                            )),
-                        }
-                    }),
-                    // If thumbnail path panics, still try original once.
-                    Err(_) => match panic::catch_unwind(AssertUnwindSafe(|| {
-                        encode_original(&mut engine)
-                    })) {
-                        Ok(res2) => res2,
-                        Err(_) => Err(format!(
-                            "Embedding panic while encoding original image: {}",
-                            file_path
-                        )),
-                    },
+                match try_encode(&|| vision.encode_bytes(thumb_bytes), "thumbnail image") {
+                    Ok(embedding) => embedding,
+                    // A failed decode and a panic inside ONNX Runtime both fall back to the original.
+                    Err(_) => try_encode(&encode_original, "original image")?,
                 }
             }
-            _ => match panic::catch_unwind(AssertUnwindSafe(|| encode_original(&mut engine))) {
-                Ok(res) => res,
-                Err(_) => Err(format!(
-                    "Embedding panic while encoding original image: {}",
-                    file_path
-                )),
-            },
-        }?;
+            _ => try_encode(&encode_original, "original image")?,
+        };
 
         // 5. Save to DB
         let _ =
