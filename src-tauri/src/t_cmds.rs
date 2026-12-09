@@ -670,8 +670,7 @@ pub async fn remove_album(state: State<'_, IndexCancellation>, id: i64) -> Resul
     };
     t_utils::release_album_sync_lock(id);
 
-    let library_id = crate::t_config::load_app_config()
-        .map(|c| c.current_library_id)
+    let library_id = crate::t_config::current_library_id()
         .unwrap_or_else(|_| "default".to_string());
     if let Err(error) = crate::t_cache_storage::remove_album_cache(&library_id, id) {
         eprintln!("Album {id} was removed, but its thumbnail cache could not be cleaned: {error}");
@@ -4270,7 +4269,7 @@ pub fn prepare_motion_photo_video(file_id: i64) -> Result<String, String> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let library_id = t_config::load_app_config()?.current_library_id;
+    let library_id = t_config::current_library_id()?;
     let cache_dir = t_config::get_app_cache_dir()?
         .join(library_id)
         .join("motion");
