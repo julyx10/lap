@@ -10695,9 +10695,9 @@ impl DerefMut for PooledConn {
     }
 }
 
+fn setup_conn(conn: &mut Connection) -> Result<(), String> {
     // DEFERRED 下"事务内先读后写"的升级在快照过期时立即返回 SQLITE_BUSY 且不咨询 busy_timeout
     // （metadata/merge.rs 的导入事务即此形态，锁失败率随并发上升）。IMMEDIATE 让冲突退化为可等待的排队。
-fn setup_conn(conn: &mut Connection) -> Result<(), String> {
     conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(|e| format!("Failed to set SQLite busy timeout: {}", e))?;
@@ -10709,6 +10709,16 @@ fn setup_conn(conn: &mut Connection) -> Result<(), String> {
         .map_err(|e| format!("Failed to set SQLite synchronous mode: {}", e))?;
     conn.execute("PRAGMA foreign_keys = ON", [])
         .map_err(|e| format!("Failed to enable foreign keys: {}", e))?;
+    // 1.2：默认页缓存仅 2MB、mmap 关闭、临时 B 树落盘；均为 per-connection 设置，无 schema 变更。
+    // 用 execute_batch：mmap_size / journal_size_limit 这类 PRAGMA 赋值会返回一行值，
+    // 走 execute() 会报 "Execute returned results"（arm K 首轮实测踩坑）。
+    conn.execute_batch(
+        "PRAGMA mmap_size = 268435456;
+         PRAGMA cache_size = -65536;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA journal_size_limit = 67108864;",
+    )
+    .map_err(|e| format!("Failed to set SQLite performance pragmas: {}", e))?;
     Ok(())
 }
 
