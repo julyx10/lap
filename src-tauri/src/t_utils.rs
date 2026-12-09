@@ -4311,6 +4311,61 @@ fn should_use_heavy_lane(
     pixel_count >= 40_000_000 || width >= 8000 || height >= 8000
 }
 
+/// Identity of one catalog row for album-scan rename detection: the inode stored at insert
+/// time together with the row's current folder and name.
+#[derive(Clone, Debug)]
+pub struct AlbumInode {
+    pub file_id: i64,
+    pub folder_id: i64,
+    pub name: String,
+}
+
+/// Detect a renamed/moved file by inode and update its existing row, so tags, favorites,
+/// faces and thumbnails survive (a name-miss would CASCADE-delete all of them via the
+/// unseen sweep and re-index from scratch). Returns the updated row when the disk inode
+/// matches a catalog row under a different name. Mirrors the folder-sync detection.
+fn resolve_renamed_file(
+    album_id: i64,
+    parent_path: &str,
+    path_str: &str,
+    last_scan_time: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
+) -> Option<crate::t_sqlite::AFile> {
+    let ino = file_id(Path::new(path_str))?;
+    let entry = inode_map.get(&ino)?;
+    let new_name = get_file_name(path_str);
+    if entry.name == new_name {
+        return None;
+    }
+    let updated = if content_readable(path_str) {
+        crate::t_sqlite::AFile::update_file_info(entry.file_id, path_str, last_scan_time)
+    } else {
+        crate::t_sqlite::AFile::update_path(entry.file_id, path_str, last_scan_time)
+    };
+    match updated {
+        Ok(Some(file)) => {
+            // The file may also have moved between directories inside the album.
+            if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, parent_path)
+                && let Some(new_folder_id) = folder.id
+                && new_folder_id != entry.folder_id
+                && let Err(error) = crate::t_sqlite::AFile::move_to_folder(entry.file_id, new_folder_id)
+            {
+                eprintln!("Failed to move renamed file to its new folder: {error}");
+            }
+            eprintln!(
+                "[album-scan] rename detected: {} -> {} (file_id {} kept)",
+                entry.name, new_name, entry.file_id
+            );
+            Some(file)
+        }
+        result => {
+            let error = result.err().unwrap_or_else(|| "Catalog row not found".into());
+            eprintln!("Album scan rename update failed for {path_str}: {error}");
+            None
+        }
+    }
+}
+
 fn index_single_file(
     album_path: &str,
     album_id: i64,
@@ -4320,6 +4375,7 @@ fn index_single_file(
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     last_scan_time: i64,
     small_image_filter: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
 ) -> Option<FileIndexOutcome> {
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         let parent_path = Path::new(path_str)
@@ -4330,9 +4386,16 @@ fn index_single_file(
 
         if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
             if let Some(folder_id) = folder.id {
-                if let Ok((file, _)) =
-                    crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
-                {
+                let file = resolve_renamed_file(
+                    album_id,
+                    &parent_path,
+                    path_str,
+                    last_scan_time,
+                    inode_map,
+                )
+                .map(|file| (file, 0))
+                .or_else(|| crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time).ok());
+                if let Some((file, _)) = file {
                     if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
                         return Some(FileIndexOutcome { excluded: true, task: None,
                             processed_immediately: false, search_ready_immediately: false });
@@ -4622,6 +4685,14 @@ pub async fn index_album_worker(
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    // inode → catalog row, so a renamed file updates its existing row instead of being
+    // re-inserted as a brand-new identity (which would CASCADE-drop tags, favorites,
+    // faces and thumbnails from the swept old row).
+    let album_inodes: HashMap<u64, AlbumInode> = crate::t_cmds::with_current_library(&scan_library_id, || {
+        crate::t_sqlite::AFile::get_inode_map_by_album(album_id)
+            .map(|map| map.into_iter().map(|(ino, (id, folder, name))| (ino, AlbumInode { file_id: id, folder_id: folder, name })).collect())
+    })
+    .unwrap_or_default();
     for entry in WalkDir::new(&album.path)
         .into_iter()
         .filter_entry(|entry| is_visible_or_root(entry) && !album.excludes_path(entry.path()))
@@ -4720,6 +4791,7 @@ pub async fn index_album_worker(
                     prefer_embedded_raw_thumbnail,
                     current_scan_time,
                     album.small_image_filter,
+                    &album_inodes,
                 ) {
                     let file_size = outcome
                         .task

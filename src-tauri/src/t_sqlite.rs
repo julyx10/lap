@@ -4012,6 +4012,17 @@ impl AFile {
         Self::query_file_ids(&query, &final_params)
     }
 
+    /// Point an existing row at the folder it now lives in (file moved between directories
+    /// inside one album). The folder row itself is created/refreshed by the caller.
+    pub fn move_to_folder(file_id: i64, new_folder_id: i64) -> Result<(), String> {
+        open_conn()?.execute(
+            "UPDATE afiles SET folder_id = ?1 WHERE id = ?2 AND folder_id <> ?1",
+            params![new_folder_id, file_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// fetch a file info from db by folder_id and file name
     pub fn fetch(folder_id: i64, file_path: &str) -> Result<Option<Self>, String> {
         let conn = open_conn()?;
@@ -7474,6 +7485,39 @@ impl AFile {
             Self::build_base_query()
         );
         Self::query_files(&sql, &[&folder_id])
+    }
+
+    /// inode → (file id, folder id, name) for every file in the album, for rename detection.
+    /// Uses the inode stored at insert time, so a renamed file is found even though its old
+    /// name (and the old row identity) no longer matches the disk. Inodes are only unique
+    /// within one device, and the map is scoped to one album, which lives on one volume.
+    pub fn get_inode_map_by_album(
+        album_id: i64,
+    ) -> Result<HashMap<u64, (i64, i64, String)>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, a.folder_id, a.name, a.inode FROM afiles a
+                 JOIN afolders f ON f.id = a.folder_id
+                 WHERE f.album_id = ?1 AND a.inode IS NOT NULL AND a.inode > 0",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([album_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut map = HashMap::new();
+        for row in rows {
+            let (id, folder_id, name, inode) = row.map_err(|e| e.to_string())?;
+            map.insert(inode as u64, (id, folder_id, name));
+        }
+        Ok(map)
     }
 
     pub(crate) fn file_stats_in_folder(folder_id: i64) -> Result<HashMap<String, (i64, Option<i64>)>, String> {
