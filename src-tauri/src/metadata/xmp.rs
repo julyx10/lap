@@ -1625,8 +1625,11 @@ fn encode_xmp_text<'a>(text: &'a str, original: Option<&[u8]>) -> std::borrow::C
 }
 
 fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex) -> Result<(), String> {
-    // A consistent catalog snapshot for this explicit manual export.
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // A consistent catalog snapshot for this explicit manual export. The snapshot only
+    // reads and commits before any file work, so Deferred avoids taking the write lock
+    // that the connection-level Immediate default would otherwise grab on every export.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred)
+        .map_err(|e| e.to_string())?;
     let (folder, name, rating, culling, description, favorite): (String, String, i32, i32, String, bool) = tx
         .query_row("SELECT f.path,a.name,COALESCE(a.rating,0),COALESCE(a.culling_flag,0),COALESCE(a.comments,''),COALESCE(a.is_favorite,0) FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE a.id=?1",
             [file_id], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))
