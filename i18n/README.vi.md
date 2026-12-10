@@ -48,7 +48,7 @@ brew install --cask lap
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Trình quản lý thư viện ảnh cục bộ Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Chế độ xem bản đồ Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Xem trước ảnh trong Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="So sánh ảnh với biểu đồ histogram trong Lap" width="900">
 </p>
 
 ## Vì sao chọn Lap

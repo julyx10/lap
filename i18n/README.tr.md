@@ -49,7 +49,7 @@ Daha önce `julyx10/lap` tap'i ile mi kurdunuz? [Geçiş talimatlarına](https:/
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap yerel fotoğraf kitaplığı yöneticisi" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap harita görünümü" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Lap'te fotoğraf önizlemesi" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Lap'te histogramlarla fotoğraf karşılaştırması" width="900">
 </p>
 
 ## Neden Lap

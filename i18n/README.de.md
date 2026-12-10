@@ -48,7 +48,7 @@ brew install --cask lap
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lokaler Fotobibliotheksmanager Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Kartenansicht von Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Foto-Vorschau in Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Fotovergleich mit Histogrammen in Lap" width="900">
 </p>
 
 ## Warum Lap

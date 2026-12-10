@@ -48,7 +48,7 @@ brew install --cask lap
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap 本機相片資料庫管理器" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap 地圖檢視" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Lap 相片預覽" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Lap 含直方圖的相片比較" width="900">
 </p>
 
 ## 為什麼選擇 Lap
