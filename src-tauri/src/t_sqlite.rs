@@ -10932,10 +10932,26 @@ fn is_corruption_error(err: &str) -> bool {
 /// A pooled connection that returns to the global pool on Drop.
 pub(crate) struct PooledConn(Option<(String, Connection)>, t_storage::DbConnectionLease);
 
+/// Process-wide test database selector.
+///
+/// This used to be `thread_local!`, which made the command layer untestable: code that
+/// hops to the blocking pool (`spawn_blocking`) never saw the test path and failed with
+/// `no such table: afiles`. `with` keeps the old `&RefCell` shape so the 22 call sites
+/// are unchanged. Never re-enter it on a thread that already holds the slot.
 #[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_DB_PATH: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+pub(crate) struct TestDbPath(std::sync::Mutex<std::cell::RefCell<Option<String>>>);
+
+#[cfg(test)]
+impl TestDbPath {
+    pub(crate) fn with<R>(&'static self, f: impl FnOnce(&std::cell::RefCell<Option<String>>) -> R) -> R {
+        let slot = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        f(&slot)
+    }
 }
+
+#[cfg(test)]
+pub(crate) static TEST_DB_PATH: TestDbPath =
+    TestDbPath(std::sync::Mutex::new(std::cell::RefCell::new(None)));
 
 impl Drop for PooledConn {
     fn drop(&mut self) {
@@ -13070,5 +13086,83 @@ mod missing_thumb_heal_tests {
 
         // limit must be honoured so a heal pass stays bounded
         assert_eq!(AThumb::missing_thumbnail_files(2).unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod command_blocking_handoff_tests {
+    use super::*;
+
+    struct Catalog {
+        dir: PathBuf,
+        ids: Vec<i64>,
+    }
+    impl Drop for Catalog {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            clear_conn_pool();
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn catalog_with_files() -> Catalog {
+        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("lap-cmd-handoff-{unique}"));
+        fs::create_dir(&dir).unwrap();
+        TEST_DB_PATH.with(|path| path.replace(Some(dir.join("catalog.db").to_str().unwrap().to_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(760001,'fixture',?1)",
+            [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(760001, dir.to_str().unwrap()).unwrap();
+        let mut ids = Vec::new();
+        for index in 0..3 {
+            let path = dir.join(format!("image-{index}.jpg"));
+            image::RgbImage::new(2, 2).save(&path).unwrap();
+            let mut file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
+            file.insert().unwrap();
+            // AFile::new leaves id unset; the row id only exists after insert.
+            ids.push(AFile::fetch(folder.id.unwrap(), path.to_str().unwrap()).unwrap().unwrap().id.unwrap());
+        }
+        Catalog { dir, ids }
+    }
+
+    #[test]
+    fn grid_commands_return_the_same_rows_as_the_library_call() {
+        let fixture = catalog_with_files();
+        let direct = AFile::get_files_by_ids(&fixture.ids).unwrap();
+        assert_eq!(direct.len(), fixture.ids.len(), "fixture must produce rows");
+        // The command wraps the same call in spawn_blocking, so a hand-off mistake
+        // (swallowed error, dropped connection, reordered rows) surfaces here.
+        let handed = tauri::async_runtime::block_on(crate::t_cmds::get_files_by_ids(fixture.ids.clone()))
+            .unwrap();
+        assert_eq!(
+            handed.iter().map(|file| file.id).collect::<Vec<_>>(),
+            direct.iter().map(|file| file.id).collect::<Vec<_>>(),
+            "the blocking hand-off must not change which rows come back or in what order"
+        );
+    }
+
+    #[test]
+    fn a_query_command_survives_the_blocking_hand_off() {
+        let fixture = catalog_with_files();
+        let params = QueryParams {
+            search_file_name: String::new(), search_file_type: 0, sort_type: 0, sort_order: 0,
+            random_seed: 0, search_all_subfolders: String::new(), search_folder: String::new(),
+            start_date: 0, end_date: 0, added_since: 0, calendar_sort: 0, folder_sort: 0,
+            category_sort: 0, make: String::new(), model: String::new(), lens_make: String::new(),
+            lens_model: String::new(), is_favorite: false, rating: 0, culling_flag: 0, tag_id: 0,
+            person_id: 0, location_cc: None, location_depth: 0, location_admin1: String::new(),
+            location_name: String::new(), browser_filters: Default::default(),
+            tag_filter: None, gps_min_lat: None, gps_max_lat: None, gps_min_lon: None,
+            gps_max_lon: None, group_by: 0,
+        };
+        let count = tauri::async_runtime::block_on(crate::t_cmds::get_query_count_and_sum(params.clone()))
+            .unwrap();
+        let ids = tauri::async_runtime::block_on(crate::t_cmds::get_query_file_ids(params))
+            .unwrap();
+        assert_eq!(count.0 as usize, ids.len(), "count and id list must agree across threads");
+        assert_eq!(ids.len(), fixture.ids.len());
     }
 }
