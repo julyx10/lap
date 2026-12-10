@@ -138,6 +138,7 @@ export const useConfigStore = defineStore('configStore', {
 
     imageViewer: {
       isSyncViewport: false,    // sync viewport
+      showHistograms: false,    // show histograms in Compare
       isFullScreen: false,      // native fullscreen in image viewer window
     },
 

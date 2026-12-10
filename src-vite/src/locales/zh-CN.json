@@ -968,7 +968,7 @@
       "folder_content": "文件夹 '{folder}' 将被移到废纸篓。",
       "ok": "移到废纸篓",
       "file_success": "文件 '{file}' 已移到废纸篓。",
-      "files_success": "{count} 个所选项目已移到废纸篓。",
+      "files_success": "{count} 个文件已移到废纸篓。",
       "folder_success": "文件夹 '{folder}' 已移到废纸篓。",
       "files_error": "将所选项目移到废纸篓失败。",
       "folder_error": "将文件夹移到废纸篓失败。"
@@ -979,7 +979,7 @@
       "removable_files_content": "全部 {count} 个可删除项目将被永久删除。",
       "folder_content": "文件夹 '{folder}' 将被永久删除。",
       "file_success": "文件 '{file}' 已永久删除。",
-      "files_success": "{count} 个所选项目已永久删除。",
+      "files_success": "{count} 个文件已永久删除。",
       "folder_success": "文件夹 '{folder}' 已永久删除。",
       "files_error": "永久删除所选项目失败。",
       "folder_error": "永久删除文件夹失败。"
@@ -1312,7 +1312,9 @@
       "unpin": "取消固定工具栏",
       "close": "关闭",
       "sync_viewport_on": "联动缩放与平移",
-      "sync_viewport_off": "取消联动缩放与平移"
+      "sync_viewport_off": "取消联动缩放与平移",
+      "show_histograms": "显示直方图",
+      "hide_histograms": "隐藏直方图"
     }
   },
   "video": {

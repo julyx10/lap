@@ -1859,10 +1859,10 @@ const toggleZoomFit = () => {
     // The parent already says Fit after manual zoom: restore it locally once.
     isZoomFit.value = nextFit;
     updateZoomFit();
-  } else {
-    // Keep the original single prop-watcher path for Fit/Actual transitions.
-    emit('update:isZoomFit', nextFit);
   }
+  // A manual zoom can leave the parent flag stale, so notify even when the
+  // value already matches; Compare uses this to fit every linked pane.
+  emit('update:isZoomFit', nextFit);
 };
 
 const updateZoomFit = (force: boolean = false) => {
@@ -1881,7 +1881,11 @@ const zoomFit = (force: boolean = false) => {
   console.log('zoomFit');
   const container = containerSize.value;
   const imgRotatedSize = imageSizeRotated.value[activeImage.value];
-  
+  // Compare can request a fit before this pane's image/container is ready.
+  // The load and resize watchers fit again once both are measurable.
+  if (container.width <= 0 || container.height <= 0
+    || imgRotatedSize.width <= 0 || imgRotatedSize.height <= 0) return;
+
   const containerAspectRatio = container.width / container.height;
   const imageAspectRatio = imgRotatedSize.width / imgRotatedSize.height;
 

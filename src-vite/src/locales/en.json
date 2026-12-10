@@ -971,7 +971,7 @@
       "folder_content": "The folder '{folder}' will be trashed.",
       "ok": "Trash",
       "file_success": "The file '{file}' has been trashed.",
-      "files_success": "{count} selected items have been trashed.",
+      "files_success": "{count} files have been trashed.",
       "folder_success": "The folder '{folder}' has been trashed.",
       "files_error": "Failed to move selected items to trash.",
       "folder_error": "Failed to move the folder to trash."
@@ -982,7 +982,7 @@
       "removable_files_content": "All {count} removable items will be permanently deleted.",
       "folder_content": "The folder '{folder}' will be permanently deleted.",
       "file_success": "The file '{file}' has been permanently deleted.",
-      "files_success": "{count} selected items have been permanently deleted.",
+      "files_success": "{count} files have been permanently deleted.",
       "folder_success": "The folder '{folder}' has been permanently deleted.",
       "files_error": "Failed to permanently delete selected items.",
       "folder_error": "Failed to permanently delete the folder."
@@ -1315,7 +1315,9 @@
       "unpin": "Unpin toolbar",
       "close": "Close",
       "sync_viewport_on": "Link zoom and pan",
-      "sync_viewport_off": "Unlink zoom and pan"
+      "sync_viewport_off": "Unlink zoom and pan",
+      "show_histograms": "Show histograms",
+      "hide_histograms": "Hide histograms"
     }
   },
   "video": {

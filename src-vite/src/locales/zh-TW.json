@@ -968,7 +968,7 @@
       "folder_content": "資料夾「{folder}」將被移到垃圾桶。",
       "ok": "移到垃圾桶",
       "file_success": "已將檔案「{file}」移到垃圾桶。",
-      "files_success": "已將已選的 {count} 個項目移到垃圾桶。",
+      "files_success": "已將 {count} 個檔案移到垃圾桶。",
       "folder_success": "已將資料夾「{folder}」移到垃圾桶。",
       "files_error": "無法將已選項目移到垃圾桶。",
       "folder_error": "無法將資料夾移到垃圾桶。"
@@ -979,7 +979,7 @@
       "removable_files_content": "全部 {count} 個可移除項目將被永久刪除。",
       "folder_content": "資料夾「{folder}」將被永久刪除。",
       "file_success": "已永久刪除檔案「{file}」。",
-      "files_success": "已永久刪除已選的 {count} 個項目。",
+      "files_success": "已永久刪除 {count} 個檔案。",
       "folder_success": "已永久刪除資料夾「{folder}」。",
       "files_error": "無法永久刪除已選項目。",
       "folder_error": "無法永久刪除資料夾。"
@@ -1312,7 +1312,9 @@
       "unpin": "取消釘選工具列",
       "close": "關閉",
       "sync_viewport_on": "同步縮放與平移",
-      "sync_viewport_off": "取消同步縮放與平移"
+      "sync_viewport_off": "取消同步縮放與平移",
+      "show_histograms": "顯示直方圖",
+      "hide_histograms": "隱藏直方圖"
     }
   },
   "video": {
