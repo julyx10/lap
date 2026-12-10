@@ -1125,6 +1125,7 @@ const languages = [
   { label: '中文繁體', value: 'zh-TW' },
   { label: '日本語', value: 'ja' },
   { label: '한국어', value: 'ko' },
+  { label: 'العربية', value: 'ar' },
 ];
 
 const appearanceOptions = computed(() => {
