@@ -263,6 +263,11 @@
     "original_unavailable": "Original file is unavailable",
     "requires_original": "Requires the original file. Reconnect the storage device to use this action."
   },
+  "file_transfer": {
+    "moving": "Moving items",
+    "copying": "Copying items",
+    "progress": "{processed} / {total} items"
+  },
   "import_files": {
     "title": "Import Files",
     "media": "Supported media files",

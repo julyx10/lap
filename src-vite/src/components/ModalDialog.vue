@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="visible" class="fixed inset-0 bg-black/30 z-600">
+      <div v-if="visible" class="fixed inset-0 bg-black/30 z-600" :class="{ invisible: hidden }" :inert="hidden" :aria-hidden="hidden || undefined">
         <div
           v-bind="$attrs"
           ref="modalDialogRef"
@@ -49,6 +49,7 @@ defineOptions({ inheritAttrs: false });
 
 const props = defineProps({
   hideClose: Boolean,
+  hidden: Boolean,
   scrollable: { type: Boolean, default: true },
   title: { 
     type: String, 

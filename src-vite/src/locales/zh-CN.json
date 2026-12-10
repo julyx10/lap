@@ -261,6 +261,11 @@
     "original_unavailable": "原文件暂时无法访问",
     "requires_original": "需要原文件，请连接存储设备后使用此操作。"
   },
+  "file_transfer": {
+    "moving": "正在移动项目",
+    "copying": "正在复制项目",
+    "progress": "{processed} / {total} 项"
+  },
   "import_files": {
     "title": "导入文件",
     "media": "支持的媒体文件",

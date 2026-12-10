@@ -564,6 +564,7 @@
   <!-- move to -->
   <MoveTo
     v-if="showMoveTo"
+    :is-loading="isFileActionBusy"
     :title="`${$t('msgbox.move_to.title', { source: selectMode ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : shortenFilename(fileList[selectedItemIndex]?.name || '', 32) })}`"
     :message="$t('msgbox.move_to.content')"
     :OkText="$t('msgbox.move_to.ok')" 
@@ -680,6 +681,15 @@
     @ok="showDropWarning = false"
     @cancel="showDropWarning = false"
   />
+
+  <ModalDialog v-if="fileTransferProgress.visible" :hidden="fileConflictDialog.show" class="w-120" :scrollable="false" :hide-close="true"
+    :title="$t(fileTransferProgress.copy ? 'file_transfer.copying' : 'file_transfer.moving')">
+    <div class="text-sm break-all mb-3">{{ fileTransferProgress.target }}</div>
+    <div role="status" aria-live="polite" class="text-sm">
+      {{ $t('file_transfer.progress', { processed: fileTransferProgress.processed, total: fileTransferProgress.total }) }}
+      <progress class="progress w-full mt-2" :value="fileTransferProgress.processed" :max="fileTransferProgress.total"></progress>
+    </div>
+  </ModalDialog>
 
   <ModalDialog class="w-120" v-if="fileImportVisible" :title="$t('import_files.title')"
     @cancel="fileImportVisible = false">
@@ -2120,6 +2130,7 @@ async function runWithKeyedConcurrency<T, R>(
   getKey: (item: T) => string,
   worker: (item: T) => Promise<R>,
   concurrency = FILE_OPERATION_CONCURRENCY,
+  onSettled?: () => void,
 ): Promise<PromiseSettledResult<R>[]> {
   const groups = new Map<string, Array<{ item: T; index: number }>>();
   items.forEach((item, index) => {
@@ -2139,6 +2150,8 @@ async function runWithKeyedConcurrency<T, R>(
         results[index] = { status: 'fulfilled', value: await worker(item) };
       } catch (reason) {
         results[index] = { status: 'rejected', reason };
+      } finally {
+        onSettled?.();
       }
     }
   }, concurrency);
@@ -3010,6 +3023,45 @@ async function refreshImportedFiles(albumId: number, folderPath: string) {
 let fileImportDisposed = false;
 const isImportingFiles = ref(false);
 const fileImportVisible = ref(false);
+const isFileActionBusy = ref(false);
+const fileTransferProgress = ref({ copy: false, target: '', processed: 0, total: 0, visible: false });
+let fileTransferTimer: ReturnType<typeof setTimeout> | undefined;
+watch(() => isFileActionBusy.value && !fileConflictDialog.value.show, active => {
+  if (active) uiStore.pushInputHandler('FileTransferProgress');
+  else uiStore.removeInputHandler('FileTransferProgress');
+}, { flush: 'sync' });
+onBeforeUnmount(() => {
+  clearTimeout(fileTransferTimer);
+  uiStore.removeInputHandler('FileTransferProgress');
+});
+
+async function withFileTransferAction(action: () => Promise<void>) {
+  if (isFileActionBusy.value) return;
+  isFileActionBusy.value = true;
+  try {
+    await action();
+  } finally {
+    isFileActionBusy.value = false;
+  }
+}
+
+async function withFileTransferProgress<T>(
+  copy: boolean, target: string, total: number, action: (advance: () => void) => Promise<T>,
+): Promise<T> {
+  fileTransferProgress.value = { copy, target, processed: 0, total, visible: false };
+  // Use the reactive proxy when updating progress after asynchronous work.
+  const state = fileTransferProgress.value;
+  const timer = fileTransferTimer = setTimeout(() => { state.visible = total > 0; }, 700);
+  try {
+    return await action(() => { state.processed++; });
+  } finally {
+    clearTimeout(timer);
+    if (fileTransferTimer === timer) fileTransferTimer = undefined;
+    state.visible = false;
+    state.total = 0;
+  }
+}
+
 const fileImportTarget = ref('');
 const fileImportProcessed = ref(0);
 const fileImportTotal = ref(0);
@@ -3468,7 +3520,7 @@ async function clearContentInternalDrag(event?: PointerEvent) {
   removeDragGhost();
   void tauriEmit('content-items-drag-state', { dragging: false });
 
-  if (shouldDrop && event && target && files?.length) {
+  if (shouldDrop && event && target && files?.length && !isFileActionBusy.value) {
     if (usesSelection) {
       const selectedItems = await getActionableSelectedItemsForAction();
       if (!selectedItems) return;
@@ -3519,92 +3571,98 @@ async function clearContentInternalDrag(event?: PointerEvent) {
       return;
     }
 
-    // Collection drops only change the catalog; filesystem drops need every original.
-    if (!await requireOriginalFiles(files)) return;
-    if (!await confirmLargeBatch(files.length)) return;
+    await withFileTransferAction(async () => {
+      // Collection drops only change the catalog; filesystem drops need every original.
+      if (!await requireOriginalFiles(files)) return;
+      if (!await confirmLargeBatch(files.length)) return;
 
-    const destPath = String(target.dataset.fileDropPath || '');
-    const albumId = Number(target.dataset.fileDropAlbumId || 0);
-    const selected = destPath && albumId > 0 ? await selectFolder(albumId, destPath) : null;
-    if (selected?.id) {
-      let done = 0;
-      let indexFailureCount = 0;
-      let transferFailureCount = 0;
-      let applyAllPolicy: FileConflictPolicy | null = null;
-      const affectedAlbumIds = new Set<number>([albumId]);
-      const affectedFolderPaths = new Set<string>([destPath]);
-      const movedFiles: Array<{ id: number; path: string }> = [];
-      await withFileTransferBatch(async (batchId: number) => {
-        for (const file of files) {
-          if (!copy && file.folder_id === selected.id) continue;
-          const conflict = await resolveConflictPolicy(
-            file.file_path,
-            getFolderName(file.file_path),
-            destPath,
-            applyAllPolicy,
-            files.length > 1,
-            !copy,
-          );
-          if (conflict.applyAll) applyAllPolicy = conflict.policy;
-          if (conflict.policy === 'skip') continue;
-          if (copy) {
-            const copiedPath = await copyFile(file.file_path, destPath, conflict.policy, batchId);
-            if (copiedPath) {
-              if (await addFileToDb(selected.id, copiedPath)) {
-                done++;
+      const destPath = String(target.dataset.fileDropPath || '');
+      const albumId = Number(target.dataset.fileDropAlbumId || 0);
+      const selected = destPath && albumId > 0 ? await selectFolder(albumId, destPath) : null;
+      if (selected?.id) {
+        let done = 0;
+        let indexFailureCount = 0;
+        let transferFailureCount = 0;
+        let applyAllPolicy: FileConflictPolicy | null = null;
+        const affectedAlbumIds = new Set<number>([albumId]);
+        const affectedFolderPaths = new Set<string>([destPath]);
+        const movedFiles: Array<{ id: number; path: string }> = [];
+        await withFileTransferProgress(copy, destPath, files.length, advance => withFileTransferBatch(async (batchId: number) => {
+          for (const file of files) {
+            try {
+              if (!copy && file.folder_id === selected.id) continue;
+              const conflict = await resolveConflictPolicy(
+                file.file_path,
+                getFolderName(file.file_path),
+                destPath,
+                applyAllPolicy,
+                files.length > 1,
+                !copy,
+              );
+              if (conflict.applyAll) applyAllPolicy = conflict.policy;
+              if (conflict.policy === 'skip') continue;
+              if (copy) {
+                const copiedPath = await copyFile(file.file_path, destPath, conflict.policy, batchId);
+                if (copiedPath) {
+                  if (await addFileToDb(selected.id, copiedPath)) {
+                    done++;
+                  } else {
+                    indexFailureCount++;
+                  }
+                } else {
+                  transferFailureCount++;
+                }
               } else {
-                indexFailureCount++;
+                const movedPath = await moveFile(file.id, file.file_path, selected.id, destPath, conflict.policy, batchId);
+                if (movedPath) {
+                  done++;
+                  movedFiles.push({ id: Number(file.id), path: String(movedPath) });
+                  affectedFolderPaths.add(getFolderPath(file.file_path));
+                  affectedAlbumIds.add(Number(file.album_id || 0));
+                } else {
+                  transferFailureCount++;
+                }
               }
-            } else {
-              transferFailureCount++;
-            }
-          } else {
-            const movedPath = await moveFile(file.id, file.file_path, selected.id, destPath, conflict.policy, batchId);
-            if (movedPath) {
-              done++;
-              movedFiles.push({ id: Number(file.id), path: String(movedPath) });
-              affectedFolderPaths.add(getFolderPath(file.file_path));
-              affectedAlbumIds.add(Number(file.album_id || 0));
-            } else {
-              transferFailureCount++;
+            } finally {
+              advance();
             }
           }
-        }
-      });
-      if (done > 0) {
-        if (!copy && dragLibraryId === libConfig._libraryId
-          && !contentQueryRefreshPending && movedFiles.length > 0) {
-          try {
-            await reconcileDraggedFileMoves(
-              movedFiles,
-              files,
-              { path: destPath, folderId: Number(selected.id), albumId },
-              currentContentRequestId,
-              dragViewRequestId !== currentContentRequestId,
-            );
-          } catch (error) {
-            console.error('Failed to reconcile moved files:', error);
+        }));
+        if (done > 0) {
+          if (!copy && dragLibraryId === libConfig._libraryId
+            && !contentQueryRefreshPending && movedFiles.length > 0) {
+            try {
+              await reconcileDraggedFileMoves(
+                movedFiles,
+                files,
+                { path: destPath, folderId: Number(selected.id), albumId },
+                currentContentRequestId,
+                dragViewRequestId !== currentContentRequestId,
+              );
+            } catch (error) {
+              console.error('Failed to reconcile moved files:', error);
+            }
           }
+          await refreshFolderSidebarCounts([...affectedFolderPaths]);
+          await refreshAffectedAlbums(Array.from(affectedAlbumIds));
+          await refreshLibraryTotalCount();
+          if (copy) await tauriEmit('refresh-content');
         }
-        await refreshFolderSidebarCounts([...affectedFolderPaths]);
-        await refreshAffectedAlbums(Array.from(affectedAlbumIds));
-        await refreshLibraryTotalCount();
-        if (copy) await tauriEmit('refresh-content');
+        if (indexFailureCount > 0) {
+          toast.error(t('msgbox.copy_to_folder.index_error', {
+            count: indexFailureCount.toLocaleString(),
+          }));
+        }
+        if (transferFailureCount > 0) {
+          toast.error(t(copy ? 'msgbox.copy_to_folder.error' : 'msgbox.move_to_folder.error', {
+            source: files.length === 1
+              ? getFolderName(files[0].file_path)
+              : t('toolbar.filter.select_count', { count: files.length.toLocaleString() }),
+            dest: getFolderName(destPath) || destPath,
+          }));
+        }
       }
-      if (indexFailureCount > 0) {
-        toast.error(t('msgbox.copy_to_folder.index_error', {
-          count: indexFailureCount.toLocaleString(),
-        }));
-      }
-      if (transferFailureCount > 0) {
-        toast.error(t(copy ? 'msgbox.copy_to_folder.error' : 'msgbox.move_to_folder.error', {
-          source: files.length === 1
-            ? getFolderName(files[0].file_path)
-            : t('toolbar.filter.select_count', { count: files.length.toLocaleString() }),
-          dest: getFolderName(destPath) || destPath,
-        }));
-      }
-    }
+    });
   }
 }
 
@@ -9571,7 +9629,7 @@ function rebuildSelectionAfterListMutation(selectedIds: Set<number>) {
   }
 }
 
-const onMoveTo = async () => {
+const onMoveTo = () => withFileTransferAction(async () => {
   if (!await requireCurrentOriginals()) return;
   const affectedAlbumIds = new Set<number>();
   const affectedFolderPaths = new Set<string>();
@@ -9598,14 +9656,15 @@ const onMoveTo = async () => {
     const items = await getActionableSelectedItemsForAction();
     if (!items) return;
     if (!await confirmLargeBatch(items.length)) return;
-    const moves = await withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
+    const moves = await withFileTransferProgress(false, destPath, items.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
       items,
       item => getTransferDestinationKey(item),
       async item => {
         const movedFile = await moveFile(item.id, item.file_path, destFolderId, destPath, 'keep_both', batchId);
         return { item, movedFile };
       },
-    ));
+      FILE_OPERATION_CONCURRENCY, advance,
+    )));
     const successfulMoves = moves.flatMap(result =>
       result.status === 'fulfilled' && result.value.movedFile ? [result.value] : [],
     );
@@ -9640,7 +9699,13 @@ const onMoveTo = async () => {
   else if(selectedItemIndex.value >= 0) {               // single select mode
     const file = fileList.value[selectedItemIndex.value];
     const sourceLabel = file.name;
-    const movedFile = await moveFile(file.id, file.file_path, destFolderId, destPath);
+    const movedFile = await withFileTransferProgress(false, destPath, 1, async advance => {
+      try {
+        return await moveFile(file.id, file.file_path, destFolderId, destPath);
+      } finally {
+        advance();
+      }
+    });
     if(movedFile) {
       affectedFolderPaths.add(getFolderPath(file.file_path));
       console.log('onMoveTo:', movedFile);
@@ -9667,7 +9732,7 @@ const onMoveTo = async () => {
   }
 
   showMoveTo.value = false;
-}
+});
 
 const selectSystemDestination = async (title: string) => {
   const destination = await openDialog({
@@ -9741,7 +9806,7 @@ const resolveLibraryDestination = async (destPath: string) => {
   return folder?.id ? { albumId: Number(album.id), folderId: Number(folder.id) } : null;
 }
 
-const onMoveToFolder = async () => {
+const onMoveToFolder = () => withFileTransferAction(async () => {
   if (!await requireCurrentOriginals()) return;
   const files = await getFilesForFolderAction();
   if (!files || files.length === 0) return;
@@ -9784,7 +9849,7 @@ const onMoveToFolder = async () => {
     if (conflict.policy === 'skip') continue;
     operations.push({ file, policy: conflict.policy });
   }
-  const moveResults = await withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
+  const moveResults = await withFileTransferProgress(false, destPath, operations.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
     operations,
     ({ file }) => getTransferDestinationKey(file),
     async ({ file, policy }) => {
@@ -9794,7 +9859,8 @@ const onMoveToFolder = async () => {
       if (!movedFile) throw new Error(`Failed to move ${file.file_path}`);
       return { file, movedFile };
     },
-  ));
+    FILE_OPERATION_CONCURRENCY, advance,
+  )));
   const successfulMoves = moveResults.flatMap(result =>
     result.status === 'fulfilled' ? [result.value] : [],
   );
@@ -9837,9 +9903,9 @@ const onMoveToFolder = async () => {
   if (moveResults.some(result => result.status === 'rejected')) {
     toast.error(t('msgbox.move_to_folder.error', { source: sourceLabel, dest: getFolderName(destPath) || destPath }));
   }
-}
+});
 
-const onCopyToFolder = async () => {
+const onCopyToFolder = () => withFileTransferAction(async () => {
   if (!await requireCurrentOriginals()) return;
   const destPath = await selectSystemDestination(t('msgbox.copy_to_folder.title'));
   if (!destPath) return;
@@ -9870,7 +9936,7 @@ const onCopyToFolder = async () => {
     if (conflict.policy === 'skip') continue;
     operations.push({ file, policy: conflict.policy });
   }
-  const copyResults = await withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
+  const copyResults = await withFileTransferProgress(true, destPath, operations.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
     operations,
     ({ file }) => getTransferDestinationKey(file),
     async ({ file, policy }) => {
@@ -9884,7 +9950,8 @@ const onCopyToFolder = async () => {
       }
       return { file, copiedFile };
     },
-  ));
+    FILE_OPERATION_CONCURRENCY, advance,
+  )));
   const successCount = copyResults.filter(result => result.status === 'fulfilled').length;
   const indexFailureCount = copyResults.filter(
     result => result.status === 'rejected' && result.reason instanceof CopyIndexError,
@@ -9910,7 +9977,7 @@ const onCopyToFolder = async () => {
       count: indexFailureCount.toLocaleString(),
     }));
   }
-}
+});
 
 async function handleDropUrls(
   urls: string[],

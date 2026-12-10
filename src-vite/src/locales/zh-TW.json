@@ -261,6 +261,11 @@
     "original_unavailable": "原始檔案暫時無法存取",
     "requires_original": "需要原始檔案，請連接儲存裝置後使用此操作。"
   },
+  "file_transfer": {
+    "moving": "正在移動項目",
+    "copying": "正在複製項目",
+    "progress": "{processed} / {total} 個項目"
+  },
   "import_files": {
     "title": "匯入檔案",
     "media": "支援的媒體檔案",
