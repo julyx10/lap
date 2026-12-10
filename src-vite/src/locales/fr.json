@@ -910,8 +910,7 @@
       "title": "Supprimer définitivement {count} fichier ? | Supprimer définitivement {count} fichiers ?",
       "confirm": "Supprimer {count} fichier | Supprimer {count} fichiers",
       "irreversible": "Cette action est irréversible.",
-      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier.",
-      "trash_unavailable": "Impossible de placer ces fichiers dans la corbeille. La corbeille est peut-être indisponible sur ce lecteur."
+      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier."
     },
     "raw_pair_delete": {
       "scope": "Fichiers de paires RAW à supprimer",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Échec du déplacement vers la Corbeille",
-      "file_content": "Le fichier '{file}' n’a pas pu être déplacé vers la Corbeille.\n\nVoulez-vous le supprimer définitivement à la place ?",
-      "files_content": "{count} éléments sélectionnés n’ont pas pu être déplacés vers la Corbeille.\n\nVoulez-vous les supprimer définitivement à la place ?",
-      "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille.",
-      "ok": "Supprimer définitivement"
+      "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille."
     },
     "open_external_many": {
       "title": "Ouvrir {count} fichiers dans une application externe ?",

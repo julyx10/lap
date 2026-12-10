@@ -910,8 +910,7 @@
       "title": "Xóa vĩnh viễn {count} tệp?",
       "confirm": "Xóa {count} tệp",
       "irreversible": "Không thể hoàn tác thao tác này.",
-      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn.",
-      "trash_unavailable": "Không thể chuyển các tệp này vào thùng rác. Có thể ổ đĩa này không hỗ trợ thùng rác."
+      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn."
     },
     "raw_pair_delete": {
       "scope": "Tệp cặp RAW cần xóa",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Không thể chuyển vào thùng rác",
-      "file_content": "Không thể chuyển tệp “{file}” vào thùng rác.\n\nBạn có muốn xóa vĩnh viễn tệp này không?",
-      "files_content": "Không thể chuyển {count} mục đã chọn vào thùng rác.\n\nBạn có muốn xóa vĩnh viễn các mục này không?",
-      "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác.",
-      "ok": "Xóa vĩnh viễn"
+      "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác."
     },
     "open_external_many": {
       "title": "Mở {count} tệp bằng ứng dụng bên ngoài?",

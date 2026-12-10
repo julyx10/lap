@@ -318,7 +318,7 @@ import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
 import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
-import { matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
+import { getShortcutLabel, matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/common/metadataSync';
 import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common/video';
 import {
@@ -347,7 +347,7 @@ import {
 } from '@/common/api';
 
 import {
-  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilePathsForFiles, copyFilesToClipboard,
+  getDeleteFailureMessage, buildFileDeleteTargets, copyFilePathsForFiles, copyFilesToClipboard,
   countDeleteTargets, countRawPairTargets, countSingleTargets, isOriginalUnavailableActionError,
   rawPairCompanionFormat, renameSingleFile, resolveExternalAppTarget, revealFile, shouldConfirmDelete,
   type FileDeletePlan,
@@ -980,7 +980,8 @@ async function confirmDelete() {
       },
     );
     if (!result) {
-      toast.error(t('msgbox.trash_failed.title'));
+      toast.error(getDeleteFailureMessage(t, 0, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform)));
       return;
     }
     const deletedIds = Array.isArray(result?.deletedFileIds)
@@ -999,28 +1000,20 @@ async function confirmDelete() {
       });
     }
     const failedCount = Math.max(0, Number(result.failedCount || 0));
-    const retryFailures = failedIds.length;
-    if (failedIds.length) {
-      const retryFiles = buildDeleteRetryTargets(plan.files, failedIds);
-      if (retryFiles.length) {
-        deletePlan.value = { ...plan, files: retryFiles };
-        loadDeleteThumbnails(deletePlan.value);
-        deletePermanently.value = true;
-        rawPairScope.value = 'both';
-        showDeleteDialog.value = true;
-        toast.error(t('msgbox.trash_failed.title'));
-        const unhandledFailures = Math.max(0, failedCount - retryFailures);
-        if (unhandledFailures > 0) toast.error(t('msgbox.raw_pair_delete.failed', unhandledFailures));
-        return;
-      }
-    }
-    if (failedCount > 0) {
-      toast.error(t('msgbox.raw_pair_delete.failed', failedCount));
+    const failureCount = Math.max(failedCount, failedIds.length);
+    if (failureCount > 0) {
+      toast.error(getDeleteFailureMessage(t, failureCount, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform)));
     }
     showDeleteDialog.value = false;
     deletePlan.value = null;
   } catch (error) {
-    showActionError(error);
+    if (isOriginalUnavailableActionError(error)) {
+      toast.warning(t('offline.requires_original'));
+    } else {
+      toast.error(`${getDeleteFailureMessage(t, 0, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform))}\n${String(error)}`);
+    }
   } finally {
     isDeleting.value = false;
   }

@@ -910,8 +910,7 @@
       "title": "{count} Datei dauerhaft löschen? | {count} Dateien dauerhaft löschen?",
       "confirm": "{count} Datei löschen | {count} Dateien löschen",
       "irreversible": "Dies kann nicht rückgängig gemacht werden.",
-      "mixed_hint": "Gilt nur für RAW-Paare. Andere ausgewählte Elemente werden immer vollständig gelöscht.",
-      "trash_unavailable": "Die Dateien konnten nicht in den Papierkorb verschoben werden. Möglicherweise ist auf diesem Laufwerk kein Papierkorb verfügbar."
+      "mixed_hint": "Gilt nur für RAW-Paare. Andere ausgewählte Elemente werden immer vollständig gelöscht."
     },
     "raw_pair_delete": {
       "scope": "Zu löschende RAW-Paardateien",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Verschieben in den Papierkorb fehlgeschlagen",
-      "file_content": "Die Datei '{file}' konnte nicht in den Papierkorb verschoben werden.\n\nMöchtest du sie stattdessen endgültig löschen?",
-      "files_content": "{count} ausgewählte Elemente konnten nicht in den Papierkorb verschoben werden.\n\nMöchtest du sie stattdessen endgültig löschen?",
-      "folder_partial_warning": "Beim vorherigen Versuch wurden möglicherweise einige Inhalte in den Papierkorb verschoben.",
-      "ok": "Endgültig löschen"
+      "folder_partial_warning": "Beim vorherigen Versuch wurden möglicherweise einige Inhalte in den Papierkorb verschoben."
     },
     "open_external_many": {
       "title": "{count} Dateien in einer externen App öffnen?",

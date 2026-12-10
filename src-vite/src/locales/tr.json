@@ -902,8 +902,7 @@
       "title": "{count} dosya kalıcı olarak silinsin mi?",
       "confirm": "{count} dosyayı sil",
       "irreversible": "Bu işlem geri alınamaz.",
-      "mixed_hint": "Yalnızca RAW çiftleri için geçerlidir. Seçili diğer öğeler her zaman tamamen silinir.",
-      "trash_unavailable": "Bu dosyalar çöp kutusuna taşınamadı. Çöp kutusu bu sürücüde kullanılamıyor olabilir."
+      "mixed_hint": "Yalnızca RAW çiftleri için geçerlidir. Seçili diğer öğeler her zaman tamamen silinir."
     },
     "raw_pair_delete": {
       "scope": "Silinecek RAW çifti dosyaları",
@@ -939,10 +938,7 @@
     },
     "trash_failed": {
       "title": "Çöp kutusuna taşıma başarısız",
-      "file_content": "'{file}' dosyası çöp kutusuna taşınamadı.\n\nBunun yerine kalıcı olarak silmek ister misiniz?",
-      "files_content": "{count} seçili öğe çöp kutusuna taşınamadı.\n\nBunun yerine kalıcı olarak silmek ister misiniz?",
-      "folder_partial_warning": "Önceki deneme bazı içerikleri çöp kutusuna taşımış olabilir.",
-      "ok": "Kalıcı olarak sil"
+      "folder_partial_warning": "Önceki deneme bazı içerikleri çöp kutusuna taşımış olabilir."
     },
     "open_external_many": {
       "title": "{count} dosya harici uygulamada açılsın mı?",

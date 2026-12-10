@@ -910,8 +910,7 @@
       "title": "Véglegesen töröl {count} fájlt?",
       "confirm": "{count} fájl törlése",
       "irreversible": "Ez a művelet nem vonható vissza.",
-      "mixed_hint": "Csak a RAW-párokra vonatkozik. A többi kijelölt elem mindig teljesen törlődik.",
-      "trash_unavailable": "A fájlok nem helyezhetők át a kukába. Lehet, hogy ezen a meghajtón nem érhető el a kuka."
+      "mixed_hint": "Csak a RAW-párokra vonatkozik. A többi kijelölt elem mindig teljesen törlődik."
     },
     "raw_pair_delete": {
       "scope": "Törlendő RAW-pár fájlok",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Sikertelen kukába helyezés",
-      "file_content": "A(z) \"{file}\" fájl nem helyezhető át a kukába.\n\nEhelyett véglegesen törölni szeretné?",
-      "files_content": "{count} kiválasztott elemet nem sikerült a kukába helyezni.\n\nEhelyett véglegesen törölni szeretné őket?",
-      "folder_partial_warning": "Az előző kísérlet során a tartalom egy része a Lomtárba kerülhetett.",
-      "ok": "Végleges törlés"
+      "folder_partial_warning": "Az előző kísérlet során a tartalom egy része a Lomtárba kerülhetett."
     },
     "open_external_many": {
       "title": "Megnyit {count} fájlt külső alkalmazásban?",

@@ -952,8 +952,7 @@
       "title": "Delete {count} file permanently? | Delete {count} files permanently?",
       "confirm": "Delete {count} file | Delete {count} files",
       "irreversible": "This can’t be undone.",
-      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full.",
-      "trash_unavailable": "These files couldn’t be moved to trash. Trash may be unavailable on this drive."
+      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full."
     },
     "raw_pair_delete": {
       "scope": "RAW pair files to delete",
@@ -988,11 +987,9 @@
       "folder_error": "Failed to permanently delete the folder."
     },
     "trash_failed": {
+      "hint": "Use {shortcut} to delete permanently as a separate action.",
       "title": "Trash failed",
-      "file_content": "The file '{file}' could not be moved to trash.\n\nDo you want to permanently delete it instead?",
-      "files_content": "{count} selected items could not be moved to trash.\n\nDo you want to permanently delete them instead?",
-      "folder_partial_warning": "The previous attempt may have moved some contents to trash.",
-      "ok": "Delete permanently"
+      "folder_partial_warning": "The previous attempt may have moved some contents to trash."
     },
     "open_external_many": {
       "title": "Open {count} files in an external app?",

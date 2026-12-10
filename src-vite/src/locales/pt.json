@@ -910,8 +910,7 @@
       "title": "Excluir {count} arquivo permanentemente? | Excluir {count} arquivos permanentemente?",
       "confirm": "Excluir {count} arquivo | Excluir {count} arquivos",
       "irreversible": "Esta ação não pode ser desfeita.",
-      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo.",
-      "trash_unavailable": "Não foi possível mover estes arquivos para a lixeira. Talvez a lixeira não esteja disponível nesta unidade."
+      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo."
     },
     "raw_pair_delete": {
       "scope": "Arquivos de pares RAW a excluir",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Falha ao mover para a lixeira",
-      "file_content": "O arquivo '{file}' não pôde ser movido para a lixeira.\n\nDeseja excluí-lo permanentemente em vez disso?",
-      "files_content": "{count} itens selecionados não puderam ser movidos para a lixeira.\n\nDeseja excluí-los permanentemente em vez disso?",
-      "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira.",
-      "ok": "Excluir permanentemente"
+      "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira."
     },
     "open_external_many": {
       "title": "Abrir {count} arquivos em um aplicativo externo?",

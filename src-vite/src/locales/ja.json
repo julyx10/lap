@@ -910,8 +910,7 @@
       "title": "{count} 個のファイルを完全に削除しますか？",
       "confirm": "{count} 個のファイルを削除",
       "irreversible": "この操作は取り消せません。",
-      "mixed_hint": "RAW ペアにのみ適用されます。その他の選択項目は常に完全に削除されます。",
-      "trash_unavailable": "ファイルをゴミ箱に移動できませんでした。このドライブではゴミ箱を使用できない可能性があります。"
+      "mixed_hint": "RAW ペアにのみ適用されます。その他の選択項目は常に完全に削除されます。"
     },
     "raw_pair_delete": {
       "scope": "削除する RAW ペアのファイル",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "ゴミ箱への移動に失敗しました",
-      "file_content": "ファイル '{file}' をゴミ箱に移動できませんでした。\n\n代わりに完全に削除しますか？",
-      "files_content": "選択した {count} 個の項目をゴミ箱に移動できませんでした。\n\n代わりに完全に削除しますか？",
-      "folder_partial_warning": "前の操作で一部の内容がゴミ箱に移動された可能性があります。",
-      "ok": "完全に削除"
+      "folder_partial_warning": "前の操作で一部の内容がゴミ箱に移動された可能性があります。"
     },
     "open_external_many": {
       "title": "{count} 個のファイルを外部アプリで開きますか？",

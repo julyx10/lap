@@ -910,8 +910,7 @@
       "title": "Eliminare definitivamente {count} file?",
       "confirm": "Elimina {count} file",
       "irreversible": "Questa operazione non può essere annullata.",
-      "mixed_hint": "Si applica solo alle coppie RAW. Gli altri elementi selezionati vengono sempre eliminati completamente.",
-      "trash_unavailable": "Impossibile spostare i file nel cestino. Il cestino potrebbe non essere disponibile su questa unità."
+      "mixed_hint": "Si applica solo alle coppie RAW. Gli altri elementi selezionati vengono sempre eliminati completamente."
     },
     "raw_pair_delete": {
       "scope": "File delle coppie RAW da eliminare",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Spostamento nel cestino non riuscito",
-      "file_content": "Impossibile spostare nel cestino il file '{file}'.\n\nVuoi eliminarlo definitivamente?",
-      "files_content": "Impossibile spostare nel cestino {count} elementi selezionati.\n\nVuoi eliminarli definitivamente?",
-      "folder_partial_warning": "Il tentativo precedente potrebbe aver spostato parte del contenuto nel cestino.",
-      "ok": "Elimina definitivamente"
+      "folder_partial_warning": "Il tentativo precedente potrebbe aver spostato parte del contenuto nel cestino."
     },
     "open_external_many": {
       "title": "Aprire {count} file in un'app esterna?",

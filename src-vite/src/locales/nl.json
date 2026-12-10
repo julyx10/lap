@@ -910,8 +910,7 @@
       "title": "{count} bestand permanent verwijderen? | {count} bestanden permanent verwijderen?",
       "confirm": "{count} bestand verwijderen | {count} bestanden verwijderen",
       "irreversible": "Dit kan niet ongedaan worden gemaakt.",
-      "mixed_hint": "Geldt alleen voor RAW-paren. Andere geselecteerde items worden altijd volledig verwijderd.",
-      "trash_unavailable": "Deze bestanden konden niet naar de prullenmand worden verplaatst. Mogelijk is er geen prullenmand beschikbaar op dit station."
+      "mixed_hint": "Geldt alleen voor RAW-paren. Andere geselecteerde items worden altijd volledig verwijderd."
     },
     "raw_pair_delete": {
       "scope": "Te verwijderen RAW-paardbestanden",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Naar prullenbak mislukt",
-      "file_content": "Het bestand '{file}' kon niet naar de prullenbak worden verplaatst.\n\nWil je het in plaats daarvan definitief verwijderen?",
-      "files_content": "{count} geselecteerde items konden niet naar de prullenbak worden verplaatst.\n\nWil je ze in plaats daarvan definitief verwijderen?",
-      "folder_partial_warning": "Bij de vorige poging is mogelijk een deel van de inhoud naar de prullenbak verplaatst.",
-      "ok": "Definitief verwijderen"
+      "folder_partial_warning": "Bij de vorige poging is mogelijk een deel van de inhoud naar de prullenbak verplaatst."
     },
     "open_external_many": {
       "title": "{count} bestanden openen in een externe app?",

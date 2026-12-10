@@ -5622,6 +5622,42 @@ mod import_file_concurrency_tests {
     use std::{ffi::OsStr, fs, path::Path, sync::{Arc, Barrier}, thread};
 
     #[test]
+    #[ignore = "changes the global database profile; run in an isolated test process"]
+    fn trash_failure_preserves_originals_sidecars_and_catalog() {
+        use crate::{t_config, t_sqlite::{self, AFile}};
+        let root = std::env::temp_dir().join(format!("lap-trash-failure-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let _runtime = runtime.enter();
+        t_config::set_app_identifier(root.join("profile").to_str().unwrap());
+        t_sqlite::create_db().unwrap();
+        let conn = t_sqlite::open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        conn.execute("INSERT INTO afolders(id,album_id,name,path) VALUES(1,1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            fs::write(root.join(name), b"original").unwrap();
+            fs::write(root.join(format!("{name}.xmp")), b"metadata").unwrap();
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,rating,file_type) VALUES(?1,1,?2,8,5,1)", rusqlite::params![id, name]).unwrap();
+            conn.execute("INSERT INTO athumbs(file_id,error_code,thumb_data) VALUES(?1,0,?2)", rusqlite::params![id, b"thumbnail".as_slice()]).unwrap();
+        }
+        conn.execute("UPDATE afiles SET media_subtype='live_photo',live_photo_video_id=2 WHERE id=1", []).unwrap();
+        let path = root.join("photo.jpg");
+        let result = crate::t_cmds::delete_file_group_with(1, path.to_str().unwrap(), false, true, |_| Err("simulated trash failure".into())).unwrap();
+        assert_eq!(result.failed_count, 1);
+        assert_eq!(result.trash_failed_file_ids, [1]);
+        assert!(result.deleted_file_ids.is_empty());
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"original");
+            assert_eq!(fs::read(root.join(format!("{name}.xmp"))).unwrap(), b"metadata");
+            assert_eq!(AFile::get_file_info(id).unwrap().unwrap().rating, Some(5));
+            let thumb: Vec<u8> = conn.query_row("SELECT thumb_data FROM athumbs WHERE file_id=?1", [id], |row| row.get(0)).unwrap();
+            assert_eq!(thumb, b"thumbnail");
+        }
+        drop(conn);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     #[ignore = "requires real media samples and an isolated test process"]
     fn external_folder_import_pairs() {
         use super::{ImportOrganizeProgress, import_and_organize};

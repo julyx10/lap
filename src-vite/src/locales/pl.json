@@ -910,8 +910,7 @@
       "title": "Trwale usunąć: {count}?",
       "confirm": "Usunąć: {count}",
       "irreversible": "Tej operacji nie można cofnąć.",
-      "mixed_hint": "Dotyczy tylko par RAW. Pozostałe wybrane elementy są zawsze usuwane w całości.",
-      "trash_unavailable": "Nie udało się przenieść tych plików do kosza. Kosz może być niedostępny na tym dysku."
+      "mixed_hint": "Dotyczy tylko par RAW. Pozostałe wybrane elementy są zawsze usuwane w całości."
     },
     "raw_pair_delete": {
       "scope": "Pliki par RAW do usunięcia",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "Przeniesienie do kosza nie powiodło się",
-      "file_content": "Nie udało się przenieść pliku „{file}” do kosza.\n\nCzy chcesz zamiast tego trwale go usunąć?",
-      "files_content": "Nie udało się przenieść {count} zaznaczonych elementów do kosza.\n\nCzy chcesz zamiast tego trwale je usunąć?",
-      "folder_partial_warning": "Poprzednia próba mogła przenieść część zawartości do kosza.",
-      "ok": "Usuń trwale"
+      "folder_partial_warning": "Poprzednia próba mogła przenieść część zawartości do kosza."
     },
     "open_external_many": {
       "title": "Otworzyć {count} plików w aplikacji zewnętrznej?",

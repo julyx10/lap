@@ -910,8 +910,7 @@
       "title": "¿Eliminar {count} archivo permanentemente? | ¿Eliminar {count} archivos permanentemente?",
       "confirm": "Eliminar {count} archivo | Eliminar {count} archivos",
       "irreversible": "Esta acción no se puede deshacer.",
-      "mixed_hint": "Solo se aplica a pares RAW. Los demás elementos seleccionados se eliminan siempre por completo.",
-      "trash_unavailable": "No se pudieron mover estos archivos a la papelera. Es posible que no haya una papelera disponible en esta unidad."
+      "mixed_hint": "Solo se aplica a pares RAW. Los demás elementos seleccionados se eliminan siempre por completo."
     },
     "raw_pair_delete": {
       "scope": "Archivos de pares RAW a eliminar",
@@ -947,10 +946,7 @@
     },
     "trash_failed": {
       "title": "No se pudo mover a la papelera",
-      "file_content": "El archivo '{file}' no se pudo mover a la papelera.\n\n¿Quieres eliminarlo permanentemente en su lugar?",
-      "files_content": "{count} elementos seleccionados no se pudieron mover a la papelera.\n\n¿Quieres eliminarlos permanentemente en su lugar?",
-      "folder_partial_warning": "Es posible que el intento anterior haya movido parte del contenido a la papelera.",
-      "ok": "Eliminar permanentemente"
+      "folder_partial_warning": "Es posible que el intento anterior haya movido parte del contenido a la papelera."
     },
     "open_external_many": {
       "title": "¿Abrir {count} archivos en una aplicación externa?",

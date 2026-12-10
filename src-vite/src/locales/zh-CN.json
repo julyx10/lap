@@ -949,8 +949,7 @@
       "title": "永久删除 {count} 个文件？",
       "confirm": "删除 {count} 个文件",
       "irreversible": "此操作无法撤销。",
-      "mixed_hint": "仅适用于 RAW 配对，其他选中项目始终会完整删除。",
-      "trash_unavailable": "这些文件无法移到废纸篓。此磁盘可能没有可用的废纸篓。"
+      "mixed_hint": "仅适用于 RAW 配对，其他选中项目始终会完整删除。"
     },
     "raw_pair_delete": {
       "scope": "要删除的 RAW 配对文件",
@@ -985,11 +984,9 @@
       "folder_error": "永久删除文件夹失败。"
     },
     "trash_failed": {
+      "hint": "如需永久删除，请单独使用 {shortcut}。",
       "title": "移到废纸篓失败",
-      "file_content": "文件 '{file}' 无法移到废纸篓。\n\n是否改为永久删除？",
-      "files_content": "所选 {count} 个项目无法移到废纸篓。\n\n是否改为永久删除？",
-      "folder_partial_warning": "上一次操作可能已将部分内容移入回收站。",
-      "ok": "永久删除"
+      "folder_partial_warning": "上一次操作可能已将部分内容移入回收站。"
     },
     "open_external_many": {
       "title": "要在外部应用中打开 {count} 个文件吗？",

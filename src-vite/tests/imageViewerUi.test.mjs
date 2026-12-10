@@ -133,11 +133,6 @@ test("moving outside the library drops the deleted viewer identity", async () =>
   assert.match(viewer, /keep the full MediaViewer\/image container mounted/);
 });
 
-test("trash-failure retry is built from failed components only", async () => {
-  const viewer = await read("../src/views/ImageViewer.vue");
-  assert.match(viewer, /buildDeleteRetryTargets\(plan\.files, failedIds\)/);
-});
-
 test("normal deletion navigation waits for Content's settled file count", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   const content = await read("../src/components/Content.vue");
@@ -158,7 +153,7 @@ test("deleting one pair member refreshes the surviving member", async () => {
 test("delete failedCount is reported instead of silently closing", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /const failedCount = Math\.max\(0, Number\(result\.failedCount/);
-  assert.match(viewer, /msgbox\.raw_pair_delete\.failed/);
+  assert.match(viewer, /getDeleteFailureMessage/);
 });
 
 test("deleting a RAW also re-queries to surface the surviving companion", async () => {

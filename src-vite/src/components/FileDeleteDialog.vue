@@ -15,9 +15,6 @@
         {{ subtitle }}
         {{ permanently ? $t('msgbox.file_delete.irreversible') : '' }}
       </p>
-      <p v-if="plan.trashUnavailable" class="mt-2 text-sm text-warning">
-        {{ $t('msgbox.file_delete.trash_unavailable') }}
-      </p>
     </template>
     <p v-else class="text-sm whitespace-pre-line wrap-break-word">{{ trashMessage }}</p>
     <div v-if="previewFiles.length" class="my-4 flex flex-wrap gap-3 rounded-box border border-base-content/10 bg-base-300/30 p-3">

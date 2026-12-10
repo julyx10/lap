@@ -603,17 +603,6 @@
     @cancel="closeTrashMsgbox"
   />
 
-  <MessageBox
-    v-if="showTrashFailedMsgbox"
-    :title="$t('msgbox.trash_failed.title')"
-    :message="trashFailedMsgboxMessage"
-    :OkText="$t('msgbox.trash_failed.ok')"
-    :cancelText="$t('msgbox.cancel')"
-    :warningOk="true"
-    @ok="confirmTrashFailedPermanentDelete"
-    @cancel="cancelTrashFailedMsgbox"
-  />
-
   <!-- opening many files in an external app -->
   <MessageBox
     v-if="showExternalOpenWarningMsgbox"
@@ -828,7 +817,7 @@ import { MAX_NATIVE_DRAG_FILES, createDragPreview, isWindowDragEdge, isNativeFil
 import { isOriginalStorageUnavailable, isOriginalUnavailable, setFileAccessibility, setFolderAccessibility, setAlbumAccessibility, resetFileAccessibility, requiresOriginalAction } from '@/common/availability';
 import { useFileMenuItems } from '@/common/fileMenu';
 import {
-  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
+  getDeleteFailureMessage, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
   copyFilePathsForFiles, dispatchFileAction, getMediaKind, revealFile,
   rawPairCompanionFormat as getRawPairCompanionFormat, renameSingleFile,
   resolveExternalAppTarget, shouldConfirmDelete,
@@ -2297,21 +2286,16 @@ const rawPairDeleteChoices = computed(() => {
   ];
 });
 const isTrashDeleting = ref(false);
-const showTrashFailedMsgbox = ref(false);
 const showExternalOpenWarningMsgbox = ref(false);
 const showExternalAppsDialog = ref(false);
 const pendingExternalOpen = ref<{ paths: string[]; appPath: string } | null>(null);
 const deletePermanently = ref(false);
-const pendingTrashFailedItems = ref<any[]>([]);
-const pendingTrashFailedDedupGroupKey = ref('');
-const pendingTrashFailedOtherFailureCount = ref(0);
 const dedupTrashGroupKey = ref('');
 const dedupDeleteFileIds = ref<number[]>([]);
 const dedupBulkFileCount = ref(0);
 type DedupDeletePreview = { token: string; itemCount: number; fileCount: number; previewFileIds: number[]; bytes: number };
 const dedupDeleteSamples = shallowRef<FileDeleteTarget[]>([]);
 const dedupDeletePreview = ref<DedupDeletePreview | null>(null);
-const pendingDedupRetryPreview = ref<DedupDeletePreview | null>(null);
 const deleteConfirmationCount = computed(() => fileDeletePlan.value
   ? fileDeleteCount.value : dedupDeletePreview.value?.fileCount ?? 0);
 const deletePreviewFiles = computed(() => fileDeletePlan.value
@@ -2572,7 +2556,7 @@ async function removeSelectedFromCollection() {
 }
 
 const openFileDeletion = async (action: 'preference' | 'trash' | 'permanent' = 'preference') => {
-  if (showTrashMsgbox.value || showTrashFailedMsgbox.value || isTrashDeleting.value || currentOriginalsUnavailable()) return;
+  if (showTrashMsgbox.value || isTrashDeleting.value || currentOriginalsUnavailable()) return;
   const preview = ++dedupDeletePreviewRequest;
   const libraryId = libConfig._libraryId;
   const requestId = currentContentRequestId;
@@ -2677,7 +2661,7 @@ const openDedupTrashMsgbox = async (groupKey: string, fileIds: number[] = []) =>
   } catch (error) {
     if (!isCurrent()) return;
     console.error('Failed to preview dedup deletion:', error);
-    toast.error(getDeleteFilesErrorMessage(false));
+    toast.error(t('info_panel.selection_load_failed'));
   }
 };
 
@@ -2706,55 +2690,6 @@ const trashMsgboxMessage = computed(() => {
     ? `${message}\n${t('info_panel.dedup.reclaimable_size')}: ${formatFileSize(preview.bytes)}`
     : message;
 });
-
-const trashFailedMsgboxMessage = computed(() => {
-  const deleteCount = pendingTrashFailedItems.value.length > 0
-    ? pendingTrashFailedItems.value.length
-    : (isDedupTrash.value ? dedupDeleteFileIds.value.length : selectedCount.value);
-  if (deleteCount > 1 || isDedupTrash.value || selectMode.value) {
-    return localeMsg.value.msgbox.trash_failed.files_content.replace('{count}', deleteCount.toLocaleString());
-  }
-  return localeMsg.value.msgbox.trash_failed.file_content.replace(
-    '{file}',
-    pendingTrashFailedItems.value[0]?.name || fileList.value[selectedItemIndex.value]?.name || '',
-  );
-});
-
-const confirmTrashFailedPermanentDelete = async () => {
-  const previousDeletePermanently = deletePermanently.value;
-  const retryItems = [...pendingTrashFailedItems.value];
-  const retryDedupGroupKey = pendingTrashFailedDedupGroupKey.value;
-  const retryToken = pendingDedupRetryPreview.value?.token;
-  showTrashFailedMsgbox.value = false;
-  deletePermanently.value = true;
-  try {
-    if (retryItems.length > 0 && retryDedupGroupKey) {
-      dedupTrashGroupKey.value = retryDedupGroupKey;
-      dedupDeleteFileIds.value = retryItems.map(item => Number(item.id)).filter(id => id > 0);
-    }
-    if (retryItems.length && retryDedupGroupKey) await onTrashDedupFiles(retryToken);
-  } finally {
-    pendingTrashFailedItems.value = [];
-    pendingTrashFailedDedupGroupKey.value = '';
-    pendingDedupRetryPreview.value = null;
-    pendingTrashFailedOtherFailureCount.value = 0;
-    deletePermanently.value = previousDeletePermanently;
-  }
-};
-
-const getFileItemsByIds = (ids: number[]) => {
-  const targetIdSet = new Set(ids.map(id => Number(id)).filter(id => id > 0));
-  return fileList.value.filter(file => targetIdSet.has(Number(file?.id)));
-};
-
-const cancelTrashFailedMsgbox = () => {
-  showTrashFailedMsgbox.value = false;
-  pendingTrashFailedItems.value = [];
-  pendingTrashFailedDedupGroupKey.value = '';
-  pendingDedupRetryPreview.value = null;
-  pendingTrashFailedOtherFailureCount.value = 0;
-  closeTrashMsgbox();
-};
 
 // tagging dialog
 const showTaggingDialog = ref(false);
@@ -10012,10 +9947,8 @@ const getDeleteSuccessMessage = (count: number, permanently: boolean, fileName =
     ? t(permanently ? 'msgbox.permanent_delete.file_success' : 'msgbox.move_to_trash.file_success', { file: fileName })
     : getDeleteFilesSuccessMessage(count, permanently);
 
-const getDeleteFilesErrorMessage = (permanently: boolean) =>
-  permanently
-    ? localeMsg.value.msgbox.permanent_delete.files_error
-    : localeMsg.value.msgbox.move_to_trash.files_error;
+const getDeleteFilesErrorMessage = (permanently: boolean, count = 0) =>
+  getDeleteFailureMessage(t, count, permanently, getShortcutLabel('file.deletePermanently', shortcutPlatform));
 
 const onTrashAllDuplicates = async () => {
   const libraryId = libConfig._libraryId;
@@ -10034,7 +9967,7 @@ const onTrashAllDuplicates = async () => {
       toast.success(getDeleteFilesSuccessMessage(deletedCount, permanently));
     }
     if (failedCount > 0) {
-      toast.error(getDeleteFilesErrorMessage(permanently));
+      toast.error(getDeleteFilesErrorMessage(permanently, failedCount));
     }
     if (deletedCount === 0 && failedCount === 0) {
       toast.warning(localeMsg.value.info_panel.dedup.no_removable_files);
@@ -10105,7 +10038,6 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
   const permanently = deletePermanently.value;
   const isCurrent = () => libraryId === libConfig._libraryId && requestId === currentContentRequestId
     && !pendingScopeSelectionChange && !contentQueryRefreshPending;
-  let retryPlan: typeof fileDeletePlan.value = null;
   try {
     if (!isCurrent()) {
       toast.warning(t('info_panel.selection_load_failed'));
@@ -10128,13 +10060,10 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
     const deleted = new Set<number>(result.deletedFileIds);
     const compareFileCount = deleted.size ? removeDeletedFilesFromImageViewerSession([...deleted]) : 0;
     const applyToCurrentView = isCurrent();
-    let retryRequest = requestId;
     if (deleted.size) {
       try {
         const updatedFiles = files.filter(file => deleted.has(file.id) || (file.companion && deleted.has(file.companion.id)));
-        if (applyToCurrentView && updatedFiles.every(file => !file.companion) && removeDeletedRows(deleted)) {
-          retryRequest = currentContentRequestId;
-        } else if (applyToCurrentView) {
+        if (applyToCurrentView && !(updatedFiles.every(file => !file.companion) && removeDeletedRows(deleted))) {
           const focusedPair = updatedFiles.find(file => file.id === focused?.id);
           const survivor = focusedPair && (deleted.has(focusedPair.id) ? focusedPair.companion?.id : focusedPair.id);
           if (!selectMode.value) {
@@ -10151,7 +10080,6 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
           for (const file of updatedFiles) clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
           fileInfoRevision.value++;
           const refresh = updateContent(true, selectMode.value, showQuickView.value);
-          retryRequest = currentContentRequestId;
           await refresh;
         }
         await refreshFolderSidebarCounts(updatedFiles.map(file => getFolderPath(file.file_path)));
@@ -10173,25 +10101,14 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
         fileCount: fileList.value.length, selectedIndex: selectedItemIndex.value,
       });
     }
-    const failed = new Set<number>(result.trashFailedFileIds ?? []);
-    if (!permanently && failed.size && applyToCurrentView
-      && libraryId === libConfig._libraryId && retryRequest === currentContentRequestId) {
-      const retryFiles = buildDeleteRetryTargets(files, [...failed]);
-      if (retryFiles.length) retryPlan = { libraryId, requestId: retryRequest, files: retryFiles, trashUnavailable: true };
-    }
-    const failedCount = result.failedCount - (retryPlan ? failed.size : 0);
-    if (failedCount > 0) toast.error(t('msgbox.raw_pair_delete.failed', failedCount));
+    const failedCount = Math.max(Number(result.failedCount || 0), result.trashFailedFileIds?.length || 0);
+    if (failedCount > 0) toast.error(getDeleteFilesErrorMessage(permanently, failedCount));
   } catch (error) {
     console.error('Failed to delete files:', error);
     if (String(error).startsWith('original_unavailable:')) toast.warning(t('offline.requires_original'));
     else toast.error(getDeleteFilesErrorMessage(permanently));
   } finally {
     closeTrashMsgbox();
-    if (retryPlan) {
-      deletePermanently.value = true;
-      rawPairDeleteScope.value = 'both';
-      showFileDeleteConfirmation(retryPlan);
-    }
   }
 }
 
@@ -10218,7 +10135,7 @@ const handleTrashMsgboxOk = async () => {
   }
 };
 
-const onTrashDedupFiles = async (retryToken?: string) => {
+const onTrashDedupFiles = async () => {
   if (!dedupDeleteFileIds.value.length) return;
   const permanently = deletePermanently.value;
   const deletedFileIds: number[] = [];
@@ -10233,11 +10150,6 @@ const onTrashDedupFiles = async (retryToken?: string) => {
     }
   };
   let failedDeleteCount = 0;
-  let otherFailureCount = 0;
-  pendingTrashFailedItems.value = [];
-  pendingTrashFailedDedupGroupKey.value = '';
-  pendingDedupRetryPreview.value = null;
-  pendingTrashFailedOtherFailureCount.value = 0;
   const shouldUpdateDedup =
     isDedupPanelOpen.value &&
     !!dedupTrashGroupKey.value;
@@ -10268,56 +10180,28 @@ const onTrashDedupFiles = async (retryToken?: string) => {
         fileIds: ids,
         similarGroupId: isSimilarDedupTrash ? currentDedupGroupId : null,
         permanently,
-        planToken: retryToken ?? dedupDeletePreview.value?.token,
+        planToken: dedupDeletePreview.value?.token,
       });
       if (result !== undefined) {
         for (const path of result?.affectedFolderPaths || []) affectedFolderPaths.add(path);
         const resultDeletedIds = Array.isArray(result?.deletedFileIds)
           ? result.deletedFileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
           : [];
-        const trashFailedIdSet = new Set(
-          Array.isArray(result?.trashFailedFileIds)
-            ? result.trashFailedFileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
-            : [],
-        );
         deletedFileIds.push(...resultDeletedIds);
         const deletedIdSet = new Set(deletedFileIds);
         for (const id of deletedIdSet) {
           const file = filesToRecord.get(id);
           if (file) recordDeletedFile(file);
         }
-        failedDeleteCount = Number(result?.failedCount || 0);
-        if (trashFailedIdSet.size > 0) {
-          const retryItems = isSimilarDedupTrash ? [...filesToRecord.values()] : getFileItemsByIds(ids);
-          const failedItems = retryItems.filter(item => trashFailedIdSet.has(Number(item.id)));
-          if (failedItems.length > 0) {
-            try {
-              const retry = await dedupDelete({
-                fileIds: failedItems.map(item => Number(item.id)),
-                similarGroupId: isSimilarDedupTrash ? currentDedupGroupId : null,
-                preview: true,
-              });
-              if (retry?.preview?.itemCount === failedItems.length) {
-                pendingDedupRetryPreview.value = retry.preview;
-                pendingTrashFailedDedupGroupKey.value = dedupTrashGroupKey.value;
-                pendingTrashFailedItems.value = failedItems;
-                otherFailureCount = Math.max(0, failedDeleteCount - failedItems.length);
-                pendingTrashFailedOtherFailureCount.value = otherFailureCount;
-              }
-            } catch (error) {
-              console.error('Failed to preview dedup deletion retry:', error);
-            }
-          }
-        }
-        if (deletedFileIds.length === 0) {
-          failedDeleteCount = Math.max(1, failedDeleteCount);
-        }
+        failedDeleteCount = Math.max(Number(result?.failedCount || 0), result?.trashFailedFileIds?.length || 0);
       } else {
         throw new Error(`Failed to ${permanently ? 'permanently delete' : 'trash'} dedup files`);
       }
 
-      if (failedDeleteCount > 0 && deletedFileIds.length === 0 && pendingTrashFailedItems.value.length === 0) {
-        throw new Error(`Failed to ${permanently ? 'permanently delete' : 'trash'} dedup files`);
+      if (deletedFileIds.length === 0) {
+        toast.error(getDeleteFilesErrorMessage(permanently, failedDeleteCount));
+        closeTrashMsgbox();
+        return;
       }
 
       const deletedIdSet = new Set(deletedFileIds);
@@ -10358,14 +10242,7 @@ const onTrashDedupFiles = async (retryToken?: string) => {
     }
 
     if (failedDeleteCount > 0) {
-      if (!permanently && pendingTrashFailedItems.value.length > 0) {
-        if (pendingTrashFailedOtherFailureCount.value > 0) {
-          toast.error(getDeleteFilesErrorMessage(permanently));
-        }
-        showTrashFailedMsgbox.value = true;
-      } else {
-        toast.error(getDeleteFilesErrorMessage(permanently));
-      }
+      toast.error(getDeleteFilesErrorMessage(permanently, failedDeleteCount));
     }
 
     closeTrashMsgbox();
@@ -10390,17 +10267,10 @@ const onTrashDedupFiles = async (retryToken?: string) => {
       toast.warning(t('offline.requires_original'));
       return;
     }
-    if (!permanently && pendingTrashFailedItems.value.length > 0) {
-      if (pendingTrashFailedOtherFailureCount.value > 0) {
-        toast.error(getDeleteFilesErrorMessage(permanently));
-      }
-      showTrashMsgbox.value = false;
-      showTrashFailedMsgbox.value = true;
-      return;
-    }
     toast.error(getDeleteFilesErrorMessage(permanently));
+    closeTrashMsgbox();
   }
-}
+};
 
 // remove an file item from the list and update the selected item index
 function removeFromFileList(index: number = 0) {
