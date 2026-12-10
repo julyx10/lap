@@ -250,6 +250,7 @@ async fn main() {
             t_cmds::preview_album_relink,
             t_cmds::cancel_album_relink,
             t_cmds::relink_album,
+            t_cmds::heal_missing_thumbnails,
             t_cmds::check_album_accessibility,
             t_cmds::recount_album,
             t_cmds::get_album_visible_counts,

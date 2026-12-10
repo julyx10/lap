@@ -50,6 +50,7 @@ function fixture(index = 1) {
     syncSelectionVersions() {}, isRealFileItem: file => typeof file?.id === 'number',
     getAppConfig: async () => ({ last_selected_item_index: 7 }), updateSelectedImage() {},
     groupedModeActive: ref(false),
+    showQuickView: ref(false), suppressImageViewerSync: false,
     getCurrentQueryFilePosition: id => positionQuery(id), resolveGroupedFileIndex: id => positionQuery(id),
     waitForGroupedGridLayout: () => layoutWait(), getGroupedRowIndexForFileIndex: index => index,
     isGeometryGridStyle: ref(false),

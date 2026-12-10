@@ -33,6 +33,8 @@ function fixture(album, albumId) {
       return true;
     },
     isDirectoryAccessible: async () => true,
+    // Upstream's folder-focus restore only records display state; out of scope for these assertions.
+    restoreFolderFocus() {},
     getFileList: async (params, id) => {
       calls.fileList.push([params, id]);
     },

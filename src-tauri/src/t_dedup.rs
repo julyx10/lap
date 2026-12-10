@@ -855,8 +855,13 @@ pub struct DedupOverview {
 }
 
 pub fn get_overview(group_raw_pairs: bool) -> Result<DedupOverview, String> {
-    let conn = get_db_conn()?;
-    let tx = conn.unchecked_transaction().map_err(|error| error.to_string())?;
+    let mut conn = get_db_conn()?;
+    // Consistent snapshot over read-only queries. Deferred keeps the whole overview off
+    // the write lock, which the connection-level Immediate default would otherwise take
+    // for the duration of every query below.
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Deferred)
+        .map_err(|error| error.to_string())?;
     let conn = &tx;
     let total_groups = conn.query_row(
         "SELECT COUNT(*) FROM (

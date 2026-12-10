@@ -747,7 +747,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
-         getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
+         getAllTags, getTagName, indexAlbum, healMissingThumbnails, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
          updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
@@ -4603,11 +4603,10 @@ function toggleKeyboardSelection(direction: 'prev' | 'next' | 'up' | 'down') {
         return;
       }
       if (requestId !== currentContentRequestId || !selectMode.value) return;
-      for (let i = start; i <= end; i++) {
-        if (isRealFileItem(fileList.value[i])) {
-          setItemSelected(i, true);
-        }
-      }
+      applySelectionBatch(
+        Array.from({ length: end - start + 1 }, (_, offset) => start + offset),
+        true,
+      );
 
       selectedItemIndex.value = nextIndex;
       lastSelectedIndex.value = nextIndex;
@@ -4627,11 +4626,10 @@ async function handleDateGroupSelect({ startIndex, endIndex, selected }: { start
     await fetchDataRange(start, end);
   }
 
-  for (let i = start; i < end; i++) {
-    if (isRealFileItem(fileList.value[i])) {
-      setItemSelected(i, selected);
-    }
-  }
+  applySelectionBatch(
+    Array.from({ length: end - start }, (_, offset) => start + offset),
+    selected,
+  );
 
   lastSelectedIndex.value = selected ? start : -1;
 }
@@ -6569,6 +6567,8 @@ onMounted( async() => {
         processNextAlbum();
       } else {
         syncIndexStatus();
+        // Nothing else is indexing: heal files that are cataloged but have no thumbnail row.
+        void healMissingThumbnails();
       }
     }
 

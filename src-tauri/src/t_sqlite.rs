@@ -8292,7 +8292,88 @@ pub struct ThumbnailCacheCleanupResult {
     pub bytes_freed: u64,
 }
 
+/// One cataloged file that has no thumbnail row at all. Produced by
+/// `missing_thumbnail_files` and consumed by the heal pass.
+#[derive(Debug, Clone)]
+pub struct MissingThumbFile {
+    pub file_id: i64,
+    pub file_path: String,
+    pub file_type: i64,
+    pub orientation: i32,
+    pub album_id: i64,
+}
+
 impl AThumb {
+
+    /// Cataloged files that never got a thumbnail row.
+    ///
+    /// A thumbnail insert that failed under `SQLITE_BUSY` used to be dropped silently, and
+    /// nothing ever retried those files afterwards: the rescan only re-processes entries whose
+    /// stat changed, and the on-demand path only fires when the grid actually scrolls to the
+    /// tile. The result is a permanent blank gap. This query is the heal pass' input.
+    ///
+    /// Cloud-only files stay out because their content is not readable yet; the existing
+    /// cloud transition will produce their thumbnail once it is.
+    pub fn missing_thumbnail_files(limit: i64) -> Result<Vec<MissingThumbFile>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, f.path || ?2 || a.name, a.file_type, COALESCE(a.e_orientation, 0), f.album_id
+                 FROM afiles a
+                 JOIN afolders f ON f.id = a.folder_id
+                 WHERE a.name IS NOT NULL
+                   AND a.file_type IN (1, 2, 3)
+                   AND COALESCE(a.cloud_only, 0) = 0
+                   AND NOT EXISTS (SELECT 1 FROM athumbs t WHERE t.file_id = a.id)
+                 ORDER BY a.id
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![limit, std::path::MAIN_SEPARATOR.to_string()], |row| {
+                Ok(MissingThumbFile {
+                    file_id: row.get(0)?,
+                    file_path: row.get(1)?,
+                    file_type: row.get(2)?,
+                    orientation: row.get(3)?,
+                    album_id: row.get(4)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Queue bounded background generation for files that are cataloged but have no thumbnail
+    /// row. Returns how many were scheduled; `schedule_background_generation_for_library`
+    /// dedups per (file, size) and the bulk permit pool caps concurrency, so calling this
+    /// repeatedly is cheap and cannot pile up duplicate work.
+    pub fn heal_missing_thumbnails(
+        app_handle: tauri::AppHandle,
+        thumbnail_size: u32,
+        raw_display_options: RawDisplayOptions,
+        limit: i64,
+    ) -> Result<usize, String> {
+        let missing = Self::missing_thumbnail_files(limit)?;
+        for file in &missing {
+            Self::schedule_background_generation_for_library(
+                app_handle.clone(),
+                file.file_id,
+                file.file_path.clone(),
+                file.file_type,
+                file.orientation,
+                thumbnail_size,
+                raw_display_options.clone(),
+                file.album_id,
+                false,
+                None,
+            );
+        }
+        if !missing.is_empty() {
+            println!("[thumb-heal] scheduled {} missing thumbnails", missing.len());
+        }
+        Ok(missing.len())
+    }
+
     const CACHE_EXTENSIONS: [&'static str; 6] = ["jpg", "png", "gif", "webp", "bmp", "avif"];
     // Cache files are written before their database row is updated. Keep recent
     // unreferenced files so maintenance cannot race thumbnail generation.
@@ -13607,5 +13688,74 @@ mod capture_date_tests {
         for table in ["afile_tags", "acollections_files"] {
             assert_eq!(conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE file_id=?1"), [id], |r| r.get::<_, i64>(0)).unwrap(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod missing_thumb_heal_tests {
+    use super::*;
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("lap-thumb-heal-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            clear_conn_pool();
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn seed(conn: &Connection) {
+        conn.execute_batch(
+            "CREATE TABLE albums (id INTEGER PRIMARY KEY, path TEXT);
+             CREATE TABLE afolders (id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT);
+             CREATE TABLE afiles (id INTEGER PRIMARY KEY, folder_id INTEGER, file_type INTEGER,
+                name TEXT, size INTEGER NOT NULL DEFAULT 0, e_orientation INTEGER,
+                cloud_only INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE athumbs (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL UNIQUE,
+                error_code INTEGER NOT NULL DEFAULT 0, thumb_size INTEGER);
+             INSERT INTO albums (id, path) VALUES (1, '/library');
+             INSERT INTO afolders (id, album_id, path) VALUES (1, 1, '/library');
+             -- cataloged but never got a thumbnail row: the historical silent-write loss
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (1, 1, 1, 'a.jpg', 100);
+             INSERT INTO afiles (id, folder_id, file_type, name, size, e_orientation) VALUES (2, 1, 1, 'b.jpg', 200, 6);
+             -- this one already has a row and must not be re-healed
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (3, 1, 1, 'c.jpg', 300);
+             INSERT INTO athumbs (file_id, thumb_size) VALUES (3, 512);
+             -- videos are in scope too
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (4, 1, 2, 'd.mp4', 400);
+             -- cloud stubs have no readable content yet
+             INSERT INTO afiles (id, folder_id, file_type, name, size, cloud_only) VALUES (5, 1, 1, 'e.jpg', 500, 1);",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn missing_thumbnail_files_lists_only_cataloged_files_without_rows() {
+        let fixture = Fixture::new();
+        TEST_DB_PATH.with(|path| {
+            path.replace(Some(fixture.0.join("catalog.db").to_str().unwrap().to_string()))
+        });
+        let conn = open_conn().unwrap();
+        seed(&conn);
+        drop(conn);
+
+        let missing = AThumb::missing_thumbnail_files(10).unwrap();
+        let ids: Vec<i64> = missing.iter().map(|row| row.file_id).collect();
+        assert_eq!(ids, vec![1, 2, 4], "cloud stubs and files with a row must stay out");
+
+        let second = missing.iter().find(|row| row.file_id == 2).unwrap();
+        assert_eq!(second.file_path, format!("/library{}b.jpg", std::path::MAIN_SEPARATOR));
+        assert_eq!(second.orientation, 6, "orientation must survive into the task");
+        assert_eq!(second.album_id, 1);
+
+        // limit must be honoured so a heal pass stays bounded
+        assert_eq!(AThumb::missing_thumbnail_files(2).unwrap().len(), 2);
     }
 }

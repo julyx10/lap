@@ -1648,8 +1648,11 @@ fn encode_xmp_text<'a>(text: &'a str, original: Option<&[u8]>) -> std::borrow::C
 }
 
 fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic: Option<(i64, i32)>) -> Result<(), String> {
-    // Capture the queued revision and catalog values in the same snapshot.
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // Capture the queued revision and catalog values in the same snapshot. The snapshot only
+    // reads and commits before any file work, so Deferred avoids the write lock that the
+    // connection-level Immediate default would otherwise grab on every export.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred)
+        .map_err(|e| e.to_string())?;
     let queued = tx.query_row("SELECT revision, mask FROM axmp_write_queue WHERE file_id=?1", [file_id],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?))).optional().map_err(|e| e.to_string())?;
     if automatic.is_some() && automatic != queued { return Ok(()); }
