@@ -18,7 +18,7 @@
 
       <div v-if="!uiStore.isFullScreen" class="relative z-10 flex shrink-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
         :class="{ 'overflow-hidden': !sidebarVisualVisible }" :inert="!showPanel"
-        :style="{ width: sidebarLayoutVisible ? `calc(${leftPanelLayoutExpanded ? leftPanelWidth : '4rem'} + 0.25rem)` : '0px', transform: sidebarVisualVisible ? 'translateX(0)' : 'translateX(calc(-100% - 0.25rem))' }">
+        :style="{ width: sidebarLayoutVisible ? `calc(${leftPanelLayoutExpanded ? leftPanelWidth : sidebarRailWidth} + ${sidebarInset})` : '0px', transform: sidebarVisualVisible ? 'translateX(0)' : `translateX(calc(-100% - ${sidebarInset}))` }">
       <!-- left pane -->
       <div
         v-if="!uiStore.isFullScreen && sidebarMounted"
@@ -28,20 +28,20 @@
           'relative flex my-1 ml-1 z-10 select-none outline-none',
           !sidebarFullHeight && isMac ? 'mt-12 mb-8': '',
         ]"
-        :style="{ width: leftPanelLayoutExpanded ? leftPanelWidth : '4rem' }"
+        :style="{ width: leftPanelLayoutExpanded ? leftPanelWidth : sidebarRailWidth, marginLeft: sidebarInset }"
         data-tauri-drag-region
         @focus="uiStore.setActivePane('left-sidebar')"
       >
           <div
             class="absolute inset-y-0 left-0 bg-base-200 rounded-box"
             :class="isDraggingSplitter ? '' : 'transition-[width] duration-200 ease-in-out'"
-            :style="{ width: leftPanelVisualExpanded ? leftPanelWidth : '4rem' }"
+            :style="{ width: leftPanelVisualExpanded ? leftPanelWidth : sidebarRailWidth }"
           ></div>
 
           <!-- side bar -->
           <div 
             class="fixed min-w-16 bottom-10 z-10 flex flex-col items-center space-y-1"
-            :style="{ top: showDesktopTitleBar ? '1rem' : '3.5rem' }"
+            :style="{ top: showDesktopTitleBar ? '1rem' : '3.5rem', minWidth: sidebarRailWidth }"
             data-tauri-drag-region
           >
             <div v-for="item in visibleButtons" :key="item.index">
@@ -72,16 +72,17 @@
           </div>
 
           <!-- Clip the moving pane at the icon rail; keep the rail stationary. -->
-          <div class="absolute inset-y-0 left-16 overflow-hidden"
+          <div class="absolute inset-y-0 overflow-hidden"
             :class="{ 'pointer-events-none': !leftPanelVisualExpanded }"
-            :style="{ width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - 4rem)` }"
+            :style="{ left: sidebarRailWidth, width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - ${sidebarRailWidth})` }"
             :inert="!showLeftPane">
           <div class="absolute inset-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
             :class="leftPanelVisualExpanded ? 'translate-x-0' : '-translate-x-full'">
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 left-1 right-0 z-10 h-10 mr-1 flex items-center"
+            class="absolute top-0 right-0 z-10 h-10 mr-1 flex items-center"
+            :style="{ left: sidebarInset }"
             data-tauri-drag-region
           >
             <ContextMenu :menuItems="getLibraryMenuItems">
@@ -413,6 +414,9 @@ const currentLibrary = computed(() =>
 // Manage Libraries dialog state
 const showManageLibraries = ref(false);
 const showDesktopTitleBar = isWin || isLinux;
+// Native macOS window buttons do not scale with the root font size.
+const sidebarRailWidth = isMac ? '64px' : '4rem';
+const sidebarInset = isMac ? '4px' : '0.25rem';
 
 /// Splitter for resizing the left pane
 const isDraggingSplitter = ref(false);
