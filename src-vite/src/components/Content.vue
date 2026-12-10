@@ -10408,8 +10408,19 @@ async function refreshGroupedRowsAfterDelete(fileIds: number[]) {
     return;
   }
 
+  // Rebuild the way a move does: retain the loaded rows and the viewport, so
+  // deleting one photo does not jump the grid to the top, discard already
+  // decoded thumbnails, or drop a multi-selection the user is working through.
+  const deleted = new Set(fileIds.map(Number));
+  const retainedFiles = new Map<number, any>();
+  for (const file of fileList.value) {
+    const fileId = Number(file?.id || 0);
+    if (fileId > 0 && !deleted.has(fileId) && isRealFileItem(file)) retainedFiles.set(fileId, file);
+  }
+
   pendingRestoreScrollTop.value = gridViewRef.value?.getScrollTop() ?? null;
-  await initializeGroupedFileList(currentContentRequestId);
+  captureSelectionForFileListRefresh();
+  await initializeGroupedFileList(currentContentRequestId, retainedFiles);
 }
 
 const changeVideoThumbnailFromPanel = async (file: any) => {
@@ -11249,16 +11260,16 @@ async function resolveFileIndexForDedup(fileId: number, rawPrimaryId?: number): 
       ? resolveFileIndexForDedup(rawPrimaryId) : -1;
   }
 
+  // One request per jump: each range is a fresh deep-offset scan of the whole
+  // result set, and the visible-range loader fills the grid once the scroll
+  // lands. Layout geometry already spans placeholder rows, so the neighbours are
+  // not needed to compute the scroll position.
   if (groupedModeActive.value) {
-    const buffer = 200;
     const rowIndex = getGroupedRowIndexForFileIndex(position);
     if (rowIndex < 0) return -1;
-    await fetchGroupedRowsRange(rowIndex - buffer, rowIndex + buffer);
+    await fetchGroupedRowsRange(rowIndex, rowIndex + 1);
     if (!ensureGroupedFileAtIndex(position)) return -1;
   } else {
-    // One request, not a window: each range is a fresh deep-offset scan of the
-    // whole result set, and the visible-range loader fills the grid as soon as
-    // the scroll lands on the target.
     await fetchDataRange(position, position + 1);
   }
 

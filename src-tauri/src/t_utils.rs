@@ -67,39 +67,15 @@ pub fn trash_path(path: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn finder_script_safe_path(path: &str) -> bool {
-    // trash 3.3.1's Finder backend interpolates the path into AppleScript
-    // without escaping. Do not pass quotes, backslashes or control characters
-    // to it; use NSFileManager for those names instead.
-    !path.chars().any(|c| c == '"' || c == '\\' || c.is_control())
-}
-
-#[cfg(target_os = "macos")]
-fn finder_trash_path(path: &Path) -> Option<PathBuf> {
-    let canonical = path.parent()?.canonicalize().ok()?.join(path.file_name()?);
-    canonical.to_str().is_some_and(finder_script_safe_path).then_some(canonical)
-}
-
-#[cfg(target_os = "macos")]
 pub(crate) fn move_to_trash(path: &str) -> Result<(), trash::Error> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
-    // Finder records the original location for Put Back. NSFileManager is a
-    // safe fallback when Automation is denied or the filename cannot be safely
-    // interpolated into Finder's AppleScript.
-    if let Some(canonical) = finder_trash_path(Path::new(path)) {
-        let mut finder = trash::TrashContext::default();
-        finder.set_delete_method(DeleteMethod::Finder);
-        if finder.delete(canonical).is_ok() && !path_exists(path) {
-            return Ok(());
-        }
-    }
-    if !path_exists(path) {
-        return Ok(());
-    }
-    let mut fallback = trash::TrashContext::default();
-    fallback.set_delete_method(DeleteMethod::NsFileManager);
-    fallback.delete(path)
+    // NSFileManager instead of asking Finder over an osascript: the Finder route
+    // costs ~1s per file and its only advantage is the Trash "Put Back" record,
+    // which is not needed here.
+    let mut context = trash::TrashContext::default();
+    context.set_delete_method(DeleteMethod::NsFileManager);
+    context.delete(path)
 }
 
 #[cfg(all(not(target_os = "macos")))]
