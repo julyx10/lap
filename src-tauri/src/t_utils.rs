@@ -570,17 +570,13 @@ fn is_dotfile(name: &std::ffi::OsStr) -> bool {
     name.to_str().map(|s| s.starts_with('.')).unwrap_or(false)
 }
 
-/// True on Windows when `FILE_ATTRIBUTE_HIDDEN` is set; always false on other platforms.
+/// True on Windows when `FILE_ATTRIBUTE_HIDDEN` is set. Only reachable from the
+/// `cfg(windows)` branches of `is_hidden` / `is_fs_entry_hidden`.
 #[cfg(target_os = "windows")]
 fn has_hidden_attribute(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
     (metadata.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0
-}
-
-#[cfg(not(target_os = "windows"))]
-fn has_hidden_attribute(_metadata: &std::fs::Metadata) -> bool {
-    false
 }
 
 /// True on Windows for a cloud-only placeholder (OneDrive Files On-Demand):
@@ -640,11 +636,19 @@ pub(crate) fn open_local_content(path: &Path) -> std::io::Result<fs::File> {
 }
 
 pub fn is_hidden(entry: &walkdir::DirEntry) -> bool {
-    is_dotfile(entry.file_name())
-        || entry
-            .metadata()
-            .ok()
-            .map_or(false, |m| has_hidden_attribute(&m))
+    if is_dotfile(entry.file_name()) {
+        return true;
+    }
+    // The hidden attribute only exists on Windows. Elsewhere the stat would be a pure
+    // cost per walked entry, always returning false.
+    #[cfg(windows)]
+    {
+        entry.metadata().ok().map_or(false, |m| has_hidden_attribute(&m))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 /// Vendor junk directories that only ever contain derived copies or metadata, never a
@@ -675,11 +679,17 @@ pub fn is_visible_or_root(entry: &walkdir::DirEntry) -> bool {
 /// Hidden-file check for `std::fs::DirEntry` (used by fs::read_dir callers).
 /// Note: `file_name()` returns an owned `OsString` (unlike `walkdir::DirEntry`'s `&OsStr`).
 pub fn is_fs_entry_hidden(entry: &std::fs::DirEntry) -> bool {
-    is_dotfile(&entry.file_name())
-        || entry
-            .metadata()
-            .ok()
-            .map_or(false, |m| has_hidden_attribute(&m))
+    if is_dotfile(&entry.file_name()) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        entry.metadata().ok().map_or(false, |m| has_hidden_attribute(&m))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 /// Same visibility rule as the WalkDir walkers, for `fs::read_dir` callers that decide
