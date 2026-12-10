@@ -1562,15 +1562,19 @@ mod external_app_env_tests {
 /// get query count and sum
 #[tauri::command]
 pub async fn get_query_count_and_sum(params: QueryParams) -> Result<(i64, i64), String> {
-    AFile::get_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting query files count: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_count_and_sum(&params))
+        .await.map_err(|e| format!("get_query_count_and_sum join failed: {e}"))?.map_err(|e| format!("Error while getting query files count: {}", e))
 }
 
 /// get query time line
 #[tauri::command]
 pub async fn get_query_time_line(params: QueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_query_time_line(&params)
-        .map_err(|e| format!("Error while getting query timeline: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_time_line(&params))
+        .await.map_err(|e| format!("get_query_time_line join failed: {e}"))?.map_err(|e| format!("Error while getting query timeline: {}", e))
 }
 
 /// get query file
@@ -1580,15 +1584,19 @@ pub async fn get_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting query files: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_files(&params, offset, limit))
+        .await.map_err(|e| format!("get_query_files join failed: {e}"))?.map_err(|e| format!("Error while getting query files: {}", e))
 }
 
 /// Get file metadata for a bounded set of IDs without traversing a virtualized query.
 #[tauri::command]
 pub async fn get_files_by_ids(file_ids: Vec<i64>) -> Result<Vec<AFile>, String> {
-    AFile::get_files_by_ids(&file_ids)
-        .map_err(|e| format!("Error while getting files by IDs: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_files_by_ids(&file_ids))
+        .await.map_err(|e| format!("get_files_by_ids join failed: {e}"))?.map_err(|e| format!("Error while getting files by IDs: {}", e))
 }
 
 /// Get grouped render rows for a normal query.
@@ -1599,16 +1607,20 @@ pub async fn get_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting grouped query rows: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_grouped_query_rows(&params, offset, limit))
+        .await.map_err(|e| format!("get_grouped_query_rows join failed: {e}"))?.map_err(|e| format!("Error while getting grouped query rows: {}", e))
 }
 
 /// Get all file ids in one group for a normal query.
 /// Used by the group header checkbox so selecting a group is not limited to loaded rows.
 #[tauri::command]
 pub async fn get_group_file_ids(params: QueryParams, group_id: String) -> Result<Vec<i64>, String> {
-    AFile::get_group_file_ids(&params, &group_id)
-        .map_err(|e| format!("Error while getting group file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_group_file_ids(&params, &group_id))
+        .await.map_err(|e| format!("get_group_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting group file ids: {}", e))
 }
 
 /// Get a file's index in the flattened grouped query result.
@@ -1617,16 +1629,20 @@ pub async fn get_grouped_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_grouped_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting grouped file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_grouped_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_grouped_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting grouped file position: {}", e))
 }
 
 /// Get all file ids in the current normal query.
 /// Used by Select All to support large virtualized result sets without loading every file object.
 #[tauri::command]
 pub async fn get_query_file_ids(params: QueryParams) -> Result<Vec<i64>, String> {
-    AFile::get_query_file_ids(&params)
-        .map_err(|e| format!("Error while getting query file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_file_ids(&params))
+        .await.map_err(|e| format!("get_query_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting query file ids: {}", e))
 }
 
 #[tauri::command]
@@ -1642,8 +1658,10 @@ pub async fn get_query_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_query_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting query file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_query_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting query file position: {}", e))
 }
 
 // collection
@@ -1789,14 +1807,18 @@ pub fn get_collection_query_file_ids(
 
 #[tauri::command]
 pub async fn get_smart_query_count_and_sum(params: SmartQueryParams) -> Result<(i64, i64), String> {
-    AFile::get_smart_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting smart query files count: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_count_and_sum(&params))
+        .await.map_err(|e| format!("get_smart_query_count_and_sum join failed: {e}"))?.map_err(|e| format!("Error while getting smart query files count: {}", e))
 }
 
 #[tauri::command]
 pub async fn get_smart_query_time_line(params: SmartQueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_smart_query_time_line(&params)
-        .map_err(|e| format!("Error while getting smart query timeline: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_time_line(&params))
+        .await.map_err(|e| format!("get_smart_query_time_line join failed: {e}"))?.map_err(|e| format!("Error while getting smart query timeline: {}", e))
 }
 
 #[tauri::command]
@@ -1805,8 +1827,10 @@ pub async fn get_smart_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_smart_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart query files: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_files(&params, offset, limit))
+        .await.map_err(|e| format!("get_smart_query_files join failed: {e}"))?.map_err(|e| format!("Error while getting smart query files: {}", e))
 }
 
 /// Get grouped render rows for a smart query.
@@ -1817,8 +1841,10 @@ pub async fn get_smart_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_smart_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_grouped_query_rows(&params, offset, limit))
+        .await.map_err(|e| format!("get_smart_grouped_query_rows join failed: {e}"))?.map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
 }
 
 /// Get all file ids in one group for a smart query.
@@ -1828,16 +1854,20 @@ pub async fn get_smart_group_file_ids(
     params: SmartQueryParams,
     group_id: String,
 ) -> Result<Vec<i64>, String> {
-    AFile::get_smart_group_file_ids(&params, &group_id)
-        .map_err(|e| format!("Error while getting smart group file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_group_file_ids(&params, &group_id))
+        .await.map_err(|e| format!("get_smart_group_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting smart group file ids: {}", e))
 }
 
 /// Get all file ids in the current smart query.
 /// Used by Select All to support large virtualized result sets without loading every file object.
 #[tauri::command]
 pub async fn get_smart_query_file_ids(params: SmartQueryParams) -> Result<Vec<i64>, String> {
-    AFile::get_smart_query_file_ids(&params)
-        .map_err(|e| format!("Error while getting smart query file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_file_ids(&params))
+        .await.map_err(|e| format!("get_smart_query_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting smart query file ids: {}", e))
 }
 
 #[tauri::command]
@@ -1845,8 +1875,10 @@ pub async fn get_smart_query_file_position(
     params: SmartQueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_smart_query_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting smart query file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_smart_query_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting smart query file position: {}", e))
 }
 
 /// get all files from the folder
