@@ -1971,6 +1971,23 @@ export async function indexAlbum(albumId, skipFilePath = null) {
   }
 }
 
+// Heal cataloged files that never got a thumbnail row.
+// A thumbnail insert dropped by SQLITE_BUSY used to be unrecoverable: the rescan only
+// re-processes entries whose stat changed, so the blank gap was permanent. Bounded per
+// call and deduped by (file, size) in the backend, so running it after each scan is cheap.
+export async function healMissingThumbnails(limit = 2000) {
+  try {
+    return await invoke('heal_missing_thumbnails', {
+      thumbnailSize: config.settings.thumbnailSize || 512,
+      rawDisplayOptions: getRawDisplayOptions(),
+      limit,
+    });
+  } catch (error) {
+    console.error('healMissingThumbnails error:', error);
+    return 0;
+  }
+}
+
 // cancel indexing
 export async function cancelIndexing(albumId) {
   try {

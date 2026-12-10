@@ -568,6 +568,33 @@ pub fn get_album(album_id: i64) -> Result<Album, String> {
     Ok(album)
 }
 
+/// Queue a bounded heal pass for cataloged files that never got a thumbnail row.
+///
+/// The frontend supplies the thumbnail settings because they are its config, exactly like
+/// `index_album`; the pass is bounded by `limit` and deduped by the generation scheduler, so
+/// calling it after every scan is cheap.
+#[tauri::command]
+pub async fn heal_missing_thumbnails(
+    app_handle: tauri::AppHandle,
+    thumbnail_size: u32,
+    raw_display_options: RawDisplayOptions,
+    limit: i64,
+) -> Result<usize, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            t_sqlite::AThumb::heal_missing_thumbnails(
+                app_handle,
+                thumbnail_size,
+                raw_display_options,
+                limit,
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("heal_missing_thumbnails join failed: {e}"))?
+}
+
 /// Recheck one album root when the user selects that album or one of its folders.
 #[tauri::command]
 pub async fn check_album_accessibility(album_id: i64) -> Result<bool, String> {
