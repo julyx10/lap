@@ -740,7 +740,15 @@ impl Album {
 
     /// update last scan time
     pub fn update_last_scan_time(album_id: i64, scan_time: i64) -> Result<usize, String> {
-        Self::update_column(album_id, "last_scan_time", &scan_time)
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let changed = tx.execute("UPDATE albums SET last_scan_time=?2 WHERE id=?1", params![album_id, scan_time])
+            .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM folder_scan_state WHERE scanner=?1
+            AND folder_id IN (SELECT id FROM afolders WHERE album_id=?2)",
+            params![FolderScanState::DEFERRED_ALBUM, album_id]).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(changed)
     }
 
     pub fn update_last_scan_results(
@@ -904,20 +912,21 @@ impl Album {
 
     /// Count files visible in the current browse filter for every album.
     /// This is read-only; scan completion persists the matching index totals.
-    pub fn get_visible_counts() -> Result<HashMap<i64, i64>, String> {
+    pub fn get_visible_counts(album_id: Option<i64>) -> Result<HashMap<i64, i64>, String> {
         let conn = open_conn()?;
         let query = format!(
             "SELECT b.album_id, COUNT(DISTINCT a.id)
              FROM afiles a
              JOIN afolders b ON b.id = a.folder_id
-             WHERE {} AND {}{}
+             WHERE {} AND {}{}{}
              GROUP BY b.album_id",
             AFile::search_exclusion_condition("b"),
             AFile::live_photo_companion_exclusion_condition(),
             AFile::album_filter_sql("a"),
+            if album_id.is_some() { " AND b.album_id = ?1" } else { "" },
         );
         let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
+        let rows = stmt.query_map(rusqlite::params_from_iter(album_id), |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<HashMap<_, _>, _>>().map_err(|e| e.to_string())
     }
@@ -956,6 +965,8 @@ pub struct AFolder {
     pub is_excluded_from_search: Option<bool>, // exclude folder and children from search
     pub file_count: Option<i64>,               // file count (populated by get_favorite_folders)
     pub has_subfolders: Option<bool>,          // cached direct-subfolder state
+    #[serde(default)]
+    pub is_unscanned: bool,                    // computed for sidebar records, not a DB column
 }
 
 #[derive(Debug, Clone)]
@@ -1236,6 +1247,7 @@ impl AFolder {
             is_excluded_from_search: Some(false),
             file_count: None,
             has_subfolders: None,
+            is_unscanned: false,
         })
     }
 
@@ -1252,6 +1264,7 @@ impl AFolder {
             is_excluded_from_search: row.get(7)?,
             file_count: None,
             has_subfolders: row.get(8)?,
+            is_unscanned: false,
         })
     }
 
@@ -1316,6 +1329,26 @@ impl AFolder {
         let mut folders = Vec::new();
         for folder in rows {
             folders.push(folder.map_err(|e| e.to_string())?);
+        }
+        Ok(folders)
+    }
+
+    pub fn get_in_album(album_id: i64) -> Result<Vec<Self>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, album_id, name, path, created_at, modified_at, is_favorite,
+                    COALESCE(is_excluded_from_search, 0), has_subfolders
+             FROM afolders WHERE album_id = ?1"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([album_id], Self::from_row).map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    pub fn get_all_with_scan_state() -> Result<Vec<Self>, String> {
+        let mut folders = Self::get_all()?;
+        let unvisited = FolderScanState::unvisited_deferred_folders()?;
+        for folder in &mut folders {
+            folder.is_unscanned = folder.id.is_some_and(|id| unvisited.contains(&id));
         }
         Ok(folders)
     }
@@ -1633,7 +1666,7 @@ impl AFolder {
         Ok(result)
     }
 
-    pub fn get_flags_many(paths: &[String]) -> Result<HashMap<String, (bool, bool)>, String> {
+    pub fn get_flags_many(paths: &[String]) -> Result<HashMap<String, (bool, bool, bool)>, String> {
         let mut flags = HashMap::new();
         if paths.is_empty() {
             return Ok(flags);
@@ -1642,19 +1675,21 @@ impl AFolder {
         for path_chunk in paths.chunks(500) {
             let placeholders = vec!["?"; path_chunk.len()].join(", ");
             let query = format!(
-                "SELECT path, COALESCE(is_favorite, 0), COALESCE(is_excluded_from_search, 0)
+                "SELECT path, COALESCE(is_favorite, 0), COALESCE(is_excluded_from_search, 0),
+                    EXISTS(SELECT 1 FROM folder_scan_state s
+                        WHERE s.folder_id = afolders.id AND s.scanner = '{}')
                 FROM afolders WHERE path IN ({})",
-                placeholders
+                FolderScanState::DIRECTORY_CONTENTS, placeholders
             );
             let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
             let rows = stmt
                 .query_map(rusqlite::params_from_iter(path_chunk.iter()), |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0, row.get::<_, i64>(2)? != 0))
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0, row.get::<_, i64>(2)? != 0, row.get::<_, bool>(3)?))
                 })
                 .map_err(|e| e.to_string())?;
             for row in rows {
-                let (path, favorite, excluded) = row.map_err(|e| e.to_string())?;
-                flags.insert(path, (favorite, excluded));
+                let (path, favorite, excluded, scanned) = row.map_err(|e| e.to_string())?;
+                flags.insert(path, (favorite, excluded, scanned));
             }
         }
         Ok(flags)
@@ -1715,6 +1750,7 @@ impl AFolder {
                     is_excluded_from_search: row.get(7)?,
                     file_count: row.get(8)?,
                     has_subfolders: None,
+                    is_unscanned: false,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -1748,9 +1784,131 @@ fn missing_folder_roots(mut missing_paths: Vec<String>) -> Vec<String> {
     roots
 }
 
+#[derive(Default, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderScanCounts {
+    pub skipped_count: u64,
+    pub skipped_size: u64,
+    pub failed_count: u64,
+    pub failed_size: u64,
+}
+
 pub struct FolderScanState;
 
 impl FolderScanState {
+    pub const DIRECTORY_CONTENTS: &'static str = "directory_contents";
+    // For directory_contents, any row means a scan was attempted. This value is
+    // the persisted format tag, not a rescan trigger; only -1 requests legacy totals.
+    pub const DIRECTORY_CONTENTS_VERSION: i64 = 2;
+    // Migration-only sentinel; newly discovered directories never receive it.
+    pub const LEGACY_DIRECTORY_COUNTS: i64 = -1;
+
+    pub fn save_counts<'a>(counts: impl IntoIterator<Item = (i64, &'a FolderScanCounts)>) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO folder_scan_state
+                    (folder_id, scanner, version, updated_at, skipped_count, skipped_size, failed_count, failed_size)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(folder_id, scanner) DO UPDATE SET
+                    version = excluded.version, updated_at = excluded.updated_at,
+                    skipped_count = excluded.skipped_count, skipped_size = excluded.skipped_size,
+                    failed_count = excluded.failed_count, failed_size = excluded.failed_size
+                 WHERE version != excluded.version OR skipped_count != excluded.skipped_count
+                    OR skipped_size != excluded.skipped_size OR failed_count != excluded.failed_count
+                    OR failed_size != excluded.failed_size"
+            ).map_err(|e| e.to_string())?;
+            for (folder, counts) in counts {
+                stmt.execute(params![folder, Self::DIRECTORY_CONTENTS,
+                    Self::DIRECTORY_CONTENTS_VERSION,
+                    chrono::Utc::now().timestamp_millis(), counts.skipped_count, counts.skipped_size,
+                    counts.failed_count, counts.failed_size]).map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn album_counts(album_id: i64) -> Result<FolderScanCounts, String> {
+        let conn = open_conn()?;
+        // Choose history once while original directories still need backfill.
+        let query = format!(
+            "SELECT COALESCE(MIN(s.version),0)=?3 AND COALESCE(c.last_scan_time,0)>0,
+                    COALESCE(c.skipped_count,0), COALESCE(c.skipped_size,0),
+                    COALESCE(c.failed_count,0), COALESCE(c.failed_size,0),
+                    COALESCE(SUM(s.skipped_count),0), COALESCE(SUM(s.skipped_size),0),
+                    COALESCE(SUM(s.failed_count),0), COALESCE(SUM(s.failed_size),0)
+             FROM afolders b JOIN albums c ON c.id=b.album_id
+             LEFT JOIN folder_scan_state s ON s.folder_id=b.id AND s.scanner=?2
+             WHERE b.album_id=?1 AND {} AND NOT ({})",
+            AFile::search_exclusion_condition("b"), AFile::album_folder_excluded_predicate("b", "c"),
+        );
+        conn.query_row(&query, params![album_id, Self::DIRECTORY_CONTENTS, Self::LEGACY_DIRECTORY_COUNTS], |row| {
+            let start = if row.get::<_, bool>(0)? { 1 } else { 5 };
+            Ok(FolderScanCounts {
+                skipped_count: row.get(start)?, skipped_size: row.get(start + 1)?,
+                failed_count: row.get(start + 2)?, failed_size: row.get(start + 3)?,
+            })
+        }).map_err(|e| e.to_string())
+    }
+
+    pub const DEFERRED_ALBUM: &'static str = "deferred_album";
+
+    pub fn defer_album(album_id: i64, path: &str) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let folder = AFolder::add_to_db_with_conn(&tx, album_id, path)?;
+        tx.execute(
+            "INSERT INTO folder_scan_state (folder_id, scanner, version, updated_at)
+             VALUES (?1, ?2, 1, ?3)",
+            params![folder.id.ok_or("New folder has no id")?, Self::DEFERRED_ALBUM,
+                chrono::Utc::now().timestamp_millis()],
+        ).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    /// A deferred album stays on demand until its first complete album scan.
+    pub fn deferred_albums() -> Result<HashSet<i64>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT a.id FROM albums a
+             JOIN afolders f ON f.album_id = a.id
+             JOIN folder_scan_state s ON s.folder_id = f.id
+             WHERE s.scanner = ?1 AND s.version = 1 AND COALESCE(a.last_scan_time, 0) = 0"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([Self::DEFERRED_ALBUM], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<HashSet<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Only unvisited directories in deferred albums; never materialize other albums' folders.
+    pub fn unvisited_deferred_folders() -> Result<HashSet<i64>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT f.id FROM afolders f
+             WHERE f.album_id IN (
+                 SELECT root.album_id FROM folder_scan_state marker
+                 JOIN afolders root ON root.id=marker.folder_id
+                 JOIN albums a ON a.id=root.album_id
+                 WHERE marker.scanner=?1 AND marker.version=1 AND COALESCE(a.last_scan_time,0)=0
+             ) AND NOT EXISTS (
+                 SELECT 1 FROM folder_scan_state s WHERE s.folder_id=f.id AND s.scanner=?2
+             )"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map(params![Self::DEFERRED_ALBUM, Self::DIRECTORY_CONTENTS], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<HashSet<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// None means never scanned. Failures are retried on filesystem changes or explicit refresh.
+    pub fn directory_scan_failed(folder_id: i64) -> Result<Option<bool>, String> {
+        let conn = open_conn()?;
+        conn.query_row(
+            "SELECT failed_count > 0 FROM folder_scan_state WHERE folder_id=?1 AND scanner=?2",
+            params![folder_id, Self::DIRECTORY_CONTENTS], |row| row.get(0),
+        ).optional().map_err(|e| e.to_string())
+    }
+
     pub const LIVE_PHOTO_PAIRING: &'static str = "live_photo_pairing";
     pub const LIVE_PHOTO_PAIRING_VERSION: i64 = 5;
 
@@ -13368,6 +13526,143 @@ mod capture_date_tests {
         assert_eq!(refreshed.file.comments.as_deref(), Some("Keep this comment"));
         for table in ["afile_tags", "acollections_files"] {
             assert_eq!(conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE file_id=?1"), [id], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod scan_test_support {
+    use super::*;
+
+    pub struct Catalog(pub PathBuf);
+    impl Catalog {
+        pub fn new() -> Self {
+            let fixture = Self(std::env::temp_dir().join(format!("lap-directory-scan-{}", uuid::Uuid::new_v4())));
+            fs::create_dir_all(&fixture.0).unwrap();
+            TEST_DB_PATH.with(|path| path.replace(Some(fixture.0.join("catalog.db").to_str().unwrap().to_owned())));
+            create_db_internal().unwrap();
+            fixture
+        }
+
+        pub fn album(&self, name: &str, scan_immediately: bool) -> (Album, AFolder) {
+            let path = self.0.join(name);
+            fs::create_dir_all(&path).unwrap();
+            let path = path.to_str().unwrap();
+            let album = Album::add_album_to_db(path).unwrap();
+            let id = album.id.unwrap();
+            Album::edit(id, name, "", 7, 0, &[]).unwrap();
+            if !scan_immediately { FolderScanState::defer_album(id, path).unwrap(); }
+            (Album::get_album_by_id(id).unwrap(), AFolder::add_to_db(id, path).unwrap())
+        }
+    }
+    impl Drop for Catalog {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod directory_scan_tests {
+    use super::*;
+    use super::scan_test_support::Catalog;
+
+    #[test]
+    fn migrations_26_27_preserve_legacy_counts_until_backfill_and_ignore_new_folders() {
+        let fixture = Catalog::new();
+        let (album, root) = fixture.album("legacy", true);
+        let id = album.id.unwrap();
+        let child_path = fixture.0.join("legacy/child");
+        fs::create_dir(&child_path).unwrap();
+        let child = AFolder::add_to_db(id, child_path.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("UPDATE albums SET last_scan_time=123,skipped_count=95,skipped_size=950,failed_count=2,failed_size=20 WHERE id=?1", [id]).unwrap();
+        for column in ["skipped_count", "skipped_size", "failed_count", "failed_size"] {
+            conn.execute(&format!("ALTER TABLE folder_scan_state DROP COLUMN {column}"), []).unwrap();
+        }
+        conn.execute_batch("PRAGMA user_version=25;").unwrap();
+        crate::t_migration::check_and_migrate(&conn).unwrap();
+        crate::t_migration::check_and_migrate(&conn).unwrap();
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 27);
+        let history = FolderScanCounts { skipped_count: 95, skipped_size: 950, failed_count: 2, failed_size: 20 };
+        assert_eq!(FolderScanState::album_counts(id).unwrap(), history);
+        assert_eq!(FolderScanState::directory_scan_failed(root.id.unwrap()).unwrap(), Some(false));
+        let current = FolderScanCounts { skipped_count: 1, skipped_size: 10, ..Default::default() };
+        FolderScanState::save_counts([(root.id.unwrap(), &current)]).unwrap();
+        assert_eq!(FolderScanState::album_counts(id).unwrap(), history);
+        FolderScanState::save_counts([(child.id.unwrap(), &FolderScanCounts::default())]).unwrap();
+        assert_eq!(FolderScanState::album_counts(id).unwrap(), current);
+        let added = fixture.0.join("legacy/new");
+        fs::create_dir(&added).unwrap();
+        AFolder::add_to_db(id, added.to_str().unwrap()).unwrap();
+        assert_eq!(FolderScanState::album_counts(id).unwrap(), current);
+        FolderScanState::save_counts([(root.id.unwrap(), &FolderScanCounts::default())]).unwrap();
+        assert_eq!(FolderScanState::album_counts(id).unwrap(), FolderScanCounts::default());
+    }
+
+    #[test]
+    fn deferred_album_tracks_visits_and_full_scan_cleans_only_its_marker() {
+        let fixture = Catalog::new();
+        let (album, root) = fixture.album("deferred", false);
+        let id = album.id.unwrap();
+        let child_path = fixture.0.join("deferred/child");
+        fs::create_dir(&child_path).unwrap();
+        let child = AFolder::add_to_db(id, child_path.to_str().unwrap()).unwrap();
+        let (other, _) = fixture.album("other", false);
+        assert!(FolderScanState::deferred_albums().unwrap().contains(&id));
+        let unvisited = FolderScanState::unvisited_deferred_folders().unwrap();
+        assert!(unvisited.contains(&root.id.unwrap()) && unvisited.contains(&child.id.unwrap()));
+        assert!(AFolder::get_all_with_scan_state().unwrap().iter().find(|f| f.id == root.id).unwrap().is_unscanned);
+        FolderScanState::save_counts([(root.id.unwrap(), &FolderScanCounts::default())]).unwrap();
+        assert!(!AFolder::get_all_with_scan_state().unwrap().iter().find(|f| f.id == root.id).unwrap().is_unscanned);
+        assert!(FolderScanState::unvisited_deferred_folders().unwrap().contains(&child.id.unwrap()));
+        Album::update_last_scan_time(id, 123).unwrap();
+        let deferred = FolderScanState::deferred_albums().unwrap();
+        assert!(!deferred.contains(&id));
+        assert!(deferred.contains(&other.id.unwrap()));
+        let conn = open_conn().unwrap();
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM folder_scan_state s JOIN afolders f ON f.id=s.folder_id WHERE f.album_id=?1 AND s.scanner=?2", params![id, FolderScanState::DEFERRED_ALBUM], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(FolderScanState::directory_scan_failed(root.id.unwrap()).unwrap(), Some(false));
+    }
+
+    #[test]
+    fn visible_counts_bind_the_album_scope_and_keep_global_queries_working() {
+        let fixture = Catalog::new();
+        let (first, first_folder) = fixture.album("first", true);
+        let (second, second_folder) = fixture.album("second", true);
+        let conn = open_conn().unwrap();
+        for (folder_id, name) in [(first_folder.id.unwrap(), "a.jpg"), (first_folder.id.unwrap(), "b.jpg"), (second_folder.id.unwrap(), "c.jpg")] {
+            conn.execute("INSERT INTO afiles(folder_id,name,size,file_type) VALUES(?1,?2,0,1)", params![folder_id, name]).unwrap();
+        }
+        let all = Album::get_visible_counts(None).unwrap();
+        assert_eq!(all.get(&first.id.unwrap()), Some(&2));
+        assert_eq!(all.get(&second.id.unwrap()), Some(&1));
+        let scoped = Album::get_visible_counts(first.id).unwrap();
+        assert_eq!(scoped.len(), 1);
+        assert_eq!(scoped.get(&first.id.unwrap()), Some(&2));
+        assert!(Album::get_visible_counts(Some(i64::MAX)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn failed_counts_are_an_attempted_scan_for_every_previous_state() {
+        let fixture = Catalog::new();
+        let (album, folder) = fixture.album("failures", false);
+        let id = folder.id.unwrap();
+        assert_eq!(FolderScanState::directory_scan_failed(id).unwrap(), None);
+        for version in [-1, 0, 2] {
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO folder_scan_state(folder_id,scanner,version,updated_at) VALUES(?1,?2,?3,0) ON CONFLICT(folder_id,scanner) DO UPDATE SET version=excluded.version", params![id, FolderScanState::DIRECTORY_CONTENTS, version]).unwrap();
+            let counts = FolderScanCounts { failed_count: 1, failed_size: 99, ..Default::default() };
+            FolderScanState::save_counts([(id, &counts)]).unwrap();
+            assert!(!FolderScanState::needs_version(id, FolderScanState::DIRECTORY_CONTENTS, 2).unwrap());
+            assert_eq!(FolderScanState::directory_scan_failed(id).unwrap(), Some(true));
+            assert!(!FolderScanState::unvisited_deferred_folders().unwrap().contains(&id));
+            assert_eq!(FolderScanState::album_counts(album.id.unwrap()).unwrap(), counts);
+            assert_eq!(serde_json::to_value(&counts).unwrap(), serde_json::json!({"skippedCount":0,"skippedSize":0,"failedCount":1,"failedSize":99}));
+            let updated: i64 = conn.query_row("SELECT updated_at FROM folder_scan_state WHERE folder_id=?1 AND scanner=?2", params![id, FolderScanState::DIRECTORY_CONTENTS], |row| row.get(0)).unwrap();
+            FolderScanState::save_counts([(id, &counts)]).unwrap();
+            assert_eq!(conn.query_row("SELECT updated_at FROM folder_scan_state WHERE folder_id=?1 AND scanner=?2", params![id, FolderScanState::DIRECTORY_CONTENTS], |row| row.get::<_,i64>(0)).unwrap(), updated);
         }
     }
 }

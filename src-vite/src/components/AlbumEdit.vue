@@ -43,6 +43,11 @@
                 @click="clickSelectFolder"
               />
             </div>
+            <p v-if="isNewAlbum && selectedFolder" class="mt-1 text-xs text-base-content/50" role="status" aria-live="polite">
+              <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
+              <template v-else-if="previewLoading || previewCount === null">{{ $t('album.edit.files_counting') }}</template>
+              <template v-else>{{ formatCount(previewCount, previewSize) }}</template>
+            </p>
             <p v-if="!isNewAlbum && album?.is_accessible === false" class="mt-1 text-xs text-warning/70">{{ t('album.relink.unavailable_hint') }}</p>
           </div>
         </div>
@@ -77,38 +82,43 @@
 
       </div>
 
-      <div v-if="selectedFolder !== ''" class="ui-section space-y-2">
+      <div v-if="isNewAlbum" class="flex items-center gap-1 px-1">
+        <label class="label justify-start gap-2 text-sm cursor-pointer">
+          <input v-model="scanImmediately" type="checkbox" class="checkbox checkbox-xs" :disabled="busy" />
+          {{ $t('album.edit.scan_immediately') }}
+        </label>
+        <InfoTooltip v-if="activeTab === 'general'" :label="$t('album.edit.scan_immediately')" :text="$t('album.edit.scan_immediately_hint')" />
+      </div>
+
+      <div v-if="!isNewAlbum && selectedFolder" class="ui-section space-y-2">
         <div class="ui-section-header flex flex-wrap items-center justify-between gap-2">
           <span>{{ $t('album.edit.section_scan') }}</span>
           <span class="text-sm font-normal text-base-content/70">
             <template v-if="isScanning">
               {{ scanTotalCount > 0
-                ? $t('album.edit.scanning_files', { current: scanDisplayCount.toLocaleString(), total: scanBarTotal.toLocaleString(), size: formatFileSize(scanTotalSize) })
+                ? formatCount(scanDisplayCount, scanTotalSize, 'items')
                 : $t('album.edit.scanning') }}
             </template>
-            <span v-else-if="isNewAlbum && previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
             <template v-else>
-              {{ scanDisplayCount >= 0 ? formatFileCount(scanDisplayCount, scanDisplaySize) : $t('album.edit.files_counting') }}
-              <span v-if="isNewAlbum && previewLoading" class="loading loading-spinner loading-xs ml-1" :aria-label="$t('album.edit.preview_updating')"></span>
+              {{ indexedStats ? formatCount(scanDisplayCount, indexedStats[1] + skippedFileSize + failedFileSize, 'items')
+                : $t(indexedStats === undefined ? 'album.edit.items_counting' : 'album.edit.stats_unavailable') }}
             </template>
           </span>
         </div>
-        <template v-if="!isNewAlbum">
-          <progress v-if="isScanning && scanTotalCount <= 0" class="progress progress-primary w-full" :aria-label="$t('album.edit.scanning')"></progress>
-          <div v-else-if="scanBarTotal > 0" class="flex h-2 overflow-hidden rounded-full bg-base-content/10" role="img" :aria-label="scanBarDescription">
-            <span v-for="segment in scanSegments" :key="segment.key" :class="segment.color" :style="{ width: `${segment.count / scanBarTotal * 100}%` }" aria-hidden="true"></span>
-          </div>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <span v-for="segment in scanSegments" :key="segment.key" class="flex min-w-0 items-center gap-1.5" :class="segment.key === 'failed' ? 'text-error/70' : 'text-base-content/70'">
-              <span class="size-2 shrink-0 rounded-full" :class="segment.color" aria-hidden="true"></span>
-              <span>{{ $t(segment.label) }} {{ segment.count.toLocaleString() }}</span>
-              <InfoTooltip v-if="(segment.key === 'merged' || segment.key === 'skipped') && activeTab === 'general'" :hover-delay="500" :label="$t(segment.label)" :text="$t(`${segment.label}_hint`)" />
-            </span>
-          </div>
-          <p v-if="!isScanning" class="ui-section-label-desp">
-            {{ $t('album.edit.last_scan_time') }}: {{ lastScanTime }}
-          </p>
-        </template>
+        <progress v-if="isScanning && scanTotalCount <= 0" class="progress progress-primary w-full" :aria-label="$t('album.edit.scanning')"></progress>
+        <div v-else-if="scanBarTotal > 0" class="flex h-2 overflow-hidden rounded-full bg-base-content/10" role="img" :aria-label="scanBarDescription">
+          <span v-for="segment in scanSegments" :key="segment.key" :class="segment.color" :style="{ width: `${segment.count / scanBarTotal * 100}%` }" aria-hidden="true"></span>
+        </div>
+        <div v-if="isScanning || indexedStats" class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+          <span v-for="segment in scanSegments" :key="segment.key" class="flex min-w-0 items-center gap-1.5" :class="segment.key === 'failed' ? 'text-error/70' : 'text-base-content/70'">
+            <span class="size-2 shrink-0 rounded-full" :class="segment.color" aria-hidden="true"></span>
+            <span>{{ $t(segment.label) }} {{ segment.count.toLocaleString() }}</span>
+            <InfoTooltip v-if="segment.key === 'skipped' && activeTab === 'general'" :hover-delay="500" :label="$t(segment.label)" :text="$t(`${segment.label}_hint`)" />
+          </span>
+        </div>
+        <p v-if="!isScanning" class="ui-section-label-desp">
+          {{ hasFullScan ? `${$t('album.edit.last_full_scan')}: ${lastScanTime}` : $t('album.edit.not_fully_scanned') }}
+        </p>
       </div>
     </section>
 
@@ -221,6 +231,8 @@
       </div>
     </section>
 
+    <p v-if="validationError" class="mt-3 px-1 shrink-0 text-xs text-error" role="alert">{{ $t(validationError) }}</p>
+
     <!-- cancel and OK buttons -->
     <div class="mt-4 flex shrink-0 justify-end space-x-4 select-none">
       <button 
@@ -248,8 +260,9 @@
 
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { countFolder, getAlbum, getAllAlbums, listAlbumSubfolders, listenIndexProgress, listenIndexFinished } from '@/common/api';
-import { useToast } from '@/common/toast';
+import { countFolder, getAlbumScanCounts, getQueryCountAndSum, getAlbum, getAllAlbums, listAlbumSubfolders, listenIndexProgress, listenIndexFinished } from '@/common/api';
+import { listen } from '@tauri-apps/api/event';
+import { libConfig } from '@/common/config';
 import { formatFileSize, formatTimestamp, openFolderDialog, getFolderName, isWithinRootPath } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 import { useLibraryStore } from '@/stores/libraryStore';
@@ -277,9 +290,35 @@ const emit = defineEmits(['ok', 'cancel']);
 const uiStore = useUIStore();
 const libStore = useLibraryStore();
 const { t } = useI18n();
-const toast = useToast();
 const isNewAlbum = computed(() => props.albumId <= 0);
 const album = ref<any>(null);
+const scanImmediately = ref(true);
+const hasFullScan = computed(() => Number(album.value?.last_scan_time || 0) > 0);
+const indexedStats = ref<[number, number] | null>();
+let indexedStatsRequest = 0;
+
+async function refreshIndexedStats() {
+  if (isNewAlbum.value || !album.value?.path) return;
+  const request = ++indexedStatsRequest;
+  const libraryId = libConfig._libraryId;
+  const [result, counts] = await Promise.all([getQueryCountAndSum({
+    searchFileName: '', searchFileType: 0, sortType: 0, sortOrder: 0,
+    searchAllSubfolders: album.value.path, searchFolder: '',
+    startDate: 0, endDate: 0, calendarSort: 0,
+    make: '', model: '', lensMake: '', lensModel: '',
+    locationAdmin1: '', locationName: '', isFavorite: false, rating: -1, tagId: 0,
+    browserFilters: {},
+  }), getAlbumScanCounts(props.albumId)]);
+  if (!disposed && request === indexedStatsRequest && libraryId === libConfig._libraryId) {
+    indexedStats.value = result && counts ? result : null;
+    if (counts) {
+      skippedFileCount.value = counts.skippedCount;
+      skippedFileSize.value = counts.skippedSize;
+      failedFileCount.value = counts.failedCount;
+      failedFileSize.value = counts.failedSize;
+    }
+  }
+}
 const lastScanTime = computed(() => formatTimestamp(Number(album.value?.last_scan_time || 0) / 1000, 'date_time'));
 
 const relinkOpen = ref(false);
@@ -291,11 +330,13 @@ function openRelink() {
 function handleRelinked(updated: any) {
   album.value = updated;
   selectedFolder.value = updated.path;
+  void refreshIndexedStats();
   relinkOpen.value = false;
 }
 
 // select folder
 const selectedFolder = ref('');
+const validationError = ref('');
 const activeTab = ref('general');
 const excludedFileTypes = ref<number[]>([]);
 const smallImageFilter = ref(0);
@@ -332,7 +373,6 @@ const previewError = ref(false);
 const previewCache = new Map<string, { result: number[]; time: number }>();
 let countRunning = false;
 let disposed = false;
-let historyLoaded = false;
 
 async function getPreviewCounts(path: string, settings: typeof filters.value) {
   const key = JSON.stringify([path, settings]);
@@ -353,15 +393,6 @@ async function refreshCount() {
   const settings = JSON.parse(JSON.stringify(filters.value));
   countRunning = true;
   try {
-    if (!historyLoaded && !isNewAlbum.value) {
-      const savedCounts = await getPreviewCounts(path, JSON.parse(initialFilters.value));
-      if (disposed || request !== countRequest) return;
-      if (savedCounts) {
-        totalImageSize.value = savedCounts[2];
-        totalVideoSize.value = savedCounts[4];
-        historyLoaded = true;
-      }
-    }
     if (disposed || request !== countRequest) return;
     const result = await getPreviewCounts(path, settings);
     if (disposed) return;
@@ -410,20 +441,16 @@ const inputNameRef = ref<HTMLInputElement | null>(null);
 const inputNameValue = ref('');
 const inputDescriptionValue = ref('');
 
-// total file count of the album (from disk probe)
-const totalImageSize = ref(-1);
-const totalVideoSize = ref(0);
-
 // indexing progress
 const indexedCount = ref(0);
 const skippedCount = ref(0);
 const failedCount = ref(0);
 const scanTotalCount = ref(-1);
 const scanTotalSize = ref(0);
-const skippedFileCount = computed(() => Number(album.value?.skipped_count || 0));
-const skippedFileSize = computed(() => Number(album.value?.skipped_size || 0));
-const failedFileCount = computed(() => Number(album.value?.failed_count || 0));
-const mergedFileCount = computed(() => Number(album.value?.merged_count || 0));
+const skippedFileCount = ref(0);
+const skippedFileSize = ref(0);
+const failedFileCount = ref(0);
+const failedFileSize = ref(0);
 const isScanning = computed(() => {
   if (isNewAlbum.value) return false;
   return getAlbumScanState({
@@ -434,18 +461,12 @@ const isScanning = computed(() => {
   }) === 'scanning';
 });
 
-const indexedFileSize = computed(() => totalImageSize.value + totalVideoSize.value);
-const scanDisplayCount = computed(() => isNewAlbum.value
-  ? (previewCount.value ?? -1)
-  : isScanning.value
-    ? indexedCount.value + skippedCount.value + failedCount.value
-    : Number(album.value?.total || 0) + mergedFileCount.value + skippedFileCount.value + failedFileCount.value);
-const scanDisplaySize = computed(() => isNewAlbum.value
-  ? previewSize.value
-  : indexedFileSize.value + skippedFileSize.value);
+const scanDisplayCount = computed(() => isScanning.value
+  ? indexedCount.value + skippedCount.value + failedCount.value
+  : Number(indexedStats.value?.[0] || 0) + skippedFileCount.value + failedFileCount.value);
 const indexedSummaryCount = computed(() => Math.max(0, isScanning.value
   ? indexedCount.value
-  : Number(album.value?.total || 0)));
+  : Number(indexedStats.value?.[0] || 0)));
 const displaySkippedCount = computed(() => isScanning.value ? skippedCount.value : skippedFileCount.value);
 const displayFailedCount = computed(() => isScanning.value ? failedCount.value : failedFileCount.value);
 
@@ -456,8 +477,6 @@ const scanSegments = computed(() => [
     color: 'bg-primary' },
   { key: 'skipped', label: 'album.edit.skipped_files', count: displaySkippedCount.value,
     color: 'bg-base-content/40' },
-  { key: 'merged', label: 'album.edit.merged_files', count: isScanning.value ? 0 : mergedFileCount.value,
-    color: 'bg-info' },
   { key: 'failed', label: 'album.edit.failed_files', count: displayFailedCount.value,
     color: 'bg-error' },
   { key: 'pending', label: 'album.edit.pending_files', count: isScanning.value
@@ -467,20 +486,25 @@ const scanSegments = computed(() => [
 const scanBarDescription = computed(() => scanSegments.value
   .map(segment => `${t(segment.label)} ${segment.count.toLocaleString()}`).join(', '));
 
-const formatFileCount = (count: number, size: number) => size > 0
-  ? t('album.edit.files_count', { count: count.toLocaleString(), size: formatFileSize(size) })
-  : t('album.edit.files_count_without_size', { count: count.toLocaleString() });
+const formatCount = (count: number, size: number, unit: 'files' | 'items' = 'files') => size > 0
+  ? t(`album.edit.${unit}_count`, { count: count.toLocaleString(), size: formatFileSize(size) })
+  : t(`album.edit.${unit}_count_without_size`, { count: count.toLocaleString() });
 
 let unlistenIndexProgress: (() => void) | undefined;
 let unlistenIndexFinished: (() => void) | undefined;
+let unlistenFolderScanned: (() => void) | undefined;
 
 watch(() => selectedFolder.value, async (newPath) => {
+  validationError.value = '';
+  skippedFileCount.value = 0;
+  skippedFileSize.value = 0;
+  failedFileCount.value = 0;
+  failedFileSize.value = 0;
   const request = ++folderRequest;
   subfolders.value = [];
   foldersError.value = false;
   folderSearch.value = '';
   previewCache.clear();
-  historyLoaded = false;
   if (!newPath) return;
   if (isNewAlbum.value) {
     inputNameValue.value = getFolderName(newPath);
@@ -523,11 +547,16 @@ onMounted(async () => {
     const updated = await getAlbum(props.albumId);
     if (disposed || !updated) return;
     album.value = updated;
+    void refreshIndexedStats();
     previewCache.clear();
-    historyLoaded = false;
     schedulePreview();
   });
   if (disposed) { unlistenIndexFinished?.(); return; }
+
+  unlistenFolderScanned = await listen<{ libraryId: string; albumId: number }>('album-folder-scanned', ({ payload }) => {
+    if (payload.libraryId === libConfig._libraryId && payload.albumId === props.albumId) void refreshIndexedStats();
+  });
+  if (disposed) { unlistenFolderScanned?.(); return; }
 
   if (isNewAlbum.value) {
     selectedFolder.value = props.initialFolderPath;
@@ -541,6 +570,7 @@ onMounted(async () => {
     excludedFolders.value = [...(album.value.excluded_folders || [])];
     initialFilters.value = JSON.stringify(filters.value);
     selectedFolder.value = album.value.path || '';
+    void refreshIndexedStats();
   }
 
   if (selectedFolder.value) {
@@ -560,6 +590,7 @@ onUnmounted(() => {
   
   if (unlistenIndexProgress) unlistenIndexProgress();
   if (unlistenIndexFinished) unlistenIndexFinished();
+  unlistenFolderScanned?.();
 });
 
 const clickSelectFolder = async () => {
@@ -598,13 +629,16 @@ function handleKeyDown(event: KeyboardEvent) {
 
 const clickOk = async () => {
   if (props.busy || fileTypes.value === 0) return;
+  validationError.value = '';
   if (inputNameValue.value.trim().length > 0 && selectedFolder.value.length > 0) {
     // Check if album with this path already exists
     if (isNewAlbum.value) {
+      const path = selectedFolder.value;
       const albums = await getAllAlbums();
+      if (disposed || path !== selectedFolder.value) return;
       const exists = albums?.some((album: any) => album.path === selectedFolder.value);
       if (exists) {
-        toast.warning(t('tooltip.album_exists'));
+        validationError.value = 'tooltip.album_exists';
         return;
       }
       const isNested = albums?.some((album: any) =>
@@ -612,7 +646,7 @@ const clickOk = async () => {
         || isWithinRootPath(album.path, selectedFolder.value)
       );
       if (isNested) {
-        toast.warning(t('tooltip.album_nested'));
+        validationError.value = 'tooltip.album_nested';
         return;
       }
     }
@@ -624,7 +658,8 @@ const clickOk = async () => {
       inputDescriptionValue.value ? inputDescriptionValue.value : '',
       isNewAlbum.value,
       filters.value,
-      filtersChanged.value
+      filtersChanged.value,
+      scanImmediately.value
     );
   }
 };

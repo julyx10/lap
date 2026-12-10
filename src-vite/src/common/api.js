@@ -436,23 +436,32 @@ export async function recountAlbum(albumId) {
   return null;
 }
 
-export async function getAlbumVisibleCounts() {
+export async function getAlbumVisibleCounts(albumId = null) {
   try {
-    return await invoke('get_album_visible_counts');
+    return await invoke('get_album_visible_counts', { albumId });
   } catch (error) {
     console.error('getAlbumVisibleCounts:', error);
   }
   return null;
 }
 
+export async function getAlbumScanCounts(albumId) {
+  try {
+    return await invoke('get_album_scan_counts', { albumId });
+  } catch (error) {
+    console.error('getAlbumScanCounts:', error);
+    return null;
+  }
+}
+
 // add an album to db
-export async function addAlbum(folderPath, name, description, filters) {
+export async function addAlbum(folderPath, name, description, filters, scanImmediately = true) {
   if(!folderPath) {
     return null;
   }
   try {
     const { fileTypes, smallImageFilter, excludedFolders } = filters;
-    const newAlbum = await invoke('add_album', { folderPath, name, description, fileTypes, smallImageFilter, excludedFolders });
+    const newAlbum = await invoke('add_album', { folderPath, name, description, fileTypes, smallImageFilter, excludedFolders, scanImmediately });
     console.log('add_album', newAlbum);
     if(newAlbum) {
       return {
@@ -1074,12 +1083,15 @@ export async function getFolderFiles(folderId, folderPath, fromDbOnly) {
 };
 
 // sync a single folder's mtime and DB records with the filesystem
-export async function syncAlbumFolderMtimes(albumId, folderId, folderPath) {
+export async function syncAlbumFolderMtimes(albumId, folderId, folderPath, onFirstBatch, firstBatchSize) {
   try {
     const result = await invoke('sync_album_folder_mtimes', {
+      libraryId: libConfig._libraryId,
       albumId,
       folderId,
       folderPath,
+      firstBatchSize,
+      onFirstBatch: new Channel(typeof onFirstBatch === 'function' ? onFirstBatch : () => {}),
       groupRawJpegPairs: Boolean(config.settings.groupRawJpegPairs),
     });
     if (result) {

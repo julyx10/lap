@@ -395,19 +395,39 @@ async function registerAlbumListener(register: () => Promise<() => void>) {
   else albumListeners.push(unlisten);
 }
 
-let albumCountRequest = 0;
+let albumCountQueue: Promise<void> = Promise.resolve();
+const pendingAlbumCounts = new Set<number>();
+let albumCountTimer: ReturnType<typeof setTimeout> | undefined;
 
-async function refreshAlbumVisibleCounts() {
+function queueAlbumVisibleCount(albumId: number) {
   if (props.selectionSource === 'local') return;
-  const request = ++albumCountRequest;
+  pendingAlbumCounts.add(albumId);
+  if (albumCountTimer) return;
+  albumCountTimer = setTimeout(() => {
+    albumCountTimer = undefined;
+    const ids = [...pendingAlbumCounts];
+    pendingAlbumCounts.clear();
+    void refreshAlbumVisibleCounts(ids);
+  }, 300);
+}
+
+async function refreshAlbumVisibleCounts(albumIds?: number[]) {
+  if (props.selectionSource === 'local') return;
   const libraryId = libConfig._libraryId;
-  const counts = await getAlbumVisibleCounts();
-  if (
-    request !== albumCountRequest
-    || libraryId !== libConfig._libraryId
-    || !counts
-  ) return;
-  libConfig.album.counts = counts;
+  // Full and scoped refreshes share one queue so older results cannot overwrite newer counts.
+  albumCountQueue = albumCountQueue.then(async () => {
+    if (disposed || libraryId !== libConfig._libraryId) return;
+    const counts = await Promise.all((albumIds ?? [null]).map(id => getAlbumVisibleCounts(id)));
+    if (disposed || libraryId !== libConfig._libraryId) return;
+    if (!albumIds) {
+      if (counts[0]) libConfig.album.counts = counts[0];
+    } else {
+      const next = { ...libConfig.album.counts };
+      counts.forEach((count, index) => { if (count) next[albumIds[index]] = count[albumIds[index]] ?? 0; });
+      libConfig.album.counts = next;
+    }
+  }).catch(error => console.error('Failed to refresh album counts:', error));
+  await albumCountQueue;
 }
 useLibraryChangeRefresh(refreshAlbumVisibleCounts);
 
@@ -535,7 +555,12 @@ async function handleAlbumFolderDrop(event: DragEvent) {
     albumDropBusy.value = false;
   }
 }
-watch(() => libConfig._libraryId, finishAlbumDrag);
+watch(() => libConfig._libraryId, () => {
+  finishAlbumDrag();
+  clearTimeout(albumCountTimer);
+  albumCountTimer = undefined;
+  pendingAlbumCounts.clear();
+});
 
 const isMainSourceActive = computed(() => libConfig.activePane !== 'collection');
 const albumListRootRef = ref<HTMLElement | null>(null);
@@ -1006,6 +1031,22 @@ onMounted( async () => {
     }
   }));
 
+  await registerAlbumListener(() => listen<{ libraryId: string; albumId: number; path: string; changed: boolean }>('album-folder-scanned', ({ payload }) => {
+    if (payload.libraryId !== libConfig._libraryId) return;
+    if (payload.changed) queueAlbumVisibleCount(payload.albumId);
+    for (const folder of folderSearchFolders.value) {
+      if (folder.album_id === payload.albumId && folder.path === payload.path) folder.is_unscanned = false;
+    }
+    const album = getAlbumById(payload.albumId);
+    const update = (folders: Folder[] = []) => {
+      for (const folder of folders) {
+        if (folder.path === payload.path) folder.is_unscanned = false;
+        if (folder.children) update(folder.children);
+      }
+    };
+    if (album) update(album.children);
+  }));
+
   // Keep the sidebar folder selection in sync with content navigation.
   await registerAlbumListener(() => listen('expand-album-folder', async (event: any) => {
     if (props.selectionSource === 'local') return;
@@ -1155,6 +1196,7 @@ watch(isFolderFiltering, (filtering) => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearTimeout(albumCountTimer);
   if (folderSearchDebounceTimer) clearTimeout(folderSearchDebounceTimer);
   if (isMainPane.value) resetExternalDrag();
   document.removeEventListener('pointerdown', handleReorderOutsidePointerDown, true);
@@ -1203,9 +1245,9 @@ const handleRootRenamed = (payload: { albumId: number; newPath: string }) => {
 };
 
 async function createAndIndexAlbum(path: string, name: string, description: string,
-  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }) {
+  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, scanImmediately = true) {
   const libraryId = libConfig._libraryId;
-  const album = await addAlbum(path, name, description, filters);
+  const album = await addAlbum(path, name, description, filters, scanImmediately);
   if (!album) throw new Error('Could not create album');
   if (libraryId !== libConfig._libraryId) return album;
   config.leftPanel.show = true;
@@ -1213,19 +1255,19 @@ async function createAndIndexAlbum(path: string, name: string, description: stri
   await clickAlbum(album);
   await tauriEmit('albums-refreshed');
   await tauriEmit('library-total-refreshed');
-  if (libraryId === libConfig._libraryId) await clickIndexAlbum(album.id);
+  if (scanImmediately && libraryId === libConfig._libraryId) await clickIndexAlbum(album.id);
   return album;
 }
 
 /// edit album information or add new album
 const clickEditAlbum = async (folderPathParam: string, newName: string, newDescription: string, isNew: boolean,
-  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, filtersChanged: boolean) => {
+  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, filtersChanged: boolean, scanImmediately = true) => {
   if (albumEditBusy.value) return;
   albumEditBusy.value = true;
   let interruptedScan: { id: number; libraryId: string; position: number; status: number; paused: boolean } | null = null;
   try {
     if (isNew) {
-      await createAndIndexAlbum(folderPathParam, newName, newDescription, filters);
+      await createAndIndexAlbum(folderPathParam, newName, newDescription, filters, scanImmediately);
       showAlbumEdit.value = false;
     } else {
       const current = editingAlbum.value;

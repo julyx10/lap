@@ -46,6 +46,7 @@
     "database_corrupted_hint": "请尝试切换到其他库。"
   },
   "album": {
+    "folder_unscanned": "尚未扫描，打开文件夹后扫描。",
     "relink": {
       "title": "重新关联相册",
       "action": "重新关联",
@@ -91,6 +92,8 @@
       "description": "请重新连接存储设备，或检查文件夹位置。"
     },
     "edit": {
+      "scan_immediately": "添加后立即扫描",
+      "scan_immediately_hint": "勾选后，添加相册时立即扫描所有文件；取消勾选后，打开文件夹时扫描当前目录，也可稍后扫描整个相册。",
       "title_add": "新建相册",
       "title": "编辑相册",
       "folder": "文件夹",
@@ -101,18 +104,20 @@
       "images": "图片",
       "videos": "视频",
       "section_general": "通用",
+      "last_full_scan": "上次完整扫描",
+      "not_fully_scanned": "尚未完整扫描",
+      "stats_unavailable": "无法获取统计",
       "section_scan": "扫描状态",
-      "scanned_files": "已扫描",
       "indexed_files": "已索引",
       "skipped_files": "已跳过",
       "skipped_files_hint": "不支持的文件，例如文本文件、PDF 文档和压缩包等。",
-      "merged_files": "配对文件",
-      "merged_files_hint": "RAW 配对与 Live Photo 的伴随文件，与主照片合并显示。",
       "failed_files": "失败",
       "pending_files": "待处理",
       "files_to_scan": "待扫描",
       "scanning": "正在扫描",
-      "scanning_files": "{current}/{total} 个文件 ({size})",
+      "items_count": "{count} 项 ({size})",
+      "items_count_without_size": "{count} 项",
+      "items_counting": "正在统计项目...",
       "files_count": "{count} 个文件 ({size})",
       "files_count_without_size": "{count} 个文件",
       "section_scan_preview": "扫描预览",

@@ -541,10 +541,10 @@ pub fn get_all_albums(refresh_accessibility: bool) -> Result<Vec<Album>, String>
 #[tauri::command]
 pub fn get_all_album_folders(include_excluded: Option<bool>) -> Result<Vec<AFolder>, String> {
     if include_excluded == Some(true) {
-        return AFolder::get_all();
+        return AFolder::get_all_with_scan_state();
     }
     let albums = Album::get_all_albums()?;
-    Ok(AFolder::get_all()?.into_iter().filter(|folder| albums.iter()
+    Ok(AFolder::get_all_with_scan_state()?.into_iter().filter(|folder| albums.iter()
         .find(|album| album.id == Some(folder.album_id))
         .is_some_and(|album| !album.excludes_path(std::path::Path::new(&folder.path)))).collect())
 }
@@ -629,15 +629,25 @@ pub fn recount_album(album_id: i64) -> Result<Album, String> {
 }
 
 #[tauri::command]
-pub fn get_album_visible_counts() -> Result<HashMap<i64, i64>, String> {
-    Album::get_visible_counts()
-        .map_err(|e| format!("Error while getting album visible counts: {}", e))
+pub async fn get_album_visible_counts(album_id: Option<i64>) -> Result<HashMap<i64, i64>, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || Album::get_visible_counts(album_id))
+    }).await.map_err(|e| format!("Album count task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_album_scan_counts(album_id: i64) -> Result<t_sqlite::FolderScanCounts, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || t_sqlite::FolderScanState::album_counts(album_id))
+    }).await.map_err(|e| format!("Album scan count task failed: {e}"))?
 }
 
 /// add an album
 #[tauri::command]
 pub fn add_album(app_handle: tauri::AppHandle, folder_path: &str, name: String, description: String,
-    file_types: i64, small_image_filter: i64, excluded_folders: Vec<String>) -> Result<Album, String> {
+    file_types: i64, small_image_filter: i64, excluded_folders: Vec<String>, scan_immediately: Option<bool>) -> Result<Album, String> {
     t_utils::authorize_directory_scope(&app_handle, folder_path).map_err(|e| {
         format!(
             "Error while authorizing album folder '{}': {}",
@@ -647,7 +657,14 @@ pub fn add_album(app_handle: tauri::AppHandle, folder_path: &str, name: String, 
 
     let album = Album::add_album_to_db(folder_path)?;
     let id = album.id.ok_or("New album has no id")?;
-    if let Err(error) = Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders) {
+    let save = Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders)
+        .and_then(|_| {
+            if !scan_immediately.unwrap_or(true) {
+                t_sqlite::FolderScanState::defer_album(id, folder_path)?;
+            }
+            Ok(())
+        });
+    if let Err(error) = save {
         let _ = Album::delete_from_db(id);
         return Err(error);
     }
@@ -1890,19 +1907,27 @@ pub fn get_folder_files(
 #[tauri::command]
 pub async fn sync_album_folder_mtimes(
     app_handle: tauri::AppHandle,
+    library_id: String,
     album_id: i64,
     folder_id: i64,
     folder_path: String,
     group_raw_jpeg_pairs: bool,
+    first_batch_size: Option<u32>,
+    on_first_batch: tauri::ipc::Channel<()>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let notify = || {
+            let _ = on_first_batch.send(());
+        };
         crate::t_utils::sync_single_folder(
             &sync_app_handle,
+            &library_id,
             album_id,
             Some(folder_id),
             &folder_path,
             group_raw_jpeg_pairs,
+            Some((first_batch_size.unwrap_or(32).clamp(1, 256), &notify)),
         )
     })
     .await
@@ -1937,11 +1962,9 @@ pub async fn refresh_album_folders(
 ) -> Result<t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let sync = tauri::async_runtime::spawn_blocking(move || {
-        with_current_library(&library_id, || {
-            t_utils::sync_single_folder(
-                &sync_app_handle, album_id, None, &folder_path, group_raw_jpeg_pairs,
-            )
-        })
+        t_utils::sync_single_folder(
+            &sync_app_handle, &library_id, album_id, None, &folder_path, group_raw_jpeg_pairs, None,
+        )
     })
     .await
     .map_err(|error| format!("Folder refresh task failed: {error}"))??;

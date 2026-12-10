@@ -207,7 +207,7 @@
                 :timeline-data="timelineData"
                 :sort-type="currentQueryParams.sortType"
                 :selectMode="selectMode"
-                :content-ready="contentReady"
+                :content-ready="contentReady && (totalFileCount > 0 || pendingFolderSyncRequest === null)"
                 :empty-message="emptyFilesMessage"
                 :empty-hint="emptyFilesHint"
                 :layout-version="layoutVersion"
@@ -527,6 +527,7 @@
       :total-file-count="totalFileCount"
       :total-file-size="totalFileSize"
       :scan-text="statusBarScanText"
+      :folder-scan="activeFolderScan"
       :show-update-icon="statusBarShowUpdateIcon"
       :is-update-animating="statusBarIsUpdateAnimating"
       :update-icon="statusBarUpdateIcon"
@@ -751,7 +752,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
-         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
+         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
 import { sameTagFilter } from '@/common/tagFilter';
 import { subtreeIds } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
@@ -1335,7 +1336,6 @@ function handleMoreActionMenu(item: any, event: MouseEvent) {
 }
 
 const groupedModeActive = ref(false);
-const selectedFolderHasChildren = ref(true);
 const gridRows = computed(() => groupedModeActive.value && !isFilmstripView.value ? groupedRows.value : fileList.value);
 const groupFileIdsCache = new Map<string, number[]>();
 const groupedTimelineGroups = ref<any[]>([]);
@@ -2868,7 +2868,12 @@ const scrollbarSelectedIndex = computed(() => (
 
 const toast = useToast();
 const shortcutPlatform: ShortcutPlatform = isMac ? 'mac' : (isLinux ? 'linux' : 'windows');
-const pendingFolderSyncs = new Map<number, Promise<any>>();
+const pendingFolderSyncs = new Map<string, { result: Promise<any>; firstBatch: Promise<boolean> }>();
+type FolderScanProgress = { libraryId: string; albumId: number; path: string; current: number; total: number; running: boolean };
+const folderScans = ref(new Map<string, FolderScanProgress>());
+const activeFolderScan = computed(() => folderScans.value.values().next().value ?? null);
+let unlistenFolderScanProgress: (() => void) | undefined;
+const pendingFolderSyncRequest = ref<number | null>(null);
 let lastSyncedAlbumFolder = '';
 const shortcut = (actionId: ShortcutActionId) => getShortcutLabel(actionId, shortcutPlatform);
 const ratingActions: Array<{ actionId: ShortcutActionId; rating: number }> = [
@@ -3908,10 +3913,22 @@ async function refreshFolderSidebarCount(path: string) {
   }
 }
 
-async function refreshFolderSidebarCounts(changedPaths: string[]) {
+async function refreshFolderSidebarCounts(changedPaths: string[], rootPath = '') {
   const libraryId = libConfig._libraryId;
   const paths = new Map(changedPaths.filter(Boolean).map(path => [normalizePathForCompare(path), path]));
   if (config.settings.showSubfolderFiles) {
+    if (rootPath && changedPaths.some(path => isWithinRootPath(path, rootPath))) {
+      paths.set(normalizePathForCompare(rootPath), rootPath);
+    }
+    for (const path of changedPaths) {
+      let parent = getFolderPath(path);
+      while (rootPath && parent && isWithinRootPath(parent, rootPath)) {
+        paths.set(normalizePathForCompare(parent), parent);
+        const next = getFolderPath(parent);
+        if (next === parent) break;
+        parent = next;
+      }
+    }
     for (const parent of getCountedFolderPaths()) {
       if (changedPaths.some(path => path && isWithinRootPath(path, parent))) {
         paths.set(normalizePathForCompare(parent), parent);
@@ -6040,6 +6057,12 @@ onMounted( async() => {
   window.addEventListener('keydown', handlePreviewSpaceKeyDown, true);
   window.addEventListener(PREVIEW_WINDOW_FOCUS_RESTORED, restoreOpenPreviewFocus);
   window.addEventListener('keyup', handleLocalKeyUp);
+  unlistenFolderScanProgress = await listen<FolderScanProgress>('folder-scan-progress', ({ payload }) => {
+    if (payload.libraryId !== libConfig._libraryId) return;
+    const key = `${payload.albumId}:${payload.path}`;
+    if (payload.running) folderScans.value.set(key, payload);
+    else folderScans.value.delete(key);
+  });
   unlistenAlbumAccessChanged = await listen('album-accessibility-changed', (event: any) => {
     if (event.payload?.libraryId !== libConfig._libraryId || event.payload?.selectionChanged) return;
     if (config.main.sidebarIndex === SIDEBAR.ALBUM && Number(libConfig.album.id) > 0
@@ -6548,7 +6571,7 @@ onMounted( async() => {
     // A companion edit changes the grouped RAW display even though its own
     // modified_at timestamp and logical selection ID remain unchanged.
     for (const file of fileList.value) {
-      if (file.media_subtype === 'raw_jpeg_pair' && readyIds.has(Number(file.live_photo_video_id))) {
+      if (file?.media_subtype === 'raw_jpeg_pair' && readyIds.has(Number(file.live_photo_video_id))) {
         readyIds.add(Number(file.id));
       }
     }
@@ -6562,7 +6585,9 @@ onMounted( async() => {
       const missingFiles = fileList.value.filter(
         (file: any) => file && !file.isPlaceholder && (!file.thumbnail || file.rawThumbnailStale) && readyIds.has(Number(file.id || 0))
       );
-      if (missingFiles.length > 0) getFileListThumb(missingFiles);
+      // A ready event may overtake an in-flight cache miss. Read independently
+      // so deduplication cannot reuse that miss after generation has completed.
+      if (missingFiles.length > 0) getFileListThumb(missingFiles, { bustCache: true });
       return;
     }
 
@@ -6826,6 +6851,7 @@ onBeforeUnmount(() => {
     clearTimeout(layoutRefreshTimer);
     layoutRefreshTimer = null;
   }
+  unlistenFolderScanProgress?.();
   unlistenAlbumAccessChanged?.();
   window.removeEventListener('keydown', handleLocalKeyDown);
   window.removeEventListener('keydown', handlePreviewSpaceKeyDown, true);
@@ -6944,6 +6970,7 @@ watch(
 );
 
 watch(() => libConfig._libraryId, () => {
+  folderScans.value.clear();
   uiStore.clearCountUpdateRequest();
 });
 
@@ -8707,6 +8734,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
   // Increment request ID to cancel any previous thumbnail generation and reset queue
   invalidateThumbnailRequests();
   const requestId = ++currentContentRequestId;
+  pendingFolderSyncRequest.value = null;
   // Leaving the folder view re-arms its sync, so coming back picks up changes that
   // leave the folder mtime untouched (e.g. OneDrive "Free up space").
   if (newIndex !== SIDEBAR.ALBUM || !libConfig.album.id || libConfig.album.selected) {
@@ -8880,57 +8908,68 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
               if (requestId === currentContentRequestId) isCurrentFolderExcluded.value = !!excluded;
             });
             contentTitle.value = formatFolderBreadcrumb(folderPath, album.path);
-            const folderNode = await fetchFolder(folderPath, false, config.settings.folderSort);
-            if (requestId !== currentContentRequestId) return;
-            selectedFolderHasChildren.value = Boolean(folderNode?.children?.length);
             const folderQueryParams = () => config.settings.showSubfolderFiles
               ? { searchAllSubfolders: folderPath }
               : { searchFolder: folderPath };
-            const syncKey = `${album.id}:${folderId}:${folderPath}`;
-            if (folderId > 0 && folderPath && lastSyncedAlbumFolder !== syncKey) {
+            const initialList = getFileList(folderQueryParams(), requestId);
+            const syncLibraryId = libConfig._libraryId;
+            const syncKey = `${syncLibraryId}:${album.id}:${folderId}:${folderPath}`;
+            if (folderId > 0 && folderPath && (lastSyncedAlbumFolder !== syncKey || pendingFolderSyncs.has(syncKey))) {
+              pendingFolderSyncRequest.value = requestId;
               lastSyncedAlbumFolder = syncKey;
-              // Debounce: if a sync is already in-flight for this folder, reuse it.
-              const existing = pendingFolderSyncs.get(folderId);
-              const syncPromise = existing ?? syncAlbumFolderMtimes(album.id, folderId, folderPath);
-              if (!existing) pendingFolderSyncs.set(folderId, syncPromise);
-              syncPromise.then(syncResult => {
-                if (pendingFolderSyncs.get(folderId) === syncPromise) {
-                  pendingFolderSyncs.delete(folderId);
+              let sync = pendingFolderSyncs.get(syncKey);
+              if (!sync) {
+                let signalFirstBatch!: (ready: boolean) => void;
+                const firstBatch = new Promise<boolean>(resolve => { signalFirstBatch = resolve; });
+                const result = syncAlbumFolderMtimes(album.id, folderId, folderPath,
+                  () => signalFirstBatch(true), Math.max(1, visibleItemCount.value + columnCount.value))
+                  .finally(() => signalFirstBatch(false));
+                sync = { result, firstBatch };
+                pendingFolderSyncs.set(syncKey, sync);
+              }
+              const activeSync = sync;
+              let folderRequestId = requestId;
+              const isCurrentFolder = () => folderRequestId === currentContentRequestId
+                && syncLibraryId === libConfig._libraryId
+                && config.main.sidebarIndex === SIDEBAR.ALBUM
+                && libConfig.activePane !== 'collection' && !libConfig.album.selected
+                && Number(libConfig.album.id) === Number(album.id)
+                && Number(libConfig.album.folderId) === folderId
+                && libConfig.album.folderPath === folderPath;
+              const refreshFolderList = async () => {
+                if (!isCurrentFolder()) return;
+                const visibleRange = { ...lastVisibleRange };
+                captureSelectionForFileListRefresh();
+                if (!selectMode.value && isRealFileItem(fileList.value[selectedItemIndex.value])) {
+                  rememberFocusedFileForPresentationRefresh();
                 }
-                if (
-                  requestId !== currentContentRequestId ||
-                  config.main.sidebarIndex !== SIDEBAR.ALBUM ||
-                  libConfig.album.folderId !== folderId ||
-                  libConfig.album.folderPath !== folderPath
-                ) return;
-                if (syncResult?.current_folder_synced) {
-                  void refreshFolderSidebarCounts([folderPath]);
-                  console.log(
-                    `folder sync: ${syncResult.new_file_count} new, ${syncResult.updated_file_count} updated, ${syncResult.deleted_file_count} deleted, ${syncResult.rename_count || 0} renamed`
-                  );
-                  const visibleRange = { ...lastVisibleRange };
-                  const refreshRequestId = ++currentContentRequestId;
-                  if (pendingInitialSelectedIndex < 0) {
-                    pendingInitialSelectedIndex = selectedItemIndex.value;
-                    hasRestoredInitialSelection = false;
-                  }
-                  getFileList(folderQueryParams(), refreshRequestId).then(() => {
-                    if (
-                      refreshRequestId !== currentContentRequestId ||
-                      visibleRange.start < 0 ||
-                      visibleRange.end <= visibleRange.start
-                    ) return;
-                    fetchDataRange(visibleRange.start, visibleRange.end + 1);
-                  });
+                pendingRestoreScrollTop.value = gridViewRef.value?.getScrollTop() ?? null;
+                folderRequestId = ++currentContentRequestId;
+                await getFileList(folderQueryParams(), folderRequestId);
+                if (isCurrentFolder()) {
+                  const start = Math.max(0, visibleRange.start);
+                  const end = visibleRange.end >= start ? visibleRange.end + 1 : start + visibleItemCount.value + columnCount.value;
+                  await fetchDataRange(start, end);
                 }
+              };
+              // One early refresh, then the final result. Serialize them with the initial query.
+              const firstBatchRefresh = Promise.all([initialList, activeSync.firstBatch])
+                .then(([, ready]) => { if (ready) return refreshFolderList(); })
+                .catch(error => console.error('folder first batch refresh failed:', error));
+              activeSync.result.then(async syncResult => {
+                if (pendingFolderSyncs.get(syncKey) === activeSync) pendingFolderSyncs.delete(syncKey);
+                if (syncResult?.current_folder_synced && syncLibraryId === libConfig._libraryId) {
+                  void refreshFolderSidebarCounts([folderPath], album.path);
+                }
+                await firstBatchRefresh;
+                if (syncResult?.current_folder_synced) await refreshFolderList();
               }).catch(error => {
-                if (pendingFolderSyncs.get(folderId) === syncPromise) {
-                  pendingFolderSyncs.delete(folderId);
-                }
+                if (pendingFolderSyncs.get(syncKey) === activeSync) pendingFolderSyncs.delete(syncKey);
                 console.error('folder sync failed:', error);
+              }).finally(() => {
+                if (pendingFolderSyncRequest.value === requestId) pendingFolderSyncRequest.value = null;
               });
             }
-            getFileList(folderQueryParams(), requestId);
           }
         } else {
           contentTitle.value = "";

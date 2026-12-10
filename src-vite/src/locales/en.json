@@ -48,6 +48,7 @@
     "database_corrupted_hint": "Please try switching to another library."
   },
   "album": {
+    "folder_unscanned": "Not scanned yet. Open this folder to scan it.",
     "relink": {
       "title": "Relink Album",
       "action": "Relink",
@@ -93,6 +94,8 @@
       "description": "Reconnect the storage device or check the folder location."
     },
     "edit": {
+      "scan_immediately": "Scan immediately after adding",
+      "scan_immediately_hint": "When checked, all files are scanned immediately after adding the album. Otherwise, opening a folder scans only that folder. You can also scan the entire album later.",
       "title_add": "New album",
       "title": "Edit album",
       "folder": "Folder",
@@ -103,18 +106,20 @@
       "images": "Images",
       "videos": "Videos",
       "section_general": "General",
+      "last_full_scan": "Last full scan",
+      "not_fully_scanned": "Not fully scanned yet",
+      "stats_unavailable": "Statistics unavailable",
       "section_scan": "Scan Status",
-      "scanned_files": "Scanned",
       "indexed_files": "Indexed",
       "skipped_files": "Skipped",
       "skipped_files_hint": "Unsupported files, such as text files, PDF documents, and archives.",
-      "merged_files": "Paired files",
-      "merged_files_hint": "Companion files for RAW pairs and Live Photos, shown with the main photo.",
       "failed_files": "Failed",
       "pending_files": "Pending",
       "files_to_scan": "To scan",
       "scanning": "Scanning",
-      "scanning_files": "{current}/{total} files ({size})",
+      "items_count": "{count} items ({size})",
+      "items_count_without_size": "{count} items",
+      "items_counting": "Counting items...",
       "files_count": "{count} files ({size})",
       "files_count_without_size": "{count} files",
       "section_scan_preview": "Scan preview",

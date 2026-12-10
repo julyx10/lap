@@ -46,6 +46,7 @@
     "database_corrupted_hint": "請嘗試切換到其他媒體庫。"
   },
   "album": {
+    "folder_unscanned": "尚未掃描，開啟資料夾後掃描。",
     "relink": {
       "title": "重新關聯相簿",
       "action": "重新關聯",
@@ -91,6 +92,8 @@
       "description": "請重新連接儲存裝置或檢查資料夾位置。"
     },
     "edit": {
+      "scan_immediately": "新增後立即掃描",
+      "scan_immediately_hint": "勾選後，新增相簿時立即掃描所有檔案；取消勾選後，開啟資料夾時掃描目前目錄，也可稍後掃描整個相簿。",
       "title_add": "新增相簿",
       "title": "編輯相簿",
       "folder": "資料夾",
@@ -101,18 +104,20 @@
       "images": "圖片",
       "videos": "影片",
       "section_general": "一般",
+      "last_full_scan": "上次完整掃描",
+      "not_fully_scanned": "尚未完整掃描",
+      "stats_unavailable": "無法取得統計",
       "section_scan": "掃描狀態",
-      "scanned_files": "已掃描",
       "indexed_files": "已索引",
       "skipped_files": "已跳過",
       "skipped_files_hint": "不支援的檔案，例如文字檔、PDF 文件和壓縮檔等。",
-      "merged_files": "配對檔案",
-      "merged_files_hint": "RAW 配對與 Live Photo 的伴隨檔案，與主照片合併顯示。",
       "failed_files": "失敗",
       "pending_files": "待處理",
       "files_to_scan": "待掃描",
       "scanning": "掃描中",
-      "scanning_files": "{current}/{total} 個檔案（{size}）",
+      "items_count": "{count} 項（{size}）",
+      "items_count_without_size": "{count} 項",
+      "items_counting": "正在統計項目...",
       "files_count": "{count} 個檔案（{size}）",
       "files_count_without_size": "{count} 個檔案",
       "section_scan_preview": "掃描預覽",

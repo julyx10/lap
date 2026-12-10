@@ -252,6 +252,7 @@ async fn main() {
             t_cmds::check_album_accessibility,
             t_cmds::recount_album,
             t_cmds::get_album_visible_counts,
+            t_cmds::get_album_scan_counts,
             t_cmds::add_album,
             t_cmds::edit_album,
             t_cmds::remove_album,

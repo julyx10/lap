@@ -69,6 +69,8 @@
           <div class="overflow-hidden whitespace-pre text-ellipsis">
             {{ child.name }}
           </div>
+          <span v-if="!folderPicker && child.is_unscanned" class="ml-1.5 size-1.5 shrink-0 rounded-full bg-primary/50"
+            :title="$t('album.folder_unscanned')" :aria-label="$t('album.folder_unscanned')"></span>
           <div class="ml-auto flex flex-row items-center text-base-content/30">
             <IconHeartFilled v-if="child.is_favorite" class="mr-1 w-4 h-4 shrink-0 text-primary/70" />
             <span
