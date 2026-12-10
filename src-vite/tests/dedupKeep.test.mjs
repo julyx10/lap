@@ -83,3 +83,120 @@ test('Dedup navigation selects a standalone JPEG or falls back to its visible RA
   files.value = [{ id: 11 }];
   assert.equal(await findIndex(11), 0);
 });
+
+// Every extra range request is a separate deep-offset scan of the whole result
+// set, so the jump must stay narrow and let the visible-range loader fill the grid.
+test('dedup navigation jumps with one narrow range request', async () => {
+  const content = fs.readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const start = content.indexOf('async function resolveFileIndexForDedup(');
+  const end = content.indexOf('const handleDedupSelectFile', start);
+  assert.ok(start >= 0 && end > start);
+
+  const total = 109262;
+  const position = 50000;
+  const chunkSize = 32;
+  const files = ref(Array.from({ length: total }, () => ({ isPlaceholder: true })));
+  const ranges = [];
+  const resolver = new Function(
+    'fileList', 'groupedModeActive', 'getCurrentQueryFilePosition', 'totalFileCount', 'config',
+    'fetchDataRange', 'isRealFileItem',
+    ts.transpile(content.slice(start, end)) + '; return resolveFileIndexForDedup;',
+  );
+  const find = resolver(
+    files,
+    ref(false),
+    async () => position,
+    ref(total),
+    { settings: { groupRawJpegPairs: false } },
+    async (from, to) => {
+      ranges.push([from, to]);
+      for (let i = Math.floor(Math.max(0, from) / chunkSize) * chunkSize; i < to; i++) {
+        if (i < total) files.value[i] = { id: 1000 + i };
+      }
+    },
+    item => !!item && !item.isPlaceholder && typeof item.id === 'number',
+  );
+
+  assert.equal(await find(700000), position);
+  assert.equal(ranges.length, 1, `expected one range request, got ${JSON.stringify(ranges)}`);
+  assert.ok(ranges[0][1] - ranges[0][0] <= 2, `range window too wide: ${JSON.stringify(ranges[0])}`);
+});
+
+// The similar tab shows everything it needs below the group grid, so selecting a
+// group must not ask the file list to locate the photo (each locate is a full
+// result-set scan).
+function similarPaneFixture(group, detail) {
+  const content = fs.readFileSync(new URL('../src/components/DedupPane.vue', import.meta.url), 'utf8');
+  const slices = [
+    ['function keepActionClass(', 'function toggleDupSelected('],
+    ['function handleSimilarSelection(', 'let unlistenAlbumAccessChanged'],
+    ['function similarGroupActiveFileId(', 'function selectDuplicateGroup('],
+    ['async function setSimilarKeep(', 'function selectGroupDuplicates('],
+  ].map(([from, to]) => {
+    const start = content.indexOf(from);
+    const end = content.indexOf(to, start);
+    assert.ok(start >= 0 && end > start, `anchor not found: ${from}`);
+    return content.slice(start, end);
+  });
+
+  const calls = [];
+  const activeSimilarFileId = ref(null);
+  const dedupActiveFileId = ref(null);
+  const selected = new Set();
+  const build = new Function(
+    'props', 'config', 'emit', 'similarGetGroup', 'similarSetKeep', 'similarGroups',
+    'selectedSimilarGroupId', 'similarError', 'selectSimilarDuplicatesByDefault',
+    'hydrateSimilarThumbnails', 'getSimilarSelectedSet', 'activeSimilarFileId', 'dedupActiveFileId',
+    `${ts.transpile(slices.join('\n'), { target: ts.ScriptTarget.ES2022 })}; return { selectSimilarGroup, handleSimilarSelection, setSimilarKeep, getDedupItemClass, keepActionClass };`,
+  );
+  const similarGroups = ref([group]);
+  const api = build(
+    { similarScanKey: 'scope' },
+    { settings: { groupRawJpegPairs: false } },
+    (...args) => calls.push(args),
+    async () => detail,
+    async () => undefined,
+    similarGroups,
+    ref(null),
+    ref(false),
+    () => undefined,
+    async () => undefined,
+    () => selected,
+    activeSimilarFileId,
+    dedupActiveFileId,
+  );
+  return { api, calls, activeSimilarFileId, dedupActiveFileId, similarGroups };
+}
+
+test('similar navigation highlights its own row instead of locating the file in the list', async () => {
+  const detail = {
+    id: 7,
+    representative: { id: 1 },
+    items: [
+      { file_id: 1, is_keep: 1, can_delete: false, file: { id: 1 } },
+      { file_id: 3, is_keep: 0, can_delete: true, file: { id: 3 } },
+    ],
+  };
+  const f = similarPaneFixture({ id: 7, representative: { id: 1 } }, detail);
+
+  await f.api.selectSimilarGroup(f.similarGroups.value[0]);
+  assert.equal(f.activeSimilarFileId.value, 1);
+  assert.deepEqual(f.calls, [], 'selecting a group must not notify the file list');
+
+  f.dedupActiveFileId.value = f.activeSimilarFileId.value;
+  assert.ok(f.api.getDedupItemClass(1).includes('selected-item'));
+  assert.equal(f.api.keepActionClass(1), 'opacity-100');
+  assert.ok(!f.api.getDedupItemClass(3).includes('selected-item'));
+
+  f.api.handleSimilarSelection(3);
+  assert.equal(f.activeSimilarFileId.value, 3);
+  assert.deepEqual(f.calls, [], 'clicking a row must not notify the file list');
+
+  f.api.handleSimilarSelection(3, true);
+  assert.deepEqual(f.calls, [['preview-file', 3]], 'double click still opens the viewer');
+
+  f.calls.length = 0;
+  await f.api.setSimilarKeep(7, 3);
+  assert.equal(f.activeSimilarFileId.value, 3);
+  assert.deepEqual(f.calls, [], 'switching Keep must not notify the file list');
+});
