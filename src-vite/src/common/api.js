@@ -1975,7 +1975,9 @@ export async function indexAlbum(albumId, skipFilePath = null) {
 // A thumbnail insert dropped by SQLITE_BUSY used to be unrecoverable: the rescan only
 // re-processes entries whose stat changed, so the blank gap was permanent. Bounded per
 // call and deduped by (file, size) in the backend, so running it after each scan is cheap.
-export async function healMissingThumbnails(limit = 2000) {
+// The limit only bounds queued tasks (~200 bytes each); actual concurrency is capped by the
+// bulk generation permit pool, so a large value cannot overload the machine or the UI.
+export async function healMissingThumbnails(limit = 20000) {
   try {
     return await invoke('heal_missing_thumbnails', {
       thumbnailSize: config.settings.thumbnailSize || 512,
