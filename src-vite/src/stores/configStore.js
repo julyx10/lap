@@ -184,6 +184,7 @@ export const useConfigStore = defineStore('configStore', {
       
       // grid view settings
       thumbnailSize: 512,         // gallery thumbnail quality: 256, 512, or 1024
+      thumbHealAt: 0,             // last startup thumbnail heal, in ms
       mapProvider: 'global',      // global | tianditu
       tiandituToken: '',
       mapMarkerSize: 64,          // map photo marker size in px

@@ -222,6 +222,7 @@ import { isWin, isMac, isLinux, SCALE_VALUES } from '@/common/utils';
 import { getShortcutLabel, matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
 import { SIDEBAR, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, PANEL_ANIMATION_MS } from '@/common/constants';
 import { getAppConfig, getLibraryVisibleCounts, switchLibrary, cancelIndexing, cancelFaceIndex, healMissingThumbnails } from '@/common/api';
+import { shouldHealAtStartup } from '@/common/thumbHeal';
 
 // vue components
 import Library from '@/components/Library.vue';
@@ -545,8 +546,13 @@ async function finishStartup() {
   startupFinished = true;
   uiStore.startupReady = true;
   // Nothing is indexing at this point, so this is the other natural moment to heal
-  // cataloged files that never got a thumbnail row (scans finish rarely).
-  void healMissingThumbnails();
+  // cataloged files that never got a thumbnail row (scans finish rarely). The pass is a
+  // full anti-join, so it runs weekly here rather than on every launch; scan completion
+  // covers new files immediately.
+  if (shouldHealAtStartup({ now: Date.now(), last: config.settings.thumbHealAt })) {
+    config.settings.thumbHealAt = Date.now();
+    void healMissingThumbnails();
+  }
   performance.mark('startup-first-content-ready');
   void invoke('finish_startup', { model: config.settings.imageSearch.model || 0 }).catch(console.error);
   if (config.settings.autoCheckUpdates !== false) void checkForUpdates(false);
