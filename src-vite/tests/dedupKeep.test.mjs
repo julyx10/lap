@@ -166,6 +166,51 @@ test('dedup navigation narrows the grouped branch too', async () => {
   assert.ok(ranges[0][1] - ranges[0][0] <= 2, `grouped range window too wide: ${JSON.stringify(ranges[0])}`);
 });
 
+// A grouped delete rebuilt the whole view from row 0 with no retained files, so
+// the grid jumped to the top, dropped loaded thumbnails, and cleared the
+// selection. The drag-move path already passes both; the delete path must too.
+test('grouped delete rebuilds with retained files and preserved scroll', async () => {
+  const content = fs.readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const start = content.indexOf('async function refreshGroupedRowsAfterDelete(');
+  const end = content.indexOf('const changeVideoThumbnailFromPanel', start);
+  assert.ok(start >= 0 && end > start);
+
+  const calls = { initialize: [], captured: 0 };
+  const scrollTopRef = { value: null };
+  const files = ref([
+    { id: 1, isPlaceholder: true },
+    { id: 2 },
+    { id: 3, isPlaceholder: true },
+    { id: 4 },
+  ]);
+  const run = new Function(
+    'fileList', 'groupedModeActive', 'currentQuerySource', 'libConfig', 'isRealFileItem',
+    'gridViewRef', 'pendingRestoreScrollTop', 'captureSelectionForFileListRefresh',
+    'initializeGroupedFileList', 'updateContent', 'currentContentRequestId',
+    ts.transpile(content.slice(start, end)) + '; return refreshGroupedRowsAfterDelete;',
+  );
+  await run(
+    files,
+    ref(true),
+    ref('query'),
+    { search: { searchText: '' } },
+    item => !!item && !item.isPlaceholder && typeof item.id === 'number',
+    { value: { getScrollTop: () => 4321 } },
+    scrollTopRef,
+    () => { calls.captured += 1; },
+    async (requestId, retainedFiles) => { calls.initialize.push({ requestId, retainedFiles }); },
+    async () => undefined,
+    7,
+  )([2, 3]);
+
+  assert.equal(calls.initialize.length, 1, 'expected one grouped rebuild');
+  const { retainedFiles } = calls.initialize[0];
+  assert.ok(retainedFiles instanceof Map, `expected a retained file map, got ${retainedFiles}`);
+  assert.deepEqual([...retainedFiles.keys()], [4], 'deleted and unloaded slots must not be retained');
+  assert.equal(calls.captured, 1, 'selection must be captured before the rebuild');
+  assert.equal(scrollTopRef.value, 4321, 'scroll position must be restored, not reset to the top');
+});
+
 // The similar tab shows everything it needs below the group grid, so selecting a
 // group must not ask the file list to locate the photo (each locate is a full
 // result-set scan).
