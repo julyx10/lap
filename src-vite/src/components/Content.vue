@@ -4562,11 +4562,10 @@ function toggleKeyboardSelection(direction: 'prev' | 'next' | 'up' | 'down') {
         return;
       }
       if (requestId !== currentContentRequestId || !selectMode.value) return;
-      for (let i = start; i <= end; i++) {
-        if (isRealFileItem(fileList.value[i])) {
-          setItemSelected(i, true);
-        }
-      }
+      applySelectionBatch(
+        Array.from({ length: end - start + 1 }, (_, offset) => start + offset),
+        true,
+      );
 
       selectedItemIndex.value = nextIndex;
       lastSelectedIndex.value = nextIndex;
@@ -4586,11 +4585,10 @@ async function handleDateGroupSelect({ startIndex, endIndex, selected }: { start
     await fetchDataRange(start, end);
   }
 
-  for (let i = start; i < end; i++) {
-    if (isRealFileItem(fileList.value[i])) {
-      setItemSelected(i, selected);
-    }
-  }
+  applySelectionBatch(
+    Array.from({ length: end - start }, (_, offset) => start + offset),
+    selected,
+  );
 
   lastSelectedIndex.value = selected ? start : -1;
 }
