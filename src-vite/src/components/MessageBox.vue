@@ -1,53 +1,50 @@
 <template>
-  <ModalDialog class="w-100" :title="title" :position-key="positionKey" @cancel="clickCancel">
-    <div v-if="message" class="text-sm whitespace-pre-line wrap-break-word select-none">
-      {{ message }}
-    </div>
+  <ModalDialog class="w-120" :scrollable="false" :title="title" :position-key="positionKey" @cancel="clickCancel">
+    <div class="min-h-0 overflow-y-auto px-1 py-4 space-y-3">
+      <slot>
+        <p v-if="message" class="text-sm whitespace-pre-line wrap-break-word select-none">{{ message }}</p>
+      </slot>
 
-    <slot />
+      <label v-if="checkboxText" class="flex items-start gap-2 text-sm cursor-pointer select-none">
+        <input
+          v-model="checkboxValue"
+          type="checkbox"
+          class="checkbox checkbox-xs checkbox-error mt-0.5"
+          @change="emit('checkbox-change', checkboxValue)"
+        />
+        <span class="leading-5">{{ checkboxText }}</span>
+      </label>
 
-    <label
-      v-if="checkboxText"
-      class="mt-3 flex items-start gap-2 text-sm cursor-pointer select-none"
-    >
-      <input
-        v-model="checkboxValue"
-        type="checkbox"
-        class="checkbox checkbox-xs checkbox-error mt-0.5"
-        @change="emit('checkbox-change', checkboxValue)"
-      />
-      <span class="leading-5">{{ checkboxText }}</span>
-    </label>
+      <div v-if="showInput && !multiLine" class="flex items-center text-sm">
+        <input
+          ref="inputRef"
+          v-model="inputValue"
+          type="text"
+          maxlength="255"
+          :placeholder="inputPlaceholder"
+          class="px-2 py-1 flex-1 min-w-0 input"
+          @input="validateInput"
+          @keydown.enter.prevent="clickOk"
+        />
+        <span v-if="inputExtension" class="label px-2 text-sm">.{{ inputExtension }}</span>
+      </div>
 
-    <div class="flex flex-row items-center text-sm">
-      <input v-if="showInput && !multiLine"
+      <textarea v-if="showInput && multiLine"
         ref="inputRef"
         v-model="inputValue"
-        type="text"
-        maxlength="255"
+        rows="4"
+        minrows="1"
+        maxlength="2048"
         :placeholder="inputPlaceholder"
-        class="px-2 py-1 flex-1 min-w-0 input"
+        class="px-2 py-1 w-full textarea min-h-8 max-h-50"
         @input="validateInput"
-        @keydown.enter.prevent="clickOk"
-      />
-      <span v-if="inputExtension" class="label px-2 text-sm">.{{ inputExtension }}</span>
+      ></textarea>
+
+      <p v-if="inputErrorMessage" class="text-error text-xs">{{ inputErrorMessage }}</p>
     </div>
 
-    <textarea v-if="showInput && multiLine"
-      ref="inputRef"
-      v-model="inputValue"
-      rows="4"
-      minrows="1"
-      maxlength="2048"
-      :placeholder="inputPlaceholder"
-      class="px-2 py-1 w-full textarea min-h-[30px] max-h-[200px]"
-      @input="validateInput"
-    ></textarea>
-
-    <p class="p-1 text-error text-xs">{{ inputErrorMessage }}</p>
-
     <!-- buttons -->
-    <div class="mt-2 flex justify-end space-x-4">
+    <div class="mt-3 flex shrink-0 justify-end gap-4">
       <button v-if="thirdText.length > 0"
         :class="['px-4 py-1 rounded-box cursor-pointer', warningThird ? 'hover:bg-error hover:text-error-content' : 'hover:bg-base-100 hover:text-base-content']" 
         @click="clickThird"

@@ -10,16 +10,14 @@
           <div class="min-w-0 min-h-6 flex items-center justify-between gap-2">
             <input v-if="sourcePath" readonly :value="sourcePath" :title="sourcePath" class="w-full bg-transparent border-none p-0 text-sm text-base-content/70 focus:outline-none focus:ring-0" />
             <button v-else class="btn btn-primary btn-sm rounded-box" :disabled="locked" @click="chooseSource">
-              <IconDownload class="w-4 h-4" />{{ $t('album.edit.select_folder') }}
+              <IconFolder class="w-4 h-4" />{{ $t('album.edit.select_folder') }}
             </button>
-            <TButton v-if="sourcePath" :icon="IconDownload" :selected="true" :disabled="locked" :tooltip="$t('album.edit.select_folder')" @click="chooseSource" />
+            <TButton v-if="sourcePath" :icon="IconEdit" :selected="true" :disabled="locked" :tooltip="$t('album.edit.select_folder')" @click="chooseSource" />
           </div>
 
           <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.destination') }}</div>
           <div class="min-w-0 space-y-2">
-            <div class="min-w-0 min-h-6 flex items-center">
-              <input readonly :value="destinationPath" :title="destinationPath" class="w-full bg-transparent border-none p-0 text-sm text-base-content/70 focus:outline-none focus:ring-0" />
-            </div>
+            <Breadcrumb :icon="IconFolder" :items="destinationBreadcrumbs" disabled :title="destinationPath" />
             <div :inert="locked" class="max-h-44 overflow-y-auto rounded-box bg-base-100/40 border border-base-content/10 p-1" :class="{ 'opacity-60': locked }">
               <AlbumFolder :children="destinationTree ? [destinationTree] : []" :albumId="Number(album.id)" :rootPath="album.path" :allowContextMenu="false" />
             </div>
@@ -76,15 +74,16 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
-import { openFolderDialog, formatFileSize } from '@/common/utils';
+import { openFolderDialog, formatFileSize, buildFolderBreadcrumbs } from '@/common/utils';
 import { cancelImportAndOrganize, countFolder, fetchFolder, importAndOrganize, listenImportOrganizeFinished, listenImportOrganizeProgress } from '@/common/api';
 import { config, libConfig } from '@/common/config';
 import { useAlbumSelectionProvider } from '@/composables/useAlbumSelection';
 import { listen, type Event } from '@tauri-apps/api/event';
 import AlbumFolder from '@/components/AlbumFolder.vue';
+import Breadcrumb from '@/components/Breadcrumb.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import TButton from '@/components/TButton.vue';
-import { IconDownload } from '@/common/icons';
+import { IconFolder, IconEdit } from '@/common/icons';
 
 const props = defineProps<{ album: any }>();
 const emit = defineEmits(['complete', 'cancel']);
@@ -115,6 +114,7 @@ libConfig.destFolder.folderId = null;
 libConfig.destFolder.folderPath = props.album.path;
 libConfig.destFolder.selected = false;
 const destinationPath = computed(() => String(libConfig.destFolder.folderPath || props.album.path));
+const destinationBreadcrumbs = computed(() => buildFolderBreadcrumbs(destinationPath.value, props.album.path));
 
 async function chooseSource() {
   if (locked.value) return;

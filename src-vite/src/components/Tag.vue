@@ -186,7 +186,7 @@ import {
   IconTagAdd,
   IconRight,
   IconRename,
-  IconTrash,
+  IconRemove,
 } from "@/common/icons";
 import ContextMenu from "./ContextMenu.vue";
 import TButton from "./TButton.vue";
@@ -377,7 +377,7 @@ function tagMenu(tag: LibraryTag): any[] {
     { label: "-", action: null },
     {
       label: t("tag.delete_tag"),
-      icon: IconTrash,
+      icon: IconRemove,
       action: () => prepareDelete(tag),
     },
   ];

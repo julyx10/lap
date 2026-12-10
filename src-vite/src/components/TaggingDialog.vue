@@ -110,7 +110,7 @@
               :title="$t('tag.delete_tag')"
               @click="prepareDelete(tag)"
             >
-              <IconTrash class="size-4" />
+              <IconRemove class="size-4" />
             </button>
           </div>
         </div>
@@ -187,7 +187,7 @@ import {
   IconTagAdd,
   IconTag,
   IconRename,
-  IconTrash,
+  IconRemove,
   IconRight,
   IconFilter
 } from "@/common/icons";

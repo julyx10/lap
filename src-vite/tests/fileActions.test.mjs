@@ -258,3 +258,133 @@ test("delete retry only targets failed components and drops pair expansion", () 
     { id: 2, name: "a.JPG", file_path: "/a.JPG", album_id: undefined, rawPair: false },
   ]);
 });
+
+
+const contentSource = await readFile(new URL("../src/components/Content.vue", import.meta.url), "utf8");
+function contentFunction(name, next) {
+  const start = contentSource.indexOf(`async function ${name}`);
+  return contentSource.slice(start, contentSource.indexOf(next, start));
+}
+
+test("file transfer progress is delayed, counts settled items and clears on failure", async () => {
+  const progress = { value: null };
+  let timer;
+  const run = new Function("fileTransferProgress", "setTimeout", "clearTimeout",
+    ts.transpile(`let fileTransferTimer; ${contentFunction("withFileTransferProgress", "const fileImportTarget")}
+return withFileTransferProgress;`,
+      { target: ts.ScriptTarget.ES2022 }),
+  )(progress, (callback, delay) => { timer = { callback, delay }; return timer; }, id => { id.cleared = true; });
+  await run(false, "/destination", 1, async advance => {
+    assert.equal(progress.value.visible, false);
+    advance();
+  });
+  assert.equal(timer.cleared, true);
+  assert.equal(progress.value.visible, false);
+  assert.equal(progress.value.total, 0);
+
+  const failure = new Error("transfer failed");
+  await assert.rejects(run(true, "/destination", 2, async advance => {
+    assert.equal(timer.delay, 700);
+    timer.callback();
+    assert.equal(progress.value.visible, true);
+    advance();
+    assert.equal(progress.value.processed, 1);
+    throw failure;
+  }), failure);
+  assert.equal(timer.cleared, true);
+  assert.equal(progress.value.visible, false);
+  assert.equal(progress.value.total, 0);
+});
+
+test("transfer progress counts failures without overlapping matching destinations", async () => {
+  const run = new Function(ts.transpile(
+    `const FILE_OPERATION_CONCURRENCY = 8; ${contentFunction("runWithConcurrency", "// quick view")}
+return runWithKeyedConcurrency;`,
+    { target: ts.ScriptTarget.ES2022 }),
+  )();
+  const active = new Set();
+  let settled = 0;
+  const results = await run(["a", "b", "a"], key => key, async key => {
+    assert.equal(active.has(key), false);
+    active.add(key);
+    await Promise.resolve();
+    active.delete(key);
+    if (key === "b") throw new Error("copy failed");
+    return key;
+  }, 8, () => { settled++; });
+  assert.equal(settled, 3);
+  assert.deepEqual(results.map(result => result.status), ["fulfilled", "rejected", "fulfilled"]);
+});
+
+
+test("transfer guard blocks repeat clicks from preflight through final refresh", async () => {
+  const busy = { value: false };
+  const run = new Function("isFileActionBusy", ts.transpile(
+    `${contentFunction("withFileTransferAction", "async function withFileTransferProgress")}
+return withFileTransferAction;`,
+    { target: ts.ScriptTarget.ES2022 }),
+  )(busy);
+  let finishPreflight, finishRefresh;
+  const preflight = new Promise(resolve => { finishPreflight = resolve; });
+  const refresh = new Promise(resolve => { finishRefresh = resolve; });
+  let repeated = false;
+  const first = run(async () => { await preflight; await refresh; });
+  assert.equal(busy.value, true);
+  await run(async () => { repeated = true; });
+  finishPreflight();
+  await Promise.resolve();
+  assert.equal(busy.value, true);
+  await run(async () => { repeated = true; });
+  assert.equal(repeated, false);
+  finishRefresh();
+  await first;
+  assert.equal(busy.value, false);
+  await assert.rejects(run(async () => { throw new Error("preflight failed"); }), /preflight failed/);
+  assert.equal(busy.value, false);
+  await run(async () => { repeated = true; });
+  assert.equal(repeated, true);
+});
+
+test("progress cleanup only clears the timer owned by that operation", async () => {
+  const progress = { value: null };
+  const timers = [];
+  const run = new Function("fileTransferProgress", "setTimeout", "clearTimeout",
+    ts.transpile(`let fileTransferTimer; ${contentFunction("withFileTransferProgress", "const fileImportTarget")}
+return withFileTransferProgress;`,
+      { target: ts.ScriptTarget.ES2022 }),
+  )(progress, callback => {
+    const timer = { callback, cleared: false };
+    timers.push(timer);
+    return timer;
+  }, timer => { timer.cleared = true; });
+  let finishFirst, finishSecond;
+  const first = run(false, "/first", 1, () => new Promise(resolve => { finishFirst = resolve; }));
+  const second = run(true, "/second", 1, () => new Promise(resolve => { finishSecond = resolve; }));
+  finishFirst();
+  await first;
+  assert.equal(timers[0].cleared, true);
+  assert.equal(timers[1].cleared, false);
+  timers[1].callback();
+  assert.equal(progress.value.visible, true);
+  assert.equal(progress.value.target, "/second");
+  finishSecond();
+  await second;
+  assert.equal(timers[1].cleared, true);
+});
+
+test("MoveTo ignores submit and dismiss actions while loading", async () => {
+  const source = await readFile(new URL("../src/components/MoveTo.vue", import.meta.url), "utf8");
+  const handlers = source.slice(source.indexOf("const clickOk ="), source.indexOf("defineExpose"));
+  const props = { isLoading: true };
+  const events = [];
+  const { clickOk, clickCancel } = new Function("props", "libConfig", "creatingFolder", "renamingFolder", "emit",
+    `${handlers}; return { clickOk, clickCancel };`,
+  )(props, { destFolder: { albumId: 1, selected: false } }, { value: false }, { value: false }, event => events.push(event));
+  clickOk();
+  clickCancel();
+  assert.deepEqual(events, []);
+  props.isLoading = false;
+  clickOk();
+  clickCancel();
+  assert.deepEqual(events, ["ok", "cancel"]);
+});

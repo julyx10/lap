@@ -10,7 +10,7 @@ import {
   IconRefresh,
   IconCopy,
   IconRename,
-  IconFileArrowRight,
+  IconMoveTo,
   IconTrash,
   IconPhotoSearch,
   IconPersonSearch,
@@ -20,6 +20,7 @@ import {
   IconSplitOn,
   IconSplitOn4,
   IconCollage,
+  IconFolderMoveTo,
 } from '@/common/icons';
 
 import { isPreviewOnlyDocument } from '@/common/utils';
@@ -215,12 +216,13 @@ export const useFileMenuItems = (
         children: [
           {
             label: translate('menu.file.move_within_library'),
-            icon: markRaw(IconFileArrowRight),
+            icon: markRaw(IconMoveTo),
             shortcut: shortcut('file.moveTo'),
             action: createAction('move-within-library')
           },
           {
             label: translate('menu.file.move_to_folder'),
+            icon: markRaw(IconFolderMoveTo),
             action: createAction('move-to-folder')
           },
           {

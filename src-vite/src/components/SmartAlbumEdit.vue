@@ -1,7 +1,7 @@
 <template>
-  <ModalDialog class="w-160" :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" position-key="smart-album-edit" @cancel="clickCancel">
+  <ModalDialog class="w-160" :scrollable="false" :title="isNew ? $t('album.smart_edit.title_add') : $t('album.smart_edit.title_edit')" position-key="smart-album-edit" @cancel="clickCancel">
     <section
-      class="@container min-h-0 overflow-y-auto pr-1"
+      class="@container min-h-0 overflow-y-auto no-scrollbar pr-1"
       @dragenter.stop
       @dragover.stop
       @dragleave.stop
@@ -42,11 +42,10 @@
         </div>
         <div
           ref="rulesListRef"
-          class="rounded-box border border-base-content/10 bg-base-100/30 p-1 select-none"
-          :class="rules.length > 4 ? 'max-h-59 overflow-y-auto' : ''"
+          class="w-full min-w-0 max-h-59 overflow-x-hidden overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 p-1 select-none"
         >
           <template v-for="(rule, index) in rules" :key="rule.id">
-            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box p-2 transition-colors hover:bg-base-content/5">
+            <div class="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box p-2">
               <select v-model="rule.field" class="select select-sm text-sm w-full" @change="resetRule(rule)">
                 <option v-for="field in fieldOptions" :key="field.value" :value="field.value">{{ field.label }}</option>
               </select>
@@ -71,7 +70,7 @@
               </div>
               <div class="col-start-3 row-start-2 justify-self-end @[28rem]:col-start-4 @[28rem]:row-start-1">
                 <TButton
-                  :icon="IconTrash"
+                  :icon="IconRemove"
                   :buttonSize="'small'"
                   :tooltip="$t('album.smart_edit.remove_rule')"
                   :disabled="rules.length <= 1"
@@ -88,9 +87,9 @@
       </div>
     </section>
 
-    <div v-if="validationMessage" class="mt-3 text-xs text-warning">{{ validationMessage }}</div>
+    <div v-if="validationMessage" class="mt-3 shrink-0 text-xs text-warning">{{ validationMessage }}</div>
 
-    <div class="mt-2 p-2 flex justify-end space-x-4">
+    <div class="mt-2 p-2 flex shrink-0 justify-end space-x-4">
       <button class="t-button-default" @click="clickCancel">{{ $t('msgbox.cancel') }}</button>
       <button class="t-button-primary" :disabled="!canSave" @click="clickOk">{{ $t('msgbox.ok') }}</button>
     </div>
@@ -101,7 +100,7 @@
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersons, getSupportedFormatExtensions, listAlbums, listCollections } from '@/common/api';
-import { IconAdd, IconTrash } from '@/common/icons';
+import { IconAdd, IconRemove } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import ModalDialog from '@/components/ModalDialog.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';

@@ -65,11 +65,17 @@
     <ContextMenu ref="menu" :menu-items="menuItems"><template #trigger></template></ContextMenu>
     <StatusBarFieldsDialog v-if="showFieldsDialog" @cancel="showFieldsDialog = false" />
     <div
-      v-if="showUpdateIcon"
+      v-if="folderScan || showUpdateIcon"
       :class="progressClass"
+      :title="folderScan?.path"
     >
-      <component :is="updateIconComponent" class="t-icon-size-xs shrink-0" :class="{ 'animate-spin': isUpdateAnimating }" />
-      <span v-if="scanText" class="truncate text-right">{{ scanText }}</span>
+      <component :is="folderScan ? IconUpdate : updateIconComponent" class="t-icon-size-xs shrink-0" :class="{ 'animate-spin': folderScan || isUpdateAnimating }" />
+      <template v-if="folderScan">
+        <span class="shrink-0">{{ $t('album.edit.scanning') }}</span>
+        <span class="min-w-0 max-w-40 truncate">{{ folderScanName }}</span>
+        <span class="shrink-0">· {{ $t('album.edit.items_count_without_size', { count: folderScan.total > 0 ? `${folderScan.current.toLocaleString()}/${folderScan.total.toLocaleString()}` : folderScan.current.toLocaleString() }) }}</span>
+      </template>
+      <span v-else-if="scanText" class="truncate text-right">{{ scanText }}</span>
     </div>
   </div>
 </template>
@@ -251,6 +257,10 @@ const props = defineProps({
     type: String as () => 'update' | 'dot',
     default: 'update',
   },
+  folderScan: {
+    type: Object as () => { path: string; current: number; total: number } | null,
+    default: null,
+  },
   scanText: {
     type: String,
     default: '',
@@ -260,6 +270,8 @@ const props = defineProps({
     default: '',
   },
 });
+
+const folderScanName = computed(() => props.folderScan?.path.split(/[\\/]/).filter(Boolean).pop() || props.folderScan?.path || '');
 
 const updateIconComponent = computed(() =>
   props.updateIcon === 'dot' ? IconUpdateDot : IconUpdate

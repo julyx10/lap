@@ -64,7 +64,7 @@
                 @click="setDefaultExternalApp(activeTab, app.id)"
               />
               <TButton
-                :icon="IconTrash"
+                :icon="IconRemove"
                 :buttonSize="'small'"
                 :tooltip="$t('settings.advanced.external_app.remove_app')"
                 @click="removeExternalApp(activeTab, app.id)"
@@ -88,7 +88,7 @@ import { useI18n } from 'vue-i18n';
 import { getExternalAppDisplayName } from '@/common/api';
 import { config } from '@/common/config';
 import { isMac } from '@/common/utils';
-import { IconAdd, IconChecked, IconExternal, IconTrash } from '@/common/icons';
+import { IconAdd, IconChecked, IconExternal, IconRemove } from '@/common/icons';
 import ModalDialog from '@/components/ModalDialog.vue';
 import TButton from '@/components/TButton.vue';
 import { useUIStore } from '@/stores/uiStore';

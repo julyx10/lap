@@ -236,6 +236,10 @@ function dragFixture(collection = false) {
   const calls = { started: 0, previews: 0, hydrated: 0, preflight: [], added: [], transfers: 0 };
   const deps = {
     fileList: ref([files[0]]), selectedCount: ref(2),
+    isFileActionBusy: ref(false),
+    withFileTransferAction: async action => action(),
+    withFileTransferProgress: async (copy, target, total, action) => action(() => {}),
+    withFileTransferBatch: async action => action(null),
     document: { getElementById: () => ({ querySelector: () => null }), addEventListener: () => {}, documentElement: { addEventListener: () => {}, removeEventListener: () => {} } },
     MAX_NATIVE_DRAG_FILES: 1000, createDragPreview: () => { calls.previews++; return []; }, onContentWindowLeave: () => {},
     isRealFileItem: () => true, isContentInternalDrag: ref(false),

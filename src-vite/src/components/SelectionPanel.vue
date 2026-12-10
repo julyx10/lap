@@ -156,13 +156,14 @@
             {{ $t('menu.file.copy') }}
           </PanelActionButton>
           <PanelActionButton
-            :icon="IconFileArrowRight"
+            :icon="IconMoveTo"
             :disabled="selectedCount === 0 || originalsUnavailable"
             @click="$emit('moveWithinLibrary')"
           >
             {{ $t('menu.file.move_within_library') }}
           </PanelActionButton>
           <PanelActionButton
+            :icon="IconFolderMoveTo"
             :disabled="selectedCount === 0 || originalsUnavailable"
             @click="$emit('moveToFolder')"
           >
@@ -224,7 +225,8 @@ import {
   IconDeselect,
   IconClose,
   IconCopy,
-  IconFileArrowRight,
+  IconMoveTo,
+  IconFolderMoveTo,
   IconTag,
   IconTrash,
   IconRename,

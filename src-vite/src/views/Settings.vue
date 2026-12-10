@@ -566,7 +566,7 @@
                 <button
                   class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
                   :disabled="isChangingThumbnailCache || isChangingDbStorage"
-                  @click="chooseThumbnailCacheDir"
+                  @click="prepareThumbnailMigration()"
                 >
                   {{ isChangingThumbnailCache ? $t('tooltip.loading') : $t('settings.database.change_location') }}
                 </button>
@@ -817,37 +817,44 @@
       </div>
     </ModalDialog>
 
-    <ModalDialog class="w-120"
-      v-if="showThumbnailMigrationDialog"
+    <ChangeLocationDialog v-if="showThumbnailMigrationDialog"
       :title="$t('settings.advanced.thumbnail_cache.current_location')"
+      :description="$t('settings.advanced.thumbnail_cache.migration_hint')"
+      :current-location="thumbnailCacheDir"
+      :new-location="pendingThumbnailCacheDir === undefined ? '' : pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache`"
+      :fixed-location="pendingThumbnailCacheDir === null"
+      :busy="isChangingThumbnailCache"
+      :confirm-disabled="thumbnailMigrationPreview === 'counting' || thumbnailMigrationPreview === 'error'"
+      :cancel-disabled="thumbnailMigrationCancelling"
+      :confirm-text="$t('settings.advanced.thumbnail_cache.start')"
+      :cancel-text="$t(thumbnailMigrationCancelled ? 'msgbox.close' : 'msgbox.cancel')"
+      @selected="prepareThumbnailMigration"
+      @confirm="pendingThumbnailCacheDir !== undefined && moveThumbnailCache(pendingThumbnailCacheDir)"
       @cancel="cancelThumbnailMigration"
-    >
-      <div class="p-1 space-y-4">
-        <p class="text-sm text-base-content/60">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
-        <div class="text-sm text-base-content/75 break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
-        <div class="space-y-2 text-sm" role="status" aria-live="polite">
-          <div class="flex items-center justify-between gap-2 text-base-content/75">
-            <span>{{ thumbnailMigrationStatusText }}</span>
-            <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
-          </div>
-          <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
-          <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
+      @error="toast.error(String($event))">
+      <div v-if="pendingThumbnailCacheDir !== undefined" class="space-y-2 text-sm" role="status" aria-live="polite">
+        <div class="flex items-center justify-between gap-2 text-base-content/75">
+          <span>{{ thumbnailMigrationStatusText }}</span>
+          <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
         </div>
+        <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
+        <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
       </div>
-      <div class="mt-4 flex justify-end gap-4">
-        <button class="t-button-default" :disabled="thumbnailMigrationCancelling" @click="cancelThumbnailMigration">{{ $t(thumbnailMigrationCancelled ? 'msgbox.close' : 'msgbox.cancel') }}</button>
-        <button class="t-button-primary" :disabled="isChangingThumbnailCache || thumbnailMigrationPreview === 'counting' || thumbnailMigrationPreview === 'error'" @click="moveThumbnailCache(pendingThumbnailCacheDir)">{{ $t('settings.advanced.thumbnail_cache.start') }}</button>
-      </div>
-    </ModalDialog>
+    </ChangeLocationDialog>
 
-    <MessageBox
-      v-if="showChangeDbStorageDialog"
+    <ChangeLocationDialog v-if="showChangeDbStorageDialog"
       :title="$t('settings.database.prechange_title')"
-      :message="$t('settings.database.prechange_message')"
-      :OkText="$t('settings.database.change_location_confirm')"
-      :cancelText="$t('msgbox.cancel')"
-      @ok="chooseDbStorageDir"
+      :description="$t('settings.database.prechange_message')"
+      :current-location="dbStorageDir"
+      :new-location="pendingDbStorageDir"
+      :busy="isChangingDbStorage"
+      :confirm-disabled="isChangingThumbnailCache"
+      :cancel-disabled="isChangingDbStorage"
+      :confirm-text="isChangingDbStorage ? $t('tooltip.loading') : $t('settings.database.start_move')"
+      @selected="pendingDbStorageDir = $event"
+      @confirm="moveDbStorage"
       @cancel="showChangeDbStorageDialog = false"
+      @error="toast.error(String($event))"
     />
 
     <MessageBox
@@ -881,7 +888,7 @@ import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
-import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
+import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
@@ -918,6 +925,7 @@ import MessageBox from '@/components/MessageBox.vue';
 import StatusBarFieldsDialog from '@/components/StatusBarFieldsDialog.vue';
 import ThemeEditorDialog from '@/components/ThemeEditorDialog.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
+import ChangeLocationDialog from '@/components/ChangeLocationDialog.vue';
 import BackupDialog from '@/components/BackupDialog.vue';
 import RestoreDialog from '@/components/RestoreDialog.vue';
 import TButton from '@/components/TButton.vue';
@@ -1050,7 +1058,7 @@ const thumbnailCacheAvailable = ref(true);
 const hasCustomThumbnailCache = ref(false);
 const isChangingThumbnailCache = ref(false);
 const showThumbnailMigrationDialog = ref(false);
-const pendingThumbnailCacheDir = ref<string | null>(null);
+const pendingThumbnailCacheDir = ref<string | null | undefined>(undefined);
 const thumbnailMigrationCancelling = ref(false);
 const thumbnailMigrationCancelled = ref(false);
 const thumbnailMigrationError = ref('');
@@ -1077,6 +1085,7 @@ const dbStorageDir = ref('');
 const isChangingDbStorage = ref(false);
 const hasCustomDbStorage = ref(false);
 const showChangeDbStorageDialog = ref(false);
+const pendingDbStorageDir = ref('');
 const showResetDbStorageDialog = ref(false);
 const showBackupDialog = ref(false);
 const showStatusBarFieldsDialog = ref(false);
@@ -2013,27 +2022,14 @@ function handleKeyDown(event: KeyboardEvent) {
       // Close the topmost dialog first
       if (showBackupDialog.value) { showBackupDialog.value = false; return; }
       if (showRestoreDialog.value) { showRestoreDialog.value = false; return; }
-      if (showChangeDbStorageDialog.value) { showChangeDbStorageDialog.value = false; return; }
+      if (showChangeDbStorageDialog.value) { if (!isChangingDbStorage.value) showChangeDbStorageDialog.value = false; return; }
       if (showResetDbStorageDialog.value) { showResetDbStorageDialog.value = false; return; }
       appWindow.close(); // Close the window
       break;
   }
 }
 
-async function chooseThumbnailCacheDir() {
-  try {
-    const result = await openDialog({
-      title: t('settings.advanced.thumbnail_cache.current_location'),
-      multiple: false,
-      directory: true,
-    });
-    if (typeof result === 'string') prepareThumbnailMigration(result);
-  } catch (error) {
-    toast.error(String(error));
-  }
-}
-
-async function prepareThumbnailMigration(newDir: string | null) {
+async function prepareThumbnailMigration(newDir?: string | null) {
   const request = ++thumbnailMigrationPreviewRequest;
   pendingThumbnailCacheDir.value = newDir;
   thumbnailCacheProgress.value = { phase: 'counting', completed: 0, total: 0 };
@@ -2042,6 +2038,7 @@ async function prepareThumbnailMigration(newDir: string | null) {
   thumbnailMigrationCancelled.value = false;
   thumbnailMigrationPreview.value = 'counting';
   showThumbnailMigrationDialog.value = true;
+  if (newDir === undefined) return;
   try {
     const total = await getThumbnailCacheMigrationCount();
     if (request !== thumbnailMigrationPreviewRequest || !showThumbnailMigrationDialog.value) return;
@@ -2147,25 +2144,19 @@ async function selectDbStorageDir() {
     return;
   }
 
+  pendingDbStorageDir.value = '';
   showChangeDbStorageDialog.value = true;
 }
 
-async function chooseDbStorageDir() {
-  showChangeDbStorageDialog.value = false;
-
-  const result = await openDialog({
-    title: localeMsg.value.settings?.database?.change_location || 'Move data to another folder',
-    multiple: false,
-    directory: true,
-  });
-
-  if (!result || Array.isArray(result) || isChangingDbStorage.value) return;
-
+async function moveDbStorage() {
+  const target = pendingDbStorageDir.value;
+  if (!target || isChangingDbStorage.value || isChangingThumbnailCache.value) return;
   try {
     isChangingDbStorage.value = true;
-    const newPath = await changeDbStorageDir(result);
-    dbStorageDir.value = String(newPath.path || result);
+    const newPath = await changeDbStorageDir(target);
+    dbStorageDir.value = String(newPath.path || target);
     hasCustomDbStorage.value = true;
+    showChangeDbStorageDialog.value = false;
     if (newPath.cleanupWarnings?.length) {
       toast.warning(`${localeMsg.value.settings?.database?.cleanup_warning || 'Library data was moved, but some old files could not be removed:'}\n${newPath.cleanupWarnings.join('\n')}`, { duration: 10000 });
     } else {
