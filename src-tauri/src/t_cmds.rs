@@ -4086,21 +4086,28 @@ pub async fn get_file_thumb(
     thumbnail_seek_percent: Option<u8>,
     album_id: Option<i64>,
 ) -> Result<Option<AThumb>, String> {
-    let album_id = match album_id.filter(|id| *id > 0) {
-        Some(id) => id,
-        None => AFile::get_file_info(file_id)
-            .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
-            .and_then(|file| file.album_id)
-            .unwrap_or(0),
-    };
-    if let Some(thumb) = AThumb::get_thumb_if_available(
-        file_id,
-        file_path,
-        force_regenerate,
-        t_utils::album_accessible(album_id),
-    )
-    .map_err(|e| format!("Error while getting thumbnail: {}", e))?
-    {
+    // Every visible grid cell reaches these two lookups, so neither runs on the thread
+    // that dispatched the command; scheduling below only spawns and stays where it is.
+    let probe_path = file_path.to_owned();
+    let (thumb, album_id) = tauri::async_runtime::spawn_blocking(move || {
+        let resolved = match album_id.filter(|id| *id > 0) {
+            Some(id) => id,
+            None => AFile::get_file_info(file_id)
+                .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
+                .and_then(|file| file.album_id)
+                .unwrap_or(0),
+        };
+        let thumb = AThumb::get_thumb_if_available(
+            file_id,
+            &probe_path,
+            force_regenerate,
+            t_utils::album_accessible(resolved),
+        )
+        .map_err(|e| format!("Error while getting thumbnail: {}", e))?;
+        Ok::<_, String>((thumb, resolved))
+    })
+    .await.map_err(|e| format!("get_file_thumb join failed: {e}"))??;
+    if let Some(thumb) = thumb {
         return Ok(Some(thumb));
     }
 
@@ -4129,27 +4136,33 @@ pub async fn get_file_thumb_by_id(
     raw_display_options: RawDisplayOptions,
     force_regenerate: bool,
 ) -> Result<Option<AThumb>, String> {
-    let Some(file) = AFile::get_file_info(file_id)
-        .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
-    else {
+    // Same hand-off as get_file_thumb: both lookups take a pooled connection, and the
+    // values the scheduler needs come back with them so the control flow stays as it was.
+    type Probed = (Option<AThumb>, String, i64, i32, Option<i64>);
+    let probed = tauri::async_runtime::spawn_blocking(move || -> Result<Option<Probed>, String> {
+        let Some(file) = AFile::get_file_info(file_id)
+            .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
+        else {
+            return Ok(None);
+        };
+        let Some(file_path) = file.file_path.clone() else {
+            return Ok(None);
+        };
+        let thumb = AThumb::get_thumb_if_available(
+            file_id,
+            &file_path,
+            force_regenerate,
+            file.album_accessible,
+        )
+        .map_err(|e| format!("Error while getting thumbnail: {}", e))?;
+        Ok(Some((thumb, file_path, file.file_type.unwrap_or(0),
+            file.e_orientation.unwrap_or(1) as i32, file.album_id)))
+    })
+    .await.map_err(|e| format!("get_file_thumb_by_id join failed: {e}"))??;
+    let Some((thumb, file_path, file_type, orientation, album_id)) = probed else {
         return Ok(None);
     };
-
-    let Some(file_path) = file.file_path.clone() else {
-        return Ok(None);
-    };
-
-    let file_type = file.file_type.unwrap_or(0);
-    let orientation = file.e_orientation.unwrap_or(1) as i32;
-
-    if let Some(thumb) = AThumb::get_thumb_if_available(
-        file_id,
-        &file_path,
-        force_regenerate,
-        file.album_accessible,
-    )
-    .map_err(|e| format!("Error while getting thumbnail: {}", e))?
-    {
+    if let Some(thumb) = thumb {
         return Ok(Some(thumb));
     }
 
@@ -4161,7 +4174,7 @@ pub async fn get_file_thumb_by_id(
         orientation,
         thumbnail_size,
         raw_display_options,
-        file.album_id.unwrap_or(0),
+        album_id.unwrap_or(0),
         force_regenerate,
         None,
     );
