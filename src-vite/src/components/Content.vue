@@ -11179,16 +11179,16 @@ async function resolveFileIndexForDedup(fileId: number, rawPrimaryId?: number): 
       ? resolveFileIndexForDedup(rawPrimaryId) : -1;
   }
 
+  // One request per jump: each range is a fresh deep-offset scan of the whole
+  // result set, and the visible-range loader fills the grid once the scroll
+  // lands. Layout geometry already spans placeholder rows, so the neighbours are
+  // not needed to compute the scroll position.
   if (groupedModeActive.value) {
-    const buffer = 200;
     const rowIndex = getGroupedRowIndexForFileIndex(position);
     if (rowIndex < 0) return -1;
-    await fetchGroupedRowsRange(rowIndex - buffer, rowIndex + buffer);
+    await fetchGroupedRowsRange(rowIndex, rowIndex + 1);
     if (!ensureGroupedFileAtIndex(position)) return -1;
   } else {
-    // One request, not a window: each range is a fresh deep-offset scan of the
-    // whole result set, and the visible-range loader fills the grid as soon as
-    // the scroll lands on the target.
     await fetchDataRange(position, position + 1);
   }
 

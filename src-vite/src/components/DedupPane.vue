@@ -1790,11 +1790,6 @@ watch(selectedGroupId, async (groupId, prevGroupId) => {
   }
 });
 
-watch(selectedSimilarGroupId, async (groupId, prevGroupId) => {
-  if (!groupId || groupId === prevGroupId) return;
-  await hydrateSimilarThumbnails(similarGroups.value, groupId);
-});
-
 
 watchEffect((onCleanup) => {
   const observers: ResizeObserver[] = [];

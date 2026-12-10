@@ -122,6 +122,50 @@ test('dedup navigation jumps with one narrow range request', async () => {
   assert.ok(ranges[0][1] - ranges[0][0] <= 2, `range window too wide: ${JSON.stringify(ranges[0])}`);
 });
 
+// The grouped branch chunks by selectionChunkSize (200), so a +-200 window is
+// still two or three deep-offset grouped queries. Layout geometry already spans
+// placeholder rows, so only the target row has to be loaded up front.
+test('dedup navigation narrows the grouped branch too', async () => {
+  const content = fs.readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const start = content.indexOf('async function resolveFileIndexForDedup(');
+  const end = content.indexOf('const handleDedupSelectFile', start);
+  assert.ok(start >= 0 && end > start);
+
+  const position = 50000;
+  const rowIndex = 50002;
+  const files = ref(Array.from({ length: 109262 }, () => ({ isPlaceholder: true })));
+  const ranges = [];
+  const resolver = new Function(
+    'fileList', 'getCurrentQueryFilePosition', 'totalFileCount', 'config',
+    'resolveGroupedFileIndex', 'getGroupedRowIndexForFileIndex', 'fetchGroupedRowsRange',
+    'ensureGroupedFileAtIndex', 'groupedModeActive', 'isRealFileItem',
+    ts.transpile(content.slice(start, end)) + '; return resolveFileIndexForDedup;',
+  );
+  const find = resolver(
+    files,
+    async () => position,
+    ref(109262),
+    { settings: { groupRawJpegPairs: false } },
+    async () => position,
+    () => rowIndex,
+    async (from, to) => {
+      ranges.push([from, to]);
+      for (let i = Math.max(0, from); i < to; i++) files.value[i] = { id: 900000 + i };
+    },
+    target => {
+      // Stands in for upgrading the grouped row into a real file slot.
+      files.value[position] = { id: 900000 + position };
+      return target >= 0;
+    },
+    ref(true),
+    item => !!item && !item.isPlaceholder && typeof item.id === 'number',
+  );
+
+  assert.equal(await find(700000), position);
+  assert.equal(ranges.length, 1, `expected one range request, got ${JSON.stringify(ranges)}`);
+  assert.ok(ranges[0][1] - ranges[0][0] <= 2, `grouped range window too wide: ${JSON.stringify(ranges[0])}`);
+});
+
 // The similar tab shows everything it needs below the group grid, so selecting a
 // group must not ask the file list to locate the photo (each locate is a full
 // result-set scan).
@@ -199,4 +243,57 @@ test('similar navigation highlights its own row instead of locating the file in 
   await f.api.setSimilarKeep(7, 3);
   assert.equal(f.activeSimilarFileId.value, 3);
   assert.deepEqual(f.calls, [], 'switching Keep must not notify the file list');
+});
+
+// The group id watcher hydrated before the group detail had arrived, so every
+// selection decoded the representative twice. Each setter already hydrates once
+// the items are in place.
+function trackedRef(initial) {
+  let value = initial;
+  const subs = [];
+  return {
+    get value() { return value; },
+    set value(next) {
+      const prev = value;
+      value = next;
+      if (next !== prev) for (const notify of [...subs]) notify(next, prev);
+    },
+    subscribe: notify => subs.push(notify),
+  };
+}
+
+test('selecting a similar group hydrates its thumbnails exactly once', async () => {
+  const content = fs.readFileSync(new URL('../src/components/DedupPane.vue', import.meta.url), 'utf8');
+  const start = content.indexOf('function similarGroupActiveFileId(');
+  const end = content.indexOf('function selectDuplicateGroup(', start);
+  assert.ok(start >= 0 && end > start);
+  const watcherStart = content.indexOf('watch(selectedSimilarGroupId,');
+  const watcher = watcherStart < 0 ? '' : content.slice(watcherStart, content.indexOf('\n});', watcherStart) + 4);
+  const hydrateCalls = [];
+  let subscriptions = 0;
+  const api = new Function(
+    'props', 'config', 'emit', 'similarGetGroup', 'selectedSimilarGroupId', 'similarGroups',
+    'similarError', 'activeSimilarFileId', 'selectSimilarDuplicatesByDefault',
+    'hydrateSimilarThumbnails', 'watch',
+    `${ts.transpile(content.slice(start, end) + watcher, { target: ts.ScriptTarget.ES2022 })}; return { selectSimilarGroup };`,
+  )(
+    { similarScanKey: 'scope' },
+    { settings: { groupRawJpegPairs: false } },
+    () => undefined,
+    async () => ({ id: 7, representative: { id: 1, file_path: '/a.jpg' }, items: [{ file_id: 1, is_keep: 1, can_delete: false, file: { id: 1, file_path: '/a.jpg' } }] }),
+    trackedRef(null),
+    { value: [{ id: 7, representative: { id: 1, file_path: '/a.jpg' } }] },
+    trackedRef(false),
+    trackedRef(null),
+    () => undefined,
+    async (groups, groupId) => hydrateCalls.push(groupId),
+    (source, notify) => { subscriptions += 1; source.subscribe(notify); return { stop: () => undefined }; },
+  );
+
+  // Guards against a silently unregistered watcher turning this into a false green.
+  const watchersInSource = watcher ? 1 : 0;
+  assert.equal(subscriptions, watchersInSource, `found ${watchersInSource} watcher(s), registered ${subscriptions}`);
+
+  await api.selectSimilarGroup({ id: 7, representative: { id: 1, file_path: '/a.jpg' } });
+  assert.deepEqual(hydrateCalls, [7], `hydrated ${hydrateCalls.length} times: ${JSON.stringify(hydrateCalls)}`);
 });
