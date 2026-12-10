@@ -8138,9 +8138,9 @@ impl AThumb {
                 None,
             );
         }
-        if !missing.is_empty() {
-            println!("[thumb-heal] scheduled {} missing thumbnails", missing.len());
-        }
+        // Print unconditionally: "no line" has to mean the gate skipped the pass, not that
+        // it ran and found the library healthy.
+        println!("[thumb-heal] scheduled {} missing thumbnails", missing.len());
         Ok(missing.len())
     }
 
