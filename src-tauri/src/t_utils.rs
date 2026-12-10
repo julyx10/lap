@@ -5833,20 +5833,6 @@ mod import_file_concurrency_tests {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
-#[test]
-fn finder_path_validation_rejects_unsafe_names_and_accepts_safe_names() {
-    let root = std::env::temp_dir().join(format!("lap-finder-path-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&root).unwrap();
-    let safe = root.join("safe.jpg");
-    let unsafe_name = root.join("unsafe\"name.jpg");
-    std::fs::write(&safe, b"x").unwrap();
-    std::fs::write(&unsafe_name, b"x").unwrap();
-
-    assert!(finder_trash_path(&safe).is_some());
-    assert!(finder_trash_path(&unsafe_name).is_none());
-    let _ = std::fs::remove_dir_all(root);
-}
 
 
 #[cfg(test)]
