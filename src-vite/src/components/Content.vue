@@ -11249,14 +11249,17 @@ async function resolveFileIndexForDedup(fileId: number, rawPrimaryId?: number): 
       ? resolveFileIndexForDedup(rawPrimaryId) : -1;
   }
 
-  const buffer = 200;
   if (groupedModeActive.value) {
+    const buffer = 200;
     const rowIndex = getGroupedRowIndexForFileIndex(position);
     if (rowIndex < 0) return -1;
     await fetchGroupedRowsRange(rowIndex - buffer, rowIndex + buffer);
     if (!ensureGroupedFileAtIndex(position)) return -1;
   } else {
-    await fetchDataRange(position - buffer, position + buffer);
+    // One request, not a window: each range is a fresh deep-offset scan of the
+    // whole result set, and the visible-range loader fills the grid as soon as
+    // the scroll lands on the target.
+    await fetchDataRange(position, position + 1);
   }
 
   return isRealFileItem(fileList.value[position]) ? position : -1;

@@ -1404,6 +1404,13 @@ fn raw_pair_protected_delete_ids(conn: &Connection) -> Result<HashSet<i64>, Stri
     rows.collect::<Result<HashSet<_>, _>>().map_err(|e| e.to_string())
 }
 
+// Without the hint the planner scans the whole afiles table (hundreds of MB) to
+// build a set that is usually empty; the live_photo_video_id index covers exactly
+// the rows the predicate keeps. The index is created on every schema path.
+const LIVE_PHOTO_COMPANION_IDS_SQL: &str = "SELECT live_photo_video_id FROM afiles \
+     INDEXED BY idx_afiles_live_photo_video_id
+     WHERE media_subtype = 'live_photo' AND live_photo_video_id IS NOT NULL";
+
 fn protected_pair_delete_ids(conn: &Connection, group_raw_pairs: bool) -> Result<HashSet<i64>, String> {
     let mut protected_ids = if group_raw_pairs {
         raw_pair_protected_delete_ids(conn)?
@@ -1411,10 +1418,8 @@ fn protected_pair_delete_ids(conn: &Connection, group_raw_pairs: bool) -> Result
         HashSet::new()
     };
     {
-        let mut stmt = conn.prepare(
-            "SELECT live_photo_video_id FROM afiles
-             WHERE media_subtype = 'live_photo' AND live_photo_video_id IS NOT NULL",
-        ).map_err(|error| error.to_string())?;
+        let mut stmt = conn.prepare(LIVE_PHOTO_COMPANION_IDS_SQL)
+            .map_err(|error| error.to_string())?;
         let rows = stmt.query_map([], |row| row.get::<_, i64>(0))
             .map_err(|error| error.to_string())?;
         for id in rows {
@@ -1790,6 +1795,29 @@ mod keep_rules_tests {
         assert_eq!(
             raw_pair_protected_delete_ids(&conn).unwrap(),
             HashSet::from([1, 2, 4])
+        );
+    }
+
+    #[test]
+    fn live_photo_companion_protection_reads_the_index_not_the_table() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY, media_subtype TEXT, live_photo_video_id INTEGER);
+            CREATE INDEX idx_afiles_live_photo_video_id ON afiles(live_photo_video_id);
+            INSERT INTO afiles VALUES (1,'live_photo',2),(2,NULL,NULL),(3,'live_photo',NULL),(4,NULL,NULL);
+        ").unwrap();
+        assert_eq!(protected_pair_delete_ids(&conn, false).unwrap(), HashSet::from([2]));
+
+        let plan: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {LIVE_PHOTO_COMPANION_IDS_SQL}"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect();
+        assert!(
+            plan.iter().any(|step| step.contains("idx_afiles_live_photo_video_id")),
+            "expected the live photo companion index, got: {plan:?}"
         );
     }
 

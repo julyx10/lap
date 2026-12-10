@@ -3839,8 +3839,12 @@ impl AFile {
     }
 
     fn live_photo_companion_exclusion_condition() -> String {
-        format!("a.id NOT IN (SELECT primary_file.live_photo_video_id FROM afiles primary_file
-            WHERE primary_file.live_photo_video_id IS NOT NULL AND {})", Self::album_scan_predicate("primary_file"))
+        // A correlated NOT EXISTS lets the planner seek the live_photo_video_id
+        // index instead of scanning the whole afiles table (hundreds of MB) to
+        // build an exclusion list that is empty in most libraries. Unlike an
+        // INDEXED BY hint it stays correct when that index is absent.
+        format!("NOT EXISTS (SELECT 1 FROM afiles primary_file WHERE primary_file.live_photo_video_id = a.id AND {})",
+            Self::album_scan_predicate("primary_file"))
     }
 
     // build the base SQL query
