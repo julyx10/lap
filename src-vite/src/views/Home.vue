@@ -212,7 +212,8 @@
 import { defineAsyncComponent, ref, computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { emit, listen } from '@tauri-apps/api/event';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { PhysicalPosition } from '@tauri-apps/api/dpi';
 import { getName } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { applyAlbumAccess, recheckOfflineAlbums } from '@/common/albumRecovery';
@@ -835,65 +836,56 @@ async function clickSettings(tabIndex?: number) {
     await emit('settings-settingsTabIndex-changed', tabIndex);
   }
 
-  // Reuse an existing settings window if it can be shown; otherwise destroy it
-  // and create a fresh one. Re-showing a closed transparent window can fail
-  // silently on Windows, so never swallow the failure.
   let settingsWindow: WebviewWindow | null = null;
-  try {
-    settingsWindow = await WebviewWindow.getByLabel('settings');
-  } catch (error) {
-    console.error('Failed to look up settings window:', error);
-  }
-
+  try { settingsWindow = await WebviewWindow.getByLabel('settings'); } catch (error) { console.error('Failed to look up settings window:', error); }
   if (settingsWindow) {
     try {
-      if (isWin && await settingsWindow.isMinimized()) {
-        await settingsWindow.unminimize();
-      }
+      if (isWin && await settingsWindow.isMinimized()) await settingsWindow.unminimize();
+      await centerSettingsWindow(settingsWindow);
       await settingsWindow.show();
-      if (isWin) {
-        await settingsWindow.setFocus();
-      }
+      if (isWin) await settingsWindow.setFocus();
       return;
     } catch (error) {
       console.error('Failed to show existing settings window, recreating:', error);
-      try {
-        await settingsWindow.destroy();
-      } catch (destroyError) {
-        console.error('Failed to destroy stale settings window:', destroyError);
-      }
+      try { await settingsWindow.destroy(); } catch (destroyError) { console.error('Failed to destroy stale settings window:', destroyError); }
     }
   }
 
+  const scale = getSettingsWindowScale();
   const options: any = {
     url: '/settings',
     title: localeMsg.value.sidebar.settings,
-    width: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),
-    height: Math.round(SETTINGS_BASE_HEIGHT * getSettingsWindowScale()),
-    minWidth: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),
-    minHeight: Math.round(SETTINGS_BASE_HEIGHT * getSettingsWindowScale()),
+    width: Math.round(SETTINGS_BASE_WIDTH * scale),
+    height: Math.round(SETTINGS_BASE_HEIGHT * scale),
+    minWidth: Math.round(SETTINGS_BASE_WIDTH * scale),
+    minHeight: Math.round(SETTINGS_BASE_HEIGHT * scale),
     resizable: true,
     maximizable: false,
-    visible: false, // Start hidden, will show after mount
-    transparent: true, // Prevent white flash on show (Tauri 2.x workaround)
-    decorations: isMac, // true for macOS, false for Windows
-    ...(isMac && {
-      titleBarStyle: 'Overlay',
-      hiddenTitle: true,
-      minimizable: false,
-    }),
+    visible: false,
+    transparent: true,
+    decorations: isMac,
+    ...(isMac && { titleBarStyle: 'Overlay', hiddenTitle: true, minimizable: false }),
   };
-
-  // create a new settings window
   const newSettingsWindow = new WebviewWindow('settings', options);
-  
-  newSettingsWindow.once('tauri://created', () => {
-    console.log('settings window created');
+  newSettingsWindow.once('tauri://created', async () => {
+    try { await centerSettingsWindow(newSettingsWindow); } catch (error) { console.error('Failed to center settings window:', error); }
   });
 }
 
 function getSettingsWindowScale() {
   return SCALE_VALUES.find((item) => item === Number(config.settings.scale)) ?? 1;
+}
+
+async function centerSettingsWindow(window: WebviewWindow) {
+  const parentWindow = getCurrentWebviewWindow();
+  const [parentPosition, parentSize, childSize] = await Promise.all([
+    parentWindow.outerPosition(),
+    parentWindow.outerSize(),
+    window.outerSize(),
+  ]);
+  const x = Math.round(parentPosition.x + (parentSize.width - childSize.width) / 2);
+  const y = Math.round(parentPosition.y + (parentSize.height - childSize.height) / 2);
+  await window.setPosition(new PhysicalPosition(x, y));
 }
 
 </script>

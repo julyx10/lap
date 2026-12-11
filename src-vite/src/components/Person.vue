@@ -42,10 +42,6 @@
       <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
         {{ titlebar }}<template v-if="allPersonCount > 0"> ({{ allPersonCount.toLocaleString() }})</template>
       </span>
-      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
-        BETA
-      </span>
-
       <SortMenuButton v-model="config.settings.personSort" kind="category" />
       <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
     </div>
@@ -214,18 +210,6 @@
     @cancel="showMergePersonDialog = false"
   />
 
-  <teleport to="body">
-    <transition name="fade">
-      <div
-        v-if="isBetaTooltipVisible && config.settings.showToolTip"
-        ref="betaTooltipRef"
-        class="fixed z-1000 px-2 py-1 text-xs whitespace-nowrap rounded-box bg-neutral text-neutral-content shadow-lg pointer-events-none"
-        :style="betaTooltipStyle"
-      >
-        {{ $t('tooltip.beta.person') }}
-      </div>
-    </transition>
-  </teleport>
 </template>
 
 <script setup lang="ts">
@@ -240,6 +224,7 @@ import {
   IconPerson, 
   IconMore, 
   IconRename, 
+  IconTrash,
   IconRemove,
   IconRestore,
   IconUpdate,
