@@ -103,7 +103,7 @@
       </div>
     </div>
 
-    <div v-else-if="!isLoading" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isLoading" class="sidebar-empty text-sm">
       <!-- <IconCalendar class="w-8 h-8 mb-2" /> -->
       <!-- <span class="text-sm text-center">{{ $t('tooltip.not_found.calendar') }}</span> -->
       <span class="text-sm text-center">{{ $t('tooltip.not_found.calendar_hint') }}</span>

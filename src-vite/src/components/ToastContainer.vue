@@ -62,7 +62,7 @@ function toastClass(type: ToastType) {
     case 'error':
       return `${base} border-error/20 text-error`;
     default:
-      return `${base} border-base-content/8 text-base-content/70`;
+      return `${base} border-base-content/10 text-base-content/70`;
   }
 }
 </script>

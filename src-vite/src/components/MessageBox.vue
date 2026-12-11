@@ -26,7 +26,7 @@
           @input="validateInput"
           @keydown.enter.prevent="clickOk"
         />
-        <span v-if="inputExtension" class="label px-2 text-sm">.{{ inputExtension }}</span>
+        <span v-if="inputExtension" class="px-2 text-sm text-base-content/50">.{{ inputExtension }}</span>
       </div>
 
       <textarea v-if="showInput && multiLine"

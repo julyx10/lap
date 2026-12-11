@@ -47,14 +47,14 @@
             <span class="truncate text-sm">{{ app.name || app.path }}</span>
             <span
               v-if="activeGroup.defaultId === app.id"
-              class="shrink-0 rounded-box border border-base-content/5 px-1.5 text-xs font-bold tracking-wide text-base-content/30"
+              class="badge badge-ghost badge-sm shrink-0 text-base-content/70"
             >
               {{ $t('settings.advanced.external_app.default_app') }}
             </span>
           </div>
 
           <div class="ml-auto flex h-full min-w-0 max-w-[48%] shrink-0 items-center justify-end text-right">
-            <span class="truncate text-xs text-base-content/30 group-hover/app:hidden group-focus-within/app:hidden">{{ app.path }}</span>
+            <span class="truncate text-xs text-base-content/50 group-hover/app:hidden group-focus-within/app:hidden">{{ app.path }}</span>
             <div class="hidden shrink-0 items-center gap-0.5 group-hover/app:flex group-focus-within/app:flex" @click.stop @keydown.stop>
               <TButton
                 :icon="IconChecked"
@@ -73,7 +73,7 @@
           </div>
         </div>
       </div>
-      <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/30">
+      <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/50">
         {{ $t('settings.advanced.external_app.no_apps_added') }}
       </div>
     </div>

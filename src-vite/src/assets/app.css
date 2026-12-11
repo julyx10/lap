@@ -120,7 +120,7 @@ select option {
 }
 
 @utility file-info-label {
-  @apply flex items-center text-xs text-base-content/30 h-6;
+  @apply flex items-center text-xs text-base-content/50 h-6;
 }
 
 @utility file-info-value {
@@ -128,7 +128,7 @@ select option {
 }
 
 @utility file-info-detail-label {
-  @apply text-xs text-base-content/30 min-h-6 py-1;
+  @apply text-xs text-base-content/50 min-h-6 py-1;
 }
 
 @utility file-info-detail-value {
@@ -136,7 +136,11 @@ select option {
 }
 
 @utility ui-section-label-desp {
-  @apply text-xs text-base-content/30;
+  @apply text-xs text-base-content/50;
+}
+
+@utility ui-popover {
+  @apply rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md shadow-lg text-base-content/70;
 }
 
 /* sidebar layout */
@@ -146,7 +150,7 @@ select option {
 
 /* sidebar panel header */
 @utility sidebar-panel-header {
-  @apply px-2 h-10 flex items-center justify-between gap-1 whitespace-nowrap shrink-0 text-base-content/30;
+  @apply px-2 h-10 flex items-center justify-between gap-1 whitespace-nowrap shrink-0 text-base-content/50;
 }
 
 @utility sidebar-panel-header-title {
@@ -196,11 +200,11 @@ select option {
 }
 
 @utility sidebar-item-count {
-  @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/30;
+  @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/50;
 }
 
 @utility album-tree-chevron {
-  @apply p-1 w-6 h-6 shrink-0 text-base-content/60 transition-transform;
+  @apply p-1 w-6 h-6 shrink-0 text-base-content/50 transition-transform;
 }
 
 .sidebar-reorder-placeholder {
@@ -209,12 +213,12 @@ select option {
 
 /* sidebar empty state */
 @utility sidebar-empty {
-  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/30;
+  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/50;
 }
 
 /* Thumbnail and viewer badges share the per-file More button surface. */
 @utility thumb-badge {
-  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1 text-xs font-semibold tracking-[0.02em] text-base-content/70 shadow-none;
+  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1 text-xs font-medium tracking-[0.02em] text-base-content/70 shadow-none;
 }
 
 .map-photo-marker-wrapper {

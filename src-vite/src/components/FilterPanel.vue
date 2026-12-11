@@ -30,7 +30,7 @@
       ref="panel"
       role="dialog"
       :aria-label="tr('title')"
-      class="fixed z-700 w-90 max-w-[calc(100vw-16px)] rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md shadow-lg text-base-content overflow-y-auto px-3 py-2 select-none"
+      class="fixed z-700 w-90 max-w-[calc(100vw-16px)] ui-popover overflow-y-auto px-3 py-2 select-none"
       :style="position"
       @keydown.esc.stop.prevent="close"
     >

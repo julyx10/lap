@@ -494,7 +494,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.enable') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
                     BETA
                   </span>
                 </div>
@@ -506,7 +506,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.similarity') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
                     BETA
                   </span>
                 </div>
@@ -826,7 +826,7 @@
       @cancel="cancelThumbnailMigration"
       @error="toast.error(String($event))">
       <div v-if="pendingThumbnailCacheDir !== undefined" class="space-y-2 text-sm" role="status" aria-live="polite">
-        <div class="flex items-center justify-between gap-2 text-base-content/75">
+        <div class="flex items-center justify-between gap-2 text-base-content/70">
           <span>{{ thumbnailMigrationStatusText }}</span>
           <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
         </div>
@@ -1232,7 +1232,7 @@ const tiandituTokenStatusLabel = computed(() => {
 
 const tiandituTokenStatusClass = computed(() => {
   if (tiandituTokenStatus.value === 'saved') return 'text-success';
-  return 'text-base-content/40';
+  return 'text-base-content/50';
 });
 
 function onTiandituTokenInput() {

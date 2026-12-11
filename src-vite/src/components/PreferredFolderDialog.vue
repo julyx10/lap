@@ -4,7 +4,7 @@
       <AlbumList ref="albumList" selection-source="local" :show-total-count="false" />
     </div>
     <div class="mt-4 flex items-center gap-2 select-none">
-      <p role="status" class="mr-auto text-xs text-base-content/60">
+      <p role="status" class="mr-auto text-xs text-base-content/50">
         {{ alreadyAdded ? $t('info_panel.dedup.keep_rules.folder_already_added') : (selectionFailed ? $t('msgbox.select_folder.error') : '') }}
       </p>
       <button type="button" class="t-button-default" @click="emit('cancel')">{{ $t('msgbox.cancel') }}</button>

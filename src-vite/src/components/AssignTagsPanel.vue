@@ -35,7 +35,7 @@
             :class="
               showSelectedOnly
                 ? 'text-primary'
-                : 'text-base-content/40 hover:text-base-content'
+                : 'text-base-content/50 hover:text-base-content'
             "
             :title="$t('tag.show_selected_only')"
             :aria-label="$t('tag.show_selected_only')"
@@ -49,7 +49,7 @@
           type="button"
           class="text-xs shrink-0 cursor-pointer hover:text-primary"
           :class="
-            recentOnly ? 'text-primary underline' : 'text-base-content/40'
+            recentOnly ? 'text-primary underline' : 'text-base-content/50'
           "
           :aria-pressed="recentOnly"
           @click="recentOnly = !recentOnly"
@@ -68,7 +68,7 @@
           {{ $t("toolbar.tooltip.refresh") }}
         </button>
       </p>
-      <p v-if="loading && !catalogReady" class="text-xs text-base-content/40">
+      <p v-if="loading && !catalogReady" class="text-xs text-base-content/50">
         {{ $t("tooltip.loading") }}
       </p>
       <div
@@ -139,7 +139,7 @@
         </VirtualScroll>
         <p
           v-if="!loading && !rows.length"
-          class="absolute inset-0 flex items-center justify-center text-xs text-base-content/40 pointer-events-none"
+          class="absolute inset-0 flex items-center justify-center text-xs text-base-content/50 pointer-events-none"
         >
           {{ $t("tag.not_found") }}
         </p>

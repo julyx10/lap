@@ -83,7 +83,7 @@
     <div v-else-if="customSmartAlbums.length > 0" class="sidebar-empty text-sm">
       <span class="text-center">{{ $t('album.no_smart_albums_found') }}</span>
     </div>
-    <div v-else class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else class="sidebar-empty text-sm">
       <span class="text-sm text-center">{{ $t('album.no_smart_albums.description') }}</span>
     </div>
 

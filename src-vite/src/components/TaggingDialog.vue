@@ -121,7 +121,7 @@
         </div>
         <div
           v-if="!filteredTags.length && !isLoadingCatalog"
-          class="absolute inset-0 flex items-center justify-center text-base-content/40 pointer-events-none"
+          class="absolute inset-0 flex items-center justify-center text-base-content/50 pointer-events-none"
         >
           {{ $t(showSelectedOnly ? "tag.no_selected_tags" : "tag.not_found") }}
         </div>

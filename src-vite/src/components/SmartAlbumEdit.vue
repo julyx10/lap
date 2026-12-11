@@ -629,7 +629,7 @@ const RuleValueControl = defineComponent({
         h('div', { class: 'min-w-0 flex-1' }, [
           inputNode,
         ]),
-        h('span', { class: 'pr-2 text-xs uppercase text-base-content/40 shrink-0' }, unit),
+        h('span', { class: 'pr-2 text-xs uppercase text-base-content/50 shrink-0' }, unit),
       ]);
     };
     const unitNumberInput = (value: any, unit: string, onInput: any, attrs: Record<string, any> = {}) => inputWithUnit(
@@ -704,7 +704,7 @@ const RuleValueControl = defineComponent({
         h('div', {
           id: popoverId,
           popover: 'auto',
-          class: 'dropdown bg-base-100 rounded-box shadow-lg',
+          class: 'dropdown ui-popover',
           style: `position-anchor:${anchorName}`,
           onClick: (event: Event) => event.stopPropagation(),
         }, [
@@ -780,7 +780,7 @@ const RuleValueControl = defineComponent({
       unitNumberInput(scaleValue(props.rule.value?.min, scale), unit, (event: any) => {
         props.rule.value = { ...(props.rule.value || {}), min: readNumberInput(event) };
       }, attrs),
-      h('span', { class: 'text-base-content/40 select-none' }, '-'),
+      h('span', { class: 'text-base-content/50 select-none' }, '-'),
       unitNumberInput(scaleValue(props.rule.value?.max, scale), unit, (event: any) => {
         props.rule.value = { ...(props.rule.value || {}), max: readNumberInput(event) };
       }, attrs),

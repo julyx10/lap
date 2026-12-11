@@ -208,7 +208,7 @@
                 :favorite="Boolean(fileInfo?.is_favorite)"
                 :rating="Number(fileInfo?.rating || 0)"
                 :culling="Number(fileInfo?.culling_flag ?? fileInfo?.cullingFlag ?? 0)"
-                label-class="text-base-content/30"
+                label-class="text-base-content/50"
                 inactive-rating-class="text-base-content/70"
                 @favorite="emit('toggleFavorite')"
                 @rating="(rating) => emit('setRating', rating)"
@@ -256,7 +256,7 @@
               <div class="file-info-grid">
                 <!-- Collections -->
                 <template v-if="fileCollections.length">
-                  <div class="flex items-center text-xs text-base-content/30 min-h-6 py-1.5">
+                  <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('collection.title') }}
                   </div>
                   <div class="group/field flex items-center min-h-6 gap-1">
@@ -277,7 +277,7 @@
 
                 <!-- People -->
                 <template v-if="config.settings.face.enabled && filePersons.length">
-                  <div class="flex items-center text-xs text-base-content/30 min-h-6 py-1.5">
+                  <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('sidebar.people') }}
                   </div>
                   <div class="flex items-center min-h-6 gap-x-3 gap-y-1 flex-wrap">
@@ -539,7 +539,7 @@
                       <div class="file-info-label">{{ $t('file_info.last_scan_time') }}</div>
                       <div class="flex min-h-6 items-center gap-2">
                         <!-- <span class="text-xs text-base-content/70">{{ formatTimestamp(fileInfo.last_scan_time / 1000, 'date_time') }}</span> -->
-                        <span class="text-xs text-base-content/30">{{
+                        <span class="text-xs text-base-content/50">{{
                           generalFileInfo?.last_scan_time > 0
                             ? formatRelativeTime(generalFileInfo.last_scan_time / 1000, $t)
                             : ''
@@ -743,10 +743,10 @@
 
     <div v-else-if="empty" class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
       <div class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/30 space-y-3 max-w-65">
+        <div class="text-center text-base-content/50 space-y-3 max-w-65">
           <IconFile class="w-8 h-8 mx-auto text-base-content/30" />
           <p class="text-xs font-medium">{{ $t('file_info.empty_title') }}</p>
-          <p class="text-xs text-base-content/30">{{ $t('file_info.empty_desc') }}</p>
+          <p class="text-xs text-base-content/50">{{ $t('file_info.empty_desc') }}</p>
         </div>
       </div>
     </div>

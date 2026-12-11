@@ -141,7 +141,7 @@
           </div>
           <div
             v-if="!isLoadingCollections && collections.length === 0 && !renamingId"
-            class="mt-2 px-3 py-3 flex flex-col items-center gap-1 text-center text-base-content/30"
+            class="mt-2 px-3 py-3 flex flex-col items-center gap-1 text-center text-base-content/50"
           >
             <span class="text-sm">{{ $t('collection.empty_content') }}</span>
             <span class="text-xs">{{ $t('collection.drop_here') }}</span>

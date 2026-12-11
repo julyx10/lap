@@ -176,7 +176,7 @@
       >
         <div v-if="databaseCorrupted" class="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center" role="alert">
           <h2 class="text-lg font-medium">{{ $t('library.database_corrupted') }}</h2>
-          <p class="text-sm text-base-content/60">{{ $t('library.database_corrupted_hint') }}</p>
+          <p class="text-sm text-base-content/50">{{ $t('library.database_corrupted_hint') }}</p>
         </div>
         <TButton v-if="databaseCorrupted && !showPanel && !uiStore.isFullScreen"
           class="absolute top-2 z-10" :class="isMac ? 'left-[72px]' : 'left-2'"

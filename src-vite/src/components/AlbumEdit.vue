@@ -83,7 +83,7 @@
       </div>
 
       <div v-if="isNewAlbum" class="flex items-center gap-1 px-1">
-        <label class="label justify-start gap-2 text-sm cursor-pointer">
+        <label class="flex items-center gap-2 text-sm cursor-pointer">
           <input v-model="scanImmediately" type="checkbox" class="checkbox checkbox-xs" :disabled="busy" />
           {{ $t('album.edit.scan_immediately') }}
         </label>
@@ -208,7 +208,7 @@
             <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
             <template v-else>
               <span v-if="previewCount !== null">{{ $t('album.edit.files_count', { count: previewCount.toLocaleString(), size: formatFileSize(previewSize) }) }}</span>
-              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
+              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/50">
                 <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
                 {{ $t(previewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
               </span>
@@ -221,7 +221,7 @@
             <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
             <template v-else>
               <span v-if="excludedPreviewCount !== null">{{ $t('album.edit.files_count', { count: excludedPreviewCount.toLocaleString(), size: formatFileSize(excludedPreviewSize) }) }}</span>
-              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/30">
+              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/50">
                 <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
                 {{ $t(excludedPreviewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
               </span>

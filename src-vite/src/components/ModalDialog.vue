@@ -9,7 +9,7 @@
           aria-modal="true"
           :aria-label="title"
           tabindex="-1"
-          class="modal-dialog max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] outline-none text-sm text-base-content/70 bg-base-200/80 backdrop-blur-md border border-base-content/30 rounded-box overflow-hidden flex flex-col"
+          class="modal-dialog max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] outline-none text-sm ui-popover overflow-hidden flex flex-col"
           :style="{ position: 'fixed', top: y + 'px', left: x + 'px' }"
         >
         <!-- title bar -->

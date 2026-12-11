@@ -424,7 +424,7 @@
         @dblclick.stop
       >
         <IconLivePhoto class="h-4 w-4" />
-        <span class="text-xs font-semibold uppercase tracking-wider leading-none">{{ isLivePhoto ? t('image_viewer.live') : t('image_viewer.motion') }}</span>
+        <span class="text-xs font-medium uppercase tracking-wider leading-none">{{ isLivePhoto ? t('image_viewer.live') : t('image_viewer.motion') }}</span>
       </button>
 
       <slot name="bottom-left" :has-bottom-badge="(Number(file?.file_type) === 3 && !originalUnavailable) || isLivePhotoLike" />

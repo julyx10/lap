@@ -303,7 +303,7 @@ const folderClass = (folder: Folder) => {
       : 'hover:text-base-content hover:bg-base-100/30',
     selected ? 'text-primary!' : '',
     folder.is_excluded_from_search ? 'text-base-content/30! hover:text-base-content/30!' : '',
-    matched ? 'text-primary/70' : isFolderFiltering.value && !selected ? 'text-base-content/60' : '',
+    matched ? 'text-primary/70' : isFolderFiltering.value && !selected ? 'text-base-content/50' : '',
   ];
 };
 const shouldShowFilteredChildren = (folder: Folder) =>

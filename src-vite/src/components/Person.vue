@@ -4,7 +4,7 @@
     <div v-if="isIndexing" 
       class="absolute inset-0 z-50 bg-base-200/80 backdrop-blur-md"
     >
-      <div class="mt-8 px-2 flex flex-col items-center text-base-content/30">
+      <div class="mt-8 px-2 flex flex-col items-center text-base-content/50">
         <IconUpdate class="w-8 h-8 mb-2 animate-spin" />
         <span class="text-sm text-center">
           {{ indexProgress.phase === 'clustering' 
@@ -42,7 +42,7 @@
       <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
         {{ titlebar }}<template v-if="allPersonCount > 0"> ({{ allPersonCount.toLocaleString() }})</template>
       </span>
-      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
         BETA
       </span>
 
@@ -117,8 +117,8 @@
       </ul>
     </div>
 
-    <div v-else-if="isLoadingPersons" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
-      <span class="text-sm text-center">{{ $t('tooltip.loading') }}</span>
+    <div v-else-if="isLoadingPersons" class="sidebar-empty text-sm">
+      <span class="text-center">{{ $t('tooltip.loading') }}</span>
     </div>
 
     <div v-else-if="personSearch" class="sidebar-empty text-sm">
@@ -126,7 +126,7 @@
     </div>
 
     <!-- No Persons Found Message -->
-    <div v-else-if="!isIndexing && incompleteCount > 0" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isIndexing && incompleteCount > 0" class="sidebar-empty">
       <span class="text-sm text-center">{{ $t('face_index.incomplete', { count: incompleteCount.toLocaleString() }) }}</span>
       <button class="btn btn-primary btn-sm mt-4 rounded-box" @click="clickIndexFaces">
         <IconUpdate class="w-4 h-4" />
@@ -134,8 +134,8 @@
       </button>
     </div>
 
-    <div v-else-if="!isIndexing" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
-      <span class="text-sm text-center">{{ $t('tooltip.not_found.person') }}</span>
+    <div v-else-if="!isIndexing" class="sidebar-empty text-sm">
+      <span class="text-center">{{ $t('tooltip.not_found.person') }}</span>
     </div>
 
   </div>
@@ -163,19 +163,6 @@
     @ok="onResetFacesConfirm"
     @cancel="showResetFacesMsgbox = false"
   />
-
-  <teleport to="body">
-    <transition name="fade">
-      <div
-        v-if="isBetaTooltipVisible && config.settings.showToolTip"
-        ref="betaTooltipRef"
-        class="fixed z-1000 px-2 py-1 text-xs whitespace-nowrap rounded-box bg-neutral text-neutral-content shadow-lg pointer-events-none"
-        :style="betaTooltipStyle"
-      >
-        {{ $t('tooltip.beta.person') }}
-      </div>
-    </transition>
-  </teleport>
 </template>
 
 <script setup lang="ts">
@@ -252,10 +239,6 @@ function handlePersonContextMenu(person: any, event: MouseEvent) {
   selectPerson(person);
   personContextMenus.value[person.id]?.open?.(event.clientX, event.clientY);
 }
-const betaBadgeRef = ref<HTMLElement | null>(null);
-const betaTooltipRef = ref<HTMLElement | null>(null);
-const isBetaTooltipVisible = ref(false);
-const betaTooltipStyle = ref<Record<string, string>>({});
 
 // Event listener unsubscribe functions
 let unlistenProgress: (() => void) | null = null;
@@ -594,41 +577,6 @@ watch(() => [config.main.sidebarIndex, libConfig.activePane], () => {
     void checkFaceStats();
   }
 });
-
-async function showBetaTooltip() {
-  if (!config.settings.showToolTip || !betaBadgeRef.value) return;
-
-  isBetaTooltipVisible.value = true;
-  await nextTick();
-
-  if (!betaBadgeRef.value || !betaTooltipRef.value) return;
-
-  const rect = betaBadgeRef.value.getBoundingClientRect();
-  const tooltipRect = betaTooltipRef.value.getBoundingClientRect();
-  const padding = 4;
-
-  let top = rect.bottom + padding;
-  let left = rect.left + (rect.width - tooltipRect.width) / 2;
-
-  if (left + tooltipRect.width > window.innerWidth - padding) {
-    left = window.innerWidth - tooltipRect.width - padding;
-  }
-  if (left < padding) {
-    left = padding;
-  }
-  if (top + tooltipRect.height > window.innerHeight - padding) {
-    top = rect.top - tooltipRect.height - padding;
-  }
-
-  betaTooltipStyle.value = {
-    top: `${top}px`,
-    left: `${left}px`,
-  };
-}
-
-function hideBetaTooltip() {
-  isBetaTooltipVisible.value = false;
-}
 
 defineExpose({
   clickIndexFaces,

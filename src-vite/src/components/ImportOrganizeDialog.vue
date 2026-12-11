@@ -6,7 +6,7 @@
           <h2 >{{ $t('import_organize.section_folders') }}</h2>
         </div>
         <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 items-start px-1 text-sm">
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.source') }}</div>
+          <div class="min-h-6 flex items-center text-sm text-base-content/70">{{ $t('import_organize.source') }}</div>
           <div class="min-w-0 min-h-6 flex items-center justify-between gap-2">
             <input v-if="sourcePath" readonly :value="sourcePath" :title="sourcePath" class="w-full bg-transparent border-none p-0 text-sm text-base-content/70 focus:outline-none focus:ring-0" />
             <button v-else class="btn btn-primary btn-sm rounded-box" :disabled="locked" @click="chooseSource">
@@ -15,7 +15,7 @@
             <TButton v-if="sourcePath" :icon="IconEdit" :selected="true" :disabled="locked" :tooltip="$t('album.edit.select_folder')" @click="chooseSource" />
           </div>
 
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.destination') }}</div>
+          <div class="min-h-6 flex items-center text-sm text-base-content/70">{{ $t('import_organize.destination') }}</div>
           <div class="min-w-0 space-y-2">
             <Breadcrumb :icon="IconFolder" :items="destinationBreadcrumbs" disabled :title="destinationPath" />
             <div :inert="locked" class="max-h-44 overflow-y-auto rounded-box bg-base-100/40 border border-base-content/10 p-1" :class="{ 'opacity-60': locked }">
@@ -23,7 +23,7 @@
             </div>
           </div>
 
-          <label class="min-h-6 flex items-center text-sm text-base-content/30" for="import-layout">{{ $t('import_organize.folder_layout') }}</label>
+          <label class="min-h-6 flex items-center text-sm text-base-content/70" for="import-layout">{{ $t('import_organize.folder_layout') }}</label>
           <select id="import-layout" v-model="layout" :disabled="locked" class="select select-bordered select-xs w-full text-sm">
             <option value="day">{{ $t('import_organize.layout_day') }}</option>
             <option value="month">{{ $t('import_organize.layout_month') }}</option>
@@ -38,7 +38,7 @@
           <h2 >{{ $t('import_organize.section_status') }}</h2>
         </div>
         <div v-if="!running && !completed" class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-1.5 items-center px-1 text-sm">
-          <div class="min-h-6 flex items-center text-sm text-base-content/30">{{ $t('import_organize.to_import') }}</div>
+          <div class="min-h-6 flex items-center text-sm text-base-content/70">{{ $t('import_organize.to_import') }}</div>
           <div class="min-h-6 flex items-center text-sm text-base-content/70" :class="{ 'animate-pulse': counting }">
             <span v-if="!sourcePath">{{ $t('import_organize.source_placeholder') }}</span>
             <span v-else-if="counting">{{ $t('album.edit.files_counting') }}</span>
@@ -52,7 +52,7 @@
             <span>{{ $t('import_organize.files_progress', { processed: progress.processed.toLocaleString(), total: progress.total.toLocaleString(), size: formatFileSize(progress.totalSize) }) }}</span>
           </div>
           <progress class="progress progress-primary w-full" :value="running && progress.phase === 'preparing' ? undefined : progress.processed" :max="Math.max(progress.total, 1)"></progress>
-          <div class="flex gap-3 text-base-content/60">
+          <div class="flex gap-3 text-base-content/50">
             <span>{{ $t('import_organize.imported', { count: progress.imported.toLocaleString() }) }}</span>
             <span>{{ $t('import_organize.skipped', { count: progress.skipped.toLocaleString() }) }}</span>
           </div>

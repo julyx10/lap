@@ -85,14 +85,14 @@
               </div>
               <div
                 v-if="hiddenSelectedCount > 0"
-                class="flex h-20 min-w-0 items-center justify-center rounded-box border border-dashed border-base-content/20 bg-base-100/50 text-xs font-semibold text-base-content/70"
+                class="flex h-20 min-w-0 items-center justify-center rounded-box border border-dashed border-base-content/20 bg-base-100/50 text-xs font-medium text-base-content/70"
                 :title="$t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() })"
               >
                 +{{ hiddenSelectedCount }}
               </div>
             </div>
           </template>
-          <span v-else class="flex h-20 w-full items-center justify-center text-sm text-base-content/30 select-none">
+          <span v-else class="flex h-20 w-full items-center justify-center text-sm text-base-content/50 select-none">
             {{ $t('info_panel.select_hint') }}
           </span>
         </div>
@@ -111,7 +111,7 @@
           :disabled="selectedCount === 0"
           :favorite-label="$t('info_panel.favorite_all')"
           :unfavorite-label="$t('info_panel.unfavorite_all')"
-          label-class="text-base-content/30"
+          label-class="text-base-content/50"
           inactive-rating-class="text-base-content/70"
           @favorite="(favorite) => $emit(favorite ? 'favoriteAll' : 'unfavoriteAll')"
           @rating="(rating) => $emit('setRatingAll', rating)"

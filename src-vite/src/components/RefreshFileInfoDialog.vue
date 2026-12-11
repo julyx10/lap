@@ -2,12 +2,12 @@
   <ModalDialog class="w-110" :title="$t('menu.file.refresh_file_info')" @cancel="closeOrCancel">
     <section class="space-y-2 select-none">
       <div class="space-y-2 px-1 text-sm" role="status" aria-live="polite">
-        <div class="flex items-center justify-between gap-2 text-base-content/75">
+        <div class="flex items-center justify-between gap-2 text-base-content/70">
           <span>{{ $t(running ? (cancelled ? 'msgbox.file_refresh.cancelling' : 'msgbox.file_refresh.running') : cancelled ? 'msgbox.file_refresh.cancelled' : 'msgbox.file_refresh.complete') }}</span>
           <span class="tabular-nums">{{ processed.toLocaleString() }} / {{ selectionIds.length.toLocaleString() }}</span>
         </div>
         <progress class="progress progress-primary w-full" :value="processed" :max="Math.max(selectionIds.length, 1)"></progress>
-        <div class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/60">
+        <div class="flex flex-wrap gap-x-3 gap-y-1 text-base-content/50">
           <span>{{ $t('msgbox.file_refresh.succeeded', { count: succeeded.toLocaleString() }) }}</span>
           <span v-if="warned" class="text-warning">{{ $t('msgbox.file_refresh.metadata_failed', { count: warned.toLocaleString() }) }}</span>
           <span v-if="skipped">{{ $t('msgbox.file_refresh.skipped', { count: skipped.toLocaleString() }) }}</span>

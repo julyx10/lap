@@ -108,7 +108,7 @@
             </button>
           </div>
         </div>
-        <div v-if="visibleCollections.length === 0 && !isAddingCollection" class="absolute inset-0 flex items-center justify-center text-sm text-base-content/30 pointer-events-none">
+        <div v-if="visibleCollections.length === 0 && !isAddingCollection" class="absolute inset-0 flex items-center justify-center text-sm text-base-content/50 pointer-events-none">
           {{ $t('collection.not_found') }}
         </div>
       </div>

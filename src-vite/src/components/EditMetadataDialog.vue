@@ -12,9 +12,9 @@
             class="min-w-0 flex flex-col gap-1"
             :class="{ 'col-span-2': !showTitleAndHeadline || !['e_title', 'e_headline'].includes(field.key) }"
           >
-            <span class="flex items-center justify-between gap-2 text-sm text-base-content/30">
+            <span class="flex items-center justify-between gap-2 text-sm text-base-content/70">
               <label :for="'metadata-' + field.key">{{ $t(field.label) }}</label>
-              <span v-if="field.key === 'e_artist'" class="shrink-0 text-xs">
+              <span v-if="field.key === 'e_artist'" class="shrink-0 text-xs text-base-content/50">
                 {{ $t('file_info.metadata_placeholders.e_artist_hint') }}
               </span>
             </span>

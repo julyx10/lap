@@ -194,7 +194,7 @@
           @toggle-full-screen="toggleNativeFullScreen"
           @close="closeWindow"
         />
-        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 text-base-content/30">
+        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 text-base-content/50">
           <IconSearch class="w-8 h-8" />
           <span>{{ $t('tooltip.not_found.files') }}</span>
         </div>

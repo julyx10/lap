@@ -78,7 +78,7 @@
     </div>
 
     <!-- Display message if no data are found -->
-    <div v-else-if="!isLoadingLocations" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isLoadingLocations" class="sidebar-empty text-sm">
         <span class="text-sm text-center">{{ search ? $t('tooltip.not_found.location') : $t('tooltip.not_found.location_hint') }}</span>
     </div>
   </div>

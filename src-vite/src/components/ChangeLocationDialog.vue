@@ -2,13 +2,13 @@
   <ModalDialog class="w-120 select-none" :scrollable="false" :title="title"
     @cancel="!cancelDisabled && emit('cancel')">
     <div class="min-h-0 overflow-y-auto no-scrollbar p-1 space-y-4">
-      <p class="text-sm text-base-content/60">{{ description }}</p>
-      <div class="flex items-center gap-3 text-sm text-base-content/75">
+      <p class="text-sm text-base-content/50">{{ description }}</p>
+      <div class="flex items-center gap-3 text-sm text-base-content/70">
         <span class="w-28 shrink-0 leading-8">{{ $t('settings.database.current_location_label') }}</span>
         <input type="text" readonly :value="currentLocation || '—'"
           class="w-full min-w-0 flex-1 bg-transparent border-none p-0 text-sm text-base-content/70 focus:border-none focus:ring-0 focus:outline-none" />
       </div>
-      <div class="flex items-center gap-3 text-sm text-base-content/75">
+      <div class="flex items-center gap-3 text-sm text-base-content/70">
         <span class="w-28 shrink-0 leading-8">{{ $t('settings.database.new_location_label') }}</span>
         <button v-if="!newLocation" type="button" class="btn btn-primary btn-sm rounded-box"
           :disabled="busy || selecting" @click="chooseFolder">
