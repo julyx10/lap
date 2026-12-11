@@ -30,3 +30,8 @@ Thumbs.db
 
 # Local shortcuts / build helpers
 *.lnk
+
+# Local-only project notes and helper scripts
+AGENTS.md
+dev-build.ps1
+功能优化/
