@@ -1358,10 +1358,12 @@
         "sunset": "Sonnenuntergang",
         "abyss": "Abgrund"
       },
-      "theme_builtin": "Integriert",
-      "theme_custom": "Benutzerdefiniert",
-      "theme_new": "Neues Design…",
-      "theme_edit": "Design bearbeiten…"
+      "theme_edit": "Design bearbeiten…",
+      "theme_colors": {
+        "primary": "Akzent",
+        "background": "Hintergrund",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",

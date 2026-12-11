@@ -1358,10 +1358,12 @@
         "sunset": "Сине-оранжевая",
         "abyss": "Сине-зелёная"
       },
-      "theme_builtin": "Встроенные",
-      "theme_custom": "Пользовательские",
-      "theme_new": "Новая тема…",
-      "theme_edit": "Изменить тему…"
+      "theme_edit": "Изменить тему…",
+      "theme_colors": {
+        "primary": "Акцент",
+        "background": "Фон",
+        "text": "Текст"
+      }
     },
     "raw": {
       "title": "RAW",

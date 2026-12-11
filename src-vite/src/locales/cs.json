@@ -1358,10 +1358,12 @@
         "sunset": "Západ slunce",
         "abyss": "Propast"
       },
-      "theme_builtin": "Vestavěné",
-      "theme_custom": "Vlastní",
-      "theme_new": "Nový motiv…",
-      "theme_edit": "Upravit motiv…"
+      "theme_edit": "Upravit motiv…",
+      "theme_colors": {
+        "primary": "Akcent",
+        "background": "Pozadí",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",

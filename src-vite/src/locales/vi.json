@@ -1358,10 +1358,12 @@
         "sunset": "Hoàng hôn",
         "abyss": "Vực thẳm"
       },
-      "theme_builtin": "Tích hợp",
-      "theme_custom": "Tùy chỉnh",
-      "theme_new": "Chủ đề mới…",
-      "theme_edit": "Chỉnh sửa chủ đề…"
+      "theme_edit": "Chỉnh sửa chủ đề…",
+      "theme_colors": {
+        "primary": "Màu nhấn",
+        "background": "Nền",
+        "text": "Văn bản"
+      }
     },
     "raw": {
       "title": "RAW",

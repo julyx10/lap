@@ -1358,10 +1358,12 @@
         "sunset": "Tramonto",
         "abyss": "Abisso"
       },
-      "theme_builtin": "Integrati",
-      "theme_custom": "Personalizzati",
-      "theme_new": "Nuovo tema…",
-      "theme_edit": "Modifica tema…"
+      "theme_edit": "Modifica tema…",
+      "theme_colors": {
+        "primary": "Accento",
+        "background": "Sfondo",
+        "text": "Testo"
+      }
     },
     "raw": {
       "title": "RAW",

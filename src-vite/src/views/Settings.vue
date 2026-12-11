@@ -69,21 +69,14 @@
                 <div>{{ $t('settings.general.theme') }}</div>
               </div>
               <div class="flex items-center gap-1">
-                <select :key="JSON.stringify(themeOptions)" class="select select-bordered select-sm min-w-32" :value="currentTheme" @change="selectTheme">
-                  <optgroup :label="$t('settings.general.theme_builtin')" class="text-base-content/30 [&>option]:text-base-content/70">
-                    <option v-for="option in builtinThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                  </optgroup>
-                  <optgroup :label="$t('settings.general.theme_custom')" class="text-base-content/30 [&>option]:text-base-content/70">
-                    <option v-for="option in customThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    <option value="__new__">{{ $t('settings.general.theme_new') }}</option>
-                  </optgroup>
+                <select class="select select-bordered select-sm min-w-32" v-model="currentTheme">
+                  <option v-for="option in themeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
                 <TButton
-                  v-if="currentThemeIsCustom"
                   :icon="IconEdit"
                   buttonSize="small"
                   :tooltip="$t('settings.general.theme_edit')"
-                  @click="openThemeEditor(true)"
+                  @click="openThemeEditor"
                 />
               </div>
             </div>
@@ -786,10 +779,10 @@
     <StatusBarFieldsDialog v-if="showStatusBarFieldsDialog" @cancel="showStatusBarFieldsDialog = false" />
     <ThemeEditorDialog
       v-if="showThemeEditor"
-      :theme="editingTheme"
-      :appearance="themeEditorAppearance"
-      @save="saveCustomTheme"
-      @delete="deleteCustomTheme"
+      :title="editingThemeTitle"
+      :defaults="editingThemeDefaults"
+      :overrides="themeOverrides[editingThemeId] || null"
+      @update="updateThemeOverrides"
       @close="showThemeEditor = false"
     />
     <ModalDialog class="w-110" v-if="cleanupOpen" :title="$t(cleanupKey + '.title')" hide-close>
@@ -914,7 +907,7 @@ import {
 } from '@/common/api';
 import { formatFileSize, isLinux, isMac, SCALE_VALUES } from '@/common/utils';
 import { useAppearance } from '@/composables/useAppearance';
-import { BUILTIN_THEMES, sanitizeCustomTheme, themeLabel, type CustomTheme, type ThemeAppearance } from '@/common/themes';
+import { BUILTIN_THEMES, findTheme, readBuiltinThemeColors, sanitizeThemeOverrides, themeLabel, type ThemeAppearance, type ThemeColors } from '@/common/themes';
 import { getShortcutLabels, ShortcutActionId, ShortcutPlatform } from '@/common/shortcuts';
 import { useToast } from '@/common/toast';
 import { IconClose, IconEdit, IconRestore } from '@/common/icons';
@@ -1140,13 +1133,8 @@ const appearance = useAppearance();
 
 // Show and edit the theme for the currently displayed appearance.
 const themeAppearance = computed<ThemeAppearance>(() => appearance.value === 0 ? 'light' : 'dark');
-const customThemes = computed<CustomTheme[]>(() => {
-  const list = Array.isArray(config.settings.customThemes) ? config.settings.customThemes : [];
-  return list
-    .map(theme => sanitizeCustomTheme(theme))
-    .filter((theme): theme is CustomTheme => Boolean(theme));
-});
-const builtinThemeOptions = computed(() =>
+const themeOverrides = computed(() => sanitizeThemeOverrides(config.settings.customThemes));
+const themeOptions = computed(() =>
   BUILTIN_THEMES
     .filter(theme => theme.appearance === themeAppearance.value)
     .map(theme => ({
@@ -1154,61 +1142,38 @@ const builtinThemeOptions = computed(() =>
       value: theme.id,
     }))
 );
-const customThemeOptions = computed(() =>
-  customThemes.value
-    .filter(theme => theme.appearance === themeAppearance.value)
-    .map(theme => ({ label: theme.name, value: theme.id }))
-);
-const themeOptions = computed(() => [...builtinThemeOptions.value, ...customThemeOptions.value]);
 const currentTheme = computed({
   get() {
     const value = themeAppearance.value === 'light'
       ? config.settings.lightThemeId
       : config.settings.darkThemeId;
-    return themeOptions.value.some(option => option.value === value) ? value : themeOptions.value[0]?.value;
+    return findTheme(value, themeAppearance.value).id;
   },
-  set(value) {
+  set(value: string) {
     if (themeAppearance.value === 'light') config.settings.lightThemeId = value;
     else config.settings.darkThemeId = value;
-  }
+  },
 });
-const currentThemeIsCustom = computed(() =>
-  customThemeOptions.value.some(option => option.value === currentTheme.value)
-);
 const showThemeEditor = ref(false);
-const editingTheme = ref<CustomTheme | null>(null);
-const themeEditorAppearance = ref<ThemeAppearance>('dark');
-function selectTheme(event: Event) {
-  const select = event.target as HTMLSelectElement;
-  if (select.value === '__new__') {
-    openThemeEditor();
-  } else {
-    currentTheme.value = select.value;
-  }
-  // Commands open the editor without changing the active theme or select label.
-  select.value = currentTheme.value || '';
-}
-function openThemeEditor(editExisting = false) {
-  const existing = editExisting ? customThemes.value.find(theme => theme.id === currentTheme.value) : null;
-  editingTheme.value = existing ? { ...existing, colors: { ...existing.colors } } : null;
-  themeEditorAppearance.value = themeAppearance.value;
+const editingThemeId = ref('');
+const editingThemeTitle = ref('');
+const editingThemeDefaults = ref<ThemeColors>({});
+function openThemeEditor() {
+  const theme = findTheme(currentTheme.value, themeAppearance.value);
+  editingThemeId.value = theme.id;
+  editingThemeTitle.value = themeLabel(theme, (key, fallback) => t(key, fallback));
+  editingThemeDefaults.value = readBuiltinThemeColors();
   showThemeEditor.value = true;
 }
-function saveCustomTheme(theme: CustomTheme) {
-  const next = customThemes.value.filter(item => item.id !== theme.id);
-  next.push(theme);
-  config.$patch({ settings: {
-    customThemes: next,
-    ...(theme.appearance === 'light' ? { lightThemeId: theme.id } : { darkThemeId: theme.id }),
-  } });
-  showThemeEditor.value = false;
+function updateThemeOverrides(colors: ThemeColors | null) {
+  const next = { ...themeOverrides.value };
+  if (colors) next[editingThemeId.value] = colors;
+  else delete next[editingThemeId.value];
+  config.settings.customThemes = next;
 }
-function deleteCustomTheme(id: string) {
-  config.settings.customThemes = customThemes.value.filter(theme => theme.id !== id);
-  if (config.settings.lightThemeId === id) config.settings.lightThemeId = 'light';
-  if (config.settings.darkThemeId === id) config.settings.darkThemeId = 'dark';
+watch(themeAppearance, () => {
   showThemeEditor.value = false;
-}
+});
 
 const scaleOptions = computed(() => {
   const options = localeMsg.value.settings.general.font_size_options;
@@ -1996,6 +1961,13 @@ watch(() => config.settings.face.clusterThresholdIndex, (newValue) => {
 // Handle keyboard shortcuts
 function handleKeyDown(event: KeyboardEvent) {
   if (showStatusBarFieldsDialog.value) return;
+  if (showThemeEditor.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      showThemeEditor.value = false;
+    }
+    return;
+  }
   if (cleanupOpen.value) {
     if (event.key === 'Escape') {
       event.preventDefault();

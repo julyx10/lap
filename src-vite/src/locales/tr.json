@@ -1347,10 +1347,12 @@
         "sunset": "Gün batımı",
         "abyss": "Uçurum"
       },
-      "theme_builtin": "Yerleşik",
-      "theme_custom": "Özel",
-      "theme_new": "Yeni tema…",
-      "theme_edit": "Temayı düzenle…"
+      "theme_edit": "Temayı düzenle…",
+      "theme_colors": {
+        "primary": "Vurgu",
+        "background": "Arka plan",
+        "text": "Metin"
+      }
     },
     "raw": {
       "title": "RAW",

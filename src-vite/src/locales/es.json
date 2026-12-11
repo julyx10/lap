@@ -1358,10 +1358,12 @@
         "sunset": "Atardecer",
         "abyss": "Abismo"
       },
-      "theme_builtin": "Integrados",
-      "theme_custom": "Personalizados",
-      "theme_new": "Nuevo tema…",
-      "theme_edit": "Editar tema…"
+      "theme_edit": "Editar tema…",
+      "theme_colors": {
+        "primary": "Acento",
+        "background": "Fondo",
+        "text": "Texto"
+      }
     },
     "raw": {
       "title": "RAW",

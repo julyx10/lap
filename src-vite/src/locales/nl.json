@@ -1358,10 +1358,12 @@
         "sunset": "Zonsondergang",
         "abyss": "Afgrond"
       },
-      "theme_builtin": "Ingebouwd",
-      "theme_custom": "Aangepast",
-      "theme_new": "Nieuw thema…",
-      "theme_edit": "Thema bewerken…"
+      "theme_edit": "Thema bewerken…",
+      "theme_colors": {
+        "primary": "Accent",
+        "background": "Achtergrond",
+        "text": "Tekst"
+      }
     },
     "raw": {
       "title": "RAW",

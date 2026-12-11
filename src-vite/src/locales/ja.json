@@ -1358,10 +1358,12 @@
         "sunset": "サンセット",
         "abyss": "アビス"
       },
-      "theme_builtin": "組み込み",
-      "theme_custom": "カスタム",
-      "theme_new": "新しいテーマ…",
-      "theme_edit": "テーマを編集…"
+      "theme_edit": "テーマを編集…",
+      "theme_colors": {
+        "primary": "アクセント",
+        "background": "背景",
+        "text": "文字"
+      }
     },
     "raw": {
       "title": "RAW",

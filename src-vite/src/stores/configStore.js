@@ -158,7 +158,7 @@ export const useConfigStore = defineStore('configStore', {
       appearance: 1,              // appearance (0: light; 1: dark; 2: follow system)
       lightThemeId: 'light',      // stable light theme id
       darkThemeId: 'dark',        // stable dark theme id
-      customThemes: [],           // user-created daisyUI themes
+      customThemes: {},           // per-theme color overrides keyed by built-in theme id
       scale: 1,                   // root font-size scale
       showToolTip: true,          // show button tooltip
       statusBarFields: null,
@@ -279,7 +279,9 @@ export const useConfigStore = defineStore('configStore', {
       this.settings.darkThemeId = darkThemeId;
     },
     setCustomThemes(customThemes) {
-      this.settings.customThemes = Array.isArray(customThemes) ? customThemes : [];
+      this.settings.customThemes = (customThemes && typeof customThemes === 'object' && !Array.isArray(customThemes))
+        ? customThemes
+        : {};
     },
     setScale(scale) {
       this.settings.scale = scale;
@@ -497,7 +499,9 @@ export const useConfigStore = defineStore('configStore', {
           // selections are intentionally ignored (no historical migration).
           if (typeof settings.lightThemeId !== 'string') settings.lightThemeId = 'light';
           if (typeof settings.darkThemeId !== 'string') settings.darkThemeId = 'dark';
-          if (!Array.isArray(settings.customThemes)) settings.customThemes = [];
+          if (!settings.customThemes || typeof settings.customThemes !== 'object' || Array.isArray(settings.customThemes)) {
+            settings.customThemes = {};
+          }
           delete settings.lightTheme;
           delete settings.darkTheme;
         }

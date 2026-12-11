@@ -1358,10 +1358,12 @@
         "sunset": "Захід сонця",
         "abyss": "Безодня"
       },
-      "theme_builtin": "Вбудовані",
-      "theme_custom": "Користувацькі",
-      "theme_new": "Нова тема…",
-      "theme_edit": "Редагувати тему…"
+      "theme_edit": "Редагувати тему…",
+      "theme_colors": {
+        "primary": "Акцент",
+        "background": "Фон",
+        "text": "Текст"
+      }
     },
     "raw": {
       "title": "RAW",

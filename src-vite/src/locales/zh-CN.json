@@ -1400,10 +1400,12 @@
         "sunset": "日落",
         "abyss": "深渊"
       },
-      "theme_builtin": "内置",
-      "theme_custom": "自定义",
-      "theme_new": "新建主题…",
-      "theme_edit": "编辑主题…"
+      "theme_edit": "编辑主题…",
+      "theme_colors": {
+        "primary": "强调色",
+        "background": "背景色",
+        "text": "文字颜色"
+      }
     },
     "raw": {
       "title": "RAW",

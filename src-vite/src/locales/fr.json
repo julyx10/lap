@@ -1358,10 +1358,12 @@
         "sunset": "Coucher de soleil",
         "abyss": "Abîme"
       },
-      "theme_builtin": "Intégrés",
-      "theme_custom": "Personnalisés",
-      "theme_new": "Nouveau thème…",
-      "theme_edit": "Modifier le thème…"
+      "theme_edit": "Modifier le thème…",
+      "theme_colors": {
+        "primary": "Accentuation",
+        "background": "Arrière-plan",
+        "text": "Texte"
+      }
     },
     "raw": {
       "title": "RAW",

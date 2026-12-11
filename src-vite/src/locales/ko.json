@@ -1358,10 +1358,12 @@
         "sunset": "석양",
         "abyss": "심해"
       },
-      "theme_builtin": "기본",
-      "theme_custom": "사용자 정의",
-      "theme_new": "새 테마…",
-      "theme_edit": "테마 편집…"
+      "theme_edit": "테마 편집…",
+      "theme_colors": {
+        "primary": "강조 색",
+        "background": "배경",
+        "text": "텍스트"
+      }
     },
     "raw": {
       "title": "RAW",

@@ -1358,10 +1358,12 @@
         "sunset": "Zachód słońca",
         "abyss": "Otchłań"
       },
-      "theme_builtin": "Wbudowane",
-      "theme_custom": "Niestandardowe",
-      "theme_new": "Nowy motyw…",
-      "theme_edit": "Edytuj motyw…"
+      "theme_edit": "Edytuj motyw…",
+      "theme_colors": {
+        "primary": "Akcent",
+        "background": "Tło",
+        "text": "Tekst"
+      }
     },
     "raw": {
       "title": "RAW",

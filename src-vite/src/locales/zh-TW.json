@@ -1400,10 +1400,12 @@
         "sunset": "日落",
         "abyss": "深淵"
       },
-      "theme_builtin": "內建",
-      "theme_custom": "自訂",
-      "theme_new": "新增主題…",
-      "theme_edit": "編輯主題…"
+      "theme_edit": "編輯主題…",
+      "theme_colors": {
+        "primary": "強調色",
+        "background": "背景色",
+        "text": "文字顏色"
+      }
     },
     "raw": {
       "title": "RAW",

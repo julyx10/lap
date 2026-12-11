@@ -1389,10 +1389,12 @@
         "sunset": "غروب",
         "abyss": "الهاوية"
       },
-      "theme_builtin": "مدمجة",
-      "theme_custom": "مخصصة",
-      "theme_new": "سمة جديدة…",
-      "theme_edit": "تحرير السمة…"
+      "theme_edit": "تحرير السمة…",
+      "theme_colors": {
+        "primary": "لون التمييز",
+        "background": "الخلفية",
+        "text": "النص"
+      }
     },
     "raw": {
       "title": "RAW",

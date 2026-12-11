@@ -1358,10 +1358,12 @@
         "sunset": "Naplemente",
         "abyss": "Mélység"
       },
-      "theme_builtin": "Beépített",
-      "theme_custom": "Egyéni",
-      "theme_new": "Új téma…",
-      "theme_edit": "Téma szerkesztése…"
+      "theme_edit": "Téma szerkesztése…",
+      "theme_colors": {
+        "primary": "Kiemelés",
+        "background": "Háttér",
+        "text": "Szöveg"
+      }
     },
     "raw": {
       "title": "RAW",

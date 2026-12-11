@@ -179,7 +179,7 @@
           <p class="text-sm text-base-content/60">{{ $t('library.database_corrupted_hint') }}</p>
         </div>
         <TButton v-if="databaseCorrupted && !showPanel && !uiStore.isFullScreen"
-          class="absolute top-2 z-10" :class="isMac ? 'left-20' : 'left-2'"
+          class="absolute top-2 z-10" :class="isMac ? 'left-[72px]' : 'left-2'"
           :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
           @click="toggleSidebar" />
         <Content v-else-if="databaseCorrupted === false" ref="contentRef" :key="libraryVersion" :titlebar="activeSidebarButton.text" :libraryEmpty="libraryEmpty" @startup-ready="finishStartup">

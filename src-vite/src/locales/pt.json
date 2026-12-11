@@ -1358,10 +1358,12 @@
         "sunset": "Pôr do sol",
         "abyss": "Abismo"
       },
-      "theme_builtin": "Integrados",
-      "theme_custom": "Personalizados",
-      "theme_new": "Novo tema…",
-      "theme_edit": "Editar tema…"
+      "theme_edit": "Editar tema…",
+      "theme_colors": {
+        "primary": "Destaque",
+        "background": "Fundo",
+        "text": "Texto"
+      }
     },
     "raw": {
       "title": "RAW",

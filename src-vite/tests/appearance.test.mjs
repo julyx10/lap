@@ -31,7 +31,7 @@ function systemTheme(dark = false) {
 async function fixture(t, { appearance = 2, lightThemeId = 'cupcake', darkThemeId = 'dracula', media = systemTheme() } = {}) {
   let theme;
   let styleElement;
-  const config = reactive({ settings: { appearance, lightThemeId, darkThemeId, customThemes: [] } });
+  const config = reactive({ settings: { appearance, lightThemeId, darkThemeId, customThemes: {} } });
   const document = {
     getElementById: () => styleElement,
     createElement: () => ({ id: '', textContent: '' }),
@@ -134,9 +134,9 @@ test('settings edits the currently displayed theme and preserves the other appea
   const settings = await readFile(new URL('../src/views/Settings.vue', import.meta.url), 'utf8');
   const code = ts.transpile(settings.slice(settings.indexOf('const appearance = useAppearance();'), settings.indexOf('const scaleOptions =')),
     { target: ts.ScriptTarget.ES2022 });
-  const { currentTheme, themeOptions } = f.scope.run(() => new Function('useAppearance', 'computed', 'ref', 'config',
-    'BUILTIN_THEMES', 'sanitizeCustomTheme', 'themeLabel', 't', code + '; return { currentTheme, themeOptions };')(
-    f.useAppearance, computed, ref, f.config, f.themes.BUILTIN_THEMES, f.themes.sanitizeCustomTheme, f.themes.themeLabel,
+  const { currentTheme, themeOptions } = f.scope.run(() => new Function('useAppearance', 'computed', 'ref', 'watch', 'config',
+    'BUILTIN_THEMES', 'findTheme', 'readBuiltinThemeColors', 'sanitizeThemeOverrides', 'themeLabel', 't', code + '; return { currentTheme, themeOptions };')(
+    f.useAppearance, computed, ref, watch, f.config, f.themes.BUILTIN_THEMES, f.themes.findTheme, f.themes.readBuiltinThemeColors, f.themes.sanitizeThemeOverrides, f.themes.themeLabel,
     key => ({ 'settings.general.theme_names.light': 'Light', 'settings.general.theme_names.dark': 'Dark' })[key] || key));
   assert.equal(themeOptions.value[0].label, 'Light');
   currentTheme.value = 'bumblebee';

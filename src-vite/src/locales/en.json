@@ -1403,10 +1403,12 @@
         "sunset": "Sunset",
         "abyss": "Abyss"
       },
-      "theme_builtin": "Built-in",
-      "theme_custom": "Custom",
-      "theme_new": "New theme…",
-      "theme_edit": "Edit theme…"
+      "theme_edit": "Edit theme…",
+      "theme_colors": {
+        "primary": "Accent",
+        "background": "Background",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",
