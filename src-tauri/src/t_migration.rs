@@ -265,7 +265,7 @@ fn migrate_unique_album_files(conn: &Connection) -> Result<(), String> {
         .map_err(|e| format!("Migration 9 (deduplicate album files) failed committing transaction: {}", e))
 }
 
-fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+pub(crate) fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
     let pragma = format!("PRAGMA table_info({})", table);
     let mut stmt = conn.prepare(&pragma).map_err(|e| e.to_string())?;
     let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
@@ -802,7 +802,7 @@ mod album_filter_migration_tests {
         conn.execute_batch("CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);").unwrap();
         conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY, file_type INTEGER, metadata_pending INTEGER NOT NULL DEFAULT 0);
             INSERT INTO afiles VALUES(1,1,0),(2,3,0),(3,2,0),(4,2,1);
-            CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT, is_excluded_from_search INTEGER); 
+            CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT, is_excluded_from_search INTEGER);
             PRAGMA user_version=19;").unwrap();
         check_and_migrate(&conn).unwrap();
         let pending: Vec<i64> = conn.prepare("SELECT metadata_pending FROM afiles ORDER BY id").unwrap()

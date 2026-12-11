@@ -756,6 +756,9 @@
       "manage_app": "管理应用...",
       "find_similar_images": "查找相关图像",
       "find_person_images": "查找此人物",
+      "face_not_this_person": "不是此人",
+      "face_lock": "锁定此脸",
+      "face_unlock": "解锁此脸",
       "explore_same_folder": "浏览所在文件夹",
       "print": "打印...",
       "rename": "重命名...",
@@ -770,6 +773,7 @@
       "reveal_in_file_explorer": "在文件资源管理器中显示...",
       "refresh_file_info": "刷新文件信息",
       "set_album_cover": "设置为相册封面",
+      "set_person_cover": "设为人物封面",
       "set_as": "设为",
       "set_desktop_wallpaper": "设为桌面壁纸",
       "show_info": "显示信息",
@@ -792,8 +796,21 @@
       "clear_history": "清空搜索历史"
     },
     "person": {
+      "pin": "置顶",
+      "unpin": "取消置顶",
       "index_faces": "索引人脸",
       "reset_index": "重置索引",
+      "rename": "重命名",
+      "delete": "删除",
+      "lock": "锁定人物",
+      "unlock": "解锁人物",
+      "recluster": "重新聚类",
+      "merge": "合并到…",
+    "gender_all": "全部",
+    "gender_female": "女生",
+    "gender_male": "男生",
+    "gender_other": "其他",
+    "gender_filter": "性别…",
       "unnamed": "未命名人物",
       "search": "搜索人物"
     },
@@ -811,7 +828,56 @@
       "rotate": "旋转视图"
     }
   },
+  "person": {
+    "cover": {
+      "done": "已设为人物封面",
+      "failed": "设置人物封面失败"
+    },
+    "batch": {
+      "split": "拆分人物",
+      "split_tip": "把所选照片里该人物的人脸拆到新人物",
+      "lock": "锁定",
+      "lock_tip": "重新聚类时保留所选照片里该人物的人脸",
+      "unlock": "解锁",
+      "unlock_tip": "重新聚类时可以改动所选照片里该人物的人脸",
+      "no_faces": "所选照片里没有“{name}”的人脸",
+      "locked_done": "已锁定 {count} 张人脸",
+      "unlocked_done": "已解锁 {count} 张人脸"
+    },
+    "merge": {
+      "title": "合并人物",
+      "hint": "勾选要合并的人物，在行尾指定保留哪一个作为目标。",
+      "hint_many": "已勾选 {count} 个人物：除目标外，其余人物都会并入目标，随后被删除。",
+      "target": "目标",
+      "set_target": "设为目标",
+      "ok": "合并",
+      "failed": "合并人物失败"
+    },
+    "split": {
+      "face_action": "不是此人",
+      "tip": "把这张脸从“{name}”拆出，新建一个人物。",
+      "done": "已拆分为新人物",
+      "failed": "拆分失败"
+    },
+  "gender": {
+    "menu_label": "性别",
+    "set_female": "标记为女生",
+    "set_male": "标记为男生",
+    "set_other": "标记为其他"
+  },
+    "auto_name": "人物 {n}",
+    "lock": {
+      "tip": "已锁定：重新聚类时保留",
+      "partial_tip": "部分锁定：只有部分人脸被锁定",
+      "failed": "锁定人脸失败"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "重新聚类",
+      "content": "要重新聚类吗？未锁定的人脸会被重新分组，未锁定的人物可能被拆散并失去名称。想保留的人物请先锁定。",
+      "ok": "重新聚类"
+    },
     "ok": "确定",
     "save": "保存",
     "discard": "丢弃",
@@ -827,7 +893,7 @@
     },
     "reset_faces": {
       "title": "重置索引",
-      "content": "确定要重置所有人脸数据吗？此操作无法撤销。",
+      "content": "确定要删除所有面部数据吗？此操作无法撤销，人物、名称与锁定都会一并清除。",
       "ok": "重置"
     },
     "clear_search_history": {

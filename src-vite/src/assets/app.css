@@ -195,6 +195,11 @@ select option {
   @apply h-12;
 }
 
+/* person list rows: the faces are the content, so they get more room than a generic row */
+@utility sidebar-item-person {
+  height: calc(var(--spacing) * 15);
+}
+
 @utility sidebar-item-label {
   @apply flex-1 overflow-hidden whitespace-pre text-ellipsis;
 }

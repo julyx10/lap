@@ -717,6 +717,9 @@
       "manage_app": "Gestisci app...",
       "find_similar_images": "Trova foto correlate",
       "find_person_images": "Trova questa persona",
+      "face_not_this_person": "Non è questa persona",
+      "face_lock": "Blocca questo volto",
+      "face_unlock": "Sblocca questo volto",
       "explore_same_folder": "Esplora la stessa cartella",
       "print": "Stampa...",
       "rename": "Rinomina...",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Mostra in Esplora file...",
       "refresh_file_info": "Aggiorna informazioni file",
       "set_album_cover": "Imposta come copertina album",
+      "set_person_cover": "Imposta come foto della persona",
       "set_as": "Imposta come",
       "set_desktop_wallpaper": "Imposta come sfondo del desktop",
       "show_info": "Mostra informazioni",
@@ -753,8 +757,21 @@
       "clear_history": "Cancella cronologia ricerche"
     },
     "person": {
+      "pin": "Fissa in alto",
+      "unpin": "Rimuovi fissaggio",
       "index_faces": "Indicizza i volti",
       "reset_index": "Reimposta indice",
+      "rename": "Rinomina",
+      "delete": "Elimina",
+      "lock": "Blocca persona",
+      "unlock": "Sblocca persona",
+      "recluster": "Raggruppa di nuovo",
+      "merge": "Unisci con…",
+    "gender_all": "Tutti",
+    "gender_female": "Donna",
+    "gender_male": "Uomo",
+    "gender_other": "Altro",
+    "gender_filter": "Genere…",
       "unnamed": "Persona senza nome",
       "search": "Cerca persone"
     },
@@ -772,7 +789,56 @@
       "rotate": "Ruota vista"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Impostato come foto della persona",
+      "failed": "Impossibile impostare la foto della persona"
+    },
+    "batch": {
+      "split": "Separa persona",
+      "split_tip": "Sposta i volti di questa persona dalle foto selezionate a una nuova persona",
+      "lock": "Blocca",
+      "lock_tip": "Mantieni i volti di questa persona nelle foto selezionate durante il raggruppamento",
+      "unlock": "Sblocca",
+      "unlock_tip": "Consenti al raggruppamento di spostare i volti di questa persona nelle foto selezionate",
+      "no_faces": "Nessuna delle foto selezionate mostra «{name}»",
+      "locked_done": "{count} volti bloccati",
+      "unlocked_done": "{count} volti sbloccati"
+    },
+    "merge": {
+      "title": "Unisci persona",
+      "hint": "Seleziona le persone da unire e scegli a fine riga quella da conservare come destinazione.",
+      "hint_many": "{count} persone selezionate: tutte tranne la destinazione vengono unite a essa e poi eliminate.",
+      "target": "Destinazione",
+      "set_target": "Imposta come destinazione",
+      "ok": "Unisci",
+      "failed": "Impossibile unire le persone"
+    },
+    "split": {
+      "face_action": "Non è questa persona",
+      "tip": "Separa questo volto da «{name}» e crea una nuova persona.",
+      "done": "Separato in una nuova persona",
+      "failed": "Impossibile separare il volto"
+    },
+  "gender": {
+    "menu_label": "Genere",
+    "set_female": "Segna come donna",
+    "set_male": "Segna come uomo",
+    "set_other": "Segna come altro"
+  },
+    "auto_name": "Persona {n}",
+    "lock": {
+      "tip": "Bloccato: resta invariato al raggruppamento",
+      "partial_tip": "Blocco parziale: solo alcuni volti sono bloccati",
+      "failed": "Impossibile bloccare il volto"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Raggruppa di nuovo",
+      "content": "Raggruppare di nuovo i volti? I volti non bloccati vengono raggruppati da capo e le persone non bloccate possono perdere il raggruppamento e il nome. Blocca prima quelle che vuoi conservare.",
+      "ok": "Raggruppa di nuovo"
+    },
     "ok": "OK",
     "save": "Salva",
     "discard": "Scarta",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Reimposta indice",
-      "content": "Vuoi davvero eliminare TUTTI i dati dei volti? L'operazione non può essere annullata.",
+      "content": "Eliminare TUTTI i dati dei volti? L'operazione non è reversibile: vengono rimossi anche persone, nomi e blocchi.",
       "ok": "Reimposta"
     },
     "clear_search_history": {

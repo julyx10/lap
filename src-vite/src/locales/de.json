@@ -717,6 +717,9 @@
       "manage_app": "Apps verwalten...",
       "find_similar_images": "Verwandte Fotos finden",
       "find_person_images": "Diese Person finden",
+      "face_not_this_person": "Nicht diese Person",
+      "face_lock": "Dieses Gesicht sperren",
+      "face_unlock": "Dieses Gesicht entsperren",
       "explore_same_folder": "Denselben Ordner durchsuchen",
       "print": "Drucken...",
       "rename": "Umbenennen...",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Im Explorer anzeigen...",
       "refresh_file_info": "Dateiinformationen aktualisieren",
       "set_album_cover": "Als Albumcover setzen",
+      "set_person_cover": "Als Personenfoto festlegen",
       "set_as": "Festlegen als",
       "set_desktop_wallpaper": "Als Desktop-Hintergrund festlegen",
       "show_info": "Info anzeigen",
@@ -753,8 +757,21 @@
       "clear_history": "Suchverlauf löschen"
     },
     "person": {
+      "pin": "Oben anheften",
+      "unpin": "Loslösen",
       "index_faces": "Gesichter indexieren",
       "reset_index": "Index zurücksetzen",
+      "rename": "Umbenennen",
+      "delete": "Löschen",
+      "lock": "Person sperren",
+      "unlock": "Person entsperren",
+      "recluster": "Neu gruppieren",
+      "merge": "Zusammenführen mit…",
+    "gender_all": "Alle",
+    "gender_female": "Weiblich",
+    "gender_male": "Männlich",
+    "gender_other": "Andere",
+    "gender_filter": "Geschlecht…",
       "unnamed": "Unbenannte Person",
       "search": "Personen suchen"
     },
@@ -772,7 +789,56 @@
       "rotate": "Ansicht drehen"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Als Personenfoto festgelegt",
+      "failed": "Personenfoto konnte nicht festgelegt werden"
+    },
+    "batch": {
+      "split": "Person trennen",
+      "split_tip": "Die Gesichter dieser Person aus den ausgewählten Fotos in eine neue Person verschieben",
+      "lock": "Sperren",
+      "lock_tip": "Die Gesichter dieser Person in den ausgewählten Fotos beim Neu-Gruppieren behalten",
+      "unlock": "Entsperren",
+      "unlock_tip": "Dem Neu-Gruppieren erlauben, die Gesichter dieser Person in den ausgewählten Fotos zu verschieben",
+      "no_faces": "In den ausgewählten Fotos ist kein Gesicht von „{name}“",
+      "locked_done": "{count} Gesichter gesperrt",
+      "unlocked_done": "{count} Gesichter entsperrt"
+    },
+    "merge": {
+      "title": "Person zusammenführen",
+      "hint": "Haken Sie die zu übernehmenden Personen an und legen Sie am Zeilenende fest, welche bleibt (Ziel).",
+      "hint_many": "{count} Personen angehakt: alle außer dem Ziel werden in das Ziel übernommen und danach gelöscht.",
+      "target": "Ziel",
+      "set_target": "Als Ziel festlegen",
+      "ok": "Zusammenführen",
+      "failed": "Personen konnten nicht zusammengeführt werden"
+    },
+    "split": {
+      "face_action": "Nicht diese Person",
+      "tip": "Dieses Gesicht aus „{name}“ herauslösen und als neue Person anlegen.",
+      "done": "Als neue Person abgetrennt",
+      "failed": "Gesicht konnte nicht abgetrennt werden"
+    },
+  "gender": {
+    "menu_label": "Geschlecht",
+    "set_female": "Als weiblich markieren",
+    "set_male": "Als männlich markieren",
+    "set_other": "Als andere markieren"
+  },
+    "auto_name": "Person {n}",
+    "lock": {
+      "tip": "Gesperrt: bleibt beim Neu-Gruppieren erhalten",
+      "partial_tip": "Teilweise gesperrt: nur ein Teil der Gesichter ist gesperrt",
+      "failed": "Gesicht konnte nicht gesperrt werden"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Neu gruppieren",
+      "content": "Gesichter neu gruppieren? Nicht gesperrte Gesichter werden neu gruppiert, und nicht gesperrte Personen können ihre Gruppierung und ihren Namen verlieren. Sperren Sie zuerst die Personen, die Sie behalten möchten.",
+      "ok": "Neu gruppieren"
+    },
     "ok": "OK",
     "save": "Speichern",
     "discard": "Verwerfen",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Index zurücksetzen",
-      "content": "Alle Gesichtsdaten löschen? Kann nicht rückgängig gemacht werden.",
+      "content": "Wirklich ALLE Gesichtsdaten löschen? Das kann nicht rückgängig gemacht werden - Personen, Namen und Sperren werden mitgelöscht.",
       "ok": "Zurücksetzen"
     },
     "clear_search_history": {

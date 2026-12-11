@@ -59,6 +59,10 @@ pub struct FaceBox {
 pub struct FaceData {
     pub bbox: FaceBox,
     pub embedding: Vec<f32>,
+    /// 0 = other/unknown, 1 = female, 2 = male (from the optional genderage model).
+    pub gender: i64,
+    /// Confidence margin between the two gender logits, used for person-level weighting.
+    pub gender_confidence: f32,
 }
 
 struct Anchor {
@@ -69,6 +73,7 @@ struct Anchor {
 pub struct FaceEngine {
     detection_model: Option<Session>, // RetinaFace
     embedding_model: Option<Session>, // MobileFaceNet
+    gender_model: Option<Session>,    // InsightFace genderage.onnx (optional)
 }
 
 impl FaceEngine {
@@ -76,6 +81,7 @@ impl FaceEngine {
         Self {
             detection_model: None,
             embedding_model: None,
+            gender_model: None,
         }
     }
 
@@ -130,6 +136,29 @@ impl FaceEngine {
             .map_err(|e| format!("Failed to load embedding model: {}", e))?;
 
         self.embedding_model = Some(embedding_model);
+
+        // The gender/age model is optional: the indexer works without it, it just
+        // leaves every face unlabelled (gender 0 = other/unknown). A missing file is
+        // a warning, not a reason to refuse the whole face scan.
+        let gender_model_path = resource_dir.join(t_common::GENDER_MODEL);
+        if gender_model_path.exists() {
+            match Session::builder()
+                .map_err(|e| e.to_string())?
+                .with_optimization_level(GraphOptimizationLevel::Level3)
+                .map_err(|e| e.to_string())?
+                .with_intra_threads(4)
+                .map_err(|e| e.to_string())?
+                .commit_from_file(&gender_model_path)
+            {
+                Ok(session) => {
+                    self.gender_model = Some(session);
+                    println!("Loaded gender model: {:?}", gender_model_path);
+                }
+                Err(e) => eprintln!("Failed to load gender model (faces will be unlabelled): {}", e),
+            }
+        } else {
+            eprintln!("Gender model not found at {:?}; faces will stay unlabelled", gender_model_path);
+        }
 
         Ok(())
     }
@@ -346,37 +375,11 @@ impl FaceEngine {
         img: &DynamicImage,
         bbox: &FaceBox,
     ) -> Result<Vec<f32>, String> {
-        // Crop face region with some padding
-        let padding = 0.2;
-        let x = (bbox.x - bbox.width * padding).max(0.0) as u32;
-        let y = (bbox.y - bbox.height * padding).max(0.0) as u32;
-        let w = (bbox.width * (1.0 + 2.0 * padding)) as u32;
-        let h = (bbox.height * (1.0 + 2.0 * padding)) as u32;
-
-        let max_x = (x + w).min(img.width());
-        let max_y = (y + h).min(img.height());
-
-        // Optimize: check if we can reuse the crop or if we need to resize
-        // MobileFaceNet expects 112x112
+        // MobileFaceNet expects a 112x112 crop of the same region the gender model sees.
         let target_size = 112;
-        let face_crop = img.crop_imm(x, y, max_x - x, max_y - y);
-        let rgb_buf;
-        let rgb_face = if face_crop.width() == target_size && face_crop.height() == target_size {
-            if let Some(buf) = face_crop.as_rgb8() {
-                buf
-            } else {
-                rgb_buf = face_crop.to_rgb8();
-                &rgb_buf
-            }
-        } else {
-            rgb_buf = face_crop
-                .resize_exact(
-                    target_size,
-                    target_size,
-                    image::imageops::FilterType::Triangle,
-                )
-                .into_rgb8();
-            &rgb_buf
+        let rgb_face = match Self::crop_face_to(img, bbox, target_size) {
+            Some(crop) => crop,
+            None => return Err("Empty face crop".to_string()),
         };
 
         // Normalize: (pixel - 127.5) / 128.0
@@ -435,6 +438,112 @@ impl FaceEngine {
         let normalized: Vec<f32> = emb_vec.iter().map(|x| x / norm).collect();
 
         Ok(normalized)
+    }
+
+    /// Gender (and age) of one cropped face, from the optional genderage.onnx model.
+    ///
+    /// The model normalizes the input itself (Sub 127.5 / Mul 1/128 are baked into the
+    /// graph), so unlike MobileFaceNet this path feeds raw 0-255 pixels and expects a
+    /// 96x96 crop. Output is [gender_logit_female, gender_logit_male, age*100]; gender
+    /// 0=女 1=男 maps to the stored 1=female / 2=male. Returns 0 (other/unknown) when no
+    /// model is loaded, inference fails, or the two logits are too close to call.
+    fn get_face_gender(&mut self, img: &DynamicImage, bbox: &FaceBox) -> (i64, f32) {
+        let Some(gender_model) = self.gender_model.as_mut() else {
+            return (0, 0.0);
+        };
+        let Some(face_crop) = Self::crop_gender_face(img, bbox, 96) else {
+            return (0, 0.0);
+        };
+
+        // Raw 0-255 pixels, NCHW. The model's own Sub/Mul does the normalization.
+        let mut array = Array::zeros((1, 3, 96, 96));
+        if let Some(slice) = array.as_slice_mut() {
+            let area = 96 * 96;
+            let offset_g = area;
+            let offset_b = area * 2;
+            for (x, y, pixel) in face_crop.enumerate_pixels() {
+                let idx = (y as usize) * 96 + (x as usize);
+                slice[idx] = pixel[0] as f32;
+                slice[offset_g + idx] = pixel[1] as f32;
+                slice[offset_b + idx] = pixel[2] as f32;
+            }
+        }
+
+        let input_value = match Value::from_array(array) {
+            Ok(v) => v,
+            Err(_) => return (0, 0.0),
+        };
+        let outputs = match gender_model.run(inputs!["data" => input_value]) {
+            Ok(o) => o,
+            Err(e) => {
+                eprintln!("Gender inference error: {}", e);
+                return (0, 0.0);
+            }
+        };
+        let Ok((_, data)) = outputs[0].try_extract_tensor::<f32>() else {
+            return (0, 0.0);
+        };
+        let pred = data.to_vec();
+        if pred.len() < 2 {
+            return (0, 0.0);
+        }
+        let (female_logit, male_logit) = (pred[0], pred[1]);
+        let spread = (female_logit - male_logit).abs();
+        // Two nearly-equal logits carry no information; leave the face unlabelled so the
+        // person's gender stays a majority vote of the faces that were clear.
+        if spread < 0.5 {
+            return (0, spread);
+        }
+        let confidence = (spread / 4.0).min(1.0);
+        if female_logit > male_logit {
+            (1, confidence) // female
+        } else {
+            (2, confidence) // male
+        }
+    }
+
+    /// Official InsightFace genderage crop: bbox center with a 1.5x square context.
+    fn crop_gender_face(img: &DynamicImage, bbox: &FaceBox, target_size: u32) -> Option<image::RgbImage> {
+        let side = bbox.width.max(bbox.height) * 1.5;
+        let cx = bbox.x + bbox.width * 0.5;
+        let cy = bbox.y + bbox.height * 0.5;
+        let left = (cx - side * 0.5).max(0.0);
+        let top = (cy - side * 0.5).max(0.0);
+        let right = (cx + side * 0.5).min(img.width() as f32);
+        let bottom = (cy + side * 0.5).min(img.height() as f32);
+        let x = left.floor() as u32;
+        let y = top.floor() as u32;
+        let w = (right.ceil() as u32).saturating_sub(x).min(img.width().saturating_sub(x));
+        let h = (bottom.ceil() as u32).saturating_sub(y).min(img.height().saturating_sub(y));
+        if w == 0 || h == 0 { return None; }
+        Some(img.crop_imm(x, y, w, h).resize_exact(target_size, target_size, image::imageops::FilterType::Triangle).into_rgb8())
+    }
+
+    /// Crop and letterbox a face to a square of `target_size` (shared by the embedding
+    /// and gender paths so both see exactly the same region).
+    fn crop_face_to(img: &DynamicImage, bbox: &FaceBox, target_size: u32) -> Option<image::RgbImage> {
+        let padding = 0.2;
+        let x = (bbox.x - bbox.width * padding).max(0.0) as u32;
+        let y = (bbox.y - bbox.height * padding).max(0.0) as u32;
+        let w = (bbox.width * (1.0 + 2.0 * padding)) as u32;
+        let h = (bbox.height * (1.0 + 2.0 * padding)) as u32;
+
+        let max_x = (x + w).min(img.width());
+        let max_y = (y + h).min(img.height());
+        if max_x <= x || max_y <= y {
+            return None;
+        }
+
+        let face_crop = img.crop_imm(x, y, max_x - x, max_y - y);
+        if face_crop.width() == target_size && face_crop.height() == target_size {
+            face_crop.to_rgb8().into()
+        } else {
+            Some(
+                face_crop
+                    .resize_exact(target_size, target_size, image::imageops::FilterType::Triangle)
+                    .into_rgb8(),
+            )
+        }
     }
 
     /// Compute cosine similarity between two embeddings
@@ -501,9 +610,12 @@ impl FaceEngine {
 
             // Get embedding for quality face
             let embedding = self.get_face_embedding(img, &face)?;
+            let (gender, gender_confidence) = self.get_face_gender(img, &face);
             results.push(FaceData {
                 bbox: face,
                 embedding,
+                gender,
+                gender_confidence,
             });
         }
 
@@ -814,6 +926,8 @@ pub fn run_face_indexing(
                                 file_id,
                                 &bbox_json,
                                 &face_data.embedding,
+                                face_data.gender,
+                                face_data.gender_confidence,
                             ) {
                                 Ok(_) => total_faces += 1,
                                 Err(e) => eprintln!("Failed to store face: {}", e),
@@ -882,7 +996,7 @@ pub fn run_face_indexing(
         );
 
         let cancel_token_cluster = cancel_token.clone();
-        let total_persons = match t_cluster::cluster_faces(
+        let cluster_outcome = match t_cluster::assign_new_faces(
             epsilon,
             |progress| {
                 let _ = app_handle.emit(
@@ -899,12 +1013,13 @@ pub fn run_face_indexing(
                 *cancel_token_cluster.lock().unwrap()
             },
         ) {
-            Ok(count) => count,
+            Ok(outcome) => outcome,
             Err(e) => {
-                eprintln!("Clustering failed: {}", e);
-                0
+                eprintln!("Assigning the newly detected faces failed: {}", e);
+                t_cluster::ClusterOutcome::default()
             }
         };
+        let total_persons = cluster_outcome.total_persons;
         let cancelled_during_cluster = *cancel_token.lock().unwrap();
 
         // 5. Finished
@@ -913,6 +1028,7 @@ pub fn run_face_indexing(
             serde_json::json!({
                 "total_faces": total_faces,
                 "total_persons": total_persons,
+                "created_persons": cluster_outcome.created_persons,
                 "cancelled": cancelled_during_cluster
             }),
         );
@@ -921,3 +1037,95 @@ pub fn run_face_indexing(
 
     Ok(())
 }
+
+/// Re-group every face the user has not locked.
+///
+/// Unlike [`run_face_indexing`] this detects nothing new: it only shuffles the faces that
+/// are already in the library, and it leaves locked faces - and the persons they hold -
+/// exactly where they are. Unlocked persons therefore have no guarantee of surviving, which
+/// is why the UI asks before running it.
+pub fn run_face_recluster(
+    app_handle: AppHandle,
+    cancel_token_struct: FaceIndexCancellation,
+    status_token_struct: FaceIndexingStatus,
+    progress_token_struct: FaceIndexProgressState,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    let cancel_token = cancel_token_struct.0.clone();
+    let status_token = status_token_struct.0.clone();
+    let progress_token = progress_token_struct.0.clone();
+    let epsilon = cluster_epsilon.unwrap_or(0.42);
+
+    // Shares the indexing state with the face scan, so the two can never run at once.
+    {
+        let mut running = status_token.lock().unwrap();
+        if *running {
+            return Err("Face indexing is already running".to_string());
+        }
+        *running = true;
+    }
+
+    *cancel_token.lock().unwrap() = false;
+
+    {
+        let mut progress = progress_token.lock().unwrap();
+        progress.current = 0;
+        progress.total = 0;
+        progress.faces_found = 0;
+        progress.phase = "clustering".to_string();
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let reset_status = || {
+            if let Ok(mut running) = status_token.lock() {
+                *running = false;
+            }
+        };
+
+        let _ = app_handle.emit(
+            "face_index_progress",
+            serde_json::json!({
+                "current": 0,
+                "total": 0,
+                "faces_found": 0,
+                "phase": "clustering"
+            }),
+        );
+
+        let cancel_token_cluster = cancel_token.clone();
+        let outcome = match t_cluster::recluster_unlocked(
+            epsilon,
+            |progress| {
+                let _ = app_handle.emit(
+                    "cluster_progress",
+                    serde_json::json!({
+                        "phase": progress.phase,
+                        "current": progress.current,
+                        "total": progress.total,
+                    }),
+                );
+            },
+            || *cancel_token_cluster.lock().unwrap(),
+        ) {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                eprintln!("Re-clustering failed: {}", e);
+                t_cluster::ClusterOutcome::default()
+            }
+        };
+
+        let _ = app_handle.emit(
+            "face_index_finished",
+            serde_json::json!({
+                "total_faces": outcome.assigned_faces,
+                "total_persons": outcome.total_persons,
+                "created_persons": outcome.created_persons,
+                "cancelled": outcome.cancelled
+            }),
+        );
+        reset_status();
+    });
+
+    Ok(())
+}
+

@@ -91,8 +91,8 @@
                   class="p-2 flex items-center gap-1 border border-base-200 rounded-box text-base-content/70 hover:bg-base-100/30 hover:border-base-100/15 hover:text-base-content cursor-pointer transition-colors"
                   @click="toggle"
                 >
-                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
-                  <IconSelector class="w-4 h-4 shrink-0" />
+                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ libraryDisplayName(currentLibrary, $t) }}</span>
+                  <IconArrowDown class="w-3 h-3 shrink-0 opacity-50" />
                 </button>
               </template>
             </ContextMenu>
@@ -212,7 +212,8 @@
 import { defineAsyncComponent, ref, computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { emit, listen } from '@tauri-apps/api/event';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { PhysicalPosition } from '@tauri-apps/api/dpi';
 import { getName } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { applyAlbumAccess, recheckOfflineAlbums } from '@/common/albumRecovery';
@@ -223,6 +224,7 @@ import { isWin, isMac, isLinux, SCALE_VALUES } from '@/common/utils';
 import { getShortcutLabel, matchesShortcut, ShortcutPlatform } from '@/common/shortcuts';
 import { SIDEBAR, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, PANEL_ANIMATION_MS } from '@/common/constants';
 import { getAppConfig, getLibraryVisibleCounts, switchLibrary, cancelIndexing, cancelFaceIndex } from '@/common/api';
+import { libraryDisplayName } from '@/common/displayNames';
 
 // vue components
 import Library from '@/components/Library.vue';
@@ -292,7 +294,7 @@ const checkLibraryEmpty = async () => {
 };
 
 /// i18n
-const { locale, messages } = useI18n();
+const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 
 const uiStore = useUIStore();
@@ -504,7 +506,7 @@ const libraryMenuItems = computed(() => {
       if (lib.hidden) continue; // Skip hidden libraries
       const isSelected = lib.id === appConfig.value.current_library_id;
       items.push({
-        label: lib.name,
+        label: libraryDisplayName(lib, t),
         // ContextMenu snapshots items on open; a getter keeps its badge reactive.
         get count() {
           const count = libraryFileCounts.value[lib.id];
@@ -834,65 +836,56 @@ async function clickSettings(tabIndex?: number) {
     await emit('settings-settingsTabIndex-changed', tabIndex);
   }
 
-  // Reuse an existing settings window if it can be shown; otherwise destroy it
-  // and create a fresh one. Re-showing a closed transparent window can fail
-  // silently on Windows, so never swallow the failure.
   let settingsWindow: WebviewWindow | null = null;
-  try {
-    settingsWindow = await WebviewWindow.getByLabel('settings');
-  } catch (error) {
-    console.error('Failed to look up settings window:', error);
-  }
-
+  try { settingsWindow = await WebviewWindow.getByLabel('settings'); } catch (error) { console.error('Failed to look up settings window:', error); }
   if (settingsWindow) {
     try {
-      if (isWin && await settingsWindow.isMinimized()) {
-        await settingsWindow.unminimize();
-      }
+      if (isWin && await settingsWindow.isMinimized()) await settingsWindow.unminimize();
+      await centerSettingsWindow(settingsWindow);
       await settingsWindow.show();
-      if (isWin) {
-        await settingsWindow.setFocus();
-      }
+      if (isWin) await settingsWindow.setFocus();
       return;
     } catch (error) {
       console.error('Failed to show existing settings window, recreating:', error);
-      try {
-        await settingsWindow.destroy();
-      } catch (destroyError) {
-        console.error('Failed to destroy stale settings window:', destroyError);
-      }
+      try { await settingsWindow.destroy(); } catch (destroyError) { console.error('Failed to destroy stale settings window:', destroyError); }
     }
   }
 
+  const scale = getSettingsWindowScale();
   const options: any = {
     url: '/settings',
-    title: 'Settings',
-    width: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),
-    height: Math.round(SETTINGS_BASE_HEIGHT * getSettingsWindowScale()),
-    minWidth: Math.round(SETTINGS_BASE_WIDTH * getSettingsWindowScale()),
-    minHeight: Math.round(SETTINGS_BASE_HEIGHT * getSettingsWindowScale()),
+    title: localeMsg.value.sidebar.settings,
+    width: Math.round(SETTINGS_BASE_WIDTH * scale),
+    height: Math.round(SETTINGS_BASE_HEIGHT * scale),
+    minWidth: Math.round(SETTINGS_BASE_WIDTH * scale),
+    minHeight: Math.round(SETTINGS_BASE_HEIGHT * scale),
     resizable: true,
     maximizable: false,
-    visible: false, // Start hidden, will show after mount
-    transparent: true, // Prevent white flash on show (Tauri 2.x workaround)
-    decorations: isMac, // true for macOS, false for Windows
-    ...(isMac && {
-      titleBarStyle: 'Overlay',
-      hiddenTitle: true,
-      minimizable: false,
-    }),
+    visible: false,
+    transparent: true,
+    decorations: isMac,
+    ...(isMac && { titleBarStyle: 'Overlay', hiddenTitle: true, minimizable: false }),
   };
-
-  // create a new settings window
   const newSettingsWindow = new WebviewWindow('settings', options);
-  
-  newSettingsWindow.once('tauri://created', () => {
-    console.log('settings window created');
+  newSettingsWindow.once('tauri://created', async () => {
+    try { await centerSettingsWindow(newSettingsWindow); } catch (error) { console.error('Failed to center settings window:', error); }
   });
 }
 
 function getSettingsWindowScale() {
   return SCALE_VALUES.find((item) => item === Number(config.settings.scale)) ?? 1;
+}
+
+async function centerSettingsWindow(window: WebviewWindow) {
+  const parentWindow = getCurrentWebviewWindow();
+  const [parentPosition, parentSize, childSize] = await Promise.all([
+    parentWindow.outerPosition(),
+    parentWindow.outerSize(),
+    window.outerSize(),
+  ]);
+  const x = Math.round(parentPosition.x + (parentSize.width - childSize.width) / 2);
+  const y = Math.round(parentPosition.y + (parentSize.height - childSize.height) / 2);
+  await window.setPosition(new PhysicalPosition(x, y));
 }
 
 </script>

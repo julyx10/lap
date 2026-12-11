@@ -21,7 +21,11 @@ import {
   IconSplitOn4,
   IconCollage,
   IconFolderMoveTo,
+  IconLinkOff,
+  IconLock,
+  IconUnlock,
 } from '@/common/icons';
+import { contextFacesFor } from '@/common/personFaces';
 
 import { isPreviewOnlyDocument } from '@/common/utils';
 
@@ -174,6 +178,8 @@ export const useFileMenuItems = (
       && albumId > 0;
     const canSetDesktopWallpaper = f.file_type === 1
       || (f.file_type === 3 && f.media_subtype === 'raw_jpeg_pair' && f.live_photo_video_path);
+    // "Set as person cover" is about the face this person has in this very photo.
+    const faceContext = contextFacesFor(f.id);
     const unavailable = isOriginalUnavailable(f);
     const items: any[] = [
       {
@@ -257,6 +263,22 @@ export const useFileMenuItems = (
         disabled: !file.value?.album_id || !file.value?.file_path,
         action: createAction('explore-same-folder')
       },
+      {
+        label: localeMsg.value.menu.file.face_not_this_person,
+        icon: markRaw(IconLinkOff),
+        hidden: !faceContext,
+        disabled: !isImage,
+        action: createAction('face-not-this-person')
+      },
+      {
+        label: faceContext?.allLocked
+          ? localeMsg.value.menu.file.face_unlock
+          : localeMsg.value.menu.file.face_lock,
+        icon: markRaw(faceContext?.allLocked ? IconUnlock : IconLock),
+        hidden: !faceContext,
+        disabled: !isImage,
+        action: createAction('face-toggle-lock')
+      },
       { label: "-", action: null },
       {
         label: localeMsg.value.menu.file.refresh_file_info,
@@ -270,12 +292,17 @@ export const useFileMenuItems = (
       },
       {
         label: localeMsg.value.menu.file.set_as,
-        hidden: !canSetAlbumCover && !canSetDesktopWallpaper,
+        hidden: !canSetAlbumCover && !canSetDesktopWallpaper && !faceContext,
         children: [
           {
             label: localeMsg.value.menu.file.set_album_cover,
             hidden: !canSetAlbumCover,
             action: createAction('set-album-cover'),
+          },
+          {
+            label: localeMsg.value.menu.file.set_person_cover,
+            hidden: !faceContext,
+            action: createAction('set-person-cover'),
           },
           {
             label: localeMsg.value.menu.file.set_desktop_wallpaper,

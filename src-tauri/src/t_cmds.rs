@@ -17,7 +17,7 @@ use crate::metadata::apple_sidecar::{
 use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
-    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, GroupedQueryResult, ImageSearchParams, Person,
+    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, Face, GroupedQueryResult, ImageSearchParams, Person,
     PersonPage, PersonPageRequest, QueryParams, SmartQueryParams,
 };
 use crate::t_storage;
@@ -5157,9 +5157,126 @@ pub fn rename_person(person_id: i64, name: String) -> Result<usize, String> {
 }
 
 /// delete a person
+///
+/// `keep_faces` defaults to `false`: the person's faces are deleted together with it so
+/// that no unreachable "orphan" faces are left behind (they come back on the next face
+/// scan). Pass `true` to keep the faces in the database, detached from any person.
 #[tauri::command]
-pub fn delete_person(person_id: i64) -> Result<usize, String> {
-    Person::delete(person_id).map_err(|e| format!("Error while deleting person: {}", e))
+pub fn delete_person(
+    person_id: i64,
+    keep_faces: Option<bool>,
+) -> Result<t_sqlite::PersonDeleteResult, String> {
+    let keep_faces = keep_faces.unwrap_or(false);
+    Person::delete(person_id, keep_faces)
+        .map_err(|e| format!("Error while deleting person: {}", e))
+}
+
+/// merge persons into a target person
+#[tauri::command]
+pub fn merge_persons(
+    source_person_ids: Vec<i64>,
+    target_person_id: i64,
+) -> Result<t_sqlite::PersonMergeResult, String> {
+    Person::merge_into(&source_person_ids, target_person_id)
+        .map_err(|e| format!("Error while merging persons: {}", e))
+}
+
+/// move the given faces of a person into a newly created person
+#[tauri::command]
+pub fn split_person(
+    person_id: i64,
+    face_ids: Vec<i64>,
+    name: Option<String>,
+) -> Result<t_sqlite::PersonSplitResult, String> {
+    Person::split(person_id, &face_ids, name.as_deref())
+        .map_err(|e| format!("Error while splitting person: {}", e))
+}
+
+/// move faces to another person
+#[tauri::command]
+pub fn move_faces_to_person(
+    face_ids: Vec<i64>,
+    target_person_id: i64,
+) -> Result<usize, String> {
+    Face::move_to_person(&face_ids, target_person_id)
+        .map_err(|e| format!("Error while moving faces: {}", e))
+}
+
+/// Pin or unpin a person in the People list.
+#[tauri::command]
+pub fn set_person_pinned(person_id: i64, pinned: bool) -> Result<usize, String> {
+    Person::set_pinned(person_id, pinned)
+        .map_err(|e| format!("Error while pinning person: {}", e))
+}
+
+/// lock or unlock every face of a person
+///
+/// Locked faces keep their owner when the library is re-clustered, which is how the user
+/// protects work they have already done on that person.
+#[tauri::command]
+pub fn set_person_locked(person_id: i64, locked: bool) -> Result<usize, String> {
+    Person::set_locked(person_id, locked)
+        .map_err(|e| format!("Error while locking person: {}", e))
+}
+
+/// lock or unlock individual faces (the image viewer's face overlay)
+#[tauri::command]
+pub fn set_faces_locked(face_ids: Vec<i64>, locked: bool) -> Result<usize, String> {
+    Face::set_locked(&face_ids, locked).map_err(|e| format!("Error while locking faces: {}", e))
+}
+
+/// Set a person's gender explicitly (0 = other/unknown, 1 = female, 2 = male).
+///
+/// The choice is written to every face of the person as well, so the next clustering
+/// run - which derives each person's gender from its faces - keeps the user's answer.
+#[tauri::command]
+pub fn set_person_gender(person_id: i64, gender: i64) -> Result<(), String> {
+    Person::set_gender(person_id, gender)
+        .map_err(|e| format!("Error while setting person gender: {}", e))
+}
+
+/// Return recent face samples for manually evaluating gender accuracy.
+#[tauri::command]
+pub fn get_gender_evaluation_samples(limit: Option<usize>) -> Result<Vec<t_sqlite::GenderEvaluationSample>, String> {
+    t_sqlite::Face::gender_evaluation_samples(limit.unwrap_or(200))
+}
+
+/// the faces one person has inside the given files
+///
+/// The People view filters the grid by person, so the multi-selection panel can act on
+/// "the faces of this person in the selected photos" without asking per file.
+#[tauri::command]
+pub fn get_person_faces_in_files(
+    person_id: i64,
+    file_ids: Vec<i64>,
+) -> Result<Vec<t_sqlite::PersonFaceRef>, String> {
+    Face::get_person_faces_in_files(person_id, &file_ids)
+        .map_err(|e| format!("Error while getting the faces of a person: {}", e))
+}
+
+/// make the largest face this person has in a photo their cover
+#[tauri::command]
+pub fn set_person_cover_from_file(person_id: i64, file_id: i64) -> Result<i64, String> {
+    Person::set_cover_from_file(person_id, file_id)
+        .map_err(|e| format!("Error while setting the person cover: {}", e))
+}
+
+/// re-cluster every face the user has not locked
+#[tauri::command]
+pub fn recluster_faces(
+    app_handle: tauri::AppHandle,
+    cancel_state: State<t_face::FaceIndexCancellation>,
+    status_state: State<t_face::FaceIndexingStatus>,
+    progress_state: State<t_face::FaceIndexProgressState>,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    t_face::run_face_recluster(
+        app_handle,
+        (*cancel_state).clone(),
+        (*status_state).clone(),
+        (*progress_state).clone(),
+        cluster_epsilon,
+    )
 }
 
 /// get faces for a file

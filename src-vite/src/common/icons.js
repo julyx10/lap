@@ -71,6 +71,7 @@ export { default as IconFolderFavorite } from '@/assets/icons/folder-heart.svg';
 export { default as IconFolderMoveTo } from '@/assets/icons/folder-move-to.svg';
 export { default as IconFolderOff } from '@/assets/icons/folder-off.svg';
 export { default as IconFolderSearch } from '@/assets/icons/folder-search.svg';
+export { default as IconMerge } from '@/assets/icons/merge.svg';
 export { default as IconFolders } from '@/assets/icons/folders.svg';
 export { default as IconLibraryAdd } from '@/assets/icons/library-add.svg';
 export { default as IconLibraryRemove } from '@/assets/icons/library-remove.svg';

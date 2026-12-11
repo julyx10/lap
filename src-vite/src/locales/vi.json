@@ -717,6 +717,9 @@
       "manage_app": "Quản lý ứng dụng...",
       "find_similar_images": "Tìm ảnh liên quan",
       "find_person_images": "Tìm người này",
+      "face_not_this_person": "Không phải người này",
+      "face_lock": "Khóa khuôn mặt này",
+      "face_unlock": "Mở khóa khuôn mặt này",
       "explore_same_folder": "Duyệt cùng thư mục",
       "print": "In...",
       "rename": "Đổi tên",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Hiện trong File Explorer...",
       "refresh_file_info": "Làm mới thông tin tệp",
       "set_album_cover": "Đặt làm ảnh bìa album",
+      "set_person_cover": "Đặt làm ảnh đại diện của người này",
       "set_as": "Đặt làm",
       "set_desktop_wallpaper": "Đặt làm hình nền màn hình",
       "show_info": "Hiện thông tin",
@@ -753,6 +757,19 @@
       "clear_history": "Xóa lịch sử tìm kiếm"
     },
     "person": {
+      "pin": "Ghim lên đầu",
+      "unpin": "Bỏ ghim",
+      "rename": "Đổi tên",
+      "delete": "Xóa",
+      "lock": "Khóa người này",
+      "unlock": "Mở khóa người này",
+      "recluster": "Nhóm lại khuôn mặt",
+      "merge": "Gộp vào…",
+      "gender_all": "Tất cả",
+      "gender_female": "Nữ",
+      "gender_male": "Nam",
+      "gender_other": "Khác",
+      "gender_filter": "Giới tính…",
       "index_faces": "Lập chỉ mục khuôn mặt",
       "reset_index": "Đặt lại chỉ mục",
       "unnamed": "Người chưa đặt tên",
@@ -772,7 +789,56 @@
       "rotate": "Xoay chế độ xem"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Đã đặt ảnh đại diện của người này",
+      "failed": "Không thể đặt ảnh đại diện của người này"
+    },
+    "batch": {
+      "split": "Tách khuôn mặt",
+      "split_tip": "Chuyển khuôn mặt của người này trong các ảnh đã chọn sang một người mới",
+      "lock": "Khóa",
+      "lock_tip": "Giữ nguyên người được gán cho các khuôn mặt trong ảnh đã chọn khi nhóm lại",
+      "unlock": "Mở khóa",
+      "unlock_tip": "Cho phép chuyển các khuôn mặt trong ảnh đã chọn sang nhóm khác khi nhóm lại",
+      "no_faces": "Không có ảnh đã chọn nào chứa khuôn mặt của “{name}”",
+      "locked_done": "Đã khóa {count} khuôn mặt",
+      "unlocked_done": "Đã mở khóa {count} khuôn mặt"
+    },
+    "merge": {
+      "title": "Gộp người",
+      "hint": "Chọn những người cần gộp, rồi chọn người sẽ được giữ lại ở cuối hàng tương ứng.",
+      "hint_many": "Đã chọn {count} người. Những người còn lại sẽ được gộp vào người đích, sau đó bản ghi cũ của họ sẽ bị xóa.",
+      "target": "Người đích",
+      "set_target": "Đặt làm người đích",
+      "ok": "Gộp",
+      "failed": "Không thể gộp những người đã chọn"
+    },
+    "split": {
+      "face_action": "Không phải người này",
+      "tip": "Chuyển khuôn mặt này từ “{name}” sang một người mới.",
+      "done": "Đã chuyển khuôn mặt sang một người mới",
+      "failed": "Không thể tách khuôn mặt"
+    },
+    "gender": {
+      "menu_label": "Giới tính",
+      "set_female": "Đánh dấu là nữ",
+      "set_male": "Đánh dấu là nam",
+      "set_other": "Đánh dấu là khác"
+    },
+    "auto_name": "Người {n}",
+    "lock": {
+      "tip": "Đã khóa. Các khuôn mặt sẽ được giữ nguyên khi nhóm lại.",
+      "partial_tip": "Khóa một phần. Chỉ một số khuôn mặt đã được khóa.",
+      "failed": "Không thể khóa khuôn mặt"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Nhóm lại khuôn mặt",
+      "content": "Bạn có muốn nhóm lại các khuôn mặt không? Các khuôn mặt chưa khóa có thể chuyển sang nhóm khác và những người chưa khóa có thể mất nhóm và tên. Hãy khóa những người bạn muốn giữ lại trước.",
+      "ok": "Nhóm lại"
+    },
     "ok": "OK",
     "save": "Lưu",
     "discard": "Bỏ thay đổi",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Đặt lại chỉ mục",
-      "content": "Bạn có chắc muốn xóa TOÀN BỘ dữ liệu khuôn mặt? Không thể hoàn tác thao tác này.",
+      "content": "Bạn có chắc muốn xóa TOÀN BỘ dữ liệu khuôn mặt? Thao tác này cũng xóa vĩnh viễn người, tên và trạng thái khóa.",
       "ok": "Đặt lại"
     },
     "clear_search_history": {

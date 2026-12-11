@@ -1,0 +1,20 @@
+# Keep the repository line-ending stable (all sources are LF on disk)
+* text=auto eol=lf
+
+# Explicit binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.exe binary
+*.dll binary
+*.dylib binary
+*.so binary
+*.zip binary

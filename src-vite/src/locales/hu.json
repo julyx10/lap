@@ -717,6 +717,9 @@
       "manage_app": "Alkalmazások kezelése...",
       "find_similar_images": "Kapcsolódó fotók keresése",
       "find_person_images": "Személy keresése",
+      "face_not_this_person": "Nem ez a személy",
+      "face_lock": "Arc zárolása",
+      "face_unlock": "Arc zárolásának feloldása",
       "explore_same_folder": "Azonos mappa böngészése",
       "print": "Nyomtatás...",
       "rename": "Átnevezés...",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Megjelenítés a Fájlkezelőben...",
       "refresh_file_info": "Fájladatok frissítése",
       "set_album_cover": "Beállítás albumborítóként",
+      "set_person_cover": "Beállítás a személy borítójaként",
       "set_as": "Beállítás mint",
       "set_desktop_wallpaper": "Beállítás háttérképként",
       "show_info": "Adatok megjelenítése",
@@ -753,8 +757,21 @@
       "clear_history": "Keresési előzmények törlése"
     },
     "person": {
+      "pin": "Rögzítés felül",
+      "unpin": "Rögzítés feloldása",
       "index_faces": "Arcok indexelése",
       "reset_index": "Index alaphelyzetbe állítása",
+      "rename": "Átnevezés",
+      "delete": "Törlés",
+      "lock": "Személy zárolása",
+      "unlock": "Személy zárolásának feloldása",
+      "recluster": "Újracsoportosítás",
+      "merge": "Egyesítés ezzel…",
+    "gender_all": "Összes",
+    "gender_female": "Nő",
+    "gender_male": "Férfi",
+    "gender_other": "Egyéb",
+    "gender_filter": "Nem…",
       "unnamed": "Névtelen személy",
       "search": "Személyek keresése"
     },
@@ -772,7 +789,56 @@
       "rotate": "Nézet elforgatása"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Beállítva a személy borítójaként",
+      "failed": "A személy borítójának beállítása nem sikerült"
+    },
+    "batch": {
+      "split": "Személy szétválasztása",
+      "split_tip": "A személy arcainak áthelyezése a kijelölt fotókról egy új személyhez",
+      "lock": "Zárolás",
+      "lock_tip": "A személy arcainak megtartása a kijelölt fotókon újracsoportosításkor",
+      "unlock": "Feloldás",
+      "unlock_tip": "Az újracsoportosítás áthelyezheti a személy arcait a kijelölt fotókon",
+      "no_faces": "A kijelölt fotók egyikén sincs „{name}” arca",
+      "locked_done": "{count} arc zárolva",
+      "unlocked_done": "{count} arc feloldva"
+    },
+    "merge": {
+      "title": "Személy egyesítése",
+      "hint": "Jelöld be az összevonandó személyeket, majd a sor végén jelöld ki a megtartandót (cél).",
+      "hint_many": "{count} személy bejelölve: a cél kivételével mindenki beolvad a célba, majd törlődnek.",
+      "target": "Cél",
+      "set_target": "Beállítás célként",
+      "ok": "Egyesítés",
+      "failed": "Nem sikerült a személyek egyesítése"
+    },
+    "split": {
+      "face_action": "Nem ő",
+      "tip": "Ez az arc kiemelése „{name}” alól új személyként.",
+      "done": "Új személyként kiemelve",
+      "failed": "Nem sikerült az arc kiemelése"
+    },
+  "gender": {
+    "menu_label": "Nem",
+    "set_female": "Megjelölés nőként",
+    "set_male": "Megjelölés férfiként",
+    "set_other": "Megjelölés egyébként"
+  },
+    "auto_name": "Személy {n}",
+    "lock": {
+      "tip": "Zárolva: újracsoportosításkor is megmarad",
+      "partial_tip": "Részben zárolva: csak néhány arc van zárolva",
+      "failed": "Az arc zárolása nem sikerült"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Újracsoportosítás",
+      "content": "Újracsoportosítod az arcokat? A nem zárolt arcok új csoportokba kerülnek, a nem zárolt személyek pedig elveszíthetik a csoportjukat és a nevüket. Előbb zárold azokat, amelyeket meg akarsz tartani.",
+      "ok": "Újracsoportosítás"
+    },
     "ok": "OK",
     "save": "Mentés",
     "discard": "Elvetés",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Index alaphelyzetbe állítása",
-      "content": "Biztosan törli az összes arcadatot? Ez nem vonható vissza.",
+      "content": "Törlöd az ÖSSZES arcdatot? Ez nem vonható vissza - a személyek, a nevek és a zárolások is törlődnek.",
       "ok": "Alaphelyzet"
     },
     "clear_search_history": {

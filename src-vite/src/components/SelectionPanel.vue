@@ -132,6 +132,38 @@
           >
             {{ $t('menu.meta.collection') }}
           </PanelActionButton>
+          <PanelActionButton
+            :icon="IconComment"
+            :disabled="selectedCount === 0"
+            @click="$emit('commentAll')"
+          >
+            {{ $t('menu.meta.comment') }}
+          </PanelActionButton>
+          <PanelActionButton
+            :icon="IconRotate"
+            :disabled="selectedCount === 0"
+            @click="$emit('rotateAll')"
+          >
+            {{ rotateDisplayLabel }}
+          </PanelActionButton>
+          <template v-if="showPersonActions">
+            <PanelActionButton
+              :icon="IconLinkOff"
+              :disabled="personActionsDisabled"
+              :title="$t('person.batch.split_tip')"
+              @click="$emit('splitPerson')"
+            >
+              {{ $t('person.batch.split') }}
+            </PanelActionButton>
+            <PanelActionButton
+              :icon="personFacesAllLocked ? IconUnlock : IconLock"
+              :disabled="personActionsDisabled"
+              :title="personFacesAllLocked ? $t('person.batch.unlock_tip') : $t('person.batch.lock_tip')"
+              @click="$emit('togglePersonLock')"
+            >
+              {{ personFacesAllLocked ? $t('person.batch.unlock') : $t('person.batch.lock') }}
+            </PanelActionButton>
+          </template>
         </div>
       </section>
 
@@ -224,13 +256,17 @@ import {
   IconSelectAll,
   IconDeselect,
   IconClose,
+  IconCollection,
+  IconComment,
   IconCopy,
-  IconMoveTo,
-  IconFolderMoveTo,
+  IconFileArrowRight,
+  IconLinkOff,
+  IconLock,
+  IconRename,
+  IconRotate,
   IconTag,
   IconTrash,
-  IconRename,
-  IconCollection,
+  IconUnlock,
 } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
 import FavoriteRatingControl from '@/components/FavoriteRatingControl.vue';
@@ -267,6 +303,20 @@ const props = defineProps({
     type: Array as () => any[],
     default: () => [],
   },
+  // The People view: the grid is filtered by one person, so the selection is "these photos
+  // of this person" and can be split off or locked in one go.
+  showPersonActions: {
+    type: Boolean,
+    default: false,
+  },
+  personActionsDisabled: {
+    type: Boolean,
+    default: true,
+  },
+  personFacesAllLocked: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits([
@@ -287,6 +337,10 @@ const emit = defineEmits([
   'tagAll',
   'addToCollection',
   'copyToClipboard',
+  'commentAll',
+  'rotateAll',
+  'splitPerson',
+  'togglePersonLock',
   'removeFromCollection',
   'unselectFile',
   'focusFile',
@@ -366,6 +420,13 @@ const multiSelectCulling = computed(() => {
   const cullingFlags = props.selectedFiles.map((file: any) => Number(file.culling_flag ?? file.cullingFlag ?? 0));
   const first = cullingFlags[0];
   return cullingFlags.every((cullingFlag: number) => cullingFlag === first) ? first : null;
+});
+
+const rotateDisplayLabel = computed(() => {
+  const label = localeMsg.value.menu.meta.rotate;
+  const angles = props.selectedFiles.map((file: any) => ((Number(file.rotate || 0) % 360) + 360) % 360);
+  const angle = angles[0];
+  return angle && angles.every(value => value === angle) ? `${label} (${angle}°)` : label;
 });
 
 const visibleMoreActions = computed(() =>

@@ -18,6 +18,7 @@ const deps = {
   isOriginalUnavailable: file => !!file?.unavailable,
   isOriginalStorageUnavailable: file => !!file?.unavailable, requiresOriginalAction, requiresLocalContent: () => false,
   isPreviewOnlyDocument: () => false,
+  contextFacesFor: () => null,
 };
 const useFileMenuItems = new Function(...Object.keys(deps), menuCode + ';return useFileMenuItems;')(...Object.values(deps));
 

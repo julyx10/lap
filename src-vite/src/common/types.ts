@@ -91,6 +91,8 @@ export interface RawFace {
     file_id: number;
     person_id: number;
     person_name?: string;
+    /** Locked faces keep their owner when the library is re-clustered. */
+    locked: boolean;
     bbox: string; // JSON string
     created_at?: number;
     modified_at?: number;

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Common constants and shared types
  */
 
@@ -142,7 +142,7 @@ pub const AI_TOKENIZER: &str = "tokenizer.json";
 // models
 pub const DETECTION_MODEL: &str = "det_500m.onnx"; // RetinaFace
 pub const EMBEDDING_MODEL: &str = "w600k_mbf.onnx"; // MobileFaceNet
-
+pub const GENDER_MODEL: &str = "genderage.onnx"; // InsightFace buffalo_l gender+age attribute model (optional)
 // Quality thresholds - Recommended Values
 pub const MIN_CONFIDENCE: f32 = 0.65; // 0.6-0.7 is standard. 0.65 balances precision/recall.
 // pub const MIN_FACE_RATIO: f32 = 0.0; // Disabled. Rely on absolute pixel size instead (better for high-res photos).
@@ -152,3 +152,6 @@ pub const MIN_BLUR_SCORE: f32 = 200.0; // Standard Laplacian variance threshold.
 // Clustering Constants
 pub const K_NEIGHBORS: usize = 80; // Prune edges to Top-K (K-NN)
 pub const MIN_SAMPLES: usize = 1; // Minimum samples per cluster
+/// Prefix for the name clustering gives a person it just created ("Person 12").
+/// The stored name stays language-neutral; the UI translates it for display.
+pub const AUTO_PERSON_NAME_PREFIX: &str = "Person";

@@ -481,6 +481,13 @@
             @set-culling-all="selectModeSetCullingFlags"
             @tag-all="clickTag"
             @add-to-collection="clickAddToCollection"
+            @comment-all="openCommentEditor"
+            @rotate-all="clickRotate"
+            :show-person-actions="personSelectionActive"
+            :person-actions-disabled="personSelectionFaces.length === 0"
+            :person-faces-all-locked="personFacesAllLocked"
+            @split-person="splitPersonFromSelection"
+            @toggle-person-lock="togglePersonSelectionLock"
             @unselect-file="unselectFileFromSelection"
             @focus-file="focusSelectionPreview"
             @more-action="action => action()"
@@ -748,13 +755,17 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
-         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
+         splitPerson, setFacesLocked, getPersonFacesInFiles,
+         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
 import { sameTagFilter } from '@/common/tagFilter';
 import { subtreeIds } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
+import { notifyPersonsChanged, PERSON_CONTENT_CHANGED } from '@/common/personEvents';
+import { personDisplayName } from '@/common/displayNames';
+import { runPersonFaceMenuAction } from '@/common/personFaces';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
 import {
   gridSizeFromPosition,
@@ -1135,6 +1146,123 @@ async function refreshSelectionPanelPreviews() {
 watch([selectMode, selectedFilesVersion, selectionPreviewCapacity], () => {
   void refreshSelectionPanelPreviews();
 });
+
+// The People view filters the grid by one person, so a multi-selection there means "these
+// photos of this person". These are the faces the panel's person actions apply to - the
+// ones of the browsed person that sit in the selected photos.
+const personSelectionFaces = ref<any[]>([]);
+let personSelectionFacesRequestId = 0;
+
+const personSelectionActive = computed(() =>
+  selectMode.value
+  && config.settings.face.enabled
+  && config.main.sidebarIndex === SIDEBAR.PERSON
+  && Number(libConfig.person?.id || 0) > 0
+);
+
+const personFacesAllLocked = computed(() =>
+  personSelectionFaces.value.length > 0
+  && personSelectionFaces.value.every((face: any) => face.locked)
+);
+
+async function refreshPersonSelectionFaces() {
+  const requestId = ++personSelectionFacesRequestId;
+  if (!personSelectionActive.value || selectedFileIds.size === 0) {
+    personSelectionFaces.value = [];
+    return;
+  }
+
+  const personId = Number(libConfig.person?.id || 0);
+  const fileIds = Array.from(selectedFileIds).map(Number).filter(id => id > 0);
+  const faces = await getPersonFacesInFiles(personId, fileIds);
+  if (requestId !== personSelectionFacesRequestId) return;
+  personSelectionFaces.value = Array.isArray(faces) ? faces : [];
+}
+
+watch([personSelectionActive, selectedFilesVersion], () => {
+  void refreshPersonSelectionFaces();
+});
+
+// A merge can put faces on the person this list is filtered by without changing its id, so
+// the list has to be told to load again explicitly.
+function onPersonContentChanged() {
+  if (config.main.sidebarIndex === SIDEBAR.PERSON) void updateContent(true);
+}
+onMounted(() => window.addEventListener(PERSON_CONTENT_CHANGED, onPersonContentChanged));
+onBeforeUnmount(() => window.removeEventListener(PERSON_CONTENT_CHANGED, onPersonContentChanged));
+
+// Move the browsed person's faces out of the selected photos into a new person.
+async function splitPersonFromSelection() {
+  const personId = Number(libConfig.person?.id || 0);
+  const faceIds = personSelectionFaces.value.map((face: any) => Number(face.id)).filter(id => id > 0);
+  if (!personId || faceIds.length === 0) {
+    toast.error(t('person.batch.no_faces', { name: personDisplayName(libConfig.person, t) }));
+    return;
+  }
+
+  const result = await splitPerson(personId, faceIds);
+  if (!result) {
+    toast.error(t('person.split.failed'));
+    return;
+  }
+
+  toast.success(t('person.split.done'));
+  await refreshPersonSelectionFaces();
+  // the photos that no longer show this person drop out of the current list
+  await updateContent(true);
+  notifyPersonsChanged();
+}
+
+// Lock or unlock the browsed person's faces in the selected photos: locked faces stay on
+// their person when the library is re-clustered.
+async function togglePersonSelectionLock() {
+  const faceIds = personSelectionFaces.value.map((face: any) => Number(face.id)).filter(id => id > 0);
+  if (faceIds.length === 0) {
+    toast.error(t('person.batch.no_faces', { name: personDisplayName(libConfig.person, t) }));
+    return;
+  }
+
+  const locked = !personFacesAllLocked.value;
+  const changed = await setFacesLocked(faceIds, locked);
+  if (changed === null) {
+    toast.error(t('person.lock.failed'));
+    return;
+  }
+
+  personSelectionFaces.value = personSelectionFaces.value.map((face: any) => ({ ...face, locked }));
+  toast.success(t(locked ? 'person.batch.locked_done' : 'person.batch.unlocked_done', {
+    count: faceIds.length.toLocaleString(),
+  }));
+  notifyPersonsChanged();
+}
+
+// Face entries of a photo's context menu (People view): split this photo's faces of the
+// browsed person into a new person, lock/unlock them, or make one of them the cover.
+async function runFaceAction(action: string) {
+  const file = fileList.value[selectedItemIndex.value];
+  const outcome = await runPersonFaceMenuAction(action, Number(file?.id || 0), t);
+  if (!outcome.done) return;
+
+  notifyPersonsChanged();
+  // the batch panel caches these same faces
+  await refreshPersonSelectionFaces();
+  if (outcome.reload) {
+    // the photo may no longer show this person and drop out of the list
+    await updateContent(true);
+  }
+}
+const getMediaKind = (items: any[]): 'image' | 'video' | 'mixed' | 'empty' => {
+  let hasImage = false;
+  let hasVideo = false;
+  for (const item of items) {
+    if (item?.file_type === 1 || item?.file_type === 3) hasImage = true;
+    else if (item?.file_type === 2) hasVideo = true;
+    if (hasImage && hasVideo) return 'mixed';
+  }
+  if (hasImage) return 'image';
+  if (hasVideo) return 'video';
+  return 'empty';
+};
 const selectionMediaKind = computed(() => getMediaKind(selectedFiles.value));
 type ImageViewerSession =
   | { mode: 'normal' }
@@ -4220,6 +4348,7 @@ let unlistenImageViewer: () => void;
 let unlistenImageEditor: (() => void) | null = null;
 let unlistenMontage: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
+let unlistenFaceIndexFinished: (() => void) | null = null;
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
 let unlistenImportFilesAdded: (() => void) | null = null;
 let unlistenImportFilesToFolder: (() => void) | null = null;
@@ -4890,6 +5019,9 @@ function handleItemAction(payload: { action: string, index: number }) {
     },
     'set-album-cover': clickSetAlbumCover,
     'set-desktop-wallpaper': () => void clickSetDesktopWallpaper(),
+    'face-not-this-person': () => void runFaceAction('face-not-this-person'),
+    'face-toggle-lock': () => void runFaceAction('face-toggle-lock'),
+    'set-person-cover': () => void runFaceAction('set-person-cover'),
   };
 
   const run = (handler: () => void | Promise<void>) => {
@@ -6423,6 +6555,16 @@ onMounted( async() => {
           }
         }
         break;
+      case 'persons-changed':
+        // The image viewer split off or locked a face: the sidebar lists persons (it is a
+        // separate window, so its own window event cannot reach us) and this list may be
+        // filtered by the person that just changed.
+        notifyPersonsChanged();
+        await refreshPersonSelectionFaces();
+        if ((event.payload as any).reload) {
+          await updateContent(true);
+        }
+        break;
       default:
         break;
     }
@@ -6819,6 +6961,16 @@ onMounted( async() => {
       selectedItemIndex.value = -1;
     }
   });
+
+  // The clearing above leaves an empty grid behind, so the person view has to load again
+  // once the run ends. It cannot rely on the selected person changing: a scan only adds
+  // faces to persons that already exist, and re-clustering keeps every locked person, so
+  // the id the view shows often survives - and with it the emptied list.
+  unlistenFaceIndexFinished = await listenFaceIndexFinished(() => {
+    if (config.main.sidebarIndex === SIDEBAR.PERSON) {
+      refreshContentFromSelectionChange();
+    }
+  });
 });
 
 function restoreInitialSelectionIfNeeded() {
@@ -6863,6 +7015,7 @@ onBeforeUnmount(() => {
   if (unlistenFilesDeleted) unlistenFilesDeleted();
   if (unlistenAlbumUpdated) unlistenAlbumUpdated();
   if (unlistenFaceIndexProgress) unlistenFaceIndexProgress();
+  if (unlistenFaceIndexFinished) unlistenFaceIndexFinished();
   if (unlistenImportFilesToFolder) unlistenImportFilesToFolder();
   if (unlistenPasteClipboard) unlistenPasteClipboard();
   if (domDragEnter) document.removeEventListener('dragenter', domDragEnter);
@@ -9033,7 +9186,10 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       contentTitle.value = "";
       showEmptyContent(requestId);
     } else {
-      contentTitle.value = libConfig.person.name || `${localeMsg.value.sidebar.people}`;
+      // auto-generated names ("Person 7") are stored untranslated and shown translated
+      contentTitle.value = libConfig.person.name
+        ? personDisplayName({ name: libConfig.person.name }, t)
+        : `${localeMsg.value.sidebar.people}`;
       getFileList({ personId: libConfig.person.id }, requestId);
     }
   }
@@ -9166,8 +9322,10 @@ async function enterPersonTempView(personId: number, personName: string) {
   await nextTick();
   suppressPersonContextRefresh = false;
 
-  // 4. Update Title to indicate context
-  contentTitle.value = personName || localeMsg.value.sidebar.people;
+  // 4. Update Title to indicate context (auto names are shown translated)
+  contentTitle.value = personName
+    ? personDisplayName({ name: personName }, t)
+    : localeMsg.value.sidebar.people;
 
   // 5. Perform Search
   const requestId = ++currentContentRequestId;
@@ -11816,7 +11974,7 @@ async function openImageViewer(
       const compareModeParam = compareMode ? 1 : 0;
       imageWindow = new WebviewWindow(webViewLabel, {
         url: `/image-viewer?fileId=${leftFileId}&fileIndex=${leftIndex}&fileCount=${fileCount}&rightFileId=${rightFileId}&rightFileIndex=${rightIndex}&forceSplitCount=${forceSplitParam}&compareFileCount=${compareMode ? fileCount : 0}&compareMode=${compareModeParam}&nextFilePath=${encodeURIComponent(leftNextFilePath)}&rightNextFilePath=${encodeURIComponent(rightNextFilePath)}`,
-        title: 'Image Viewer',
+        title: t('image_viewer.title'),
         width: 1200,
         height: 800,
         minWidth: 800,
@@ -11972,7 +12130,7 @@ async function createMontageWindow() {
 
   const newWindow = new WebviewWindow('montage', {
     url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}`,
-    title: 'Montage',
+    title: t('msgbox.montage.title'),
     width,
     height,
     x,
@@ -12021,7 +12179,7 @@ async function openImageEditor(index: number) {
 
   const newWindow = new WebviewWindow(webViewLabel, {
     url: `/image-editor?fileId=${fileId}`,
-    title: 'Image Editor',
+    title: t('msgbox.image_editor.title'),
     width: 1100,
     height: 700,
     minWidth: 800,

@@ -717,6 +717,9 @@
       "manage_app": "Gérer les apps...",
       "find_similar_images": "Trouver des photos associées",
       "find_person_images": "Trouver cette personne",
+      "face_not_this_person": "Pas cette personne",
+      "face_lock": "Verrouiller ce visage",
+      "face_unlock": "Déverrouiller ce visage",
       "explore_same_folder": "Explorer le même dossier",
       "print": "Imprimer...",
       "rename": "Renommer...",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Afficher dans l'Explorateur...",
       "refresh_file_info": "Actualiser les informations du fichier",
       "set_album_cover": "Définir comme couverture",
+      "set_person_cover": "Définir comme photo de la personne",
       "set_as": "Définir comme",
       "set_desktop_wallpaper": "Définir comme fond d'écran",
       "show_info": "Afficher info",
@@ -753,8 +757,21 @@
       "clear_history": "Effacer historique"
     },
     "person": {
+      "pin": "Épingler en haut",
+      "unpin": "Désépingler",
       "index_faces": "Indexer visages",
       "reset_index": "Réinitialiser index",
+      "rename": "Renommer",
+      "delete": "Supprimer",
+      "lock": "Verrouiller la personne",
+      "unlock": "Déverrouiller la personne",
+      "recluster": "Regrouper",
+      "merge": "Fusionner avec…",
+    "gender_all": "Tous",
+    "gender_female": "Femme",
+    "gender_male": "Homme",
+    "gender_other": "Autre",
+    "gender_filter": "Genre…",
       "unnamed": "Personne sans nom",
       "search": "Rechercher des personnes"
     },
@@ -772,7 +789,56 @@
       "rotate": "Pivoter la vue"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Défini comme photo de la personne",
+      "failed": "Échec de la définition de la photo de la personne"
+    },
+    "batch": {
+      "split": "Séparer la personne",
+      "split_tip": "Déplacer les visages de cette personne hors des photos sélectionnées vers une nouvelle personne",
+      "lock": "Verrouiller",
+      "lock_tip": "Conserver les visages de cette personne dans les photos sélectionnées lors du regroupement",
+      "unlock": "Déverrouiller",
+      "unlock_tip": "Autoriser le regroupement à déplacer les visages de cette personne dans les photos sélectionnées",
+      "no_faces": "Aucune des photos sélectionnées ne montre « {name} »",
+      "locked_done": "{count} visages verrouillés",
+      "unlocked_done": "{count} visages déverrouillés"
+    },
+    "merge": {
+      "title": "Fusionner la personne",
+      "hint": "Cochez les personnes à fusionner, puis désignez en fin de ligne celle à conserver comme cible.",
+      "hint_many": "{count} personnes cochées : toutes sauf la cible sont fusionnées dans celle-ci, puis supprimées.",
+      "target": "Cible",
+      "set_target": "Définir comme cible",
+      "ok": "Fusionner",
+      "failed": "Échec de la fusion des personnes"
+    },
+    "split": {
+      "face_action": "Pas cette personne",
+      "tip": "Extraire ce visage de « {name} » et en créer une nouvelle personne.",
+      "done": "Séparé en une nouvelle personne",
+      "failed": "Échec de la séparation"
+    },
+  "gender": {
+    "menu_label": "Genre",
+    "set_female": "Marquer comme femme",
+    "set_male": "Marquer comme homme",
+    "set_other": "Marquer comme autre"
+  },
+    "auto_name": "Personne {n}",
+    "lock": {
+      "tip": "Verrouillé : conservé lors du regroupement",
+      "partial_tip": "Partiellement verrouillé : seuls certains visages le sont",
+      "failed": "Échec du verrouillage du visage"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Regrouper",
+      "content": "Regrouper les visages ? Les visages non verrouillés sont regroupés, et les personnes non verrouillées peuvent perdre leur regroupement et leur nom. Verrouillez d'abord celles que vous voulez conserver.",
+      "ok": "Regrouper"
+    },
     "ok": "OK",
     "save": "Enregistrer",
     "discard": "Abandonner",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Réinitialiser index",
-      "content": "Supprimer toutes les données faciales ? Irréversible.",
+      "content": "Supprimer TOUTES les données de visage ? Cette action est irréversible : les personnes, les noms et les verrouillages sont supprimés aussi.",
       "ok": "Réinitialiser"
     },
     "clear_search_history": {

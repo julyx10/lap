@@ -231,7 +231,8 @@ import { createDragPreview, isWindowDragEdge, startNativeFileDrag } from '@/comm
 
 import { checkFileAccessibility, isCloudOnlyFile } from '@/common/api';
 import { setFileAccessibility } from '@/common/availability';
-import { IconCloud, IconError, IconBrightness, IconEmbedded, IconRender } from '@/common/icons';
+import { IconCloud, IconError, IconBrightness, IconBrightnessUp, IconEmbedded, IconRender } from '@/common/icons';
+import { PERSONS_CHANGED } from '@/common/personEvents';
 import ImageNavigator from '@/components/ImageNavigator.vue';
 
 const { t } = useI18n();
@@ -400,7 +401,6 @@ const faces = ref<any[]>([]); // Store faces for the current image
 const showFaceOverlay = computed(() =>
   config.settings.face.enabled && config.main.sidebarIndex === SIDEBAR.PERSON
 );
-
 let animationFrameId: number | null = null;
 const latestMouseEvent = ref<MouseEvent | null>(null);
 
@@ -1616,27 +1616,35 @@ watch(displayThumbnailSrc, async (newThumbSrc) => {
   }
 });
 
-// watch fileId / face toggle changes to fetch faces
-watch(() => [props.fileId, config.settings.face.enabled], async ([newFileId, faceEnabled]) => {
+async function loadFaces() {
   faces.value = []; // Clear previous faces
-  if (faceEnabled && newFileId) {
-    const result = await getFacesForFile(newFileId);
-    if (result && result.length > 0) {
-      // Parse bbox JSON string for each face
-      faces.value = result.map((face: RawFace) => {
-        try {
-          return {
-            ...face,
-            bbox: JSON.parse(face.bbox)
-          };
-        } catch (e) {
-          console.error("Error parsing face bbox", e);
-          return null;
-        }
-      }).filter((f: Face | null) => f);
+  if (!config.settings.face.enabled || !props.fileId) return;
+
+  const result = await getFacesForFile(props.fileId);
+  if (!result || result.length === 0) return;
+  // Parse bbox JSON string for each face
+  faces.value = result.map((face: RawFace) => {
+    try {
+      return {
+        ...face,
+        bbox: JSON.parse(face.bbox)
+      };
+    } catch (e) {
+      console.error("Error parsing face bbox", e);
+      return null;
     }
-  }
+  }).filter((f: Face | null) => f);
+}
+
+// watch fileId / face toggle changes to fetch faces
+watch(() => [props.fileId, config.settings.face.enabled], () => {
+  void loadFaces();
 }, { immediate: true });
+
+// Another view (the people sidebar, a context-menu action) can move this face to another
+// person or lock it, so the overlay follows those changes.
+onMounted(() => window.addEventListener(PERSONS_CHANGED, loadFaces));
+onBeforeUnmount(() => window.removeEventListener(PERSONS_CHANGED, loadFaces));
 
 // watch rotate changes
 watch(() => props.rotate, (newRotate) => {

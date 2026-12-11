@@ -317,8 +317,11 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
-import { getShortcutLabel, matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
+import { notifyPersonsChanged } from '@/common/personEvents';
+import { runPersonFaceMenuAction } from '@/common/personFaces';
+import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
+import { copyFilePaths, getClipboardItemPaths } from '@/common/utils';
+import { matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/common/metadataSync';
 import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common/video';
 import {
@@ -2449,6 +2452,17 @@ const handleItemAction = async (payload: { action: string }) => {
     case 'toggle-sync-viewport':
       toggleSyncViewport();
       break;
+    case 'face-not-this-person':
+    case 'face-toggle-lock':
+    case 'set-person-cover': {
+      const outcome = await runPersonFaceMenuAction(payload.action, Number(activeFileId.value || 0), t);
+      if (outcome.done) {
+        // the people sidebar lives in the main window, which reloads on this message
+        notifyPersonsChanged();
+        emit('message-from-image-viewer', { message: 'persons-changed', reload: outcome.reload });
+      }
+      break;
+    }
     case 'save-xmp':
       await saveActiveXmp(pane);
       break;

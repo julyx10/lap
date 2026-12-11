@@ -734,7 +734,11 @@
       "create_montage": "Kolaj oluştur...",
       "save_xmp": "Meta verileri XMP'ye kaydet",
       "xmp_save_success": "{count} dosya için XMP meta verileri kaydedildi",
-      "xmp_save_failed": "{count} dosya için XMP kaydedilemedi"
+      "xmp_save_failed": "{count} dosya için XMP kaydedilemedi",
+      "face_not_this_person": "Bu kişi değil",
+      "face_lock": "Bu yüzü kilitle",
+      "face_unlock": "Bu yüzün kilidini aç",
+      "set_person_cover": "Kişi kapağı olarak ayarla"
     },
     "location": {
       "search": "Konumlarda ara"
@@ -752,7 +756,19 @@
       "index_faces": "Yüzleri dizine ekle",
       "reset_index": "Dizini sıfırla",
       "unnamed": "İsimsiz kişi",
-      "search": "Kişilerde ara"
+      "search": "Kişilerde ara",
+      "pin": "En üste sabitle",
+      "unpin": "Sabitlemeyi kaldır",
+      "rename": "Yeniden adlandır",
+      "delete": "Sil",
+      "lock": "Kişiyi kilitle",
+      "unlock": "Kişinin kilidini aç",
+      "merge": "Şununla birleştir…",
+      "gender_all": "Tümü",
+      "gender_female": "Kadınlar",
+      "gender_male": "Erkekler",
+      "gender_other": "Diğer",
+      "gender_filter": "Cinsiyet…"
     },
     "tag": {
       "rename": "Yeniden adlandır",
@@ -782,9 +798,14 @@
     "input": {
       "file_name_invalid": "Ad şu karakterleri içeremez: \\ / : * ? \" < > |."
     },
+    "recluster": {
+      "title": "Yüzleri yeniden kümele",
+      "content": "Yüzler yeniden kümelensin mi? Kilidi açık yüzler başka gruplara taşınabilir. Korumak istediğiniz kişileri önce kilitleyin.",
+      "ok": "Yeniden kümele"
+    },
     "reset_faces": {
       "title": "Dizini sıfırla",
-      "content": "TÜM yüz verilerini silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+      "content": "TÜM yüz verilerini silmek istediğinizden emin misiniz? Bu işlem geri alınamaz. Kişiler, adları ve kilitleri de silinir.",
       "ok": "Sıfırla"
     },
     "clear_search_history": {
@@ -1783,6 +1804,50 @@
         "failed_check": "Güncellemeler denetlenemedi",
         "failed_install": "Güncelleme yüklenemedi"
       }
+    }
+  },
+  "person": {
+    "cover": {
+      "done": "Kişi kapağı ayarlandı",
+      "failed": "Kişi kapağı ayarlanamadı"
+    },
+    "batch": {
+      "split": "Yüzleri ayır",
+      "split_tip": "Seçili fotoğraflardaki bu kişiye ait yüzleri yeni bir kişiye ata",
+      "lock": "Kilitle",
+      "lock_tip": "Yeniden kümelemede seçili yüzleri bu kişide tut",
+      "unlock": "Kilidi aç",
+      "unlock_tip": "Seçili yüzlerin yeniden kümelenmesine izin ver",
+      "no_faces": "Seçili fotoğraflarda “{name}” kişisine ait yüz yok",
+      "locked_done": "{count} yüz kilitlendi",
+      "unlocked_done": "{count} yüzün kilidi açıldı"
+    },
+    "merge": {
+      "title": "Kişileri birleştir",
+      "hint": "Kişileri seçin ve satırın sonunda kalacak hedefi belirleyin.",
+      "hint_many": "{count} kişi seçildi. Diğer kişiler hedefe taşınır ve silinir.",
+      "target": "Hedef",
+      "set_target": "Hedef olarak ayarla",
+      "ok": "Birleştir",
+      "failed": "Kişiler birleştirilemedi"
+    },
+    "split": {
+      "face_action": "Bu kişi değil",
+      "tip": "Bu yüzü “{name}” kişisinden yeni bir kişiye taşı.",
+      "done": "Yüz yeni bir kişiye taşındı",
+      "failed": "Yüz ayrılamadı"
+    },
+    "gender": {
+      "menu_label": "Cinsiyet",
+      "set_female": "Kadın olarak işaretle",
+      "set_male": "Erkek olarak işaretle",
+      "set_other": "Diğer olarak işaretle"
+    },
+    "auto_name": "Kişi {n}",
+    "lock": {
+      "tip": "Kilitli. Yüzler yeniden kümelemede bu kişide kalır.",
+      "partial_tip": "Kısmen kilitli. Yalnızca bazı yüzler kilitli.",
+      "failed": "Yüz kilitlenemedi"
     }
   }
 }

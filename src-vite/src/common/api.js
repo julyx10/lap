@@ -2192,6 +2192,18 @@ export async function listenClusterProgress(callback) {
 
 // person (face recognition)
 
+// Return recent face samples for manually evaluating gender accuracy.
+export async function getGenderEvaluationSamples(limit = 200) {
+  try {
+    return await invoke('get_gender_evaluation_samples', { limit });
+  } catch (error) {
+    console.error('Failed to get gender evaluation samples:', error);
+    return [];
+  }
+}
+
+
+
 // get all persons
 export async function getPersons(sort = 0) {
   try {
@@ -2225,10 +2237,13 @@ export async function renamePerson(personId, name) {
   return null;
 }
 
-// delete a person (faces will have person_id set to null)
-export async function deletePerson(personId) {
+// delete a person
+// keepFaces = false (default): the person's faces are deleted together with it, so no
+// unreachable "orphan" faces (person_id = null, hidden from every view) are left behind.
+// Pass true to keep the faces in the database, detached from any person.
+export async function deletePerson(personId, keepFaces = false) {
   try {
-    const result = await invoke('delete_person', { personId });
+    const result = await invoke('delete_person', { personId, keepFaces });
     return result;
   } catch (error) {
     console.error('Failed to delete person:', error);
@@ -2257,6 +2272,123 @@ export async function getPersonThumbnail(personId) {
     console.error('Failed to get person thumbnail:', error);
   }
   return null;
+}
+
+// merge persons
+// Move every face of `sourcePersonIds` onto `targetPersonId`, then delete the sources.
+// The target keeps its own name and cover; sources that had no name hand theirs to an
+// unnamed target. Returns { target_person_id, moved_faces, deleted_persons }.
+export async function mergePersons(sourcePersonIds, targetPersonId) {
+  try {
+    const result = await invoke('merge_persons', { sourcePersonIds, targetPersonId });
+    return result;
+  } catch (error) {
+    console.error('Failed to merge persons:', error);
+  }
+  return null;
+}
+
+// split a person
+// Move `faceIds` (which must all currently belong to `personId`) into a brand new person,
+// optionally named `name`. Returns { source_person_id, new_person_id, moved_faces, source_deleted }.
+export async function splitPerson(personId, faceIds, name = null) {
+  try {
+    const result = await invoke('split_person', { personId, faceIds, name });
+    return result;
+  } catch (error) {
+    console.error('Failed to split person:', error);
+  }
+  return null;
+}
+
+// move faces to another person
+// Reassign `faceIds` to `targetPersonId` without deleting anybody. Returns the moved count.
+export async function moveFacesToPerson(faceIds, targetPersonId) {
+  try {
+    const result = await invoke('move_faces_to_person', { faceIds, targetPersonId });
+    return result;
+  } catch (error) {
+    console.error('Failed to move faces to person:', error);
+  }
+  return null;
+}
+
+// Set a person's gender explicitly: 0 = other/unknown, 1 = female, 2 = male.
+// Written to every face of the person as well, so re-clustering keeps the answer.
+export async function setPersonGender(personId, gender) {
+  try {
+    return await invoke('set_person_gender', { personId, gender });
+  } catch (error) {
+    console.error('Failed to set person gender:', error);
+    return null;
+  }
+}
+
+// Pin or unpin a person. New pins sort ahead of earlier ones.
+export async function setPersonPinned(personId, pinned) {
+  try {
+    return await invoke('set_person_pinned', { personId, pinned });
+  } catch (error) {
+    console.error('Failed to pin person:', error);
+    return null;
+  }
+}
+
+// lock or unlock every face of a person
+// Locked faces keep their owner when the library is re-clustered, which is how the user
+// protects the work already done on that person. Returns the number of changed faces.
+export async function setPersonLocked(personId, locked) {
+  try {
+    const result = await invoke('set_person_locked', { personId, locked });
+    return result;
+  } catch (error) {
+    console.error('Failed to lock person:', error);
+  }
+  return null;
+}
+
+// lock or unlock individual faces (the image viewer's face overlay)
+export async function setFacesLocked(faceIds, locked) {
+  try {
+    const result = await invoke('set_faces_locked', { faceIds, locked });
+    return result;
+  } catch (error) {
+    console.error('Failed to lock faces:', error);
+  }
+  return null;
+}
+
+// the faces one person has inside the given files
+// The People view filters the grid by person, so a multi-selection there means "these
+// photos of this person": the batch actions work on exactly these faces.
+export async function getPersonFacesInFiles(personId, fileIds) {
+  try {
+    return await invoke('get_person_faces_in_files', { personId, fileIds });
+  } catch (error) {
+    console.error('Failed to get the faces of a person:', error);
+  }
+  return null;
+}
+
+// make the largest face this person has in a photo their cover (and thumbnail)
+export async function setPersonCoverFromFile(personId, fileId) {
+  try {
+    return await invoke('set_person_cover_from_file', { personId, fileId });
+  } catch (error) {
+    console.error('Failed to set the person cover:', error);
+  }
+  return null;
+}
+
+// re-cluster every face the user has not locked
+export async function reclusterFaces(clusterEpsilon) {
+  try {
+    await invoke('recluster_faces', { clusterEpsilon });
+    return true;
+  } catch (error) {
+    console.error('Failed to re-cluster faces:', error);
+  }
+  return false;
 }
 
 export async function listAlbumSubfolders(path) {

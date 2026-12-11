@@ -594,7 +594,7 @@ onUnmounted(() => {
 });
 
 const clickSelectFolder = async () => {
-  const folderPath = await openFolderDialog();
+  const folderPath = await openFolderDialog(t('album.edit.select_folder'));
   if (folderPath) {
     selectedFolder.value = folderPath;
     // Auto focus name input after folder selected

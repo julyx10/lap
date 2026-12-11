@@ -42,10 +42,6 @@
       <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
         {{ titlebar }}<template v-if="allPersonCount > 0"> ({{ allPersonCount.toLocaleString() }})</template>
       </span>
-      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
-        BETA
-      </span>
-
       <SortMenuButton v-model="config.settings.personSort" kind="category" />
       <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
     </div>
@@ -54,9 +50,28 @@
       <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
     </div>
 
+    <!-- Gender filter: 全部 / 女生 / 男生 / 其他 -->
+    <div class="mx-1 mb-2 flex items-center gap-1 px-1 shrink-0">
+      <button
+        v-for="option in genderFilterOptions"
+        :key="option.value"
+        type="button"
+        :class="[
+          'flex-1 h-6 rounded-box text-xs transition-colors',
+          personGenderFilter === option.value
+            ? 'bg-primary/15 text-primary font-semibold'
+            : 'text-base-content/50 hover:text-base-content/80 hover:bg-base-100/40',
+        ]"
+        @click="setGenderFilter(option.value)"
+      >
+        {{ $t(option.labelKey) }}
+      </button>
+    </div>
+
     <!-- Person List -->
     <div
       v-if="allPersons.length > 0"
+      ref="personListRef"
       class="grow overflow-x-hidden overflow-y-auto"
       @scroll="handlePersonListScroll"
     >
@@ -64,20 +79,21 @@
         <li v-for="person in sortedPersons" :key="person.id" :id="'person-' + person.id">
           <div
             :class="[
-              'sidebar-item gap-2 group',
+              // person rows are taller than the generic ones: the faces need room to be recognisable
+              'sidebar-item sidebar-item-person gap-2.5 group',
               selectedPerson && selectedPerson.id === person.id && !isRenamingPerson ? 'sidebar-item-selected' : 'sidebar-item-hover',
             ]"
             @click="selectPerson(person)"
             @contextmenu.prevent.stop="(e: MouseEvent) => handlePersonContextMenu(person, e)"
           >
             <!-- Face thumbnail -->
-            <div class="w-8 h-8 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
+            <div class="w-12.5 h-12.5 rounded-full overflow-hidden bg-base-300/70 ring-1 ring-base-content/5 shrink-0 flex items-center justify-center">
               <img 
                 v-if="person.thumbnail" 
                 :src="'data:image/jpeg;base64,' + person.thumbnail" 
                 class="w-full h-full object-cover"
               />
-              <IconPerson v-else class="w-5 h-5 text-base-content/30" />
+              <IconPerson v-else class="w-7 h-7 text-base-content/30" />
             </div>
             
             <!-- Name input or display -->
@@ -96,6 +112,17 @@
                 {{ getPersonDisplayName(person) }}
               </span>
               <div class="ml-auto flex flex-row items-center text-base-content/30">
+                <IconPin
+                  v-if="person.pin_order > 0"
+                  class="w-3.5 h-3.5 shrink-0 mr-1 text-primary/70"
+                  :title="$t('menu.person.pin')"
+                />
+                <IconLock
+                  v-if="person.locked_faces"
+                  class="w-3.5 h-3.5 shrink-0 mr-1"
+                  :class="isPersonFullyLocked(person) ? '' : 'opacity-40'"
+                  :title="isPersonFullyLocked(person) ? $t('person.lock.tip') : $t('person.lock.partial_tip')"
+                />
                 <span v-if="person.count" class="sidebar-item-count shrink-0">
                   {{ person.count.toLocaleString() }}
                 </span>
@@ -106,7 +133,7 @@
                   <ContextMenu
                     :ref="(el: any) => { if (el) personContextMenus[person.id] = el }"
                     :iconMenu="IconMore"
-                    :menuItems="getMoreMenuItems()"
+                    :menuItems="() => getMoreMenuItems(person)"
                     :smallIcon="true"
                   />
                 </div>
@@ -163,6 +190,26 @@
     @ok="onResetFacesConfirm"
     @cancel="showResetFacesMsgbox = false"
   />
+
+  <!-- Re-cluster confirmation -->
+  <MessageBox
+    v-if="showReclusterMsgbox"
+    :title="$t('msgbox.recluster.title')"
+    :message="$t('msgbox.recluster.content')"
+    :OkText="$t('msgbox.recluster.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    :warningOk="true"
+    @ok="onReclusterConfirm"
+    @cancel="showReclusterMsgbox = false"
+  />
+
+  <!-- Merge person: pick the target person to merge the selected one into -->
+  <MergePersonDialog
+    v-if="showMergePersonDialog && selectedPerson"
+    @applied="onMergePersonApplied"
+    @cancel="showMergePersonDialog = false"
+  />
+
 </template>
 
 <script setup lang="ts">
@@ -170,22 +217,37 @@ import SearchInput from '@/components/SearchInput.vue';
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
-import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats } from '@/common/api';
+import { getPersonsPage, renamePerson, deletePerson, indexFaces, cancelFaceIndex, isFaceIndexing, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, resetFaces, getFaceStats, setPersonLocked, setPersonPinned, setPersonGender, reclusterFaces } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
 import { SIDEBAR, PERSON_PAGE_SIZE } from '@/common/constants';
-import { 
+import {
   IconPerson, 
   IconMore, 
   IconRename, 
+  IconTrash,
   IconRemove,
   IconRestore,
   IconUpdate,
   IconClose,
+  IconSearch,
+  IconMerge,
+  IconLock,
+  IconUnlock,
+  IconGroup,
+  IconPin,
+  IconUnPin,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
+import MergePersonDialog from '@/components/MergePersonDialog.vue';
 import SortMenuButton from '@/components/SortMenuButton.vue';
+import { PERSONS_CHANGED, notifyPersonContentChanged } from '@/common/personEvents';
+import {
+  autoPersonNameIndex,
+  canonicalPersonName,
+  personDisplayName,
+} from '@/common/displayNames';
 
 const props = defineProps({
   titlebar: {
@@ -220,11 +282,25 @@ const clusterProgress = ref({
 });
 const incompleteCount = ref(0);
 const personContextMenus = ref<Record<number, any>>({});
+const personListRef = ref<HTMLElement | null>(null);
+const isUpdatingPersonPin = ref(false);
 const isLoadingPersons = ref(true);
 const isLoadingMorePersons = ref(false);
 const hasMorePersons = ref(false);
 const allPersonCount = ref(0);
 const personSearch = ref('');
+const isPersonSearchFocused = ref(false);
+// Gender filter: null = 全部, 1 = 女生, 2 = 男生, 0 = 其他（不区分男女、未标记）
+const personGenderFilter = ref<number | null>(null);
+const genderFilterOptions = [
+  { value: null, labelKey: 'menu.person.gender_all' },
+  { value: 1, labelKey: 'menu.person.gender_female' },
+  { value: 2, labelKey: 'menu.person.gender_male' },
+  { value: 0, labelKey: 'menu.person.gender_other' },
+];
+function setGenderFilter(value: number | null) {
+  personGenderFilter.value = value;
+}
 // Disable search only for a truly empty library; never lock it on a zero-match
 // search (allPersonCount now reflects the query), so the user can always clear it.
 const personSearchDisabled = computed(
@@ -249,7 +325,14 @@ const sortedPersons = computed(() => allPersons.value);
 
 // Computed property to format cluster progress text using i18n
 const { t } = useI18n();
-const getPersonDisplayName = (person: any) => person?.name || t('menu.person.unnamed');
+// Auto-generated names ("Person 3") are stored untranslated and shown in the current
+// language, so libraries filled before this existed read correctly too.
+const getPersonDisplayName = (person: any) => personDisplayName(person, t);
+
+/// A person counts as locked once every face of it is; partly locked persons still need
+/// the lock action to protect the rest.
+const isPersonFullyLocked = (person: any) =>
+  !!person && person.face_count > 0 && person.locked_faces >= person.face_count;
 const clusterProgressText = computed(() => {
   const { phase, current, total } = clusterProgress.value;
   switch (phase) {
@@ -277,6 +360,13 @@ const personPanelMenuItems = computed(() => [
   },
   { label: "-", action: null },
   {
+    label: localeMsg.value.menu.person.recluster,
+    icon: IconGroup,
+    action: () => { showReclusterMsgbox.value = true; },
+    disabled: isIndexing.value,
+  },
+  { label: "-", action: null },
+  {
     label: localeMsg.value.menu.person.reset_index,
     icon: IconRestore,
     action: () => clickResetFaces(),
@@ -287,31 +377,84 @@ const personPanelMenuItems = computed(() => [
 // message boxes
 const showDeletePersonMsgbox = ref(false);
 const showResetFacesMsgbox = ref(false);
+const showMergePersonDialog = ref(false);
+const showReclusterMsgbox = ref(false);
 
 // more menuitems
-const getMoreMenuItems = () => [
-  {
-    label: localeMsg.value.menu?.person?.rename || 'Rename',
-    icon: IconRename,
-    action: () => {
-      isRenamingPerson.value = true;
-      originalPersonName.value = selectedPerson.value?.name || '';
-      nextTick(() => {
-        if (personInputRef.value && personInputRef.value[0]) {
-          personInputRef.value[0].focus();
-        }
-      });
-    }
-  },
-  { label: "-", action: null },
-  {
-    label: t('menu.album.remove'),
-    icon: IconRemove,
-    action: () => {
-      showDeletePersonMsgbox.value = true;
+const getMoreMenuItems = (person: any) => {
+  // Resolve on open so the row's menu always acts on that person.
+  selectPerson(person);
+  return [
+    {
+      label: t(person.pin_order > 0 ? 'menu.person.unpin' : 'menu.person.pin'),
+      icon: person.pin_order > 0 ? IconUnPin : IconPin,
+      action: () => { void clickTogglePersonPin(person); },
+      disabled: isUpdatingPersonPin.value,
     },
-  },
-];
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.rename || 'Rename',
+      icon: IconRename,
+      action: () => {
+        isRenamingPerson.value = true;
+        originalPersonName.value = selectedPerson.value?.name || '';
+        // edit the name as it is displayed (auto names are translated)
+        if (selectedPerson.value) {
+          selectedPerson.value.name = getPersonDisplayName(selectedPerson.value);
+        }
+        nextTick(() => {
+          if (personInputRef.value && personInputRef.value[0]) {
+            personInputRef.value[0].focus();
+          }
+        });
+      }
+    },
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.merge || 'Merge into…',
+      icon: IconMerge,
+      action: () => {
+        if (!selectedPerson.value) return;
+        showMergePersonDialog.value = true;
+      },
+    },
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.person?.gender?.menu_label || 'Gender',
+      icon: IconPerson,
+      children: [
+        {
+          label: localeMsg.value.person?.gender?.set_female || 'Mark as female',
+          action: () => { void clickSetPersonGender(1); },
+        },
+        {
+          label: localeMsg.value.person?.gender?.set_male || 'Mark as male',
+          action: () => { void clickSetPersonGender(2); },
+        },
+        {
+          label: localeMsg.value.person?.gender?.set_other || 'Mark as other',
+          action: () => { void clickSetPersonGender(0); },
+        },
+      ],
+    },
+    { label: "-", action: null },
+    {
+      label: isPersonFullyLocked(selectedPerson.value)
+        ? localeMsg.value.menu?.person?.unlock || 'Unlock person'
+        : localeMsg.value.menu?.person?.lock || 'Lock person',
+      icon: isPersonFullyLocked(selectedPerson.value) ? IconUnlock : IconLock,
+      action: () => { void clickTogglePersonLock(); },
+    },
+    { label: "-", action: null },
+    {
+      label: localeMsg.value.menu?.person?.delete || 'Delete',
+      icon: IconTrash,
+      action: () => {
+        showDeletePersonMsgbox.value = true;
+      },
+    },
+  ];
+};
 
 onMounted(async () => {
   loadPersons();
@@ -337,7 +480,20 @@ onMounted(async () => {
     isIndexing.value = false;
     indexProgress.value = { current: 0, total: 0, faces_found: 0, phase: 'indexing' };
     clusterProgress.value = { phase: '', current: 0, total: 0 };
-    loadPersons(); // Reload persons after indexing completes
+    // Reload persons after indexing completes. Re-clustering rebuilds the person rows from
+    // scratch, so the selected person may no longer exist - fall back to the first one.
+    loadPersons().then(() => {
+      if (!selectedPerson.value) return;
+      if (allPersons.value.some(p => p.id === selectedPerson.value.id)) return;
+      if (allPersons.value.length > 0) {
+        selectPerson(allPersons.value[0]);
+      } else {
+        selectedPerson.value = null;
+        if (libConfig.person) {
+          libConfig.person.id = null;
+        }
+      }
+    });
     checkFaceStats();
   });
   
@@ -345,7 +501,15 @@ onMounted(async () => {
   unlistenCluster = await listenClusterProgress((event: any) => {
     clusterProgress.value = event.payload;
   });
+
+  // Refresh the list when another view (e.g. the image viewer's "not this person"
+  // action) changes which faces belong to whom.
+  window.addEventListener(PERSONS_CHANGED, onPersonsChanged);
 });
+
+function onPersonsChanged() {
+  loadPersons();
+}
 
 watch(() => config.settings.personSort, () => {
   loadPersons();
@@ -364,6 +528,15 @@ watch(personSearch, () => {
   }, 200);
 });
 
+watch(personGenderFilter, () => {
+  personLoadRequest++;
+  allPersons.value = [];
+  hasMorePersons.value = false;
+  isLoadingPersons.value = true;
+  isLoadingMorePersons.value = false;
+  void loadPersons();
+});
+
 onUnmounted(() => {
   isPersonMounted = false;
   personLoadRequest++;
@@ -371,6 +544,7 @@ onUnmounted(() => {
   if (unlistenProgress) unlistenProgress();
   if (unlistenFinished) unlistenFinished();
   if (unlistenCluster) unlistenCluster();
+  window.removeEventListener(PERSONS_CHANGED, onPersonsChanged);
 });
 
 async function loadPersons(reset = true, validateSelectedPerson = false) {
@@ -393,6 +567,7 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
       offset: reset ? 0 : allPersons.value.length,
       limit: PERSON_PAGE_SIZE,
       search,
+      gender: personGenderFilter.value,
       refreshSummary: validateSelectedPerson
         ? { selectedPersonId: libConfig.person?.id ?? null }
         : null,
@@ -448,7 +623,13 @@ function selectPerson(person: any) {
 async function handleRenamePerson() {
   if (!isRenamingPerson.value) return;
 
-  const newName = selectedPerson.value?.name?.trim() || '';
+  // Keep an auto name in its stored form: renaming a person to what is already displayed
+  // must not write the translated text into the database.
+  const newName = canonicalPersonName(
+    String(selectedPerson.value?.name ?? '').trim(),
+    autoPersonNameIndex(originalPersonName.value),
+    t,
+  );
 
   if (newName.length === 0 || newName === originalPersonName.value) {
     isRenamingPerson.value = false;
@@ -472,10 +653,50 @@ function cancelRenamePerson() {
   isRenamingPerson.value = false;
 }
 
+// The merge dialog already performed the merge; refresh and keep the target selected.
+async function onMergePersonApplied(result: any) {
+  showMergePersonDialog.value = false;
+  const targetId = result?.target_person_id ?? null;
+  const previousId = Number(libConfig.person?.id || 0);
+  await loadPersons();
+  // The source person is gone; select the person it was merged into.
+  const next = (targetId !== null && allPersons.value.find(p => p.id === targetId)) || allPersons.value[0] || null;
+  if (next) {
+    selectPerson(next);
+  } else {
+    selectedPerson.value = null;
+    if (libConfig.person) {
+      libConfig.person.id = null;
+    }
+  }
+  // When the merge target is the person already being viewed, its id does not change, so
+  // the content list would keep showing the photos it had before the merge.
+  if (Number(libConfig.person?.id || 0) === previousId) {
+    notifyPersonContentChanged();
+  }
+}
+
+async function clickSetPersonGender(gender: number) {
+  if (!selectedPerson.value) return;
+  const result = await setPersonGender(selectedPerson.value.id, gender);
+  if (result !== null) {
+    // update in place so the row reflects it immediately without a full reload
+    const person = allPersons.value.find(p => p.id === selectedPerson.value!.id);
+    if (person) {
+      person.gender = gender;
+    }
+    // If the active gender filter no longer shows this person (e.g. marking a
+    // female-filtered person as male), the reload drops it and clears the selection.
+    await loadPersons(true, true);
+  }
+}
+
 async function clickDeletePerson() {
   if (selectedPerson.value) {
     showDeletePersonMsgbox.value = false;
-    const result = await deletePerson(selectedPerson.value.id);
+    // keepFaces = false: the person's faces are removed together with it, otherwise they
+    // would stay in the database as orphan faces that no view can ever show again.
+    const result = await deletePerson(selectedPerson.value.id, false);
     if (result) {
       const index = allPersons.value.findIndex(p => p.id === selectedPerson.value.id);
       allPersons.value = allPersons.value.filter(p => p.id !== selectedPerson.value.id);
@@ -501,6 +722,14 @@ async function clickDeletePerson() {
   }
 }
 
+// The clustering threshold the settings page exposes, as the epsilon the backend wants.
+function clusterEpsilon() {
+  const face = config.settings.face;
+  const thresholdIndex = face?.clusterThresholdIndex ?? 2; // Default: Medium (index 2)
+  const thresholds = config.faceClusterThresholds ?? [0.35, 0.45, 0.55, 0.65];
+  return thresholds[thresholdIndex] ?? 0.55;
+}
+
 // Called from title bar context menu
 async function clickIndexFaces() {
   if (isIndexing.value) {
@@ -509,18 +738,67 @@ async function clickIndexFaces() {
   
   isIndexing.value = true;
   try {
-    // Get cluster threshold from array using index
-    const face = config.settings.face;
-    const thresholdIndex = face?.clusterThresholdIndex ?? 2; // Default: Medium (index 2)
-    // Use getter for thresholds to ensure we get the latest values, even if state is old
-    const thresholds = config.faceClusterThresholds ?? [0.35, 0.45, 0.55, 0.65];
-    const clusterEpsilon = thresholds[thresholdIndex] ?? 0.55;
-    console.log('clusterEpsilon', clusterEpsilon);
-    await indexFaces(clusterEpsilon);
+    await indexFaces(clusterEpsilon());
     await loadPersons();
     await checkFaceStats();
   } catch (e) {
     console.error('indexFaces error:', e);
+    isIndexing.value = false;
+  }
+}
+
+async function clickTogglePersonPin(person: any) {
+  if (isUpdatingPersonPin.value) return;
+  isUpdatingPersonPin.value = true;
+  try {
+    const pinned = !(person.pin_order > 0);
+    const changed = await setPersonPinned(person.id, pinned);
+    if (!changed) return;
+
+    // An unpinned person can move beyond the first page; keep its selection current.
+    if (!pinned) person.pin_order = 0;
+    await loadPersons();
+    const refreshed = allPersons.value.find(p => p.id === person.id);
+    if (selectedPerson.value?.id === person.id && refreshed) {
+      selectedPerson.value = refreshed;
+    }
+    await nextTick();
+    personListRef.value?.scrollTo({ top: 0 });
+  } finally {
+    isUpdatingPersonPin.value = false;
+  }
+}
+
+// Lock or unlock every face of the selected person, so re-clustering keeps (or stops
+// keeping) their grouping. Locked persons survive "重新聚类"; the face scan never touches
+// an owner at all, locked or not.
+async function clickTogglePersonLock() {
+  const person = selectedPerson.value;
+  if (!person) return;
+
+  const locked = !isPersonFullyLocked(person);
+  const changed = await setPersonLocked(person.id, locked);
+  if (changed === null) return;
+
+  await loadPersons();
+  // the reload replaced the list objects; keep the selection pointing at the fresh one
+  const refreshed = allPersons.value.find(p => p.id === person.id);
+  if (refreshed) selectedPerson.value = refreshed;
+}
+
+// Re-group every unlocked face. Asked for explicitly because it can split unlocked
+// persons apart again - locking them first is how the user protects them.
+async function onReclusterConfirm() {
+  showReclusterMsgbox.value = false;
+  if (isIndexing.value) return;
+
+  isIndexing.value = true;
+  try {
+    const started = await reclusterFaces(clusterEpsilon());
+    // the run reports its own progress; anything else means it never started
+    if (!started) isIndexing.value = false;
+  } catch (e) {
+    console.error('reclusterFaces error:', e);
     isIndexing.value = false;
   }
 }

@@ -27,7 +27,7 @@
         >
           <div class="flex items-center gap-2 min-w-0">
             <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" :checked="!!restoreSelections[lib.name]" @click.stop @change="toggleLib(lib.name)" />
-            <span class="truncate text-sm">{{ lib.name }}</span>
+            <span class="truncate text-sm">{{ libraryDisplayName(lib, t) }}</span>
           </div>
           <div class="shrink-0 flex items-center gap-2">
             <span
@@ -80,6 +80,7 @@ import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { parseBackupFile, restoreDatabases } from '@/common/api';
 import { formatFileSize, formatTimestamp } from '@/common/utils';
+import { libraryDisplayName } from '@/common/displayNames';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useToast } from '@/common/toast';

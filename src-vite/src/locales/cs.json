@@ -717,6 +717,9 @@
       "manage_app": "Spravovat aplikace…",
       "find_similar_images": "Najít podobné fotografie",
       "find_person_images": "Najít tuto osobu",
+      "face_not_this_person": "Jiná osoba",
+      "face_lock": "Uzamknout tuto tvář",
+      "face_unlock": "Odemknout tuto tvář",
       "explore_same_folder": "Procházet stejnou složku",
       "print": "Tisk…",
       "rename": "Přejmenovat…",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Zobrazit v Průzkumníku souborů…",
       "refresh_file_info": "Aktualizovat informace o souboru",
       "set_album_cover": "Nastavit jako obálku alba",
+      "set_person_cover": "Nastavit jako profilovou fotku osoby",
       "set_as": "Nastavit jako",
       "set_desktop_wallpaper": "Nastavit jako tapetu plochy",
       "show_info": "Zobrazit informace",
@@ -753,6 +757,19 @@
       "clear_history": "Vymazat historii hledání"
     },
     "person": {
+      "pin": "Připnout nahoru",
+      "unpin": "Odepnout",
+      "rename": "Přejmenovat",
+      "delete": "Odstranit",
+      "lock": "Uzamknout osobu",
+      "unlock": "Odemknout osobu",
+      "recluster": "Přeskupit tváře",
+      "merge": "Sloučit s…",
+      "gender_all": "Všechny",
+      "gender_female": "Ženy",
+      "gender_male": "Muži",
+      "gender_other": "Ostatní",
+      "gender_filter": "Pohlaví…",
       "index_faces": "Indexovat tváře",
       "reset_index": "Resetovat index",
       "unnamed": "Nepojmenovaná osoba",
@@ -772,7 +789,56 @@
       "rotate": "Otočit zobrazení"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Profilová fotka osoby byla nastavena",
+      "failed": "Profilovou fotku osoby se nepodařilo nastavit"
+    },
+    "batch": {
+      "split": "Oddělit tváře",
+      "split_tip": "Přiřadit tváře této osoby z vybraných fotek nové osobě",
+      "lock": "Uzamknout",
+      "lock_tip": "Při přeskupení ponechat tváře z vybraných fotek u této osoby",
+      "unlock": "Odemknout",
+      "unlock_tip": "Povolit přeskupení tváří této osoby ve vybraných fotkách",
+      "no_faces": "Žádná z vybraných fotek nezobrazuje osobu „{name}“",
+      "locked_done": "Počet uzamčených tváří: {count}",
+      "unlocked_done": "Počet odemčených tváří: {count}"
+    },
+    "merge": {
+      "title": "Sloučit osoby",
+      "hint": "Vyberte osoby ke sloučení a na konci řádku určete, která osoba má zůstat.",
+      "hint_many": "Vybráno osob: {count}. Ostatní osoby se sloučí s cílovou osobou a jejich původní záznamy se odstraní.",
+      "target": "Cíl",
+      "set_target": "Nastavit jako cíl",
+      "ok": "Sloučit",
+      "failed": "Osoby se nepodařilo sloučit"
+    },
+    "split": {
+      "face_action": "Jiná osoba",
+      "tip": "Přesunout tuto tvář od osoby „{name}“ k nové osobě.",
+      "done": "Tvář byla přiřazena nové osobě",
+      "failed": "Tvář se nepodařilo oddělit"
+    },
+    "gender": {
+      "menu_label": "Pohlaví",
+      "set_female": "Označit jako ženu",
+      "set_male": "Označit jako muže",
+      "set_other": "Zařadit mezi ostatní"
+    },
+    "auto_name": "Osoba {n}",
+    "lock": {
+      "tip": "Uzamčeno. Tváře zůstanou při přeskupení u této osoby.",
+      "partial_tip": "Částečně uzamčeno. Uzamčeny jsou jen některé tváře.",
+      "failed": "Tvář se nepodařilo uzamknout"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Přeskupit tváře",
+      "content": "Chcete znovu seskupit tváře? Odemčené tváře se mohou přesunout do jiných skupin a odemčené osoby mohou přijít o přiřazené tváře i jméno. Osoby, které chcete zachovat, nejprve uzamkněte.",
+      "ok": "Přeskupit"
+    },
     "ok": "OK",
     "save": "Uložit",
     "discard": "Zahodit",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Resetovat index",
-      "content": "Opravdu chcete odstranit VŠECHNA data o tvářích? Tuto akci nelze vrátit zpět.",
+      "content": "Opravdu chcete odstranit VŠECHNA data o tvářích? Trvale se odstraní i osoby, jejich jména a uzamčení.",
       "ok": "Resetovat"
     },
     "clear_search_history": {

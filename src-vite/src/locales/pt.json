@@ -717,6 +717,9 @@
       "manage_app": "Gerenciar apps...",
       "find_similar_images": "Encontrar fotos relacionadas",
       "find_person_images": "Encontrar esta pessoa",
+      "face_not_this_person": "Não é esta pessoa",
+      "face_lock": "Bloquear este rosto",
+      "face_unlock": "Desbloquear este rosto",
       "explore_same_folder": "Explorar a mesma pasta",
       "print": "Imprimir...",
       "rename": "Renomear...",
@@ -731,6 +734,7 @@
       "reveal_in_file_explorer": "Mostrar no Explorer...",
       "refresh_file_info": "Atualizar informações do arquivo",
       "set_album_cover": "Definir como capa",
+      "set_person_cover": "Definir como foto da pessoa",
       "set_as": "Definir como",
       "set_desktop_wallpaper": "Definir como papel de parede",
       "show_info": "Mostrar info",
@@ -753,8 +757,21 @@
       "clear_history": "Limpar histórico"
     },
     "person": {
+      "pin": "Fixar no topo",
+      "unpin": "Desafixar",
       "index_faces": "Indexar rostos",
       "reset_index": "Redefinir índice",
+      "rename": "Renomear",
+      "delete": "Excluir",
+      "lock": "Bloquear pessoa",
+      "unlock": "Desbloquear pessoa",
+      "recluster": "Reagrupar",
+      "merge": "Mesclar com…",
+    "gender_all": "Todos",
+    "gender_female": "Mulher",
+    "gender_male": "Homem",
+    "gender_other": "Outro",
+    "gender_filter": "Gênero…",
       "unnamed": "Pessoa sem nome",
       "search": "Pesquisar pessoas"
     },
@@ -772,7 +789,56 @@
       "rotate": "Girar visualização"
     }
   },
+  "person": {
+    "cover": {
+      "done": "Definido como foto da pessoa",
+      "failed": "Falha ao definir a foto da pessoa"
+    },
+    "batch": {
+      "split": "Separar pessoa",
+      "split_tip": "Mover os rostos desta pessoa das fotos selecionadas para uma pessoa nova",
+      "lock": "Bloquear",
+      "lock_tip": "Manter os rostos desta pessoa nas fotos selecionadas ao reagrupar",
+      "unlock": "Desbloquear",
+      "unlock_tip": "Permitir que o reagrupamento mova os rostos desta pessoa nas fotos selecionadas",
+      "no_faces": "Nenhuma das fotos selecionadas mostra «{name}»",
+      "locked_done": "{count} rostos bloqueados",
+      "unlocked_done": "{count} rostos desbloqueados"
+    },
+    "merge": {
+      "title": "Mesclar pessoa",
+      "hint": "Marca as pessoas a combinar e escolhe no fim da linha a que fica como destino.",
+      "hint_many": "{count} pessoas marcadas: todas exceto o destino são combinadas nele e depois eliminadas.",
+      "target": "Destino",
+      "set_target": "Definir como destino",
+      "ok": "Mesclar",
+      "failed": "Falha ao mesclar pessoas"
+    },
+    "split": {
+      "face_action": "Não é esta pessoa",
+      "tip": "Separar este rosto de “{name}” e criar uma nova pessoa.",
+      "done": "Separado em uma nova pessoa",
+      "failed": "Falha ao separar o rosto"
+    },
+  "gender": {
+    "menu_label": "Gênero",
+    "set_female": "Marcar como mulher",
+    "set_male": "Marcar como homem",
+    "set_other": "Marcar como outro"
+  },
+    "auto_name": "Pessoa {n}",
+    "lock": {
+      "tip": "Bloqueado: mantido ao reagrupar",
+      "partial_tip": "Bloqueio parcial: apenas alguns rostos",
+      "failed": "Falha ao bloquear o rosto"
+    }
+  },
   "msgbox": {
+    "recluster": {
+      "title": "Reagrupar",
+      "content": "Reagrupar os rostos? Os rostos não bloqueados são agrupados de novo e as pessoas não bloqueadas podem perder o agrupamento e o nome. Bloqueia primeiro as que queres manter.",
+      "ok": "Reagrupar"
+    },
     "ok": "OK",
     "save": "Salvar",
     "discard": "Descartar",
@@ -788,7 +854,7 @@
     },
     "reset_faces": {
       "title": "Redefinir índice",
-      "content": "Excluir todos os dados de rosto? Irreversível.",
+      "content": "Eliminar TODOS os dados de rostos? Isto não pode ser anulado - as pessoas, os nomes e os bloqueios também são removidos.",
       "ok": "Redefinir"
     },
     "clear_search_history": {
