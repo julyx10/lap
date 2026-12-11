@@ -168,11 +168,21 @@ fn enqueue_sql(selection: &str, mask: i32) -> String {
 
 fn snapshot(path: Option<&Path>, xml: Option<&str>) -> Result<String, String> {
     let parsed = xml.map(parse_xmp_with_source_text).transpose()?;
-    Ok(snapshot_parsed(path, parsed.map(|(meta, text, _, _)| (meta, text))))
+    Ok(snapshot_parsed(
+        path,
+        parsed.map(|(meta, text, _, _, rating_rejected)| (meta, text, rating_rejected)),
+    ))
 }
 
-fn snapshot_parsed(path: Option<&Path>, parsed: Option<(super::super::model::XmpMetadata, super::super::model::SourceText)>) -> String {
-    let fields = if let Some((mut meta, text)) = parsed {
+fn snapshot_parsed(
+    path: Option<&Path>,
+    parsed: Option<(
+        super::super::model::XmpMetadata,
+        super::super::model::SourceText,
+        bool,
+    )>,
+) -> String {
+    let fields = if let Some((mut meta, text, rating_rejected)) = parsed {
         // Keyword order has no semantic significance.
         for tags in [&mut meta.tags, &mut meta.hierarchical_tags]
             .into_iter()
@@ -183,7 +193,8 @@ fn snapshot_parsed(path: Option<&Path>, parsed: Option<(super::super::model::Xmp
         }
         serde_json::json!({"1":meta.rating,"2":meta.culling_flag,"4":meta.description,
             "8":[meta.tags,meta.hierarchical_tags],"16":meta.favorite,
-            "32":text.title,"64":text.headline,"128":text.creator,"256":text.copyright})
+            "32":text.title,"64":text.headline,"128":text.creator,"256":text.copyright,
+            "ratingRejected":rating_rejected})
     } else {
         serde_json::Value::Null
     };
@@ -194,7 +205,11 @@ pub(super) fn record_import(
     conn: &Connection,
     id: i64,
     path: Option<&Path>,
-    parsed: Option<(super::super::model::XmpMetadata, super::super::model::SourceText)>,
+    parsed: Option<(
+        super::super::model::XmpMetadata,
+        super::super::model::SourceText,
+        bool,
+    )>,
 ) -> Result<(), String> {
     // Leave the default, disabled import path free of XML parsing and baseline
     // storage overhead. Older catalogs can use their existing import fingerprint.
@@ -248,19 +263,30 @@ pub(super) fn check_external(
             .map_err(|e| e.to_string())?;
     // Disk publication and SQLite acknowledgement cannot be one transaction.
     // A replay after a crash is safe when every queued field already matches.
-    let matches_desired = (0..9)
-        .map(|n| 1 << n)
-        .filter(|bit| mask & bit != 0)
-        .all(|bit| {
-            let key = bit.to_string();
-            new["fields"][&key] == desired["fields"][&key]
-        });
+    let rating_rejected_matches = mask & 3 == 0
+        || new["fields"]["ratingRejected"] == desired["fields"]["ratingRejected"];
+    let matches_desired = rating_rejected_matches
+        && (0..9)
+            .map(|n| 1 << n)
+            .filter(|bit| mask & bit != 0)
+            .all(|bit| {
+                let key = bit.to_string();
+                new["fields"][&key] == desired["fields"][&key]
+            });
     if matches_desired {
         return Ok(());
     }
     if let Some(baseline) = baseline {
         let old: serde_json::Value = serde_json::from_str(&baseline).map_err(|e| e.to_string())?;
         if old["path"].is_null() != new["path"].is_null() {
+            return Err(CONFLICT.into());
+        }
+        if mask & 3 != 0
+            && old["fields"].get("ratingRejected").is_some()
+            && old["fields"]["ratingRejected"] != new["fields"]["ratingRejected"]
+            && (new["fields"]["ratingRejected"] != desired["fields"]["ratingRejected"]
+                || (desired["fields"]["ratingRejected"] == false && desired["fields"]["2"] == 2))
+        {
             return Err(CONFLICT.into());
         }
         for bit in (0..9).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
@@ -511,7 +537,7 @@ pub(crate) fn resolve(library_id: &str, id: i64, action: &str) -> Result<(), Str
         params![id, std::path::MAIN_SEPARATOR.to_string()], |r| r.get(0)).map_err(|e| e.to_string())?;
     let sidecar = find_xmp_sidecar(Path::new(&path)).ok_or("XMP sidecar not found")?;
     let xml = read_xmp_content(&sidecar)?;
-    let (meta, text, _, _) = parse_xmp_with_source_text(&xml)?;
+    let (meta, text, _, _, _) = parse_xmp_with_source_text(&xml)?;
     // apply_with_source_text owns a transaction, so use a savepoint-compatible
     // catalog merge through its existing helper below.
     super::super::merge::replace_from_sidecar(&tx, id, &meta, &text)?;
@@ -819,7 +845,7 @@ mod tests {
             self.enable();
             let xml = packet(1, "original caption");
             fs::write(self.sidecar(), &xml).unwrap();
-            record_import(&self.conn, 1, Some(&self.sidecar()), Some({ let (meta, text, _, _) = parse_xmp_with_source_text(&xml).unwrap(); (meta, text) })).unwrap();
+            record_import(&self.conn, 1, Some(&self.sidecar()), Some({ let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&xml).unwrap(); (meta, text, rating_rejected) })).unwrap();
         }
         fn drain(&self) {
             drain_blocking(&self.conn, true, Instant::now() + Duration::from_secs(5), &mut ExportIndex::default()).unwrap();
@@ -829,6 +855,22 @@ mod tests {
         format!(
             r#"<rdf:RDF xmlns:rdf="{NS_RDF}"><rdf:Description xmlns:xmp="{NS_XMP}" xmlns:dc="{NS_DC}" xmlns:other="urn:foreign" xmp:Rating="{rating}" other:Edit="keep"><dc:description>{description}</dc:description></rdf:Description></rdf:RDF>"#
         )
+    }
+
+    #[test]
+    fn unrated_reject_exports_darktable_rating_and_clears_it_on_unflag() {
+        let lib = Library::new();
+        lib.enable();
+        for (rating, flag, exported_rating) in [(0, 2, -1), (0, 0, 0), (0, 1, 0), (0, 2, -1), (4, 2, 4), (0, 2, -1)] {
+            lib.conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [rating, flag]).unwrap();
+            lib.drain();
+            assert_eq!(lib.pending(), 0);
+            let xml = fs::read_to_string(lib.sidecar()).unwrap();
+            assert!(xml.contains(&format!(">{exported_rating}</xmp:Rating>")));
+            let meta = parse_xmp_with_source_text(&xml).unwrap().0;
+            assert_eq!(meta.rating, Some(rating));
+            assert_eq!(meta.culling_flag, Some(flag));
+        }
     }
 
     #[test]
@@ -843,6 +885,90 @@ mod tests {
         assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), external);
         let conflict: bool = lib.conn.query_row("SELECT conflict FROM axmp_write_queue WHERE file_id=1", [], |r| r.get(0)).unwrap();
         assert!(conflict);
+    }
+
+    #[test]
+    fn darktable_sidecar_import_unflag_and_star_writeback_without_false_conflict() {
+        for (next_rating, next_flag, expected_rating, expect_pick) in [
+            (0, 0, 0, false),
+            (4, 2, 4, true),
+        ] {
+            let lib = Library::new();
+            let dt = packet(-1, "darktable note");
+            fs::write(lib.sidecar(), &dt).unwrap();
+            lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=2 WHERE id=1", []).unwrap();
+            lib.enable();
+            let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&dt).unwrap();
+            assert_eq!(meta.rating, Some(0));
+            assert_eq!(meta.culling_flag, Some(2));
+            assert!(rating_rejected);
+            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, rating_rejected))).unwrap();
+            lib.conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [next_rating, next_flag]).unwrap();
+            lib.drain();
+            assert_eq!(lib.pending(), 0);
+            let xml = fs::read_to_string(lib.sidecar()).unwrap();
+            assert!(xml.contains(&format!(">{expected_rating}</xmp:Rating>")));
+            assert_eq!(xml.contains("xmpDM:pick"), expect_pick);
+        }
+    }
+
+    #[test]
+    fn external_darktable_rating_reject_toggle_is_detected_as_conflict() {
+        // Case 1: Lap exported unrated Reject (Rating=-1 + pick=-1), darktable un-rejects (Rating=0 only).
+        let lib = Library::new();
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=2 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        let original = fs::read_to_string(lib.sidecar()).unwrap();
+        let dt_unrejected = original.replace(">-1</xmp:Rating>", ">0</xmp:Rating>");
+        assert_ne!(dt_unrejected, original);
+        fs::write(lib.sidecar(), &dt_unrejected).unwrap();
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), dt_unrejected);
+        let conflict: bool = lib.conn.query_row("SELECT conflict FROM axmp_write_queue WHERE file_id=1", [], |r| r.get(0)).unwrap();
+        assert!(conflict);
+
+        // Case 2: Lap exported unflagged with pick=0 (Rating=0 + pick=0), darktable rejects (Rating=-1 only).
+        let lib = Library::new();
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=1 WHERE id=1", []).unwrap();
+        lib.drain();
+        lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=0 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        let cleared = fs::read_to_string(lib.sidecar()).unwrap();
+        assert!(cleared.contains(">0</xmpDM:pick>"));
+        let dt_rejected = cleared.replace(">0</xmp:Rating>", ">-1</xmp:Rating>");
+        assert_ne!(dt_rejected, cleared);
+        fs::write(lib.sidecar(), &dt_rejected).unwrap();
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), dt_rejected);
+        let conflict: bool = lib.conn.query_row("SELECT conflict FROM axmp_write_queue WHERE file_id=1", [], |r| r.get(0)).unwrap();
+        assert!(conflict);
+
+        // Case 3: Both Lap (Reject + description edit) and darktable (Rating=-1) agree on Reject;
+        // description was not externally modified, so writeback must succeed without false conflict.
+        let lib = Library::new();
+        let initial = packet(0, "original caption");
+        fs::write(lib.sidecar(), &initial).unwrap();
+        lib.enable();
+        let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&initial).unwrap();
+        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, rating_rejected))).unwrap();
+        fs::write(lib.sidecar(), packet(-1, "original caption")).unwrap();
+        lib.conn
+            .execute(
+                "UPDATE afiles SET culling_flag=2,comments='updated caption' WHERE id=1",
+                [],
+            )
+            .unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        let saved = fs::read_to_string(lib.sidecar()).unwrap();
+        assert!(saved.contains(">-1</xmp:Rating>"));
+        assert!(saved.contains("updated caption"));
     }
 
     #[test]
