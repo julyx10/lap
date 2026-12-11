@@ -603,6 +603,33 @@ pub fn get_album(album_id: i64) -> Result<Album, String> {
     Ok(album)
 }
 
+/// Queue a bounded heal pass for cataloged files that never got a thumbnail row.
+///
+/// The frontend supplies the thumbnail settings because they are its config, exactly like
+/// `index_album`; the pass is bounded by `limit` and deduped by the generation scheduler, so
+/// calling it after every scan is cheap.
+#[tauri::command]
+pub async fn heal_missing_thumbnails(
+    app_handle: tauri::AppHandle,
+    thumbnail_size: u32,
+    raw_display_options: RawDisplayOptions,
+    limit: i64,
+) -> Result<usize, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            t_sqlite::AThumb::heal_missing_thumbnails(
+                app_handle,
+                thumbnail_size,
+                raw_display_options,
+                limit,
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("heal_missing_thumbnails join failed: {e}"))?
+}
+
 /// Recheck one album root when the user selects that album or one of its folders.
 #[tauri::command]
 pub async fn check_album_accessibility(album_id: i64) -> Result<bool, String> {
@@ -722,8 +749,7 @@ pub async fn remove_album(state: State<'_, IndexCancellation>, id: i64) -> Resul
     };
     t_utils::release_album_sync_lock(id);
 
-    let library_id = crate::t_config::load_app_config()
-        .map(|c| c.current_library_id)
+    let library_id = crate::t_config::current_library_id()
         .unwrap_or_else(|_| "default".to_string());
     if let Err(error) = crate::t_cache_storage::remove_album_cache(&library_id, id) {
         eprintln!("Album {id} was removed, but its thumbnail cache could not be cleaned: {error}");
@@ -824,7 +850,7 @@ fn find_renamed_sibling_folder(
     };
 
     for entry in entries.flatten() {
-        if t_utils::is_fs_entry_hidden(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
+        if t_utils::is_unwanted_child_entry(&entry) || !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
             continue;
         }
         let path = entry.path().to_string_lossy().to_string();
@@ -1596,15 +1622,19 @@ mod external_app_env_tests {
 /// get query count and sum
 #[tauri::command]
 pub async fn get_query_count_and_sum(params: QueryParams) -> Result<(i64, i64), String> {
-    AFile::get_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting query files count: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_count_and_sum(&params))
+        .await.map_err(|e| format!("get_query_count_and_sum join failed: {e}"))?.map_err(|e| format!("Error while getting query files count: {}", e))
 }
 
 /// get query time line
 #[tauri::command]
 pub async fn get_query_time_line(params: QueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_query_time_line(&params)
-        .map_err(|e| format!("Error while getting query timeline: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_time_line(&params))
+        .await.map_err(|e| format!("get_query_time_line join failed: {e}"))?.map_err(|e| format!("Error while getting query timeline: {}", e))
 }
 
 /// get query file
@@ -1614,15 +1644,19 @@ pub async fn get_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting query files: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_files(&params, offset, limit))
+        .await.map_err(|e| format!("get_query_files join failed: {e}"))?.map_err(|e| format!("Error while getting query files: {}", e))
 }
 
 /// Get file metadata for a bounded set of IDs without traversing a virtualized query.
 #[tauri::command]
 pub async fn get_files_by_ids(file_ids: Vec<i64>) -> Result<Vec<AFile>, String> {
-    AFile::get_files_by_ids(&file_ids)
-        .map_err(|e| format!("Error while getting files by IDs: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_files_by_ids(&file_ids))
+        .await.map_err(|e| format!("get_files_by_ids join failed: {e}"))?.map_err(|e| format!("Error while getting files by IDs: {}", e))
 }
 
 /// Get grouped render rows for a normal query.
@@ -1633,16 +1667,20 @@ pub async fn get_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting grouped query rows: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_grouped_query_rows(&params, offset, limit))
+        .await.map_err(|e| format!("get_grouped_query_rows join failed: {e}"))?.map_err(|e| format!("Error while getting grouped query rows: {}", e))
 }
 
 /// Get all file ids in one group for a normal query.
 /// Used by the group header checkbox so selecting a group is not limited to loaded rows.
 #[tauri::command]
 pub async fn get_group_file_ids(params: QueryParams, group_id: String) -> Result<Vec<i64>, String> {
-    AFile::get_group_file_ids(&params, &group_id)
-        .map_err(|e| format!("Error while getting group file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_group_file_ids(&params, &group_id))
+        .await.map_err(|e| format!("get_group_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting group file ids: {}", e))
 }
 
 /// Get a file's index in the flattened grouped query result.
@@ -1651,16 +1689,20 @@ pub async fn get_grouped_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_grouped_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting grouped file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_grouped_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_grouped_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting grouped file position: {}", e))
 }
 
 /// Get all file ids in the current normal query.
 /// Used by Select All to support large virtualized result sets without loading every file object.
 #[tauri::command]
 pub async fn get_query_file_ids(params: QueryParams) -> Result<Vec<i64>, String> {
-    AFile::get_query_file_ids(&params)
-        .map_err(|e| format!("Error while getting query file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_file_ids(&params))
+        .await.map_err(|e| format!("get_query_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting query file ids: {}", e))
 }
 
 #[tauri::command]
@@ -1676,8 +1718,10 @@ pub async fn get_query_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_query_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting query file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_query_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_query_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting query file position: {}", e))
 }
 
 // collection
@@ -1823,14 +1867,18 @@ pub fn get_collection_query_file_ids(
 
 #[tauri::command]
 pub async fn get_smart_query_count_and_sum(params: SmartQueryParams) -> Result<(i64, i64), String> {
-    AFile::get_smart_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting smart query files count: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_count_and_sum(&params))
+        .await.map_err(|e| format!("get_smart_query_count_and_sum join failed: {e}"))?.map_err(|e| format!("Error while getting smart query files count: {}", e))
 }
 
 #[tauri::command]
 pub async fn get_smart_query_time_line(params: SmartQueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_smart_query_time_line(&params)
-        .map_err(|e| format!("Error while getting smart query timeline: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_time_line(&params))
+        .await.map_err(|e| format!("get_smart_query_time_line join failed: {e}"))?.map_err(|e| format!("Error while getting smart query timeline: {}", e))
 }
 
 #[tauri::command]
@@ -1839,8 +1887,10 @@ pub async fn get_smart_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_smart_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart query files: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_files(&params, offset, limit))
+        .await.map_err(|e| format!("get_smart_query_files join failed: {e}"))?.map_err(|e| format!("Error while getting smart query files: {}", e))
 }
 
 /// Get grouped render rows for a smart query.
@@ -1851,8 +1901,10 @@ pub async fn get_smart_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_smart_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_grouped_query_rows(&params, offset, limit))
+        .await.map_err(|e| format!("get_smart_grouped_query_rows join failed: {e}"))?.map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
 }
 
 /// Get all file ids in one group for a smart query.
@@ -1862,16 +1914,20 @@ pub async fn get_smart_group_file_ids(
     params: SmartQueryParams,
     group_id: String,
 ) -> Result<Vec<i64>, String> {
-    AFile::get_smart_group_file_ids(&params, &group_id)
-        .map_err(|e| format!("Error while getting smart group file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_group_file_ids(&params, &group_id))
+        .await.map_err(|e| format!("get_smart_group_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting smart group file ids: {}", e))
 }
 
 /// Get all file ids in the current smart query.
 /// Used by Select All to support large virtualized result sets without loading every file object.
 #[tauri::command]
 pub async fn get_smart_query_file_ids(params: SmartQueryParams) -> Result<Vec<i64>, String> {
-    AFile::get_smart_query_file_ids(&params)
-        .map_err(|e| format!("Error while getting smart query file ids: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_file_ids(&params))
+        .await.map_err(|e| format!("get_smart_query_file_ids join failed: {e}"))?.map_err(|e| format!("Error while getting smart query file ids: {}", e))
 }
 
 #[tauri::command]
@@ -1879,8 +1935,10 @@ pub async fn get_smart_query_file_position(
     params: SmartQueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_smart_query_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting smart query file position: {}", e))
+    // Runs the whole statement on the connection pool; handing it off keeps a tokio
+    // worker free for other commands and events while the query is in flight.
+    tauri::async_runtime::spawn_blocking(move || AFile::get_smart_query_file_position(&params, file_id))
+        .await.map_err(|e| format!("get_smart_query_file_position join failed: {e}"))?.map_err(|e| format!("Error while getting smart query file position: {}", e))
 }
 
 /// get all files from the folder
@@ -4099,21 +4157,28 @@ pub async fn get_file_thumb(
     thumbnail_seek_percent: Option<u8>,
     album_id: Option<i64>,
 ) -> Result<Option<AThumb>, String> {
-    let album_id = match album_id.filter(|id| *id > 0) {
-        Some(id) => id,
-        None => AFile::get_file_info(file_id)
-            .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
-            .and_then(|file| file.album_id)
-            .unwrap_or(0),
-    };
-    if let Some(thumb) = AThumb::get_thumb_if_available(
-        file_id,
-        file_path,
-        force_regenerate,
-        t_utils::album_accessible(album_id),
-    )
-    .map_err(|e| format!("Error while getting thumbnail: {}", e))?
-    {
+    // Every visible grid cell reaches these two lookups, so neither runs on the thread
+    // that dispatched the command; scheduling below only spawns and stays where it is.
+    let probe_path = file_path.to_owned();
+    let (thumb, album_id) = tauri::async_runtime::spawn_blocking(move || {
+        let resolved = match album_id.filter(|id| *id > 0) {
+            Some(id) => id,
+            None => AFile::get_file_info(file_id)
+                .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
+                .and_then(|file| file.album_id)
+                .unwrap_or(0),
+        };
+        let thumb = AThumb::get_thumb_if_available(
+            file_id,
+            &probe_path,
+            force_regenerate,
+            t_utils::album_accessible(resolved),
+        )
+        .map_err(|e| format!("Error while getting thumbnail: {}", e))?;
+        Ok::<_, String>((thumb, resolved))
+    })
+    .await.map_err(|e| format!("get_file_thumb join failed: {e}"))??;
+    if let Some(thumb) = thumb {
         return Ok(Some(thumb));
     }
 
@@ -4142,27 +4207,33 @@ pub async fn get_file_thumb_by_id(
     raw_display_options: RawDisplayOptions,
     force_regenerate: bool,
 ) -> Result<Option<AThumb>, String> {
-    let Some(file) = AFile::get_file_info(file_id)
-        .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
-    else {
+    // Same hand-off as get_file_thumb: both lookups take a pooled connection, and the
+    // values the scheduler needs come back with them so the control flow stays as it was.
+    type Probed = (Option<AThumb>, String, i64, i32, Option<i64>);
+    let probed = tauri::async_runtime::spawn_blocking(move || -> Result<Option<Probed>, String> {
+        let Some(file) = AFile::get_file_info(file_id)
+            .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
+        else {
+            return Ok(None);
+        };
+        let Some(file_path) = file.file_path.clone() else {
+            return Ok(None);
+        };
+        let thumb = AThumb::get_thumb_if_available(
+            file_id,
+            &file_path,
+            force_regenerate,
+            file.album_accessible,
+        )
+        .map_err(|e| format!("Error while getting thumbnail: {}", e))?;
+        Ok(Some((thumb, file_path, file.file_type.unwrap_or(0),
+            file.e_orientation.unwrap_or(1) as i32, file.album_id)))
+    })
+    .await.map_err(|e| format!("get_file_thumb_by_id join failed: {e}"))??;
+    let Some((thumb, file_path, file_type, orientation, album_id)) = probed else {
         return Ok(None);
     };
-
-    let Some(file_path) = file.file_path.clone() else {
-        return Ok(None);
-    };
-
-    let file_type = file.file_type.unwrap_or(0);
-    let orientation = file.e_orientation.unwrap_or(1) as i32;
-
-    if let Some(thumb) = AThumb::get_thumb_if_available(
-        file_id,
-        &file_path,
-        force_regenerate,
-        file.album_accessible,
-    )
-    .map_err(|e| format!("Error while getting thumbnail: {}", e))?
-    {
+    if let Some(thumb) = thumb {
         return Ok(Some(thumb));
     }
 
@@ -4174,7 +4245,7 @@ pub async fn get_file_thumb_by_id(
         orientation,
         thumbnail_size,
         raw_display_options,
-        file.album_id.unwrap_or(0),
+        album_id.unwrap_or(0),
         force_regenerate,
         None,
     );
@@ -4341,7 +4412,7 @@ pub fn prepare_motion_photo_video(file_id: i64) -> Result<String, String> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let library_id = t_config::load_app_config()?.current_library_id;
+    let library_id = t_config::current_library_id()?;
     let cache_dir = t_config::get_app_cache_dir()?
         .join(library_id)
         .join("motion");
@@ -4484,7 +4555,7 @@ pub async fn change_video_thumbnail(
     thumbnail_size: u32,
     seek_percent: u8,
 ) -> Result<Option<AThumb>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned().await.map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
@@ -4508,7 +4579,7 @@ pub async fn refresh_selected_file_info(
     thumbnail_size: Option<u32>,
     raw_display_options: Option<RawDisplayOptions>,
 ) -> Result<Option<FileRefreshResult>, String> {
-    let _permit = crate::t_sqlite::thumb_background_generation_permits()
+    let _permit = crate::t_sqlite::thumb_interactive_generation_permits()
         .acquire_owned()
         .await
         .map_err(|e| e.to_string())?;

@@ -18,9 +18,21 @@ tauri-build = { version = "2", features = [] }
 [profile.release]
 codegen-units = 1
 lto = true
-opt-level = "z"
+# Size-first was the original setting, but measured 2026-12-10: opt-level 3 is
+# 3.3x faster on the cosine search kernel and 24% faster on blake3 dedup hashing,
+# for +4.4% binary size. This also makes release match the profile every number in
+# .qoder/specs/rust-perf-audit.md was measured with.
+opt-level = 3
 panic = "abort"
 strip = true
+
+# Symbols only: same optimization as release, unstripped, so sampling profilers
+# can attribute frames. Never benchmark with `dev`: the crate itself is opt-level 0 there.
+[profile.profiling]
+inherits = "release"
+opt-level = 3
+debug = 1
+strip = false
 
 [profile.dev.package."*"]
 opt-level = 3

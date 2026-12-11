@@ -2,6 +2,7 @@
 .vscode/
 .workbuddy/
 .continue/
+.qoder/
 .cargo/
 target/
 skills/

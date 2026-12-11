@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -19,13 +19,10 @@ use crate::t_storage;
 
 static APP_IDENTIFIER: OnceLock<String> = OnceLock::new();
 static CONFIG_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-static CURRENT_LIBRARY_ID: RwLock<Option<String>> = RwLock::new(None);
+static APP_CONFIG_CACHE: RwLock<Option<CachedConfig>> = RwLock::new(None);
 
 pub fn current_library_id() -> Result<String, String> {
-    if let Some(id) = CURRENT_LIBRARY_ID.read().map_err(|e| e.to_string())?.clone() {
-        return Ok(id);
-    }
-    Ok(load_app_config()?.current_library_id)
+    Ok(app_config()?.current_library_id.clone())
 }
 
 
@@ -35,6 +32,38 @@ pub fn set_app_identifier(identifier: &str) {
 
 fn config_io_lock() -> &'static Mutex<()> {
     CONFIG_IO_LOCK.get_or_init(|| Mutex::new(()))
+}
+
+/// Identity of a config file version, used to detect writes made outside this process.
+#[derive(PartialEq, Eq)]
+struct FileStamp {
+    modified: SystemTime,
+    len: u64,
+}
+
+struct CachedConfig {
+    path: PathBuf,
+    stamp: Option<FileStamp>,
+    config: Arc<AppConfig>,
+}
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = fs::metadata(path).ok()?;
+    Some(FileStamp {
+        modified: meta.modified().ok()?,
+        len: meta.len(),
+    })
+}
+
+fn cache_write_guard() -> Result<std::sync::RwLockWriteGuard<'static, Option<CachedConfig>>, String> {
+    APP_CONFIG_CACHE
+        .write()
+        .map_err(|_| "Config cache lock is poisoned".to_string())
+}
+
+fn publish_config(path: PathBuf, stamp: Option<FileStamp>, config: Arc<AppConfig>) -> Result<(), String> {
+    *cache_write_guard()? = Some(CachedConfig { path, stamp, config });
+    Ok(())
 }
 
 // ============================================================================
@@ -492,11 +521,49 @@ pub fn get_config_file_path() -> Result<PathBuf, String> {
 
 /// Load app config from file, create default if not exists
 pub fn load_app_config() -> Result<AppConfig, String> {
+    Ok((*app_config()?).clone())
+}
+
+/// Process-wide snapshot of `app-config.json`.
+///
+/// Every pooled database connection resolves its path through here, so reading and
+/// deserializing the file on each access dominated connection setup. A snapshot is kept
+/// while the file still has the mtime and size it had when it was read, and every save
+/// from this process publishes its own result, so a write is never pinned out by the cache.
+pub fn app_config() -> Result<Arc<AppConfig>, String> {
+    let cache = APP_CONFIG_CACHE
+        .read()
+        .map_err(|_| "Config cache lock is poisoned".to_string())?;
+    if let Some(cached) = cache.as_ref() {
+        if file_stamp(&cached.path) == cached.stamp {
+            return Ok(cached.config.clone());
+        }
+    }
+    drop(cache);
+    reload_app_config()
+}
+
+fn reload_app_config() -> Result<Arc<AppConfig>, String> {
     let _guard = config_io_lock()
         .lock()
         .map_err(|_| "Config lock poisoned".to_string())?;
-    let config = load_app_config_locked()?;
-    *CURRENT_LIBRARY_ID.write().map_err(|e| e.to_string())? = Some(config.current_library_id.clone());
+    let path = get_config_file_path()?;
+    // Stamped before the read, so a write racing with it only costs one extra reload.
+    let stamp = file_stamp(&path);
+    {
+        let cache = APP_CONFIG_CACHE
+            .read()
+            .map_err(|_| "Config cache lock is poisoned".to_string())?;
+        if let Some(cached) = cache.as_ref() {
+            if cached.stamp == stamp {
+                return Ok(cached.config.clone());
+            }
+        }
+    }
+    let config = Arc::new(load_app_config_locked()?);
+    // A missing file means loading just created it with exactly this content.
+    let stamp = stamp.or_else(|| file_stamp(&path));
+    publish_config(path, stamp, config.clone())?;
     Ok(config)
 }
 
@@ -598,8 +665,8 @@ fn save_app_config_locked(config: &AppConfig) -> Result<(), String> {
         .map_err(|e| format!("Failed to serialize config: {}", e))?;
     write_atomic(&config_path, &content)
         .map_err(|e| format!("Failed to write config file: {}", e))?;
-    *CURRENT_LIBRARY_ID.write().map_err(|e| e.to_string())? = Some(config.current_library_id.clone());
-    Ok(())
+    let stamp = file_stamp(&config_path);
+    publish_config(config_path, stamp, Arc::new(config.clone()))
 }
 
 fn parse_first_json_object<T: for<'de> Deserialize<'de>>(content: &str) -> Option<T> {

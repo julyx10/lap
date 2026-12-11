@@ -23,7 +23,20 @@ function fixture({ show = true, grid = true, hydrated = true } = {}) {
     isRealFileItem: item => !!item?.id, ensureGroupedFileAtIndex: () => true,
     toast: { error() {} }, t: key => key,
     setItemSelected(index, selected) { values.fileList.value[index].isSelected = selected; },
+    // Real batch state so applySelectionBatch is exercised, not stubbed out.
+    selectedFileIds: new Set(), fileIdToGroupId: new Map(), groupMetaMap: new Map(),
+    selectedCount: ref(0), selectedSize: ref(0),
+    getMediaItemSize: file => Number(file?.size || 0),
+    updateGroupSelectedCount(groupId, count) { values.groupSelectedCountMap.value[groupId] = count; },
+    updateGroupSelectedSize(groupId, size) { values.groupSelectedSizeMap.value[groupId] = size; },
+    syncSelectionVersions() {},
   };
+  const start = source.indexOf('function applySelectionBatch(');
+  const batchCode = ts.transpile(source.slice(start, source.indexOf('function updateGroupSelectedCountForFile(', start)),
+    { target: ts.ScriptTarget.ES2022 });
+  assert.ok(start >= 0 && batchCode.includes('countDelta'), 'applySelectionBatch anchor is stale');
+  values.applySelectionBatch = new Function(...Object.keys(values), `${batchCode}; return applySelectionBatch;`)(
+    ...Object.values(values));
   return values;
 }
 
@@ -144,4 +157,47 @@ test('select all preserves the existing panel for both flat and grouped lists', 
       assert.equal(f.selectedCount.value, 3);
     }
   }
+});
+
+test('date group range selection applies as one batch', async () => {
+  const start = source.indexOf('async function handleDateGroupSelect(');
+  const end = source.indexOf('async function handleGroupSelectToggled(', start);
+  assert.ok(start >= 0 && end > start, 'handleDateGroupSelect anchor is stale');
+  const code = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 });
+
+  const build = (files) => {
+    const f = { ...fixture() };
+    f.fileList.value = files;   // same ref the batch closure captured
+    f.selectMode.value = true;  // the guard returns early without this
+    f.isPendingFileItem = file => !file?.id;
+    f.fetchDataRange = async (from, to) => { f.loadedRange = [from, to]; };
+    const run = new Function(...Object.keys(f), `${code}; return handleDateGroupSelect;`)(...Object.values(f));
+    return { f, run };
+  };
+
+  const { f, run } = build([{ id: 1, size: 10 }, { id: 2, size: 20 }, { id: 3, size: 30 }, { id: 4, size: 40 }]);
+  f.selectMode.value = true;
+  await run({ startIndex: 1, endIndex: 3, selected: true });
+  assert.equal(f.loadedRange, undefined, 'a fully loaded range must not refetch');
+  assert.equal(f.fileList.value[0].isSelected, undefined);
+  assert.equal(f.fileList.value[1].isSelected, true);
+  assert.equal(f.fileList.value[2].isSelected, true);
+  assert.equal(f.selectedCount.value, 2);
+  assert.equal(f.selectedSize.value, 50);
+  assert.equal(f.lastSelectedIndex.value, 1);
+
+  await run({ startIndex: 1, endIndex: 3, selected: false });
+  assert.equal(f.selectedCount.value, 0);
+  assert.equal(f.selectedSize.value, 0);
+
+  const pending = build([{ id: 5, size: 1 }, null, { id: 6, size: 2 }]);
+  await pending.run({ startIndex: 0, endIndex: 3, selected: true });
+  assert.deepEqual(pending.f.loadedRange, [0, 3], 'a pending slot must load the range first');
+  assert.equal(pending.f.selectedCount.value, 2, 'the pending slot is skipped, not counted');
+
+  const empty = build([{ id: 7, size: 1 }, { id: 8, size: 1 }]);
+  await empty.run({ startIndex: 1, endIndex: 1, selected: true });
+  assert.equal(empty.f.selectedCount.value, 0, 'an empty range must not select anything');
+  await empty.run({ startIndex: 0, endIndex: 2, selected: true });
+  assert.equal(empty.f.selectedCount.value, 2, 'the same list does select when the range is valid');
 });

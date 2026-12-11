@@ -249,17 +249,17 @@ const rows = computed(() => {
 });
 const ROW_HEIGHT = 32;
 const MIN_LIST_HEIGHT = ROW_HEIGHT * 4;
+// Live value during resize; the persisted config value is committed once on pointerup,
+// keeping per-frame writes (and their serialization chain) off the drag path.
+const liveListHeight = ref<number | null>(null);
 const listHeight = computed(() =>
   Math.max(
     MIN_LIST_HEIGHT,
-    Number(config.infoPanel.assignTagsListHeight) || 240,
+    liveListHeight.value ?? (Number(config.infoPanel.assignTagsListHeight) || 240),
   ),
 );
 function setListHeight(height: number) {
-  config.infoPanel.assignTagsListHeight = Math.max(
-    MIN_LIST_HEIGHT,
-    Math.round(height),
-  );
+  liveListHeight.value = Math.max(MIN_LIST_HEIGHT, Math.round(height));
 }
 const isResizing = ref(false);
 let resizeHandle: HTMLElement | null = null;
@@ -272,6 +272,10 @@ function moveResize(event: PointerEvent) {
 }
 function stopResize() {
   isResizing.value = false;
+  if (liveListHeight.value !== null) {
+    config.infoPanel.assignTagsListHeight = liveListHeight.value;
+    liveListHeight.value = null;
+  }
   const handle = resizeHandle;
   resizeHandle = null;
   if (handle) {

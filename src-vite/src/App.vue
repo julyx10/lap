@@ -36,6 +36,8 @@ watch(() => libConfig.$state, () => {
     libConfig.save();
   }
 }, { deep: true });
+// Flush pending debounced saves before the window goes away or the library switches.
+const flushLibrarySave = () => libConfig.saveNow();
 
 watch(
   () => Number(config.settings.scale || 1),
@@ -82,7 +84,7 @@ onMounted(async () => {
 
           try {
             if (libConfig._initialized) {
-              await libConfig.save();
+              await flushLibrarySave();
             }
           } finally {
             await win.close();
@@ -96,7 +98,7 @@ onMounted(async () => {
         if (isMac) {
           await win.hide();
         } else if (libConfig._initialized) {
-          await libConfig.save();
+          await flushLibrarySave();
         }
       });
     }

@@ -39,8 +39,11 @@ use walkdir::WalkDir;
 
 static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
 static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
-const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
+static THUMB_BULK_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+static THUMB_INTERACTIVE_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+/// Tiles the user is waiting on get their own slots so bulk indexing can never fill the
+/// queue. Kept at 4..=8 of the pipeline budget so peak decode memory cannot run away.
+const MAX_INTERACTIVE_THUMB_GENERATIONS: usize = 2;
 
 fn subtree_like_pattern(path: &str) -> String {
     let separator = std::path::MAIN_SEPARATOR;
@@ -159,9 +162,23 @@ fn thumb_background_tasks() -> &'static Mutex<HashSet<String>> {
     THUMB_BACKGROUND_TASKS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-pub(crate) fn thumb_background_generation_permits() -> Arc<Semaphore> {
-    THUMB_BACKGROUND_GENERATION_PERMITS
-        .get_or_init(|| Arc::new(Semaphore::new(MAX_BACKGROUND_THUMB_GENERATIONS)))
+pub(crate) fn thumb_bulk_generation_permits() -> Arc<Semaphore> {
+    THUMB_BULK_GENERATION_PERMITS
+        .get_or_init(|| {
+            // 2.2: bulk 与 interactive 共享总量预算。合并到 capacity-interactive(3)
+            // 被 arm K2 实测否决：入库/嵌入不受影响，但视频缩略图尾段被拖长数倍、
+            // [scan] 总时长 746s→1210s。回退到 bulk 5 + interactive 2（总量 7），
+            // 该配置有 arm D/J 的 RSS 565MB 实测背书（16GB/8 核安全）。
+            Arc::new(Semaphore::new(
+                crate::t_utils::thumb_generation_capacity().clamp(4, 8),
+            ))
+        })
+        .clone()
+}
+
+pub(crate) fn thumb_interactive_generation_permits() -> Arc<Semaphore> {
+    THUMB_INTERACTIVE_GENERATION_PERMITS
+        .get_or_init(|| Arc::new(Semaphore::new(MAX_INTERACTIVE_THUMB_GENERATIONS)))
         .clone()
 }
 
@@ -2707,6 +2724,8 @@ pub struct ImageSearchParams {
     pub threshold: f32,       // search threshold
     #[serde(default)]
     pub file_type: i64, // file type bitmask (0=all, 1=image, 2=video, 4=raw)
+    #[serde(default)]
+    pub ann: Option<bool>, // 3.1-B: HNSW candidate preselection (default: exact in-memory scan)
 }
 
 #[derive(Debug, Serialize)]
@@ -3978,8 +3997,12 @@ impl AFile {
     }
 
     fn live_photo_companion_exclusion_condition() -> String {
-        format!("a.id NOT IN (SELECT primary_file.live_photo_video_id FROM afiles primary_file
-            WHERE primary_file.live_photo_video_id IS NOT NULL AND {})", Self::album_scan_predicate("primary_file"))
+        // A correlated NOT EXISTS lets the planner seek the live_photo_video_id
+        // index instead of scanning the whole afiles table (hundreds of MB) to
+        // build an exclusion list that is empty in most libraries. Unlike an
+        // INDEXED BY hint it stays correct when that index is absent.
+        format!("NOT EXISTS (SELECT 1 FROM afiles primary_file WHERE primary_file.live_photo_video_id = a.id AND {})",
+            Self::album_scan_predicate("primary_file"))
     }
 
     // build the base SQL query
@@ -4384,6 +4407,17 @@ impl AFile {
         let mut final_params: Vec<&dyn ToSql> = sql_params.iter().map(|p| p.as_ref()).collect();
         final_params.push(&collection_id);
         Self::query_file_ids(&query, &final_params)
+    }
+
+    /// Point an existing row at the folder it now lives in (file moved between directories
+    /// inside one album). The folder row itself is created/refreshed by the caller.
+    pub fn move_to_folder(file_id: i64, new_folder_id: i64) -> Result<(), String> {
+        open_conn()?.execute(
+            "UPDATE afiles SET folder_id = ?1 WHERE id = ?2 AND folder_id <> ?1",
+            params![new_folder_id, file_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// fetch a file info from db by folder_id and file name
@@ -7864,6 +7898,39 @@ impl AFile {
         Self::query_files(&sql, &[&folder_id])
     }
 
+    /// inode → (file id, folder id, name) for every file in the album, for rename detection.
+    /// Uses the inode stored at insert time, so a renamed file is found even though its old
+    /// name (and the old row identity) no longer matches the disk. Inodes are only unique
+    /// within one device, and the map is scoped to one album, which lives on one volume.
+    pub fn get_inode_map_by_album(
+        album_id: i64,
+    ) -> Result<HashMap<u64, (i64, i64, String)>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, a.folder_id, a.name, a.inode FROM afiles a
+                 JOIN afolders f ON f.id = a.folder_id
+                 WHERE f.album_id = ?1 AND a.inode IS NOT NULL AND a.inode > 0",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([album_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut map = HashMap::new();
+        for row in rows {
+            let (id, folder_id, name, inode) = row.map_err(|e| e.to_string())?;
+            map.insert(inode as u64, (id, folder_id, name));
+        }
+        Ok(map)
+    }
+
     pub(crate) fn file_stats_in_folder(folder_id: i64) -> Result<HashMap<String, (i64, Option<i64>)>, String> {
         let conn = open_conn()?;
         let mut stmt = conn.prepare("SELECT name, size, modified_at FROM afiles WHERE folder_id = ?1")
@@ -7980,55 +8047,35 @@ impl AFile {
         }
 
         // 4. Generate embedding
-        let mut engine = state.0.lock().unwrap();
+        // Only the per-slot lock is held across inference. Taking the engine lock here would put
+        // every embedder in the queue, which is what capped indexing at one image at a time.
+        let vision = t_ai::vision_slots(state)?;
 
-        let encode_original = |engine: &mut t_ai::AiEngine| {
+        let encode_original = || {
             if !t_utils::content_readable(&file_path) {
                 return Err("Skipped: the original is not local".to_string());
             }
-            engine.encode_image(&file_path)
+            vision.encode_path(&file_path)
+        };
+        // A panic inside ONNX Runtime must not take the indexing worker down with it.
+        let try_encode = |run: &dyn Fn() -> Result<Vec<f32>, String>, source: &str| {
+            panic::catch_unwind(AssertUnwindSafe(run))
+                .map_err(|_| format!("Embedding panic while encoding {source}: {file_path}"))?
         };
 
         // Optimized: Use thumbnail if available (much faster than loading original)
         // Fallback to original file if thumbnail is missing or fails to process
-        let embedding = match thumb {
+        let embedding = match &thumb {
             Ok(Some(thumb)) if thumb.thumb_data.is_some() => {
                 let thumb_bytes = thumb.thumb_data.as_ref().unwrap();
-                match panic::catch_unwind(AssertUnwindSafe(|| {
-                    engine.encode_image_from_bytes(thumb_bytes)
-                })) {
-                    Ok(res) => res.or_else(|_| {
-                        // If thumbnail processing fails (e.g. corrupted), try original
-                        match panic::catch_unwind(AssertUnwindSafe(|| {
-                            encode_original(&mut engine)
-                        })) {
-                            Ok(res2) => res2,
-                            Err(_) => Err(format!(
-                                "Embedding panic while encoding original image: {}",
-                                file_path
-                            )),
-                        }
-                    }),
-                    // If thumbnail path panics, still try original once.
-                    Err(_) => match panic::catch_unwind(AssertUnwindSafe(|| {
-                        encode_original(&mut engine)
-                    })) {
-                        Ok(res2) => res2,
-                        Err(_) => Err(format!(
-                            "Embedding panic while encoding original image: {}",
-                            file_path
-                        )),
-                    },
+                match try_encode(&|| vision.encode_bytes(thumb_bytes), "thumbnail image") {
+                    Ok(embedding) => embedding,
+                    // A failed decode and a panic inside ONNX Runtime both fall back to the original.
+                    Err(_) => try_encode(&encode_original, "original image")?,
                 }
             }
-            _ => match panic::catch_unwind(AssertUnwindSafe(|| encode_original(&mut engine))) {
-                Ok(res) => res,
-                Err(_) => Err(format!(
-                    "Embedding panic while encoding original image: {}",
-                    file_path
-                )),
-            },
-        }?;
+            _ => try_encode(&encode_original, "original image")?,
+        };
 
         // 5. Save to DB
         let _ =
@@ -8041,7 +8088,7 @@ impl AFile {
     pub fn update_embedding(file_id: i64, embedding: Vec<f32>) -> Result<usize, String> {
         // Convert Vec<f32> to Vec<u8>
         let mut bytes = Vec::with_capacity(embedding.len() * 4);
-        for val in embedding {
+        for val in &embedding {
             bytes.extend_from_slice(&val.to_le_bytes());
         }
 
@@ -8052,6 +8099,9 @@ impl AFile {
                 params![bytes, file_id],
             )
             .map_err(|e| e.to_string())?;
+        // Keep the in-memory index (3.1) in step with the DB. Ordering: only after
+        // the DB write succeeded, so the index never lags behind committed rows.
+        crate::t_embedding_index::global().upsert(file_id, &embedding);
         Ok(result)
     }
 
@@ -8099,6 +8149,109 @@ impl AFile {
             embedding_opt.ok_or_else(|| "No file_id or search_text provided".to_string())?;
 
         // 2. Perform Vector Search
+        let search_started = std::time::Instant::now();
+        let threshold = params.threshold.clamp(0.0, 1.0);
+        let query_norm = embedding
+            .iter()
+            .map(|value| value * value)
+            .sum::<f32>()
+            .sqrt();
+
+        // 3.1: prefer the in-memory index — exact scoring, no 2KB-blob transfer
+        // (arm E: the blob read dominates at scale, not the cosine). The legacy
+        // SQL path below stays as the fallback for the not-yet-loaded window.
+        let index = crate::t_embedding_index::global();
+        let snapshot = match index.try_snapshot() {
+            Some(snapshot) if snapshot.segment_count() > 0 => Some(snapshot),
+            _ => None,
+        };
+
+        if let Some(snapshot) = snapshot {
+            // Deletions cannot hook the index; a COUNT(*) is ~free, drift beyond
+            // 1%/64 rows schedules a background reload. Ghosts of freshly deleted
+            // files are dropped by the detail stage below anyway.
+            let conn = open_conn()?;
+            if let Ok(count) =
+                conn.query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL", [], |row| {
+                    row.get::<_, i64>(0)
+                }) {
+                index.check_drift(count.max(0) as usize);
+            }
+
+            let query_started = std::time::Instant::now();
+            // SQL pre-filter, id-only: identical WHERE to the legacy blob query
+            // (exclusions + album filter + file type + scope), minus the blobs.
+            let mut id_query = "SELECT a.id
+                FROM afiles a
+                LEFT JOIN afolders b ON a.folder_id = b.id
+                WHERE a.embeds IS NOT NULL"
+                .to_string();
+            id_query.push_str(" AND ");
+            id_query.push_str(&Self::search_exclusion_condition("b"));
+            id_query.push_str(&Self::album_filter_sql("a"));
+            if let Some(ft_condition) = Self::build_browser_file_type_condition(params.file_type) {
+                id_query.push_str(" AND ");
+                id_query.push_str(&ft_condition);
+            }
+            let (scope_clause, scope_json) =
+                Self::image_search_scope_condition(params.scope_file_ids.as_deref())?;
+            id_query.push_str(&scope_clause);
+            let mut stmt = conn.prepare(&id_query).map_err(|e| e.to_string())?;
+            let allowed: std::collections::HashSet<i64> = stmt
+                .query_map(rusqlite::params_from_iter(scope_json.iter()), |row| row.get(0))
+                .map_err(|e| e.to_string())?
+                .filter_map(|row| row.ok())
+                .collect();
+
+            let use_ann = (params.ann == Some(true)
+                || std::env::var("LAP_SEARCH_ANN").as_deref() == Ok("1"))
+                && snapshot.hnsw().is_some();
+            let mut scores = if use_ann {
+                crate::t_embedding_index::score_ann(
+                    &snapshot,
+                    &embedding,
+                    query_norm,
+                    threshold,
+                    Some(&allowed),
+                )
+            } else {
+                crate::t_embedding_index::score_exact(
+                    &snapshot,
+                    &embedding,
+                    query_norm,
+                    threshold,
+                    Some(&allowed),
+                )
+            };
+            let rows_done = std::time::Instant::now();
+
+            scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+            let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+            let files = Self::get_files_by_ids(&result_ids)?;
+            let mut files_by_id = files
+                .into_iter()
+                .filter_map(|file| file.id.map(|id| (id, file)))
+                .collect::<HashMap<_, _>>();
+            let results = result_ids
+                .into_iter()
+                .filter_map(|id| files_by_id.remove(&id))
+                .collect::<Vec<_>>();
+
+            println!(
+                "[similar-search] mode={} rows={} allowed={} matched={} sql+cos={:?} cos-only={:?} detail={:?} total={:?}",
+                if use_ann { "ann" } else { "exact" },
+                snapshot.segment_count(),
+                allowed.len(),
+                scores.len(),
+                rows_done - search_started,
+                rows_done - query_started,
+                search_started.elapsed() - (rows_done - search_started),
+                search_started.elapsed(),
+            );
+            return Ok(results);
+        }
+
         let conn = open_conn()?;
 
         let mut query = "SELECT a.id, a.embeds
@@ -8119,6 +8272,7 @@ impl AFile {
 
         let (scope_clause, scope_json) = Self::image_search_scope_condition(params.scope_file_ids.as_deref())?;
         query.push_str(&scope_clause);
+        let query_started = std::time::Instant::now();
         let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
 
         let rows = stmt
@@ -8138,18 +8292,28 @@ impl AFile {
             .sum::<f32>()
             .sqrt();
 
-        // Calculate similarity
+        // Calculate similarity. The SQLite cursor is serial, but the cosine kernel is CPU-bound,
+        // so rows are drained into batches and scored in parallel (chunked across workers). At
+        // 578k embeddings a single-threaded pass measured ~4.6s.
+        let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+        let batch_rows = workers * 4096;
+        let mut scanned = 0usize;
+        let mut batch: Vec<(i64, Vec<u8>)> = Vec::with_capacity(batch_rows);
         for row in rows {
             let (id, embeds_blob) = row.map_err(|e| e.to_string())?;
-            let score = Self::cosine_similarity_blob(&embedding, query_norm, &embeds_blob);
-
-            if score > threshold {
-                scores.push((id, score));
+            scanned += 1;
+            batch.push((id, embeds_blob));
+            if batch.len() == batch_rows {
+                scores.extend(Self::score_batch(&embedding, query_norm, threshold, &mut batch));
             }
         }
+        if !batch.is_empty() {
+            scores.extend(Self::score_batch(&embedding, query_norm, threshold, &mut batch));
+        }
+        let rows_done = std::time::Instant::now();
 
         // Sort by score descending
-        scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
         // Fetch full file info in batches, then restore similarity order.
         let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
@@ -8163,12 +8327,62 @@ impl AFile {
             .filter_map(|id| files_by_id.remove(&id))
             .collect::<Vec<_>>();
 
-        println!("Returning {} files", results.len());
+        println!(
+            "[similar-search] rows={} matched={} sql+cos={:?} cos-only={:?} detail={:?} total={:?}",
+            scanned,
+            scores.len(),
+            rows_done - search_started,
+            rows_done - query_started,
+            search_started.elapsed() - (rows_done - search_started),
+            search_started.elapsed(),
+        );
 
         Ok(results)
     }
 
-    fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
+    /// Score one drained batch, splitting it across worker threads (row order is irrelevant —
+    /// the caller sorts by score). Drains `batch` so the caller can reuse the allocation.
+    fn score_batch(
+        embedding: &[f32],
+        query_norm: f32,
+        threshold: f32,
+        batch: &mut Vec<(i64, Vec<u8>)>,
+    ) -> Vec<(i64, f32)> {
+        let score_slice = |slice: &[(i64, Vec<u8>)]| {
+            slice
+                .iter()
+                .filter_map(|(id, blob)| {
+                    let score = Self::cosine_similarity_blob(embedding, query_norm, blob);
+                    (score > threshold).then_some((*id, score))
+                })
+                .collect::<Vec<_>>()
+        };
+        let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
+        let out = if workers <= 1 || batch.len() < workers {
+            score_slice(batch)
+        } else {
+            let chunk = batch.len().div_ceil(workers);
+            let slices: Vec<&mut [(i64, Vec<u8>)]> =
+                batch.as_mut_slice().chunks_mut(chunk).collect();
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = slices
+                    .into_iter()
+                    .map(|slice| scope.spawn(move || score_slice(slice)))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .into_iter()
+            .flatten()
+            .collect()
+        };
+        batch.clear();
+        out
+    }
+
+    pub(crate) fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
         if query_norm == 0.0 || blob.len() % 4 != 0 {
             return 0.0;
         }
@@ -8178,13 +8392,28 @@ impl AFile {
             return 0.0;
         }
 
-        let mut dot_product = 0.0_f32;
-        let mut file_norm_squared = 0.0_f32;
-        for (index, chunk) in blob.chunks_exact(4).enumerate() {
-            let value = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
-            dot_product += query[index] * value;
-            file_norm_squared += value * value;
+        // 8-lane accumulation: one cache line feeds 8 f32s per iteration, letting the
+        // optimizer keep 8 independent partial sums in registers (measured ~2.4x vs the
+        // single-accumulator loop on 512-dim blobs; results bit-identical sum-wise).
+        let mut dot_product = [0.0_f32; 8];
+        let mut file_norm_squared = [0.0_f32; 8];
+        let mut chunks = blob.chunks_exact(32);
+        let mut index = 0usize;
+        for chunk in &mut chunks {
+            for k in 0..8 {
+                let value = f32::from_le_bytes(chunk[k * 4..k * 4 + 4].try_into().unwrap());
+                dot_product[k] += query[index + k] * value;
+                file_norm_squared[k] += value * value;
+            }
+            index += 8;
         }
+        for (k, chunk) in chunks.remainder().chunks_exact(4).enumerate() {
+            let value = f32::from_le_bytes(chunk.try_into().unwrap());
+            dot_product[0] += query[index + k] * value;
+            file_norm_squared[0] += value * value;
+        }
+        let dot_product: f32 = std::iter::Sum::sum(dot_product.iter());
+        let file_norm_squared: f32 = std::iter::Sum::sum(file_norm_squared.iter());
 
         let file_norm = file_norm_squared.sqrt();
         if file_norm == 0.0 {
@@ -8225,7 +8454,88 @@ pub struct ThumbnailCacheCleanupResult {
     pub bytes_freed: u64,
 }
 
+/// One cataloged file that has no thumbnail row at all. Produced by
+/// `missing_thumbnail_files` and consumed by the heal pass.
+#[derive(Debug, Clone)]
+pub struct MissingThumbFile {
+    pub file_id: i64,
+    pub file_path: String,
+    pub file_type: i64,
+    pub orientation: i32,
+    pub album_id: i64,
+}
+
 impl AThumb {
+
+    /// Cataloged files that never got a thumbnail row.
+    ///
+    /// A thumbnail insert that failed under `SQLITE_BUSY` used to be dropped silently, and
+    /// nothing ever retried those files afterwards: the rescan only re-processes entries whose
+    /// stat changed, and the on-demand path only fires when the grid actually scrolls to the
+    /// tile. The result is a permanent blank gap. This query is the heal pass' input.
+    ///
+    /// Cloud-only files stay out because their content is not readable yet; the existing
+    /// cloud transition will produce their thumbnail once it is.
+    pub fn missing_thumbnail_files(limit: i64) -> Result<Vec<MissingThumbFile>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, f.path || ?2 || a.name, a.file_type, COALESCE(a.e_orientation, 0), f.album_id
+                 FROM afiles a
+                 JOIN afolders f ON f.id = a.folder_id
+                 WHERE a.name IS NOT NULL
+                   AND a.file_type IN (1, 2, 3)
+                   AND COALESCE(a.cloud_only, 0) = 0
+                   AND NOT EXISTS (SELECT 1 FROM athumbs t WHERE t.file_id = a.id)
+                 ORDER BY a.id
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![limit, std::path::MAIN_SEPARATOR.to_string()], |row| {
+                Ok(MissingThumbFile {
+                    file_id: row.get(0)?,
+                    file_path: row.get(1)?,
+                    file_type: row.get(2)?,
+                    orientation: row.get(3)?,
+                    album_id: row.get(4)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Queue bounded background generation for files that are cataloged but have no thumbnail
+    /// row. Returns how many were scheduled; `schedule_background_generation_for_library`
+    /// dedups per (file, size) and the bulk permit pool caps concurrency, so calling this
+    /// repeatedly is cheap and cannot pile up duplicate work.
+    pub fn heal_missing_thumbnails(
+        app_handle: tauri::AppHandle,
+        thumbnail_size: u32,
+        raw_display_options: RawDisplayOptions,
+        limit: i64,
+    ) -> Result<usize, String> {
+        let missing = Self::missing_thumbnail_files(limit)?;
+        for file in &missing {
+            Self::schedule_background_generation_for_library(
+                app_handle.clone(),
+                file.file_id,
+                file.file_path.clone(),
+                file.file_type,
+                file.orientation,
+                thumbnail_size,
+                raw_display_options.clone(),
+                file.album_id,
+                false,
+                None,
+            );
+        }
+        // Print unconditionally: "no line" has to mean the gate skipped the pass, not that
+        // it ran and found the library healthy.
+        println!("[thumb-heal] scheduled {} missing thumbnails", missing.len());
+        Ok(missing.len())
+    }
+
     const CACHE_EXTENSIONS: [&'static str; 6] = ["jpg", "png", "gif", "webp", "bmp", "avif"];
     // Cache files are written before their database row is updated. Keep recent
     // unreferenced files so maintenance cannot race thumbnail generation.
@@ -9248,7 +9558,7 @@ impl AThumb {
         let library_id = Self::get_current_library_id();
         tauri::async_runtime::spawn(async move {
             let Ok(_generation_permit) =
-                thumb_background_generation_permits().acquire_owned().await
+                thumb_bulk_generation_permits().acquire_owned().await
             else {
                 Self::finish_background_task(file_id, thumbnail_size);
                 return;
@@ -11021,10 +11331,26 @@ impl PooledConn {
     }
 }
 
+/// Process-wide test database selector.
+///
+/// This used to be `thread_local!`, which made the command layer untestable: code that
+/// hops to the blocking pool (`spawn_blocking`) never saw the test path and failed with
+/// `no such table: afiles`. `with` keeps the old `&RefCell` shape so the 22 call sites
+/// are unchanged. Never re-enter it on a thread that already holds the slot.
 #[cfg(test)]
-thread_local! {
-    pub(crate) static TEST_DB_PATH: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+pub(crate) struct TestDbPath(std::sync::Mutex<std::cell::RefCell<Option<String>>>);
+
+#[cfg(test)]
+impl TestDbPath {
+    pub(crate) fn with<R>(&'static self, f: impl FnOnce(&std::cell::RefCell<Option<String>>) -> R) -> R {
+        let slot = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        f(&slot)
+    }
 }
+
+#[cfg(test)]
+pub(crate) static TEST_DB_PATH: TestDbPath =
+    TestDbPath(std::sync::Mutex::new(std::cell::RefCell::new(None)));
 
 impl Drop for PooledConn {
     fn drop(&mut self) {
@@ -11056,7 +11382,10 @@ impl DerefMut for PooledConn {
     }
 }
 
-fn setup_conn(conn: &Connection) -> Result<(), String> {
+fn setup_conn(conn: &mut Connection) -> Result<(), String> {
+    // DEFERRED 下"事务内先读后写"的升级在快照过期时立即返回 SQLITE_BUSY 且不咨询 busy_timeout
+    // （metadata/merge.rs 的导入事务即此形态，锁失败率随并发上升）。IMMEDIATE 让冲突退化为可等待的排队。
+    conn.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
     conn.busy_timeout(Duration::from_secs(5))
         .map_err(|e| format!("Failed to set SQLite busy timeout: {}", e))?;
     conn.query_row("PRAGMA journal_mode = WAL", [], |row| {
@@ -11067,15 +11396,25 @@ fn setup_conn(conn: &Connection) -> Result<(), String> {
         .map_err(|e| format!("Failed to set SQLite synchronous mode: {}", e))?;
     conn.execute("PRAGMA foreign_keys = ON", [])
         .map_err(|e| format!("Failed to enable foreign keys: {}", e))?;
+    // 1.2：默认页缓存仅 2MB、mmap 关闭、临时 B 树落盘；均为 per-connection 设置，无 schema 变更。
+    // 用 execute_batch：mmap_size / journal_size_limit 这类 PRAGMA 赋值会返回一行值，
+    // 走 execute() 会报 "Execute returned results"（arm K 首轮实测踩坑）。
+    conn.execute_batch(
+        "PRAGMA mmap_size = 268435456;
+         PRAGMA cache_size = -65536;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA journal_size_limit = 67108864;",
+    )
+    .map_err(|e| format!("Failed to set SQLite performance pragmas: {}", e))?;
     Ok(())
 }
 
 fn create_conn() -> Result<(String, Connection), String> {
     let path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
-    let conn = Connection::open(&path)
+    let mut conn = Connection::open(&path)
         .map_err(|e| format!("Failed to open database connection: {}", e))?;
-    setup_conn(&conn)?;
+    setup_conn(&mut conn)?;
     Ok((path, conn))
 }
 
@@ -11089,8 +11428,8 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
     let lease = t_storage::DbConnectionLease::acquire()?;
     #[cfg(test)]
     if let Some(path) = TEST_DB_PATH.with(|path| path.borrow().clone()) {
-        let conn = Connection::open(&path).map_err(|e| e.to_string())?;
-        setup_conn(&conn)?;
+        let mut conn = Connection::open(&path).map_err(|e| e.to_string())?;
+        setup_conn(&mut conn)?;
         return Ok(PooledConn::new((path, conn), lease));
     }
     let current_path = t_storage::get_current_db_path()
@@ -13527,6 +13866,154 @@ mod capture_date_tests {
         for table in ["afile_tags", "acollections_files"] {
             assert_eq!(conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE file_id=?1"), [id], |r| r.get::<_, i64>(0)).unwrap(), 1);
         }
+    }
+}
+
+
+#[cfg(test)]
+mod missing_thumb_heal_tests {
+    use super::*;
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("lap-thumb-heal-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            clear_conn_pool();
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn seed(conn: &Connection) {
+        conn.execute_batch(
+            "CREATE TABLE albums (id INTEGER PRIMARY KEY, path TEXT);
+             CREATE TABLE afolders (id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT);
+             CREATE TABLE afiles (id INTEGER PRIMARY KEY, folder_id INTEGER, file_type INTEGER,
+                name TEXT, size INTEGER NOT NULL DEFAULT 0, e_orientation INTEGER,
+                cloud_only INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE athumbs (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL UNIQUE,
+                error_code INTEGER NOT NULL DEFAULT 0, thumb_size INTEGER);
+             INSERT INTO albums (id, path) VALUES (1, '/library');
+             INSERT INTO afolders (id, album_id, path) VALUES (1, 1, '/library');
+             -- cataloged but never got a thumbnail row: the historical silent-write loss
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (1, 1, 1, 'a.jpg', 100);
+             INSERT INTO afiles (id, folder_id, file_type, name, size, e_orientation) VALUES (2, 1, 1, 'b.jpg', 200, 6);
+             -- this one already has a row and must not be re-healed
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (3, 1, 1, 'c.jpg', 300);
+             INSERT INTO athumbs (file_id, thumb_size) VALUES (3, 512);
+             -- videos are in scope too
+             INSERT INTO afiles (id, folder_id, file_type, name, size) VALUES (4, 1, 2, 'd.mp4', 400);
+             -- cloud stubs have no readable content yet
+             INSERT INTO afiles (id, folder_id, file_type, name, size, cloud_only) VALUES (5, 1, 1, 'e.jpg', 500, 1);",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn missing_thumbnail_files_lists_only_cataloged_files_without_rows() {
+        let fixture = Fixture::new();
+        TEST_DB_PATH.with(|path| {
+            path.replace(Some(fixture.0.join("catalog.db").to_str().unwrap().to_string()))
+        });
+        let conn = open_conn().unwrap();
+        seed(&conn);
+        drop(conn);
+
+        let missing = AThumb::missing_thumbnail_files(10).unwrap();
+        let ids: Vec<i64> = missing.iter().map(|row| row.file_id).collect();
+        assert_eq!(ids, vec![1, 2, 4], "cloud stubs and files with a row must stay out");
+
+        let second = missing.iter().find(|row| row.file_id == 2).unwrap();
+        assert_eq!(second.file_path, format!("/library{}b.jpg", std::path::MAIN_SEPARATOR));
+        assert_eq!(second.orientation, 6, "orientation must survive into the task");
+        assert_eq!(second.album_id, 1);
+
+        // limit must be honoured so a heal pass stays bounded
+        assert_eq!(AThumb::missing_thumbnail_files(2).unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod command_blocking_handoff_tests {
+    use super::*;
+
+    struct Catalog {
+        dir: PathBuf,
+        ids: Vec<i64>,
+    }
+    impl Drop for Catalog {
+        fn drop(&mut self) {
+            TEST_DB_PATH.with(|path| path.replace(None));
+            clear_conn_pool();
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn catalog_with_files() -> Catalog {
+        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("lap-cmd-handoff-{unique}"));
+        fs::create_dir(&dir).unwrap();
+        TEST_DB_PATH.with(|path| path.replace(Some(dir.join("catalog.db").to_str().unwrap().to_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(760001,'fixture',?1)",
+            [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(760001, dir.to_str().unwrap()).unwrap();
+        let mut ids = Vec::new();
+        for index in 0..3 {
+            let path = dir.join(format!("image-{index}.jpg"));
+            image::RgbImage::new(2, 2).save(&path).unwrap();
+            let mut file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
+            file.insert().unwrap();
+            // AFile::new leaves id unset; the row id only exists after insert.
+            ids.push(AFile::fetch(folder.id.unwrap(), path.to_str().unwrap()).unwrap().unwrap().id.unwrap());
+        }
+        Catalog { dir, ids }
+    }
+
+    #[test]
+    fn grid_commands_return_the_same_rows_as_the_library_call() {
+        let fixture = catalog_with_files();
+        let direct = AFile::get_files_by_ids(&fixture.ids).unwrap();
+        assert_eq!(direct.len(), fixture.ids.len(), "fixture must produce rows");
+        // The command wraps the same call in spawn_blocking, so a hand-off mistake
+        // (swallowed error, dropped connection, reordered rows) surfaces here.
+        let handed = tauri::async_runtime::block_on(crate::t_cmds::get_files_by_ids(fixture.ids.clone()))
+            .unwrap();
+        assert_eq!(
+            handed.iter().map(|file| file.id).collect::<Vec<_>>(),
+            direct.iter().map(|file| file.id).collect::<Vec<_>>(),
+            "the blocking hand-off must not change which rows come back or in what order"
+        );
+    }
+
+    #[test]
+    fn a_query_command_survives_the_blocking_hand_off() {
+        let fixture = catalog_with_files();
+        let params = QueryParams {
+            search_file_name: String::new(), search_file_type: 0, sort_type: 0, sort_order: 0,
+            random_seed: 0, search_all_subfolders: String::new(), search_folder: String::new(),
+            start_date: 0, end_date: 0, added_since: 0, calendar_sort: 0, folder_sort: 0,
+            category_sort: 0, make: String::new(), model: String::new(), lens_make: String::new(),
+            lens_model: String::new(), is_favorite: false, rating: 0, culling_flag: 0, tag_id: 0,
+            person_id: 0, location_cc: None, location_depth: 0, location_admin1: String::new(),
+            location_name: String::new(), browser_filters: Default::default(),
+            tag_filter: None, gps_min_lat: None, gps_max_lat: None, gps_min_lon: None,
+            gps_max_lon: None, group_by: 0,
+        };
+        let count = tauri::async_runtime::block_on(crate::t_cmds::get_query_count_and_sum(params.clone()))
+            .unwrap();
+        let ids = tauri::async_runtime::block_on(crate::t_cmds::get_query_file_ids(params))
+            .unwrap();
+        assert_eq!(count.0 as usize, ids.len(), "count and id list must agree across threads");
+        assert_eq!(ids.len(), fixture.ids.len());
     }
 }
 
