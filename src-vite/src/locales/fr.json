@@ -612,8 +612,8 @@
       "folders": "Aucun dossier trouvé",
       "favorite_folders": "Aucun dossier favori trouvé",
       "favorite_folders_hint": "Mettez un dossier en favori dans Albums pour voir ici ses fichiers et sous-dossiers",
-      "folder_excluded": "Ce dossier est exclu de la recherche",
-      "folder_excluded_hint": "Incluez ce dossier via le menu contextuel pour voir ses fichiers ici.",
+      "folder_hidden": "Ce dossier est exclu de la recherche",
+      "folder_hidden_hint": "Incluez ce dossier via le menu contextuel pour voir ses fichiers ici.",
       "tag": "Aucun tag trouvé",
       "tag_hint": "Ajoutez des tags à vos fichiers pour les voir ici",
       "calendar": "Aucun élément de calendrier trouvé",
@@ -700,8 +700,8 @@
       "scan": "Scanner l'album",
       "reorder": "Réorganiser",
       "pause_scan": "Mettre en pause le scan",
-      "include_in_search": "Inclure dans recherche",
-      "exclude_from_search": "Exclure de recherche",
+      "unhide_folder": "Inclure dans recherche",
+      "hide_folder": "Exclure de recherche",
       "remove": "Supprimer",
       "delete_folder": "Supprimer le dossier",
       "refresh_folders": "Actualiser les dossiers"
@@ -976,8 +976,7 @@
       "title": "Supprimer définitivement {count} fichier ? | Supprimer définitivement {count} fichiers ?",
       "confirm": "Supprimer {count} fichier | Supprimer {count} fichiers",
       "irreversible": "Cette action est irréversible.",
-      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier.",
-      "trash_unavailable": "Impossible de placer ces fichiers dans la corbeille. La corbeille est peut-être indisponible sur ce lecteur."
+      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier."
     },
     "raw_pair_delete": {
       "scope": "Fichiers de paires RAW à supprimer",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "Échec du déplacement vers la Corbeille",
-      "file_content": "Le fichier '{file}' n’a pas pu être déplacé vers la Corbeille.\n\nVoulez-vous le supprimer définitivement à la place ?",
-      "files_content": "{count} éléments sélectionnés n’ont pas pu être déplacés vers la Corbeille.\n\nVoulez-vous les supprimer définitivement à la place ?",
-      "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille.",
-      "ok": "Supprimer définitivement"
+      "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille."
     },
     "open_external_many": {
       "title": "Ouvrir {count} fichiers dans une application externe ?",
@@ -1428,10 +1424,12 @@
         "sunset": "Coucher de soleil",
         "abyss": "Abîme"
       },
-      "theme_builtin": "Intégrés",
-      "theme_custom": "Personnalisés",
-      "theme_new": "Nouveau thème…",
-      "theme_edit": "Modifier le thème…"
+      "theme_edit": "Modifier le thème…",
+      "theme_colors": {
+        "primary": "Accentuation",
+        "background": "Arrière-plan",
+        "text": "Texte"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "Licence",
         "link": "Lien",
         "website": "Site web",
-        "github": "Mettre une etoile sur GitHub",
+        "github": "GitHub",
         "feedback": "Retour",
+        "sponsor": "Soutien",
+        "sponsor_action": "Aidez Lap à continuer de s’améliorer",
         "privacy": "Confidentialite"
       },
       "section_updates": "Mises à jour",

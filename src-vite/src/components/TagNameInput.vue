@@ -6,13 +6,13 @@
       type="text"
       maxlength="255"
       class="input px-1 w-full"
-      :class="compact ? 'h-6 text-sm' : 'text-base'"
+      :class="compact ? 'h-6 text-inherit' : 'text-base'"
       :readonly="saving"
       :aria-invalid="!!error"
       @keydown.stop
       @keydown.enter.prevent="!$event.isComposing && emit('save', name)"
-      @keydown.esc.prevent="emit('cancel')"
-      @blur="emit('save', name)"
+      @keydown.esc.prevent="cancel"
+      @blur="!cancelled && emit('save', name)"
       @input="emit('clear-error')"
     />
     <p v-if="error && !compact" class="text-xs text-error">{{ error }}</p>
@@ -35,6 +35,12 @@ const emit = defineEmits<{
   "clear-error": [];
 }>();
 const name = ref(props.initialName);
+let cancelled = false;
+function cancel() {
+  if (props.saving) return;
+  cancelled = true;
+  emit('cancel');
+}
 const input = ref<HTMLInputElement | null>(null);
 const uiStore = useUIStore();
 onMounted(() => {

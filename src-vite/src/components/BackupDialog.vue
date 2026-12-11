@@ -4,7 +4,7 @@
     @cancel="clickCancel"
   >
     <div class="flex flex-col flex-1 min-h-0 overflow-hidden select-none">
-      <div class="text-sm text-base-content/30 mb-2">
+      <div class="text-sm text-base-content/50 mb-2">
         {{ $t('settings.database.backup_select_hint') }}
       </div>
 
@@ -14,7 +14,7 @@
           <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" :checked="allSelected" :indeterminate="someSelected && !allSelected" @change="toggleAll" />
           {{ $t('settings.database.backup_select_all') }}
         </label>
-        <div class="text-sm text-base-content/30">
+        <div class="text-sm text-base-content/50">
           {{ $t('settings.database.backup_estimated_size', { size: formatFileSize(estimatedSize) }) }}
         </div>
       </div>
@@ -32,7 +32,7 @@
             <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" :checked="selectedIds.has(lib.libraryId)" @click.stop @change="toggleLib(lib.libraryId)" />
             <span class="truncate text-sm">{{ lib.libraryName }}</span>
           </div>
-          <span class="shrink-0 text-xs text-base-content/30">{{ formatFileSize(lib.dbFileSize) }}</span>
+          <span class="shrink-0 text-xs text-base-content/50">{{ formatFileSize(lib.dbFileSize) }}</span>
         </div>
       </div>
 

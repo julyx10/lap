@@ -77,8 +77,8 @@
             :revertOnSpill="true"
             :bubble-scroll="false"
             :disabled="reorderingCollectionId === null || !canReorderCollections"
-            @start="onReorderStart"
-            @end="onReorderEnd"
+            @start="setReorderDragging(true); onReorderStart()"
+            @end="setReorderDragging(false); onReorderEnd($event)"
             @drop.stop
           >
             <div
@@ -95,7 +95,7 @@
             >
             <IconDragHandle
               v-if="reorderingCollectionId === collection.id && canReorderCollections"
-              class="collection-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30"
+              class="collection-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30"
               :title="$t('menu.album.reorder')"
               @click.stop
             />
@@ -141,7 +141,7 @@
           </div>
           <div
             v-if="!isLoadingCollections && collections.length === 0 && !renamingId"
-            class="mt-2 px-3 py-3 flex flex-col items-center gap-1 text-center text-base-content/30"
+            class="mt-2 px-3 py-3 flex flex-col items-center gap-1 text-center text-base-content/50"
           >
             <span class="text-sm">{{ $t('collection.empty_content') }}</span>
             <span class="text-xs">{{ $t('collection.drop_here') }}</span>
@@ -173,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+import { useReorderCursor } from '@/common/utils';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
@@ -180,11 +181,13 @@ import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
 import { clearCollection, createCollection, deleteCollection as deleteCollectionApi, getCollectionCounts, listCollections, renameCollection, reorderCollections } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
-import { IconAdd, IconRight, IconRename, IconMore, IconCollection, IconRemove, IconTrash, IconClose, IconSearch, IconDragHandle, IconOrder } from '@/common/icons';
+import { IconAdd, IconRight, IconRename, IconMore, IconCollection, IconRemove, IconClose, IconSearch, IconDragHandle, IconOrder } from '@/common/icons';
 import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus';
 import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import TButton from '@/components/TButton.vue';
+
+const setReorderDragging = useReorderCursor();
 
 const props = defineProps({
   expanded: {
@@ -431,7 +434,7 @@ function collectionMenuItems(collection: Collection) {
     { label: "-", action: null },
     {
       label: t('collection.delete'),
-      icon: IconTrash,
+      icon: IconRemove,
       action: () => deleteCollection(collection),
     },
     {

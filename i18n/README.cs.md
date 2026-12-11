@@ -12,7 +12,7 @@
   </p>
 </div>
 
-[English](../README.md) | Česky | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+[English](../README.md) | Česky | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Türkçe](README.tr.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 Lap je bezplatný správce fotografií s otevřeným zdrojovým kódem pro macOS, Windows a Linux, který pracuje lokálně. Organizujte existující složky, vyhledávejte místní AI a spravujte velké knihovny bez cloudového účtu či předplatného.
 
@@ -48,7 +48,7 @@ Instalovali jste přes tap `julyx10/lap`? Viz [pokyny k migraci](https://github.
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Správce místní knihovny fotografií Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Zobrazení mapy v Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Náhled fotografie v Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Porovnání fotografií s histogramy v Lap" width="900">
 </p>
 
 ## Proč Lap

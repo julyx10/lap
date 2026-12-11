@@ -1,7 +1,7 @@
 //! Transactional catalog merge and local-edit protection.
 use super::keywords::push_keyword;
 use super::model::{XmpImportMode, XmpMetadata};
-use super::schema::CatalogField;
+use super::schema::{self, CatalogField};
 use rusqlite::{Connection, params};
 
 #[cfg(test)]
@@ -35,6 +35,7 @@ pub(super) fn apply_with_source_text(
     tag_source: impl Fn(&str) -> &'static str,
 ) -> Result<bool, String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    tx.execute("UPDATE axmp_sync_control SET paused=paused+1", []).map_err(|e| e.to_string())?;
     let dirty: i32 = tx
         .query_row(
             "SELECT dirty FROM axmp_imports WHERE file_id = ?1",
@@ -66,8 +67,31 @@ pub(super) fn apply_with_source_text(
             params![lat, lon, alt, name, admin1, admin2, country, file_id],
         ).map_err(|e| e.to_string())?;
     }
+    tx.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(result)
+}
+
+/// Explicit conflict resolution. Caller owns the transaction and queue dismissal.
+pub(super) fn replace_from_sidecar(conn: &Connection, id: i64, meta: &XmpMetadata,
+    text: &super::model::SourceText) -> Result<(), String> {
+    conn.execute("UPDATE axmp_sync_control SET paused=paused+1", []).map_err(|e| e.to_string())?;
+    let mut replacement = meta.clone();
+    replacement.rating = Some(meta.rating.unwrap_or_default());
+    replacement.culling_flag = Some(meta.culling_flag.unwrap_or_default());
+    replacement.favorite = Some(meta.favorite.unwrap_or_default());
+    replacement.description = Some(meta.description.clone().unwrap_or_default());
+    replacement.tags = Some(meta.tags.clone().unwrap_or_default());
+    apply_fields(id, &replacement, conn, XmpImportMode::ManualOverwrite, 0, |_| "xmp_sidecar")?;
+    conn.execute("UPDATE afiles SET comments=?2,e_title=COALESCE(?3,''),e_headline=COALESCE(?4,''),
+        e_artist=COALESCE(?5,''),e_copyright=COALESCE(?6,'') WHERE id=?1",
+        params![id,replacement.description,text.title,text.headline,text.creator,text.copyright]).map_err(|e| e.to_string())?;
+    // Choosing the external version is an explicit catalog edit, including clears.
+    let dirty = schema::CATALOG_FIELDS.iter().fold(0, |mask, field| mask | field.mask());
+    let dirty = schema::EDITABLE_XMP_TEXT.iter().fold(dirty, |mask, (_, _, bit)| mask | bit);
+    conn.execute("UPDATE axmp_imports SET dirty=?2 WHERE file_id=?1", params![id, dirty]).map_err(|e| e.to_string())?;
+    conn.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn apply_fields(

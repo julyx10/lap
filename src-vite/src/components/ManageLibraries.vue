@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog class="w-150 h-100"
+  <ModalDialog class="w-150 h-120" :inert="isSwitchingLibrary"
     :title="t('msgbox.manage_libraries.title')"
     position-key="manage-libraries"
     @cancel="clickCancel"
@@ -40,7 +40,8 @@
             :revertOnSpill="true"
             :bubble-scroll="false"
             :disabled="showAddInput || isRenaming"
-            @end="onDragEnd"
+            @end="setReorderDragging(false); onDragEnd($event)"
+            @start="setReorderDragging(true)"
           >
           <div
             v-for="lib in libraries"
@@ -58,7 +59,7 @@
             <div class="flex w-4 shrink-0 items-center justify-center">
               <IconDragHandle
                 v-if="!showAddInput && !isRenaming"
-                class="drag-handle size-4 cursor-grab text-base-content/30"
+                class="drag-handle size-4 cursor-ns-resize text-base-content/30"
                 :class="selectedLibraryId === lib.id
                   ? 'w-6 shrink-0 opacity-100'
                   : 'w-6 shrink-0 opacity-0 transition-all duration-200 delay-200 group-hover:opacity-100'"
@@ -147,6 +148,14 @@
       {{ inputErrorMessage }}
     </div>
 
+    <div class="px-1 flex justify-end items-center shrink-0 pt-2 min-h-14 select-none">
+      <button type="button" class="t-button-primary shrink-0"
+        :disabled="!selectedLibraryId || selectedLibraryId === currentLibraryId || showAddInput || isRenaming || isAddingLibrary || isSwitchingLibrary"
+        @click="switchToSelectedLibrary">
+        {{ $t('msgbox.manage_libraries.switch_to') }}
+      </button>
+    </div>
+
     <MessageBox
       v-if="showDeleteConfirm"
       :title="$t('msgbox.remove_library.title')"
@@ -176,8 +185,9 @@ import {
   hideLibrary, 
   reorderLibraries, 
   getLibraryInfo,
+  switchLibrary,
 } from '@/common/api';
-import { isValidFileName, formatFileSize } from '@/common/utils';
+import { useReorderCursor, isValidFileName, formatFileSize } from '@/common/utils';
 import { libraryDisplayName, canonicalLibraryName } from '@/common/displayNames';
 import ModalDialog from '@/components/ModalDialog.vue';
 import MessageBox from '@/components/MessageBox.vue';
@@ -185,12 +195,14 @@ import ContextMenu from '@/components/ContextMenu.vue';
 import {
   IconDragHandle,
   IconRename,
-  IconTrash,
+  IconRemove,
   IconHide,
   IconUnhide,
   IconAdd,
   IconMore,
 } from '@/common/icons';
+
+const setReorderDragging = useReorderCursor();
 
 const props = defineProps({
   isNewLibrary: { type: Boolean, default: false },
@@ -213,6 +225,7 @@ const libraryStats = ref<Record<string, any>>({});
 const libraryStatsLoading = ref<Record<string, boolean>>({});
 const libraryStatsError = ref<Record<string, boolean>>({});
 const isAddingLibrary = ref(false);
+const isSwitchingLibrary = ref(false);
 const libraryStatsTitle = (id: string) => {
   if (libraryStatsError.value[id]) return t('msgbox.manage_libraries.unable_to_load');
   if (libraryStatsLoading.value[id]) return t('msgbox.manage_libraries.calculating_stats');
@@ -281,7 +294,9 @@ onMounted(async () => {
   uiStore.pushInputHandler('ManageLibraries');
   window.addEventListener('keydown', onKeyDown);
   await loadLibraries();
-  
+  selectedLibraryId.value = currentLibraryId.value;
+  await focusLibrary(currentLibraryId.value);
+
   // If invoked as "New Library", show add input immediately
   if (props.isNewLibrary) {
     startAddLibrary();
@@ -520,8 +535,24 @@ const doDeleteLibrary = async () => {
   }
 };
 
+const switchToSelectedLibrary = async () => {
+  const id = selectedLibraryId.value;
+  if (!id || id === currentLibraryId.value || showAddInput.value || isRenaming.value
+    || isAddingLibrary.value || isSwitchingLibrary.value || showDeleteConfirm.value) return;
+  isSwitchingLibrary.value = true;
+  inputErrorMessage.value = '';
+  try {
+    await switchLibrary(id);
+    emit('ok', { type: 'switch', id });
+  } catch (error) {
+    inputErrorMessage.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    isSwitchingLibrary.value = false;
+  }
+};
+
 const clickCancel = () => {
-  emit('cancel');
+  if (!isSwitchingLibrary.value) emit('cancel');
 };
 
 // Context menu items for a library row. Mirrors the CollectionTray / Tag
@@ -547,7 +578,7 @@ const libraryMenuItems = (lib: any) => {
     { label: '-', action: null },
     {
       label: t('msgbox.manage_libraries.remove'),
-      icon: IconTrash,
+      icon: IconRemove,
       disabled: isDefault,
       action: () => confirmDelete(lib),
     },

@@ -21,10 +21,10 @@
     "default_name": "合集 {index}",
     "rename": "重命名",
     "reorder": "重新排序",
-    "delete": "删除",
-    "delete_confirm_title": "删除合集",
-    "delete_confirm_message": "删除“{name}”？合集中的文件不会被删除。",
-    "delete_confirm_ok": "删除",
+    "delete": "移除",
+    "delete_confirm_title": "移除集合",
+    "delete_confirm_message": "移除“{name}”？集合中的文件不会被删除。",
+    "delete_confirm_ok": "移除",
     "empty_content": "合集为空",
     "drop_here": "将文件拖放到这里",
     "drop_action": "添加",
@@ -46,6 +46,33 @@
     "database_corrupted_hint": "请尝试切换到其他库。"
   },
   "album": {
+    "folder_unscanned": "尚未扫描，打开文件夹后扫描。",
+    "relink": {
+      "title": "重新关联相册",
+      "action": "重新关联",
+      "unavailable_hint": "当前位置不可访问。如果文件夹已移动，请使用“重新关联”更新位置。",
+      "current": "当前位置",
+      "summary": "{files} 个文件 · {folders} 个文件夹 · {size}（数据库记录）",
+      "new_location": "新位置",
+      "change": "更改…",
+      "choose": "选择文件夹…",
+      "errors": {
+        "changed": "相册位置已更改，请重新打开关联对话框。",
+        "catalog": "无法读取相册记录，请重试。",
+        "unavailable": "无法读取所选文件夹或其中的文件，请检查访问权限后重试。",
+        "same": "请选择其他文件夹。",
+        "overlap": "此位置与其他相册重叠，请选择其他文件夹。",
+        "scan": "请先完成或取消相册扫描。",
+        "cancelled": "检查已取消。",
+        "failed": "操作未能完成，请重试。"
+      },
+      "comparison": "{matched} 个一致，{changed} 个大小不同，{missing} 个缺失，{added} 个新增。",
+      "checking": "已检查 {checked} 个文件…",
+      "zero": "没有匹配的文件。我已了解，仍要关联到此位置。",
+      "hint": "将相册重新关联到新文件夹，并保留现有整理信息和元数据。",
+      "saving": "正在关联…",
+      "success": "相册位置已更新"
+    },
     "drop": {
       "add": "拖入文件夹以添加",
       "separate": "请分别拖入文件和文件夹。",
@@ -65,6 +92,8 @@
       "description": "请重新连接存储设备，或检查文件夹位置。"
     },
     "edit": {
+      "scan_immediately": "添加后立即扫描",
+      "scan_immediately_hint": "勾选后，添加相册时立即扫描所有文件；取消勾选后，打开文件夹时扫描当前目录，也可稍后扫描整个相册。",
       "title_add": "新建相册",
       "title": "编辑相册",
       "folder": "文件夹",
@@ -75,16 +104,20 @@
       "images": "图片",
       "videos": "视频",
       "section_general": "通用",
+      "last_full_scan": "上次完整扫描",
+      "not_fully_scanned": "尚未完整扫描",
+      "stats_unavailable": "无法获取统计",
       "section_scan": "扫描状态",
-      "scanned_files": "已扫描",
       "indexed_files": "已索引",
       "skipped_files": "已跳过",
-      "merged_files": "配对文件",
-      "merged_files_hint": "RAW 配对与 Live Photo 的伴随文件，与主照片合并显示。",
+      "skipped_files_hint": "不支持的文件，例如文本文件、PDF 文档和压缩包等。",
       "failed_files": "失败",
+      "pending_files": "待处理",
       "files_to_scan": "待扫描",
       "scanning": "正在扫描",
-      "scanning_files": "{current}/{total} 个文件 ({size})",
+      "items_count": "{count} 项 ({size})",
+      "items_count_without_size": "{count} 项",
+      "items_counting": "正在统计项目...",
       "files_count": "{count} 个文件 ({size})",
       "files_count_without_size": "{count} 个文件",
       "section_scan_preview": "扫描预览",
@@ -137,8 +170,9 @@
       "group": "分组",
       "sort": "排序",
       "order": "顺序",
-      "delete": "删除",
-      "delete_message": "将删除智能相册“{name}”。",
+      "delete": "移除",
+      "remove_title": "移除智能相册",
+      "delete_message": "将移除智能相册“{name}”。",
       "validation_name": "请输入智能相册名称。",
       "validation_rule": "请至少添加一条完整规则。",
       "fields": {
@@ -226,6 +260,11 @@
     "cloud_only_pending": "仅在线可用 — 文件信息待补全",
     "original_unavailable": "原文件暂时无法访问",
     "requires_original": "需要原文件，请连接存储设备后使用此操作。"
+  },
+  "file_transfer": {
+    "moving": "正在移动项目",
+    "copying": "正在复制项目",
+    "progress": "{processed} / {total} 项"
   },
   "import_files": {
     "title": "导入文件",
@@ -348,19 +387,19 @@
     "no_selected_tags": "没有已选标签",
     "show_selected_only": "仅显示已选标签",
     "title": "标签",
-    "delete_tag": "删除标签",
+    "delete_tag": "移除标签",
     "edit_tag": "编辑标签",
     "not_found": "未找到标签",
     "name_exists": "已存在同名标签",
     "name_save_failed": "无法保存标签名称",
     "move_failed": "无法移动标签",
-    "delete_failed": "无法删除标签",
+    "delete_failed": "无法移除标签",
     "load_failed": "无法加载标签状态，请重试。",
     "root": "根级标签",
     "add_child": "新建子标签",
     "invalid_name": "标签名称不能包含 , ; {'|'}。",
     "invalid_move": "不能将标签移动到自身或其子标签下。",
-    "delete_tree": "将删除此标签及其子标签，图片不受影响。"
+    "delete_tree": "将移除此标签及其子标签，保留照片。"
   },
   "subject": {
     "title": "主题",
@@ -612,8 +651,8 @@
       "folders": "未找到文件夹",
       "favorite_folders": "未找到收藏的文件夹",
       "favorite_folders_hint": "在相册中收藏一个文件夹，即可在这里查看其文件和子文件夹内容",
-      "folder_excluded": "此文件夹已被排除在搜索范围外",
-      "folder_excluded_hint": "通过右键菜单将此文件夹包含到搜索中，即可在此查看其文件。",
+      "folder_hidden": "此文件夹已隐藏",
+      "folder_hidden_hint": "通过右键菜单取消隐藏此文件夹，即可在此查看其文件。",
       "tag": "未找到标签",
       "tag_hint": "给文件添加标签后，会显示在这里",
       "calendar": "未找到日历项",
@@ -688,7 +727,7 @@
       "invert": "反选"
     },
     "home": {
-      "delete": "删除"
+      "delete": "移除"
     },
     "library": {
       "manage": "管理库..."
@@ -700,8 +739,8 @@
       "scan": "扫描相册",
       "reorder": "重新排序",
       "pause_scan": "暂停扫描",
-      "include_in_search": "包含在搜索中",
-      "exclude_from_search": "从搜索中排除",
+      "unhide_folder": "取消隐藏文件夹",
+      "hide_folder": "隐藏文件夹",
       "remove": "移除",
       "delete_folder": "删除文件夹",
       "refresh_folders": "刷新文件夹"
@@ -777,7 +816,7 @@
     },
     "tag": {
       "rename": "重命名",
-      "delete": "删除",
+      "delete": "移除",
       "search": "搜索标签",
       "clear_search": "清空搜索"
     },
@@ -863,9 +902,9 @@
       "ok": "清空"
     },
     "delete_person": {
-      "title": "删除人物",
-      "content": "确定要删除 '{person}' 吗？",
-      "ok": "删除"
+      "title": "移除人物",
+      "content": "确定要移除“{person}”吗？",
+      "ok": "移除"
     },
     "drop_import": {
       "title": "无法导入文件",
@@ -976,8 +1015,7 @@
       "title": "永久删除 {count} 个文件？",
       "confirm": "删除 {count} 个文件",
       "irreversible": "此操作无法撤销。",
-      "mixed_hint": "仅适用于 RAW 配对，其他选中项目始终会完整删除。",
-      "trash_unavailable": "这些文件无法移到废纸篓。此磁盘可能没有可用的废纸篓。"
+      "mixed_hint": "仅适用于 RAW 配对，其他选中项目始终会完整删除。"
     },
     "raw_pair_delete": {
       "scope": "要删除的 RAW 配对文件",
@@ -995,7 +1033,7 @@
       "folder_content": "文件夹 '{folder}' 将被移到废纸篓。",
       "ok": "移到废纸篓",
       "file_success": "文件 '{file}' 已移到废纸篓。",
-      "files_success": "{count} 个所选项目已移到废纸篓。",
+      "files_success": "{count} 个文件已移到废纸篓。",
       "folder_success": "文件夹 '{folder}' 已移到废纸篓。",
       "files_error": "将所选项目移到废纸篓失败。",
       "folder_error": "将文件夹移到废纸篓失败。"
@@ -1006,17 +1044,15 @@
       "removable_files_content": "全部 {count} 个可删除项目将被永久删除。",
       "folder_content": "文件夹 '{folder}' 将被永久删除。",
       "file_success": "文件 '{file}' 已永久删除。",
-      "files_success": "{count} 个所选项目已永久删除。",
+      "files_success": "{count} 个文件已永久删除。",
       "folder_success": "文件夹 '{folder}' 已永久删除。",
       "files_error": "永久删除所选项目失败。",
       "folder_error": "永久删除文件夹失败。"
     },
     "trash_failed": {
+      "hint": "如需永久删除，请单独使用 {shortcut}。",
       "title": "移到废纸篓失败",
-      "file_content": "文件 '{file}' 无法移到废纸篓。\n\n是否改为永久删除？",
-      "files_content": "所选 {count} 个项目无法移到废纸篓。\n\n是否改为永久删除？",
-      "folder_partial_warning": "上一次操作可能已将部分内容移入回收站。",
-      "ok": "永久删除"
+      "folder_partial_warning": "上一次操作可能已将部分内容移入回收站。"
     },
     "open_external_many": {
       "title": "要在外部应用中打开 {count} 个文件吗？",
@@ -1027,8 +1063,8 @@
       "title": "新建标签"
     },
     "delete_tag": {
-      "title": "删除“{tag}”？",
-      "ok": "删除"
+      "title": "移除“{tag}”？",
+      "ok": "移除"
     },
     "select_folder": {
       "error": "选择文件夹失败。"
@@ -1339,7 +1375,9 @@
       "unpin": "取消固定工具栏",
       "close": "关闭",
       "sync_viewport_on": "联动缩放与平移",
-      "sync_viewport_off": "取消联动缩放与平移"
+      "sync_viewport_off": "取消联动缩放与平移",
+      "show_histograms": "显示直方图",
+      "hide_histograms": "隐藏直方图"
     }
   },
   "video": {
@@ -1428,10 +1466,12 @@
         "sunset": "日落",
         "abyss": "深渊"
       },
-      "theme_builtin": "内置",
-      "theme_custom": "自定义",
-      "theme_new": "新建主题…",
-      "theme_edit": "编辑主题…"
+      "theme_edit": "编辑主题…",
+      "theme_colors": {
+        "primary": "强调色",
+        "background": "背景色",
+        "text": "文字颜色"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1451,6 +1491,23 @@
       "preview_mode": "RAW 预览方式"
     },
     "metadata": {
+      "section_defaults": "默认值",
+      "default_creator": "默认作者",
+      "default_copyright": "默认版权",
+      "defaults_hint": "编辑元数据时，自动填入空白的作者和版权字段。",
+      "tasks_title": "XMP 保存任务",
+      "saved": "所有修改已保存。",
+      "more_failures": "仅显示前 {count} 项，处理后会显示其余任务。",
+      "section_write": "保存元数据",
+      "auto_write": "自动保存到 XMP",
+      "auto_write_hint": "将后续修改保存到原文件旁的 XMP 文件。",
+      "write_status": "当前库：{pending} 项待保存，{failed} 项需处理",
+      "conflict_hint": "读取 XMP 会替换 Lap 中的元数据；覆盖 XMP 会保存 Lap 中的修改。",
+      "retry": "重试",
+      "read_external": "读取 XMP",
+      "overwrite": "覆盖 XMP",
+      "pending_short": "正在保存 XMP · {count} 项",
+      "failed_short": "XMP · {count} 项未保存",
       "title": "元数据",
       "section_import": "导入元数据",
       "import": "从 EXIF、IPTC 和 XMP 导入",
@@ -1749,6 +1806,7 @@
         },
         "rolling_back": "正在回滚…",
         "cancelled": "已取消，原缓存已保留。",
+        "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在迁移缩略图…",
         "migration_hint": "将迁移所有库的缩略图，全部成功后新位置才生效。取消将保留当前缓存位置。",
@@ -1776,10 +1834,13 @@
       }
     },
     "database": {
+      "current_location_label": "当前位置",
+      "new_location_label": "新位置",
+      "start_move": "开始",
       "section_storage": "资料库数据维护",
       "current_location": "更改数据位置",
       "system_default": "系统默认",
-      "change_location": "更改",
+      "change_location": "更改...",
       "change_location_confirm": "选择目录",
       "prechange_title": "更改数据位置",
       "prechange_message": "资料库数据包含元数据、收藏、评分、标签等整理信息。建议使用系统默认位置。如需更改，请使用本地文件夹以保证性能。",
@@ -1792,7 +1853,7 @@
       "cleanup_warning": "资料库数据已迁移，但部分旧文件未能删除：",
       "change_success": "资料库数据已成功迁移",
       "restore_default_success": "资料库数据已迁回默认位置",
-      "backup": "备份",
+      "backup": "备份...",
       "backup_title": "备份资料库",
       "backup_hint": "将选中的资料库数据库保存为ZIP备份文件",
       "backup_dialog_title": "备份资料库",
@@ -1801,7 +1862,7 @@
       "backup_select_all": "全选",
       "backup_creating": "正在创建备份...",
       "backup_success": "备份已保存到 {path}（{size}）",
-      "restore": "恢复",
+      "restore": "恢复...",
       "restore_title": "从备份恢复",
       "restore_hint": "从ZIP备份文件恢复资料库",
       "restore_dialog_title": "从备份恢复",
@@ -1837,8 +1898,10 @@
         "license": "许可证",
         "link": "链接",
         "website": "网站",
-        "github": "去 GitHub 点赞",
+        "github": "GitHub",
         "feedback": "问题反馈",
+        "sponsor": "赞助",
+        "sponsor_action": "帮助 Lap 持续改进",
         "privacy": "隐私"
       },
       "section_updates": "更新",

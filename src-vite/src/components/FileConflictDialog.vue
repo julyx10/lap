@@ -10,15 +10,15 @@
     </label>
 
     <div class="mt-5 flex justify-end gap-2">
-      <button class="px-3 py-1 rounded-box hover:bg-base-100 cursor-pointer" @click="resolve('skip')">
+      <button class="t-button-default" @click="resolve('skip')">
         {{ $t('msgbox.file_conflict.skip') }}
       </button>
-      <button class="px-3 py-1 rounded-box hover:bg-base-100 cursor-pointer" @click="resolve('keep_both')">
+      <button class="t-button-default" @click="resolve('keep_both')">
         {{ $t('msgbox.file_conflict.keep_both') }}
       </button>
       <button
         v-if="allowReplace"
-        class="px-3 py-1 rounded-box bg-error text-error-content hover:bg-error/90 cursor-pointer"
+        class="t-button-error"
         @click="resolve('replace')"
       >
         {{ $t('msgbox.file_conflict.replace') }}

@@ -36,7 +36,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 // Scoped refreshes and RAW thumbnail requests can open several connections.
 // Keep their library stable until all reads and writes have completed.
-static FILE_REFRESH_LIBRARY_LOCK: RwLock<()> = RwLock::new(());
+pub(crate) static FILE_REFRESH_LIBRARY_LOCK: RwLock<()> = RwLock::new(());
 
 // Linux serves clipboard data from its owner; keep it alive between commands.
 // Serialize writes from the main window and separate viewer windows.
@@ -541,10 +541,10 @@ pub fn get_all_albums(refresh_accessibility: bool) -> Result<Vec<Album>, String>
 #[tauri::command]
 pub fn get_all_album_folders(include_excluded: Option<bool>) -> Result<Vec<AFolder>, String> {
     if include_excluded == Some(true) {
-        return AFolder::get_all();
+        return AFolder::get_all_with_scan_state();
     }
     let albums = Album::get_all_albums()?;
-    Ok(AFolder::get_all()?.into_iter().filter(|folder| albums.iter()
+    Ok(AFolder::get_all_with_scan_state()?.into_iter().filter(|folder| albums.iter()
         .find(|album| album.id == Some(folder.album_id))
         .is_some_and(|album| !album.excludes_path(std::path::Path::new(&folder.path)))).collect())
 }
@@ -557,6 +557,41 @@ pub fn generate_directory_thumbnails(
     thumbnail_size: u32,
 ) -> Result<t_image::BatchThumbnailStats, String> {
     t_image::generate_directory_thumbnails(dir_path, output_dir, thumbnail_size)
+}
+
+/// Compare the catalog with a recursively enumerated target directory.
+#[tauri::command]
+pub async fn preview_album_relink(
+    library_id: String,
+    album_id: i64,
+    expected_path: String,
+    target: Option<String>,
+    request_id: String,
+    on_progress: tauri::ipc::Channel<crate::t_utils::RelinkProgress>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::preview_album_relink(&library_id, album_id, &expected_path, target.as_deref(), &request_id,
+            |progress| on_progress.send(progress).map_err(|_| "album.relink.errors.cancelled".into()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn cancel_album_relink(request_id: String) {
+    t_utils::cancel_album_relink(&request_id);
+}
+
+/// Relink an album to a new path.
+#[tauri::command]
+pub async fn relink_album(
+    app_handle: tauri::AppHandle,
+    library_id: String,
+    album_id: i64,
+    expected_path: String,
+    target: String,
+) -> Result<Album, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::relink_album(&app_handle, &library_id, album_id, &expected_path, &target)
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// get one album
@@ -594,15 +629,25 @@ pub fn recount_album(album_id: i64) -> Result<Album, String> {
 }
 
 #[tauri::command]
-pub fn get_album_visible_counts() -> Result<HashMap<i64, i64>, String> {
-    Album::get_visible_counts()
-        .map_err(|e| format!("Error while getting album visible counts: {}", e))
+pub async fn get_album_visible_counts(album_id: Option<i64>) -> Result<HashMap<i64, i64>, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || Album::get_visible_counts(album_id))
+    }).await.map_err(|e| format!("Album count task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_album_scan_counts(album_id: i64) -> Result<t_sqlite::FolderScanCounts, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || t_sqlite::FolderScanState::album_counts(album_id))
+    }).await.map_err(|e| format!("Album scan count task failed: {e}"))?
 }
 
 /// add an album
 #[tauri::command]
 pub fn add_album(app_handle: tauri::AppHandle, folder_path: &str, name: String, description: String,
-    file_types: i64, small_image_filter: i64, excluded_folders: Vec<String>) -> Result<Album, String> {
+    file_types: i64, small_image_filter: i64, excluded_folders: Vec<String>, scan_immediately: Option<bool>) -> Result<Album, String> {
     t_utils::authorize_directory_scope(&app_handle, folder_path).map_err(|e| {
         format!(
             "Error while authorizing album folder '{}': {}",
@@ -612,7 +657,14 @@ pub fn add_album(app_handle: tauri::AppHandle, folder_path: &str, name: String, 
 
     let album = Album::add_album_to_db(folder_path)?;
     let id = album.id.ok_or("New album has no id")?;
-    if let Err(error) = Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders) {
+    let save = Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders)
+        .and_then(|_| {
+            if !scan_immediately.unwrap_or(true) {
+                t_sqlite::FolderScanState::defer_album(id, folder_path)?;
+            }
+            Ok(())
+        });
+    if let Err(error) = save {
         let _ = Album::delete_from_db(id);
         return Err(error);
     }
@@ -863,19 +915,20 @@ pub fn create_folder(path: &str, folder_name: &str) -> Option<String> {
 
 /// rename a folder
 #[tauri::command]
-pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Option<String> {
+pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Result<Option<String>, String> {
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let new_folder_path = t_utils::rename_folder(folder_path, new_folder_name);
 
-    match new_folder_path {
+    Ok(match new_folder_path {
         Some(new_path) => {
             if let Err(e) = Album::rename_root_folder(folder_path, &new_path) {
                 eprintln!("Error while renaming root folder in DB: {}", e);
-                return None;
+                return Ok(None);
             }
             Some(new_path)
         }
         None => None,
-    }
+    })
 }
 
 /// move a folder
@@ -886,6 +939,7 @@ pub fn move_folder(
     new_folder_path: &str,
     conflict_policy: &str,
 ) -> Result<String, String> {
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let old_album_id = AFolder::fetch(folder_path)?.map(|folder| folder.album_id);
     let moved_thumb_keys = if old_album_id.is_some_and(|album_id| album_id != new_album_id) {
         AThumb::get_thumb_keys_in_subtree(folder_path)?
@@ -926,6 +980,8 @@ pub fn move_folder_outside_library(
     new_folder_path: &str,
     conflict_policy: &str,
 ) -> Result<String, String> {
+    crate::metadata::xmp::writeback::flush_path(Path::new(folder_path), false)?;
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let transfer = t_utils::move_folder_with_policy(
         folder_path,
         new_folder_path,
@@ -1175,6 +1231,7 @@ mod folder_trash_failure_tests {
 #[tauri::command]
 pub fn delete_folder(folder_path: &str, library_id: &str, expected_identity: &str) -> Result<FolderTrashResult, String> {
     with_current_library(library_id, || {
+        let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
         validate_folder_delete(folder_path, library_id)?;
         verify_folder_delete_identity(folder_path, expected_identity)?;
         #[cfg(windows)]
@@ -1213,6 +1270,7 @@ pub fn delete_folder(folder_path: &str, library_id: &str, expected_identity: &st
 #[tauri::command]
 pub fn delete_folder_permanently(folder_path: &str, library_id: &str, expected_identity: &str) -> Result<usize, String> {
     with_current_library(library_id, || {
+        let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
         validate_folder_delete(folder_path, library_id)?;
         verify_folder_delete_identity(folder_path, expected_identity)?;
         t_utils::delete_folder_permanently(folder_path)?;
@@ -1224,8 +1282,10 @@ pub fn delete_folder_permanently(folder_path: &str, library_id: &str, expected_i
 
 /// reveal a file or folder in the file explorer (or finder)
 #[tauri::command]
-pub fn reveal_path(path: &str) -> Result<(), String> {
-    t_utils::reveal_path(path)
+pub async fn reveal_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || t_utils::reveal_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// open an external URL or app-specific deep link
@@ -1847,19 +1907,27 @@ pub fn get_folder_files(
 #[tauri::command]
 pub async fn sync_album_folder_mtimes(
     app_handle: tauri::AppHandle,
+    library_id: String,
     album_id: i64,
     folder_id: i64,
     folder_path: String,
     group_raw_jpeg_pairs: bool,
+    first_batch_size: Option<u32>,
+    on_first_batch: tauri::ipc::Channel<()>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let notify = || {
+            let _ = on_first_batch.send(());
+        };
         crate::t_utils::sync_single_folder(
             &sync_app_handle,
+            &library_id,
             album_id,
             Some(folder_id),
             &folder_path,
             group_raw_jpeg_pairs,
+            Some((first_batch_size.unwrap_or(32).clamp(1, 256), &notify)),
         )
     })
     .await
@@ -1894,11 +1962,9 @@ pub async fn refresh_album_folders(
 ) -> Result<t_utils::FolderMtimeSyncResult, String> {
     let sync_app_handle = app_handle.clone();
     let sync = tauri::async_runtime::spawn_blocking(move || {
-        with_current_library(&library_id, || {
-            t_utils::sync_single_folder(
-                &sync_app_handle, album_id, None, &folder_path, group_raw_jpeg_pairs,
-            )
-        })
+        t_utils::sync_single_folder(
+            &sync_app_handle, &library_id, album_id, None, &folder_path, group_raw_jpeg_pairs, None,
+        )
     })
     .await
     .map_err(|error| format!("Folder refresh task failed: {error}"))??;
@@ -2220,6 +2286,7 @@ pub fn move_file_outside_library(
     batch_id: Option<u64>,
     group_raw_pairs: bool,
 ) -> Result<String, String> {
+    crate::metadata::xmp::writeback::flush_path(Path::new(file_path), group_raw_pairs)?;
     crate::metadata::files::with_transfer_cache(batch_id, |xmp_cache| {
         move_file_outside_library_with_cache(file_id, file_path, new_folder_path, conflict_policy, group_raw_pairs, xmp_cache)
     })
@@ -2279,6 +2346,7 @@ pub fn copy_file(
     batch_id: Option<u64>,
     group_raw_pairs: bool,
 ) -> Result<String, String> {
+    crate::metadata::xmp::writeback::flush_path(Path::new(file_path), group_raw_pairs)?;
     crate::metadata::files::with_transfer_cache(batch_id, |xmp_cache| {
         copy_file_with_cache(file_path, new_folder_path, conflict_policy, group_raw_pairs, xmp_cache)
     })
@@ -3403,6 +3471,7 @@ pub(crate) fn delete_file_group_with(
     group_raw_pairs: bool,
     delete: impl Fn(&str) -> Result<(), String>,
 ) -> Result<BatchDeleteResult, String> {
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let component_files = AFile::grouped_component_files(file_id, group_raw_pairs)?;
     for component in &component_files {
         if let Some(path) = component.file_path.as_deref()
@@ -3604,6 +3673,7 @@ fn delete_selected_file_targets(
     catalog: &HashMap<i64, AFile>,
     group_raw_pairs: bool,
 ) -> Result<BatchDeleteResult, String> {
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let mut targets = Vec::new();
     let mut owners = Vec::new();
     let mut raw_pairs = Vec::new();
@@ -3859,6 +3929,7 @@ fn delete_resolved_files(
     mut resolved_components: Option<HashMap<i64, Vec<(i64, String)>>>,
     cleanup_sidecars: bool,
 ) -> Result<BatchDeleteResult, String> {
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     struct DeleteGroup {
         primary_id: i64,
         primary_path: String,
@@ -4641,6 +4712,34 @@ pub fn get_xmp_import_settings() -> XmpImportSettings {
 #[tauri::command]
 pub fn set_xmp_import_settings(import_xmp_sidecars: bool) {
     crate::metadata::xmp::set_xmp_import_enabled(import_xmp_sidecars);
+}
+
+#[tauri::command]
+pub async fn get_xmp_writeback_status() -> Result<crate::metadata::xmp::writeback::Status, String> {
+    tauri::async_runtime::spawn_blocking(crate::metadata::xmp::writeback::status)
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_xmp_auto_write(enabled: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::metadata::xmp::writeback::set_enabled(enabled))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn resolve_xmp_writeback(library_id: String, file_id: i64, action: String) -> Result<Option<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::metadata::xmp::writeback::resolve(&library_id, file_id, &action)?;
+        if action == "read" {
+            with_current_library(&library_id, || {
+                let Some(file) = AFile::get_file_info(file_id)? else { return Ok(None) };
+                let mut file = serde_json::to_value(file).map_err(|e| e.to_string())?;
+                file["tags"] = serde_json::to_value(ATag::get_tags_for_file(file_id)?).map_err(|e| e.to_string())?;
+                Ok(Some(file))
+            })
+        } else { Ok(None) }
+    })
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

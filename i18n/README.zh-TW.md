@@ -12,7 +12,7 @@
   </p>
 </div>
 
-[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | 中文繁體 | [日本語](README.ja.md) | [한국어](README.ko.md)
+[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Türkçe](README.tr.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | 中文繁體 | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 Lap 是一款免費、開源、本機優先的相片管理工具，支援 macOS、Windows 和 Linux。直接瀏覽和整理現有相片資料夾，使用本機 AI 搜尋，無需雲端帳號或訂閱即可管理大型媒體庫。
 
@@ -48,7 +48,7 @@ brew install --cask lap
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap 本機相片資料庫管理器" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap 地圖檢視" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Lap 相片預覽" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Lap 含直方圖的相片比較" width="900">
 </p>
 
 ## 為什麼選擇 Lap

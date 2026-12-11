@@ -21,10 +21,10 @@
     "default_name": "收藏 {index}",
     "rename": "重新命名",
     "reorder": "重新排序",
-    "delete": "刪除",
-    "delete_confirm_title": "刪除收藏",
-    "delete_confirm_message": "刪除「{name}」？收藏內的檔案不會被刪除。",
-    "delete_confirm_ok": "刪除",
+    "delete": "移除",
+    "delete_confirm_title": "移除集合",
+    "delete_confirm_message": "移除「{name}」？集合中的檔案不會被刪除。",
+    "delete_confirm_ok": "移除",
     "empty_content": "收藏是空的",
     "drop_here": "將檔案拖到此處",
     "drop_action": "新增",
@@ -46,6 +46,33 @@
     "database_corrupted_hint": "請嘗試切換到其他媒體庫。"
   },
   "album": {
+    "folder_unscanned": "尚未掃描，開啟資料夾後掃描。",
+    "relink": {
+      "title": "重新關聯相簿",
+      "action": "重新關聯",
+      "unavailable_hint": "目前位置無法存取。如果資料夾已移動，請使用「重新關聯」更新位置。",
+      "current": "目前位置",
+      "summary": "{files} 個檔案 · {folders} 個資料夾 · {size}（資料庫記錄）",
+      "new_location": "新位置",
+      "change": "變更…",
+      "choose": "選擇資料夾…",
+      "errors": {
+        "changed": "相簿位置已變更，請重新開啟關聯對話框。",
+        "catalog": "無法讀取相簿記錄，請重試。",
+        "unavailable": "無法讀取所選資料夾或其中的檔案，請檢查存取權限後重試。",
+        "same": "請選擇其他資料夾。",
+        "overlap": "此位置與其他相簿重疊，請選擇其他資料夾。",
+        "scan": "請先完成或取消相簿掃描。",
+        "cancelled": "檢查已取消。",
+        "failed": "無法完成操作，請重試。"
+      },
+      "comparison": "{matched} 個相符，{changed} 個大小不同，{missing} 個遺失，{added} 個新增。",
+      "checking": "已檢查 {checked} 個檔案…",
+      "zero": "沒有相符的檔案。我已瞭解，仍要關聯到此位置。",
+      "hint": "將相簿重新關聯至新資料夾，並保留現有整理資訊和中繼資料。",
+      "saving": "正在關聯…",
+      "success": "相簿位置已更新"
+    },
     "drop": {
       "add": "拖入資料夾以新增",
       "separate": "請分別拖入檔案與資料夾。",
@@ -65,6 +92,8 @@
       "description": "請重新連接儲存裝置或檢查資料夾位置。"
     },
     "edit": {
+      "scan_immediately": "新增後立即掃描",
+      "scan_immediately_hint": "勾選後，新增相簿時立即掃描所有檔案；取消勾選後，開啟資料夾時掃描目前目錄，也可稍後掃描整個相簿。",
       "title_add": "新增相簿",
       "title": "編輯相簿",
       "folder": "資料夾",
@@ -75,16 +104,20 @@
       "images": "圖片",
       "videos": "影片",
       "section_general": "一般",
+      "last_full_scan": "上次完整掃描",
+      "not_fully_scanned": "尚未完整掃描",
+      "stats_unavailable": "無法取得統計",
       "section_scan": "掃描狀態",
-      "scanned_files": "已掃描",
       "indexed_files": "已索引",
       "skipped_files": "已跳過",
-      "merged_files": "配對檔案",
-      "merged_files_hint": "RAW 配對與 Live Photo 的伴隨檔案，與主照片合併顯示。",
+      "skipped_files_hint": "不支援的檔案，例如文字檔、PDF 文件和壓縮檔等。",
       "failed_files": "失敗",
+      "pending_files": "待處理",
       "files_to_scan": "待掃描",
       "scanning": "掃描中",
-      "scanning_files": "{current}/{total} 個檔案（{size}）",
+      "items_count": "{count} 項（{size}）",
+      "items_count_without_size": "{count} 項",
+      "items_counting": "正在統計項目...",
       "files_count": "{count} 個檔案（{size}）",
       "files_count_without_size": "{count} 個檔案",
       "section_scan_preview": "掃描預覽",
@@ -137,8 +170,9 @@
       "group": "群組",
       "sort": "排序",
       "order": "順序",
-      "delete": "刪除",
-      "delete_message": "智慧相簿「{name}」將被刪除。",
+      "delete": "移除",
+      "remove_title": "移除智慧相簿",
+      "delete_message": "智慧相簿「{name}」將被移除。",
       "validation_name": "請輸入智慧相簿名稱。",
       "validation_rule": "請至少新增一條完整規則。",
       "fields": {
@@ -226,6 +260,11 @@
     "cloud_only_pending": "僅線上可用 — 檔案資訊待補齊",
     "original_unavailable": "原始檔案暫時無法存取",
     "requires_original": "需要原始檔案，請連接儲存裝置後使用此操作。"
+  },
+  "file_transfer": {
+    "moving": "正在移動項目",
+    "copying": "正在複製項目",
+    "progress": "{processed} / {total} 個項目"
   },
   "import_files": {
     "title": "匯入檔案",
@@ -348,19 +387,19 @@
     "no_selected_tags": "沒有已選標籤",
     "show_selected_only": "僅顯示已選標籤",
     "title": "標籤",
-    "delete_tag": "刪除標籤",
+    "delete_tag": "移除標籤",
     "edit_tag": "編輯標籤",
     "not_found": "找不到標籤",
     "name_exists": "已存在同名標籤",
     "name_save_failed": "無法儲存標籤名稱",
     "move_failed": "無法移動標籤",
-    "delete_failed": "無法刪除標籤",
+    "delete_failed": "無法移除標籤",
     "load_failed": "無法載入標籤狀態，請重試。",
     "root": "根層級標籤",
     "add_child": "新增子標籤",
     "invalid_name": "標籤名稱不能包含 , ; {'|'}。",
     "invalid_move": "無法將標籤移至自身或其子標籤下。",
-    "delete_tree": "將刪除此標籤及其子標籤，圖片不受影響。"
+    "delete_tree": "將移除此標籤及其子標籤，保留照片。"
   },
   "subject": {
     "title": "主題",
@@ -612,8 +651,8 @@
       "folders": "找不到資料夾",
       "favorite_folders": "找不到我的最愛資料夾",
       "favorite_folders_hint": "在相簿中將資料夾加入我的最愛，即可查看其檔案（含子資料夾）",
-      "folder_excluded": "此資料夾已從搜尋排除",
-      "folder_excluded_hint": "透過右鍵選單納入此資料夾，即可在此查看其檔案。",
+      "folder_hidden": "此資料夾已隱藏",
+      "folder_hidden_hint": "透過右鍵選單取消隱藏此資料夾，即可在此查看其檔案。",
       "tag": "找不到標籤",
       "tag_hint": "為檔案新增標籤即可在此查看",
       "calendar": "找不到行事曆項目",
@@ -688,7 +727,7 @@
       "invert": "反向選取"
     },
     "home": {
-      "delete": "刪除"
+      "delete": "移除"
     },
     "library": {
       "manage": "管理媒體庫..."
@@ -700,8 +739,8 @@
       "scan": "掃描相簿",
       "reorder": "重新排序",
       "pause_scan": "暫停掃描",
-      "include_in_search": "納入搜尋",
-      "exclude_from_search": "從搜尋排除",
+      "unhide_folder": "取消隱藏資料夾",
+      "hide_folder": "隱藏資料夾",
       "remove": "移除",
       "delete_folder": "刪除資料夾",
       "refresh_folders": "重新整理資料夾"
@@ -777,7 +816,7 @@
     },
     "tag": {
       "rename": "重新命名",
-      "delete": "刪除",
+      "delete": "移除",
       "search": "搜尋標籤",
       "clear_search": "清除搜尋"
     },
@@ -863,9 +902,9 @@
       "ok": "清除"
     },
     "delete_person": {
-      "title": "刪除人物",
-      "content": "確定要刪除「{person}」嗎？",
-      "ok": "刪除"
+      "title": "移除人物",
+      "content": "確定要移除「{person}」嗎？",
+      "ok": "移除"
     },
     "drop_import": {
       "title": "無法匯入檔案",
@@ -976,8 +1015,7 @@
       "title": "永久刪除 {count} 個檔案？",
       "confirm": "刪除 {count} 個檔案",
       "irreversible": "此操作無法復原。",
-      "mixed_hint": "僅適用於 RAW 配對，其他選取項目一律會完整刪除。",
-      "trash_unavailable": "這些檔案無法移到垃圾桶。此磁碟可能沒有可用的垃圾桶。"
+      "mixed_hint": "僅適用於 RAW 配對，其他選取項目一律會完整刪除。"
     },
     "raw_pair_delete": {
       "scope": "要刪除的 RAW 配對檔案",
@@ -995,7 +1033,7 @@
       "folder_content": "資料夾「{folder}」將被移到垃圾桶。",
       "ok": "移到垃圾桶",
       "file_success": "已將檔案「{file}」移到垃圾桶。",
-      "files_success": "已將已選的 {count} 個項目移到垃圾桶。",
+      "files_success": "已將 {count} 個檔案移到垃圾桶。",
       "folder_success": "已將資料夾「{folder}」移到垃圾桶。",
       "files_error": "無法將已選項目移到垃圾桶。",
       "folder_error": "無法將資料夾移到垃圾桶。"
@@ -1006,17 +1044,15 @@
       "removable_files_content": "全部 {count} 個可移除項目將被永久刪除。",
       "folder_content": "資料夾「{folder}」將被永久刪除。",
       "file_success": "已永久刪除檔案「{file}」。",
-      "files_success": "已永久刪除已選的 {count} 個項目。",
+      "files_success": "已永久刪除 {count} 個檔案。",
       "folder_success": "已永久刪除資料夾「{folder}」。",
       "files_error": "無法永久刪除已選項目。",
       "folder_error": "無法永久刪除資料夾。"
     },
     "trash_failed": {
+      "hint": "如需永久刪除，請另行使用 {shortcut}。",
       "title": "移到垃圾桶失敗",
-      "file_content": "無法將檔案「{file}」移到垃圾桶。\n\n要改為永久刪除嗎？",
-      "files_content": "無法將已選的 {count} 個項目移到垃圾桶。\n\n要改為永久刪除嗎？",
-      "folder_partial_warning": "上一次操作可能已將部分內容移至垃圾桶。",
-      "ok": "永久刪除"
+      "folder_partial_warning": "上一次操作可能已將部分內容移至垃圾桶。"
     },
     "open_external_many": {
       "title": "用外部應用程式開啟 {count} 個檔案？",
@@ -1027,8 +1063,8 @@
       "title": "新增標籤"
     },
     "delete_tag": {
-      "title": "刪除「{tag}」？",
-      "ok": "刪除"
+      "title": "移除「{tag}」？",
+      "ok": "移除"
     },
     "select_folder": {
       "error": "無法選擇資料夾。"
@@ -1339,7 +1375,9 @@
       "unpin": "取消釘選工具列",
       "close": "關閉",
       "sync_viewport_on": "同步縮放與平移",
-      "sync_viewport_off": "取消同步縮放與平移"
+      "sync_viewport_off": "取消同步縮放與平移",
+      "show_histograms": "顯示直方圖",
+      "hide_histograms": "隱藏直方圖"
     }
   },
   "video": {
@@ -1428,10 +1466,12 @@
         "sunset": "日落",
         "abyss": "深淵"
       },
-      "theme_builtin": "內建",
-      "theme_custom": "自訂",
-      "theme_new": "新增主題…",
-      "theme_edit": "編輯主題…"
+      "theme_edit": "編輯主題…",
+      "theme_colors": {
+        "primary": "強調色",
+        "background": "背景色",
+        "text": "文字顏色"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1451,6 +1491,23 @@
       "preview_mode": "RAW 預覽模式"
     },
     "metadata": {
+      "section_defaults": "預設值",
+      "default_creator": "預設作者",
+      "default_copyright": "預設版權",
+      "defaults_hint": "編輯中繼資料時，自動填入空白的作者與版權欄位。",
+      "tasks_title": "XMP 儲存任務",
+      "saved": "所有修改已儲存。",
+      "more_failures": "僅顯示前 {count} 項，處理後會顯示其餘任務。",
+      "section_write": "儲存中繼資料",
+      "auto_write": "自動儲存到 XMP",
+      "auto_write_hint": "將後續修改儲存到原始檔案旁的 XMP 檔案。",
+      "write_status": "目前資料庫：{pending} 項待儲存，{failed} 項需處理",
+      "conflict_hint": "讀取 XMP 會取代 Lap 中的中繼資料；覆寫 XMP 會儲存 Lap 中的修改。",
+      "retry": "重試",
+      "read_external": "讀取 XMP",
+      "overwrite": "覆寫 XMP",
+      "pending_short": "正在儲存 XMP · {count} 項",
+      "failed_short": "XMP · {count} 項未儲存",
       "title": "中繼資料",
       "section_import": "匯入中繼資料",
       "import": "從 EXIF、IPTC 和 XMP 匯入",
@@ -1749,6 +1806,7 @@
         },
         "rolling_back": "正在復原…",
         "cancelled": "已取消，原快取已保留。",
+        "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在遷移縮圖…",
         "migration_hint": "將遷移所有圖庫的縮圖，全部成功後新位置才會生效。取消將保留目前的快取位置。",
@@ -1776,10 +1834,13 @@
       }
     },
     "database": {
+      "current_location_label": "目前位置",
+      "new_location_label": "新位置",
+      "start_move": "開始",
       "section_storage": "媒體庫資料維護",
       "current_location": "變更資料位置",
       "system_default": "系統預設",
-      "change_location": "變更",
+      "change_location": "變更...",
       "change_location_confirm": "選擇資料夾",
       "prechange_title": "變更資料位置",
       "prechange_message": "媒體庫資料儲存中繼資料、我的最愛、評分、標籤及其他整理資料。建議使用系統預設位置。若要移動，請使用本機資料夾以獲得較佳效能。",
@@ -1792,7 +1853,7 @@
       "cleanup_warning": "媒體庫資料已移動，但部分舊檔案無法移除：",
       "change_success": "媒體庫資料已成功移動",
       "restore_default_success": "媒體庫資料已移回預設位置",
-      "backup": "備份",
+      "backup": "備份...",
       "backup_title": "備份媒體庫",
       "backup_hint": "將所選媒體庫資料庫儲存為 ZIP 備份檔",
       "backup_dialog_title": "備份媒體庫",
@@ -1801,7 +1862,7 @@
       "backup_select_all": "全選",
       "backup_creating": "正在建立備份...",
       "backup_success": "備份已儲存到 {path}（{size}）",
-      "restore": "還原",
+      "restore": "還原...",
       "restore_title": "從備份還原",
       "restore_hint": "從 ZIP 備份檔還原媒體庫",
       "restore_dialog_title": "從備份還原",
@@ -1837,8 +1898,10 @@
         "license": "授權",
         "link": "連結",
         "website": "網站",
-        "github": "在 GitHub 上給星",
+        "github": "GitHub",
         "feedback": "意見回饋",
+        "sponsor": "贊助",
+        "sponsor_action": "幫助 Lap 持續改進",
         "privacy": "隱私"
       },
       "section_updates": "更新",

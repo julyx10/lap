@@ -144,6 +144,8 @@ async fn main() {
                 }
             }
 
+            metadata::xmp::writeback::start(_app.handle().clone());
+
             // Cleanup video cache
             t_video::init_video_cache(&_app.handle());
 
@@ -244,9 +246,13 @@ async fn main() {
             t_cmds::get_all_album_folders,
             t_cmds::generate_directory_thumbnails,
             t_cmds::get_album,
+            t_cmds::preview_album_relink,
+            t_cmds::cancel_album_relink,
+            t_cmds::relink_album,
             t_cmds::check_album_accessibility,
             t_cmds::recount_album,
             t_cmds::get_album_visible_counts,
+            t_cmds::get_album_scan_counts,
             t_cmds::add_album,
             t_cmds::edit_album,
             t_cmds::remove_album,
@@ -381,6 +387,9 @@ async fn main() {
             t_cmds::get_xmp_import_settings,
             t_cmds::set_xmp_import_settings,
             t_cmds::save_xmp_metadata,
+            t_cmds::get_xmp_writeback_status,
+            t_cmds::set_xmp_auto_write,
+            t_cmds::resolve_xmp_writeback,
             // tag
             t_cmds::get_all_tags,
             t_cmds::get_tag_counts,
@@ -479,6 +488,7 @@ async fn main() {
                     }
                 }
                 tauri::RunEvent::Exit { .. } => {
+                    metadata::xmp::writeback::shutdown();
                     t_utils::clear_active_index_markers_on_exit();
                     if aptabase_enabled {
                         let _ = app_handle.track_event("app_exited", None);

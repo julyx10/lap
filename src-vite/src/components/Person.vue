@@ -4,7 +4,7 @@
     <div v-if="isIndexing" 
       class="absolute inset-0 z-50 bg-base-200/80 backdrop-blur-md"
     >
-      <div class="mt-8 px-2 flex flex-col items-center text-base-content/30">
+      <div class="mt-8 px-2 flex flex-col items-center text-base-content/50">
         <IconUpdate class="w-8 h-8 mb-2 animate-spin" />
         <span class="text-sm text-center">
           {{ indexProgress.phase === 'clustering' 
@@ -42,7 +42,7 @@
       <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
         {{ titlebar }}<template v-if="allPersonCount > 0"> ({{ allPersonCount.toLocaleString() }})</template>
       </span>
-      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
         BETA
       </span>
 
@@ -51,33 +51,7 @@
     </div>
 
     <div class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isPersonSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-          personSearchDisabled ? 'opacity-50' : '',
-        ]"
-      >
-        <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isPersonSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-        <input
-          v-model="personSearch"
-          type="text"
-          :disabled="personSearchDisabled"
-          :placeholder="$t('menu.person.search')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-          @focus="isPersonSearchFocused = true"
-          @blur="isPersonSearchFocused = false"
-        />
-        <button
-          v-if="personSearch"
-          type="button"
-          :disabled="personSearchDisabled"
-          class="cursor-pointer disabled:cursor-default mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-          @click="personSearch = ''"
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
     </div>
 
     <!-- Gender filter: 全部 / 女生 / 男生 / 其他 -->
@@ -174,8 +148,8 @@
       </ul>
     </div>
 
-    <div v-else-if="isLoadingPersons" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
-      <span class="text-sm text-center">{{ $t('tooltip.loading') }}</span>
+    <div v-else-if="isLoadingPersons" class="sidebar-empty text-sm">
+      <span class="text-center">{{ $t('tooltip.loading') }}</span>
     </div>
 
     <div v-else-if="personSearch" class="sidebar-empty text-sm">
@@ -183,7 +157,7 @@
     </div>
 
     <!-- No Persons Found Message -->
-    <div v-else-if="!isIndexing && incompleteCount > 0" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isIndexing && incompleteCount > 0" class="sidebar-empty">
       <span class="text-sm text-center">{{ $t('face_index.incomplete', { count: incompleteCount.toLocaleString() }) }}</span>
       <button class="btn btn-primary btn-sm mt-4 rounded-box" @click="clickIndexFaces">
         <IconUpdate class="w-4 h-4" />
@@ -191,8 +165,8 @@
       </button>
     </div>
 
-    <div v-else-if="!isIndexing" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
-      <span class="text-sm text-center">{{ $t('tooltip.not_found.person') }}</span>
+    <div v-else-if="!isIndexing" class="sidebar-empty text-sm">
+      <span class="text-center">{{ $t('tooltip.not_found.person') }}</span>
     </div>
 
   </div>
@@ -255,6 +229,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
@@ -265,7 +240,8 @@ import {
   IconPerson, 
   IconMore, 
   IconRename, 
-  IconTrash,
+  IconRemove,
+  IconRestore,
   IconUpdate,
   IconClose,
   IconSearch,
@@ -354,10 +330,6 @@ function handlePersonContextMenu(person: any, event: MouseEvent) {
   selectPerson(person);
   personContextMenus.value[person.id]?.open?.(event.clientX, event.clientY);
 }
-const betaBadgeRef = ref<HTMLElement | null>(null);
-const betaTooltipRef = ref<HTMLElement | null>(null);
-const isBetaTooltipVisible = ref(false);
-const betaTooltipStyle = ref<Record<string, string>>({});
 
 // Event listener unsubscribe functions
 let unlistenProgress: (() => void) | null = null;
@@ -411,7 +383,7 @@ const personPanelMenuItems = computed(() => [
   { label: "-", action: null },
   {
     label: localeMsg.value.menu.person.reset_index,
-    icon: IconTrash,
+    icon: IconRestore,
     action: () => clickResetFaces(),
     disabled: isIndexing.value,
   },
@@ -898,41 +870,6 @@ watch(() => [config.main.sidebarIndex, libConfig.activePane], () => {
     void checkFaceStats();
   }
 });
-
-async function showBetaTooltip() {
-  if (!config.settings.showToolTip || !betaBadgeRef.value) return;
-
-  isBetaTooltipVisible.value = true;
-  await nextTick();
-
-  if (!betaBadgeRef.value || !betaTooltipRef.value) return;
-
-  const rect = betaBadgeRef.value.getBoundingClientRect();
-  const tooltipRect = betaTooltipRef.value.getBoundingClientRect();
-  const padding = 4;
-
-  let top = rect.bottom + padding;
-  let left = rect.left + (rect.width - tooltipRect.width) / 2;
-
-  if (left + tooltipRect.width > window.innerWidth - padding) {
-    left = window.innerWidth - tooltipRect.width - padding;
-  }
-  if (left < padding) {
-    left = padding;
-  }
-  if (top + tooltipRect.height > window.innerHeight - padding) {
-    top = rect.top - tooltipRect.height - padding;
-  }
-
-  betaTooltipStyle.value = {
-    top: `${top}px`,
-    left: `${left}px`,
-  };
-}
-
-function hideBetaTooltip() {
-  isBetaTooltipVisible.value = false;
-}
 
 defineExpose({
   clickIndexFaces,

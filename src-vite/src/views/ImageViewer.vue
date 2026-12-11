@@ -91,6 +91,7 @@
             :isZoomFit="getZoomFitByPane(activePane)"
             :isSyncViewport="isSyncViewport"
             :showSyncViewportControl="isCompareModeSession"
+            :showHistograms="showCompareHistograms"
             :forceToolbarVisible="isFullScreen && splitToolbarVisible"
             :showViewerMenu="true"
             @toggle-af-areas="getViewerRef(activePane)?.toggleAfAreas?.()"
@@ -101,7 +102,7 @@
             @scale="clickScale($event, activePane)"
             @update:isZoomFit="(val) => handleZoomFitUpdate(val, activePane)"
             @zoom-percent="getViewerRef(activePane)?.zoomToPercent?.($event)"
-            @zoom-fit="getViewerRef(activePane)?.zoomToFit?.()"
+            @zoom-fit="zoomToFitCommand"
             @toggle-full-screen="toggleNativeFullScreen"
             @close="closeWindow"
             @slideshow-next="handleSlideshowNext"
@@ -155,7 +156,19 @@
                 @close="closeWindow"
                 @slideshow-next="handleSlideshowNext"
                 @context-menu="openPaneContextMenu(pane, $event)"
-              />
+              >
+                <template #bottom-left="{ hasBottomBadge }">
+                  <ImageHistogram
+                    v-if="compareHistogramSources[pane]"
+                    :source="compareHistogramSources[pane]"
+                    :show-hover="false"
+                    class="absolute left-4 z-30 w-48 max-w-[calc(100%_-_2rem)] rounded-box bg-base-200/80 p-2 shadow-sm"
+                    :class="hasBottomBadge ? 'bottom-17' : 'bottom-4'"
+                    @dblclick.stop
+                    @contextmenu.stop.prevent
+                  />
+                </template>
+              </MediaViewer>
               <div
                 v-if="isPaneAvailable(pane) && activePane === pane"
                 class="absolute inset-0 z-90 border border-primary/70 pointer-events-none"
@@ -181,7 +194,7 @@
           @toggle-full-screen="toggleNativeFullScreen"
           @close="closeWindow"
         />
-        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 text-base-content/30">
+        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 pt-10 text-base-content/50">
           <IconSearch class="w-8 h-8" />
           <span>{{ $t('tooltip.not_found.files') }}</span>
         </div>
@@ -237,6 +250,7 @@
       v-if="showAddToCollectionDialog"
       position-key="edit-collection"
       :fileIds="collectionFileIds"
+      :file-name="activeFileInfo?.name || ''"
       @applied="handleCollectionsAdded"
       @deleted="handleCollectionDeleted"
       @cancel="showAddToCollectionDialog = false"
@@ -292,6 +306,7 @@
 <script setup lang="ts">
 
 import { getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
+import ImageHistogram from '@/components/ImageHistogram.vue';
 import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
 import { isOriginalStorageUnavailable, isOriginalUnavailable, setAlbumAccessibility, resetFileAccessibility } from '@/common/availability';
 import { ref, shallowRef, watch, computed, nextTick, onMounted, onUnmounted, reactive } from 'vue';
@@ -335,7 +350,7 @@ import {
 } from '@/common/api';
 
 import {
-  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilePathsForFiles, copyFilesToClipboard,
+  getDeleteFailureMessage, buildFileDeleteTargets, copyFilePathsForFiles, copyFilesToClipboard,
   countDeleteTargets, countRawPairTargets, countSingleTargets, isOriginalUnavailableActionError,
   rawPairCompanionFormat, renameSingleFile, resolveExternalAppTarget, revealFile, shouldConfirmDelete,
   type FileDeletePlan,
@@ -417,9 +432,17 @@ const splitCount = ref<1 | 2 | 4>(1);
 const activePane = ref<Pane>('left');
 const isSyncViewport = ref(false);
 const isCompareModeSession = ref(false);
+const showCompareHistograms = computed({
+  get: () => !!config.imageViewer?.showHistograms,
+  set: (value: boolean) => {
+    if (!config.imageViewer) {
+      (config as any).imageViewer = { isSyncViewport: false, isFullScreen: false };
+    }
+    config.imageViewer.showHistograms = value;
+  },
+});
 const compareFileCount = ref(0);
 const syncingPane = ref<Pane | ''>('');
-const animateSyncOnce = ref(false);
 const splitToolbarVisible = ref(false);
 
 const isSlideShow = ref(false);     // Slide show state
@@ -459,6 +482,14 @@ const extraPaneState = reactive<Record<'bottomLeft' | 'bottomRight', {
 const visiblePanes = computed<Pane[]>(() =>
   splitCount.value === 4 ? allPanes : ['left', 'right']
 );
+const compareHistogramSources = computed<Partial<Record<Pane, string>>>(() => {
+  if (!showCompareHistograms.value || !isCompareModeSession.value || splitCount.value === 1) return {};
+  return Object.fromEntries(visiblePanes.value.flatMap(pane => {
+    const file = getFileInfoByPane(pane);
+    if (!file || file.id !== getFileIdByPane(pane) || ![1, 3].includes(Number(file.file_type))) return [];
+    return [[pane, getThumbUrl(file.id, false, config.settings.thumbnailSize)]];
+  }));
+});
 const showTaggingDialog = ref(false);
 const showAddToCollectionDialog = ref(false);
 const showCommentMsgbox = ref(false);
@@ -593,6 +624,9 @@ onMounted(async() => {
       if (splitCount.value === 1) {
         clearSecondaryPanes();
       }
+      if (isCompareModeSession.value && splitCount.value > 1) {
+        fitAllVisiblePanes();
+      }
     }
 
     fileCount.value = Number(event.payload.fileCount);
@@ -616,6 +650,7 @@ onMounted(async() => {
 
 
   unlistenGridView = await listen('message-from-content', (event) => {
+    if ((event.payload as any)?.libraryId && (event.payload as any).libraryId !== libConfig._libraryId) return;
     const { message, fileId: targetFileId, changes, rotateDelta = 90 } = event.payload as any;
     console.log('message-from-content:', message, targetFileId);
     switch (message) {
@@ -630,6 +665,25 @@ onMounted(async() => {
           iconRotate.value += rotateDelta;
         }
         break;
+      case 'album-relinked': {
+        const { albumId, oldPath, newPath } = event.payload as any;
+        if (!oldPath || !newPath) break;
+        setAlbumAccessibility(Number(albumId), true);
+        resetFileAccessibility(newPath);
+        for (const file of new Set(allPanes.map(getFileInfoByPane))) {
+          if (Number(file?.album_id) !== albumId || !file?.file_path) continue;
+          const relative = file.file_path.slice(oldPath.length);
+          if (file.file_path === oldPath || (file.file_path.startsWith(oldPath) && (/[\\/]$/.test(oldPath) || /^[\\/]/.test(relative)))) {
+            file.file_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + relative;
+            const companionPath = file.live_photo_video_path;
+            if (companionPath && isWithinRootPath(companionPath, oldPath)) {
+              file.live_photo_video_path = newPath + (/[\\/]$/.test(newPath) ? '' : oldPath.match(/[\\/]$/)?.[0] || '') + companionPath.slice(oldPath.length);
+            }
+            file.album_accessible = true;
+          }
+        }
+        break;
+      }
       case 'file-saved': {
         const savedFile = (event.payload as any).file;
         const savedId = Number((event.payload as any).fileId || savedFile?.id || 0);
@@ -929,7 +983,8 @@ async function confirmDelete() {
       },
     );
     if (!result) {
-      toast.error(t('msgbox.trash_failed.title'));
+      toast.error(getDeleteFailureMessage(t, 0, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform)));
       return;
     }
     const deletedIds = Array.isArray(result?.deletedFileIds)
@@ -948,28 +1003,20 @@ async function confirmDelete() {
       });
     }
     const failedCount = Math.max(0, Number(result.failedCount || 0));
-    const retryFailures = failedIds.length;
-    if (failedIds.length) {
-      const retryFiles = buildDeleteRetryTargets(plan.files, failedIds);
-      if (retryFiles.length) {
-        deletePlan.value = { ...plan, files: retryFiles };
-        loadDeleteThumbnails(deletePlan.value);
-        deletePermanently.value = true;
-        rawPairScope.value = 'both';
-        showDeleteDialog.value = true;
-        toast.error(t('msgbox.trash_failed.title'));
-        const unhandledFailures = Math.max(0, failedCount - retryFailures);
-        if (unhandledFailures > 0) toast.error(t('msgbox.raw_pair_delete.failed', unhandledFailures));
-        return;
-      }
-    }
-    if (failedCount > 0) {
-      toast.error(t('msgbox.raw_pair_delete.failed', failedCount));
+    const failureCount = Math.max(failedCount, failedIds.length);
+    if (failureCount > 0) {
+      toast.error(getDeleteFailureMessage(t, failureCount, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform)));
     }
     showDeleteDialog.value = false;
     deletePlan.value = null;
   } catch (error) {
-    showActionError(error);
+    if (isOriginalUnavailableActionError(error)) {
+      toast.warning(t('offline.requires_original'));
+    } else {
+      toast.error(`${getDeleteFailureMessage(t, 0, deletePermanently.value,
+        getShortcutLabel('file.deletePermanently', shortcutPlatform))}\n${String(error)}`);
+    }
   } finally {
     isDeleting.value = false;
   }
@@ -1339,16 +1386,17 @@ function syncViewportFrom(pane: Pane, animate = false) {
 const paneDisplayFit = reactive<Partial<Record<Pane, boolean>>>({});
 function handleViewportChange(viewport: any, pane: Pane) {
   paneDisplayFit[pane] = viewport.isZoomFit ?? false;
+  // A fit is a per-pane layout result (image load, resize, split layout,
+  // navigation). It must not be pushed to other panes: each pane fits itself,
+  // and explicit Fit commands go through zoomToFitCommand instead.
+  if (viewport.isZoomFit) return;
   if (splitCount.value === 1 || !isSyncViewport.value) return;
   if (syncingPane.value) return;
 
-  const shouldAnimate = animateSyncOnce.value;
-  animateSyncOnce.value = false;
   syncingPane.value = pane;
-  // Drag/wheel sync stays no-animation; zoom-fit sync can opt-in animation.
   for (const targetPane of visiblePanes.value) {
     if (targetPane !== pane) {
-      getViewerRef(targetPane)?.applyViewportState?.(viewport, !shouldAnimate);
+      getViewerRef(targetPane)?.applyViewportState?.(viewport, true);
     }
   }
   syncingPane.value = '';
@@ -1372,11 +1420,34 @@ function setZoomFitByPane(pane: Pane, val: boolean) {
   isZoomFit.value = val;
 }
 
+let fittingAllPanes = false;
+// Explicit Fit (compare toolbar, double click, keyboard) fits every linked pane.
+function fitAllVisiblePanes() {
+  if (fittingAllPanes) return;
+  fittingAllPanes = true;
+  for (const pane of visiblePanes.value) {
+    setZoomFitByPane(pane, true);
+    paneDisplayFit[pane] = true;
+  }
+  void nextTick(() => {
+    for (const pane of visiblePanes.value) getViewerRef(pane)?.zoomToFit?.();
+    fittingAllPanes = false;
+  });
+}
+
+function zoomToFitCommand() {
+  if (splitCount.value > 1 && isSyncViewport.value) {
+    fitAllVisiblePanes();
+    return;
+  }
+  getViewerRef(activePane.value)?.zoomToFit?.();
+}
+
 function handleZoomFitUpdate(val: boolean, pane: Pane) {
   setActivePane(pane);
   setZoomFitByPane(pane, val);
-  if (splitCount.value > 1 && isSyncViewport.value) {
-    animateSyncOnce.value = true;
+  if (val && splitCount.value > 1 && isSyncViewport.value) {
+    fitAllVisiblePanes();
   }
 }
 
@@ -2374,6 +2445,9 @@ const handleItemAction = async (payload: { action: string }) => {
       break;
     case 'zoom-actual':
       clickZoomActual(pane);
+      break;
+    case 'toggle-histograms':
+      if (isCompareModeSession.value) showCompareHistograms.value = !showCompareHistograms.value;
       break;
     case 'toggle-sync-viewport':
       toggleSyncViewport();

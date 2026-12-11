@@ -371,6 +371,7 @@ pub struct FileNode {
     has_subfolders: bool,
     is_favorite: bool,
     is_excluded_from_search: bool,
+    is_unscanned: bool,
     children: Option<Vec<Self>>,
 }
 
@@ -394,6 +395,7 @@ impl FileNode {
             has_subfolders: false,
             is_favorite: false,
             is_excluded_from_search: false,
+            is_unscanned: false,
             children: None,
         }
     }
@@ -443,7 +445,12 @@ impl FileNode {
             eprintln!("Failed to read folder flags: {}", error);
             HashMap::new()
         });
-        root_node.apply_flags(&flags);
+        let deferred = match album.as_ref() {
+            Some(album) if album.last_scan_time.unwrap_or(0) == 0 =>
+                FolderScanState::deferred_albums()?.contains(&album.id.unwrap_or(0)),
+            _ => false,
+        };
+        root_node.apply_flags(&flags, deferred);
 
         Ok(root_node)
     }
@@ -457,14 +464,16 @@ impl FileNode {
         }
     }
 
-    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool)>) {
-        if let Some((favorite, excluded)) = flags.get(&self.path) {
+    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool, bool)>, deferred: bool) {
+        self.is_unscanned = deferred;
+        if let Some((favorite, excluded, scanned)) = flags.get(&self.path) {
+            self.is_unscanned = deferred && !scanned;
             self.is_favorite = *favorite;
             self.is_excluded_from_search = *excluded;
         }
         if let Some(children) = self.children.as_mut() {
             for child in children {
-                child.apply_flags(flags);
+                child.apply_flags(flags, deferred);
             }
         }
     }
@@ -826,6 +835,251 @@ pub fn authorize_directory_scope(
         .state::<tauri::Scopes>()
         .allow_directory(dir_path, true)
         .map_err(|e| format!("Failed to authorize directory '{}': {}", dir_path, e))
+}
+
+#[derive(Clone, Default, Serialize)]
+pub(crate) struct RelinkProgress {
+    checked: u64,
+    matched: u64,
+    changed: u64,
+    missing: u64,
+    added: u64,
+}
+
+static RELINK_CHECKS: Lazy<Mutex<HashMap<String, Arc<std::sync::atomic::AtomicBool>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) fn cancel_album_relink(request_id: &str) {
+    if let Some(cancel) = RELINK_CHECKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(request_id)
+    {
+        cancel.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+// One catalog map, a bounded queue, and four metadata readers. No disk-file list is retained.
+fn compare_relink_directory(
+    catalog: crate::t_sqlite::RelinkCatalog,
+    album: &Album,
+    target: &Path,
+    cancel: &std::sync::atomic::AtomicBool,
+    progress: &(impl Fn(RelinkProgress) -> Result<(), String> + Sync),
+) -> Result<RelinkProgress, String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let state = Mutex::new((
+        catalog.entries,
+        RelinkProgress {
+            missing: catalog.unmatched,
+            ..Default::default()
+        },
+        Instant::now(),
+        None::<String>,
+    ));
+    let failed = AtomicBool::new(false);
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<PathBuf>(64);
+    let receiver = Mutex::new(receiver);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let (receiver, state, failed) = (&receiver, &state, &failed);
+            scope.spawn(move || loop {
+                let path = match receiver.lock().unwrap_or_else(|e| e.into_inner()).recv() {
+                    Ok(path) => path,
+                    Err(_) => break,
+                };
+                if cancel.load(Ordering::Acquire) || failed.load(Ordering::Acquire) {
+                    continue;
+                }
+                let metadata = fs::metadata(&path);
+                let mut state = state.lock().unwrap_or_else(|e| e.into_inner());
+                match metadata {
+                    Ok(metadata) if metadata.is_file() => {
+                        let relative = path
+                            .strip_prefix(target)
+                            .expect("walked path belongs to target");
+                        if let Some(sizes) = state.0.remove(relative) {
+                            for size in sizes {
+                                if metadata.len() == size {
+                                    state.1.matched += 1;
+                                } else {
+                                    state.1.changed += 1;
+                                }
+                            }
+                        } else {
+                            state.1.added += 1;
+                        }
+                        state.1.checked += 1;
+                        if state.2.elapsed() >= Duration::from_millis(100) {
+                            if let Err(error) = progress(state.1.clone()) {
+                                state.3 = Some(error);
+                                failed.store(true, Ordering::Release);
+                            }
+                            state.2 = Instant::now();
+                        }
+                    }
+                    _ => {
+                        state.3 = Some("album.relink.errors.unavailable".into());
+                        failed.store(true, Ordering::Release);
+                    }
+                }
+            });
+        }
+        for entry in WalkDir::new(target).follow_links(false).max_open(16) {
+            if cancel.load(Ordering::Acquire) || failed.load(Ordering::Acquire) {
+                break;
+            }
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(_) => {
+                    state.lock().unwrap_or_else(|e| e.into_inner()).3 =
+                        Some("album.relink.errors.unavailable".into());
+                    break;
+                }
+            };
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let relative = entry
+                .path()
+                .strip_prefix(target)
+                .expect("walked path belongs to target");
+            let indexed = state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .0
+                .contains_key(relative);
+            if !indexed {
+                let kind = entry.path().to_str().and_then(get_file_type);
+                if !kind.is_some_and(|kind| album.allows_file_type(kind))
+                    || Album::path_is_excluded(target, &album.excluded_folders, entry.path())
+                {
+                    continue;
+                }
+            }
+            if sender.send(entry.into_path()).is_err() {
+                break;
+            }
+        }
+        drop(sender);
+    });
+    if cancel.load(Ordering::Acquire) {
+        return Err("album.relink.errors.cancelled".into());
+    }
+    let (remaining, mut result, _, error) = state.into_inner().unwrap_or_else(|e| e.into_inner());
+    if let Some(error) = error {
+        return Err(error);
+    }
+    result.missing += remaining
+        .values()
+        .map(|sizes| sizes.len() as u64)
+        .sum::<u64>();
+    progress(result.clone())?;
+    Ok(result)
+}
+
+// Filesystem preflight may wait on an offline NAS. Never run it under library/writer locks.
+pub(crate) fn validate_relink_location(
+    expected_path: &str,
+    target: &str,
+    locations: &[String],
+) -> Result<PathBuf, String> {
+    let target = fs::canonicalize(target).map_err(|_| "album.relink.errors.unavailable")?;
+    if !target.is_dir() {
+        return Err("album.relink.errors.unavailable".into());
+    }
+    fs::read_dir(&target).map_err(|_| "album.relink.errors.unavailable")?;
+    let old = fs::canonicalize(expected_path).unwrap_or_else(|_| PathBuf::from(expected_path));
+    if target == old {
+        return Err("album.relink.errors.same".into());
+    }
+    for path in locations {
+        let other = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+        if target.starts_with(&other) || other.starts_with(&target) {
+            return Err("album.relink.errors.overlap".into());
+        }
+    }
+    Ok(target)
+}
+
+pub(crate) fn preview_album_relink(
+    library_id: &str,
+    album_id: i64,
+    expected_path: &str,
+    target: Option<&str>,
+    request_id: &str,
+    progress: impl Fn(RelinkProgress) -> Result<(), String> + Sync,
+) -> Result<serde_json::Value, String> {
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    RELINK_CHECKS
+        .lock()
+        .map_err(|_| "album.relink.errors.failed")?
+        .insert(request_id.to_owned(), cancel.clone());
+    let result = (|| {
+        progress(RelinkProgress::default())?;
+        let (catalog, album, locations) = crate::t_cmds::with_current_library(library_id, || {
+            let conn = crate::t_sqlite::open_conn()?;
+            let catalog = Album::relink_catalog(&conn, album_id, expected_path, target.is_some())?;
+            let album = Album::get_album_by_id(album_id)?;
+            let locations = Album::relink_locations(&conn, album_id, expected_path)?;
+            Ok((catalog, album, locations))
+        })?;
+        let Some(target) = target else {
+            return Ok(
+                serde_json::json!({"files":catalog.files,"folders":catalog.folders,"size":catalog.size}),
+            );
+        };
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("album.relink.errors.cancelled".into());
+        }
+        let target = validate_relink_location(expected_path, target, &locations)?;
+        let result = compare_relink_directory(catalog, &album, &target, &cancel, &progress)?;
+        Ok(
+            serde_json::json!({"target":target,"checked":result.checked,"matched":result.matched,"changed":result.changed,"missing":result.missing,"added":result.added}),
+        )
+    })();
+    RELINK_CHECKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(request_id);
+    result
+}
+
+pub(crate) fn relink_album(
+    app_handle: &tauri::AppHandle,
+    library_id: &str,
+    album_id: i64,
+    expected_path: &str,
+    target: &str,
+) -> Result<Album, String> {
+    let locations = crate::t_cmds::with_current_library(library_id, || {
+        let conn = crate::t_sqlite::open_conn()?;
+        Album::relink_locations(&conn, album_id, expected_path)
+    })?;
+    let target = validate_relink_location(expected_path, target, &locations)?;
+    let target = target.to_str().ok_or("album.relink.errors.unavailable")?;
+    authorize_directory_scope(app_handle, target).map_err(|_| "album.relink.errors.unavailable")?;
+    let (mut album, generation) = {
+        let _scan = AlbumScanGuard::acquire(album_id).map_err(|_| "album.relink.errors.scan")?;
+        let _library = crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK
+            .write()
+            .map_err(|e| e.to_string())?;
+        if crate::t_config::current_library_id()? != library_id {
+            return Err("album.relink.errors.changed".into());
+        }
+        if index_marker_path(library_id, album_id)?.exists() {
+            return Err("album.relink.errors.scan".into());
+        }
+        let _activity = crate::metadata::files::SidecarLease::write()?;
+        let mut conn = crate::t_sqlite::open_conn()?;
+        Album::apply_relink(&mut conn, album_id, expected_path, target, &locations)?;
+        (
+            Album::get_album_by_id(album_id)?,
+            album_accessibility_generation(),
+        )
+    };
+    refresh_album_accessibility_if_current(&mut album, generation);
+    Ok(album)
 }
 
 pub fn restore_album_scopes(app_handle: &tauri::AppHandle) -> Result<(), String> {
@@ -2167,18 +2421,12 @@ pub fn reveal_path(path: &str) -> Result<(), String> {
 
     #[cfg(target_os = "linux")]
     {
-        let target = Path::new(path);
-        let reveal_target = if target.is_dir() {
-            path.to_string()
+        if is_dir {
+            opener::open(path).map_err(|e| e.to_string())?;
         } else {
-            target
-                .parent()
-                .and_then(|parent| parent.to_str())
-                .ok_or_else(|| "Failed to resolve parent directory".to_string())?
-                .to_string()
-        };
-
-        opener::open(reveal_target).map_err(|e| e.to_string())?;
+            // Includes FileManager1, portal, and parent-directory fallbacks.
+            opener::reveal(path).map_err(|e| e.to_string())?;
+        }
     }
 
     Ok(())
@@ -2258,6 +2506,9 @@ pub fn get_folder_files(
         _ => return (Vec::new(), new_count, updated_count),
     };
 
+    let from_db_only = from_db_only
+        || album_scan_active(folder.album_id)
+        || Album::relink_is_protected(folder.album_id).unwrap_or(true);
     let mut files: Vec<AFile> = if from_db_only {
         match AFile::get_files_by_folder_id(resolved_folder_id) {
             Ok(files) => files,
@@ -2378,7 +2629,9 @@ pub struct FolderPathMigration {
     pub new_path: String,
 }
 
+#[derive(Clone)]
 struct SyncedFileTask {
+    library_id: String,
     file_id: i64,
     file_path: String,
     file_type: i64,
@@ -2394,6 +2647,7 @@ struct FolderSyncOutcome {
     deleted_file_count: u32,
     rename_count: u32,
     failed_file_count: u32,
+    counts: crate::t_sqlite::FolderScanCounts,
     tasks: Vec<SyncedFileTask>,
 }
 
@@ -2432,7 +2686,7 @@ static ALBUM_SYNC_LOCKS: Lazy<Mutex<HashMap<i64, Arc<Mutex<()>>>>> =
 
 static REMOVING_ALBUMS: Lazy<Mutex<HashMap<i64, usize>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-struct AlbumScanGuard {
+pub(crate) struct AlbumScanGuard {
     album_id: i64,
 }
 
@@ -2441,7 +2695,7 @@ pub(crate) fn has_active_album_scans() -> bool {
 }
 
 impl AlbumScanGuard {
-    fn acquire(album_id: i64) -> Result<Self, String> {
+    pub(crate) fn acquire(album_id: i64) -> Result<Self, String> {
         let sync_lock = album_sync_lock(album_id);
         let _sync_guard = sync_lock.lock()
             .map_err(|_| format!("Album sync lock poisoned: {album_id}"))?;
@@ -2535,14 +2789,16 @@ fn sync_generation_valid(generation: u64) -> bool {
 }
 
 pub fn start_folder_mtime_sync(app_handle: tauri::AppHandle) {
+    let Ok(library_id) = crate::t_config::current_library_id() else { return; };
     let generation = FOLDER_SYNC_GENERATION
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         .wrapping_add(1);
 
     tauri::async_runtime::spawn_blocking(move || {
-        match sync_dirty_folders_by_mtime(generation) {
+        match sync_dirty_folders_by_mtime(generation, &library_id) {
             Ok((result, tasks)) => {
-                if !sync_generation_valid(generation) {
+                if !sync_generation_valid(generation)
+                    || crate::t_config::current_library_id().as_deref() != Ok(library_id.as_str()) {
                     return;
                 }
                 if !result.folder_path_migrations.is_empty() {
@@ -2568,7 +2824,11 @@ pub fn start_folder_mtime_sync(app_handle: tauri::AppHandle) {
 /// Dirty folders are synced in the background without touching unrelated views.
 fn sync_dirty_folders_by_mtime(
     generation: u64,
+    expected_library_id: &str,
 ) -> Result<(FolderMtimeSyncResult, Vec<SyncedFileTask>), String> {
+    if crate::t_config::current_library_id()? != expected_library_id {
+        return Ok((FolderMtimeSyncResult::default(), Vec::new()));
+    }
     let mut dirty_folder_count = 0u32;
     let mut new_folder_count = 0u32;
     let mut new_file_count = 0u32;
@@ -2585,7 +2845,23 @@ fn sync_dirty_folders_by_mtime(
         FolderScanState::LIVE_PHOTO_PAIRING_VERSION,
     )?;
 
-    for folder in AFolder::get_all()? {
+    // Read folders before their deferred markers: a concurrently created album
+    // publishes its root and marker atomically and must not slip into this batch.
+    let folders = AFolder::get_all()?;
+    let deferred_albums = FolderScanState::deferred_albums()?;
+    // A discovered folder is not necessarily visited: only sync directories whose
+    // files have already been indexed, even after restarting the application.
+    let unvisited_folders = if deferred_albums.is_empty() {
+        HashSet::new()
+    } else {
+        FolderScanState::unvisited_deferred_folders()?
+    };
+    for folder in folders {
+        if deferred_albums.contains(&folder.album_id)
+            && folder.id.is_none_or(|id| unvisited_folders.contains(&id))
+        {
+            continue;
+        }
         if !sync_generation_valid(generation) {
             return Ok((FolderMtimeSyncResult::default(), Vec::new()));
         }
@@ -2595,8 +2871,10 @@ fn sync_dirty_folders_by_mtime(
         let root_accessible = *album_accessibility
             .entry(folder.album_id)
             .or_insert_with(|| {
-                Album::get_album_by_id(folder.album_id)
-                    .map(|album| directory_accessible(&album.path))
+                Album::relink_is_protected(folder.album_id)
+                    .and_then(|protected| if protected { Ok(false) } else {
+                        Album::get_album_by_id(folder.album_id).map(|album| directory_accessible(&album.path))
+                    })
                     .unwrap_or(false)
             });
         if !root_accessible {
@@ -2644,7 +2922,14 @@ fn sync_dirty_folders_by_mtime(
         {
             continue;
         }
-        if Album::get_album_by_id(folder.album_id).is_err() {
+        let Ok(_library_guard) = crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK.try_read() else {
+            return Ok((FolderMtimeSyncResult::default(), Vec::new()));
+        };
+        if crate::t_config::current_library_id()? != expected_library_id {
+            return Ok((FolderMtimeSyncResult::default(), Vec::new()));
+        }
+        if Album::relink_is_protected(folder.album_id)?
+            || Album::get_album_by_id(folder.album_id).is_err() {
             continue;
         }
         let folder_id = match folder.id {
@@ -2656,17 +2941,21 @@ fn sync_dirty_folders_by_mtime(
         let child_scan = scan_new_child_folders(folder.album_id, &folder.path, false, &mut folder_path_migrations)?;
         new_folder_count += child_scan.folders.len() as u32;
         deleted_folder_count += child_scan.deleted_folder_count;
-        for child in child_scan.folders {
-            queue.push((child, None, true));
+        if !deferred_albums.contains(&folder.album_id) {
+            for child in child_scan.folders {
+                queue.push((child, None, true));
+            }
         }
 
         let outcome = sync_folder_direct_files(
             folder_id,
             folder.album_id,
             &folder.path,
-            generation,
-            needs_live_photo_reindex,
+            FolderSyncOptions { generation, full_live_photo_reindex: needs_live_photo_reindex, ..Default::default() },
         )?;
+        if sync_generation_valid(generation) {
+            FolderScanState::save_counts([(folder_id, &outcome.counts)])?;
+        }
         new_file_count += outcome.new_file_count;
         updated_file_count += outcome.updated_file_count;
         deleted_file_count += outcome.deleted_file_count;
@@ -2794,15 +3083,29 @@ fn is_live_photo_candidate_name(name: &str) -> bool {
     )
 }
 
+#[derive(Default)]
+struct FolderSyncOptions<'a> {
+    generation: u64,
+    full_live_photo_reindex: bool,
+    explicit_refresh: bool,
+    on_first_batch: Option<(u32, &'a dyn Fn())>,
+    on_progress: Option<&'a dyn Fn(usize, usize)>,
+}
+
 fn sync_folder_direct_files(
     folder_id: i64,
     album_id: i64,
     folder_path: &str,
-    generation: u64,
-    full_live_photo_reindex: bool,
+    options: FolderSyncOptions<'_>,
 ) -> Result<FolderSyncOutcome, String> {
+    let FolderSyncOptions { generation, full_live_photo_reindex, explicit_refresh, on_first_batch, on_progress } = options;
+    let relink_protected = Album::relink_is_protected(album_id)?;
+    if !explicit_refresh && relink_protected {
+        return Ok(FolderSyncOutcome::default());
+    }
     let album = Album::get_album_by_id(album_id)?;
     if album.excludes_path(Path::new(folder_path)) { return Ok(FolderSyncOutcome::default()); }
+    let library_id = crate::t_config::current_library_id()?;
     let scan_time = Utc::now().timestamp_millis();
     let mut seen_names = HashSet::new();
     let mut seen_inodes = HashSet::new();
@@ -2812,6 +3115,7 @@ fn sync_folder_direct_files(
     let mut tasks = Vec::new();
     let mut live_photo_affected_names = HashSet::new();
     let mut failed_file_count = 0;
+    let mut counts = crate::t_sqlite::FolderScanCounts::default();
 
     // Helper to check background cancellation (generation 0 = foreground, never cancels).
     let is_cancelled =
@@ -2820,9 +3124,12 @@ fn sync_folder_direct_files(
     // Build a map of file_id → (db_id, db_name) for rename detection.
     // Use the stored inode from the DB record — this works even when the
     // file has been renamed and the old path no longer exists on disk.
+    let existing_files = AFile::get_files_by_folder_id(folder_id)?;
+    // Existing folders must finish rename/deletion reconciliation before being refreshed.
+    let on_first_batch = on_first_batch.filter(|_| existing_files.is_empty());
     let db_inodes: HashMap<u64, (i64, String)> = {
         let mut map = HashMap::new();
-        for file in AFile::get_files_by_folder_id(folder_id)? {
+        for file in existing_files {
             if let (Some(id), Some(inode)) = (file.id, file.inode) {
                 if inode > 0 {
                     map.insert(inode as u64, (id, file.name));
@@ -2832,16 +3139,25 @@ fn sync_folder_direct_files(
         map
     };
 
+    let mut current = 0;
+    let mut last_progress = Instant::now();
+    // A zero total means discovery is still in progress; do not pre-read the directory.
+    if let Some(report) = on_progress { report(0, 0); }
     for entry in WalkDir::new(folder_path)
         .min_depth(1)
         .max_depth(1)
         .into_iter()
         .filter_entry(is_visible_or_root)
     {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if !entry.file_type().is_file() {
-            continue;
+        let entry = entry.map_err(|error| error.to_string())?;
+        if !entry.file_type().is_file() { continue; }
+        if let Some(report) = on_progress {
+            if last_progress.elapsed() >= Duration::from_millis(200) {
+                report(current, 0);
+                last_progress = Instant::now();
+            }
         }
+        current += 1;
         let path = entry.path();
         let file_path_str = match path.to_str() {
             Some(p) => p,
@@ -2868,6 +3184,7 @@ fn sync_folder_direct_files(
                 }
                 Err(error) => {
                     failed_file_count += 1;
+                    counts.failed_size += fs::metadata(file_path_str).map(|m| m.len()).unwrap_or(0);
                     eprintln!("sync_folder: failed to retain excluded image {file_path_str}: {error}");
                     continue;
                 }
@@ -2902,6 +3219,7 @@ fn sync_folder_direct_files(
                     Ok(Some(file)) => file,
                     result => {
                         failed_file_count += 1;
+                        counts.failed_size += fs::metadata(file_path_str).map(|m| m.len()).unwrap_or(0);
                         let error = result.err().unwrap_or_else(|| "Catalog row not found".into());
                         eprintln!("sync_folder: failed to update renamed file {file_path_str}: {error}");
                         continue;
@@ -2916,6 +3234,7 @@ fn sync_folder_direct_files(
                 }
                 if should_process_synced_file(&updated_file, ftype, album.small_image_filter) {
                     tasks.push(SyncedFileTask {
+                        library_id: library_id.clone(),
                         file_id: db_id,
                         file_path: file_path_str.to_string(),
                         file_type: ftype,
@@ -2932,6 +3251,9 @@ fn sync_folder_direct_files(
                     Ok((file, status)) => {
                         if status == 1 {
                             new_count += 1;
+                            if let Some((batch_size, notify)) = on_first_batch {
+                                if new_count == batch_size { notify(); }
+                            }
                             if is_live_photo_candidate_name(&file_name) {
                                 live_photo_affected_names.insert(file_name.clone());
                             }
@@ -2944,6 +3266,7 @@ fn sync_folder_direct_files(
                         if should_process_synced_file(&file, ftype, album.small_image_filter) {
                             if let Some(file_id) = file.id {
                                 tasks.push(SyncedFileTask {
+                                    library_id: library_id.clone(),
                                     file_id,
                                     file_path: file_path_str.to_string(),
                                     file_type: ftype,
@@ -2956,6 +3279,7 @@ fn sync_folder_direct_files(
                     }
                     Err(e) => {
                         failed_file_count += 1;
+                        counts.failed_size += fs::metadata(file_path_str).map(|m| m.len()).unwrap_or(0);
                         eprintln!(
                             "sync_folder: failed to add file to DB: {} ({})",
                             file_path_str, e
@@ -2963,6 +3287,9 @@ fn sync_folder_direct_files(
                     }
                 }
             }
+        } else if !is_ignored_scan_sidecar(path) {
+            counts.skipped_count += 1;
+            counts.skipped_size += entry.metadata().map(|m| m.len()).unwrap_or(0);
         }
     }
 
@@ -2979,7 +3306,8 @@ fn sync_folder_direct_files(
             folder_path
         ));
     }
-    let deleted_count: u32 = {
+    // Keep unmatched metadata throughout Relink protection, including manual refreshes.
+    let deleted_count: u32 = if relink_protected { 0 } else {
         let mut count = 0u32;
         for file in AFile::get_files_by_folder_id(folder_id)? {
             if !file.album_visible || seen_names.contains(&file.name) {
@@ -3005,6 +3333,7 @@ fn sync_folder_direct_files(
                     }
                     Err(error) => {
                         failed_file_count += 1;
+                        counts.failed_size += file.size.max(0) as u64;
                         eprintln!("sync_folder: failed to remove missing file {}: {error}", file.name);
                     }
                 }
@@ -3058,18 +3387,21 @@ fn sync_folder_direct_files(
         );
     }
 
+    if let Some(report) = on_progress { report(current, current); }
+    counts.failed_count = failed_file_count as u64;
     Ok(FolderSyncOutcome {
         new_file_count: new_count,
         updated_file_count: updated_count,
         deleted_file_count: deleted_count,
         rename_count,
         failed_file_count,
+        counts,
         tasks,
     })
 }
 
 fn pair_live_photos_after_album_index(album_id: i64) -> Result<(), String> {
-    for folder in AFolder::get_all()?.into_iter().filter(|folder| folder.album_id == album_id) {
+    for folder in AFolder::get_in_album(album_id)? {
         let folder_id = folder
             .id
             .ok_or_else(|| format!("Folder has no id: {}", folder.path))?;
@@ -3140,10 +3472,7 @@ fn reconcile_raw_jpeg_pairs_after_album_index(
         AFile::clear_raw_jpeg_pairs_in_album(album_id)?;
         return Ok(());
     }
-    for folder in AFolder::get_all()?
-        .into_iter()
-        .filter(|folder| folder.album_id == album_id)
-    {
+    for folder in AFolder::get_in_album(album_id)? {
         let folder_id = folder
             .id
             .ok_or_else(|| format!("Folder has no id: {}", folder.path))?;
@@ -3198,10 +3527,12 @@ fn folder_files_changed(album: &Album, folder_id: i64, folder_path: &str, check_
 /// Sync the opened folder, including changes that leave its mtime unchanged.
 pub fn sync_single_folder(
     app_handle: &tauri::AppHandle,
+    expected_library_id: &str,
     album_id: i64,
     folder_id: Option<i64>,
     folder_path: &str,
     group_raw_jpeg_pairs: bool,
+    on_first_batch: Option<(u32, &dyn Fn())>,
 ) -> Result<FolderMtimeSyncResult, String> {
     // A complete album scan owns folder and file reconciliation for this
     // album. Skip foreground refreshes until it finishes to avoid concurrent
@@ -3225,6 +3556,18 @@ pub fn sync_single_folder(
         return unavailable();
     }
 
+    // Wait for the album without pinning the library. Never wait for a library
+    // writer while holding the album lock: other callers take these locks in reverse order.
+    let _library_guard = crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK.try_read()
+        .map_err(|_| "Library changed".to_string())?;
+    if crate::t_config::current_library_id()? != expected_library_id {
+        return Err("Library changed".to_string());
+    }
+
+    let relink_protected = Album::relink_is_protected(album_id)?;
+    if !refresh_tree && relink_protected {
+        return Ok(FolderMtimeSyncResult::default());
+    }
     let album = Album::get_album_by_id(album_id).map_err(|e| e.to_string())?;
     if !directory_accessible(&album.path) {
         return Err(format!("Album folder is not accessible: {}", album.path));
@@ -3260,9 +3603,16 @@ pub fn sync_single_folder(
         ));
     }
 
+    let library_id = crate::t_config::current_library_id().unwrap_or_default();
+    let report_progress = |current: usize, total: usize| {
+        let _ = app_handle.emit("folder-scan-progress", serde_json::json!({
+            "libraryId": library_id, "albumId": album_id, "path": folder_path,
+            "current": current, "total": total, "running": true,
+        }));
+    };
     let mut result = FolderMtimeSyncResult::default();
     let sync = (|| -> Result<(), String> {
-        let child_scan = scan_new_child_folders(album_id, folder_path, refresh_tree, &mut result.folder_path_migrations)?;
+        let child_scan = scan_new_child_folders(album_id, folder_path, refresh_tree && !relink_protected, &mut result.folder_path_migrations)?;
         result.new_folder_count = child_scan.folders.len() as u32;
         result.deleted_folder_count = child_scan.deleted_folder_count;
         if refresh_tree {
@@ -3270,7 +3620,7 @@ pub fn sync_single_folder(
             let mut subfolder_flags = vec![(folder_path.to_string(), child_scan.has_subfolders)];
             let tree_scan = (|| -> Result<(), String> {
                 while let Some(path) = pending.pop() {
-                    let scan = scan_new_child_folders(album_id, &path, true, &mut result.folder_path_migrations)?;
+                    let scan = scan_new_child_folders(album_id, &path, !relink_protected, &mut result.folder_path_migrations)?;
                     result.new_folder_count += scan.folders.len() as u32;
                     result.deleted_folder_count += scan.deleted_folder_count;
                     subfolder_flags.push((path, scan.has_subfolders));
@@ -3296,17 +3646,21 @@ pub fn sync_single_folder(
             } else {
                 (false, false)
             };
-        let needs_file_sync = info.modified != folder.modified_at
+        let scan_failed = FolderScanState::directory_scan_failed(resolved_folder_id)?;
+        let needs_file_sync = refresh_tree || scan_failed.is_none() || info.modified != folder.modified_at
             || needs_live_photo_reindex || needs_cloud_indexing
-            || folder_files_changed(&album, resolved_folder_id, folder_path, refresh_tree)?;
+            || (scan_failed != Some(true) && folder_files_changed(&album, resolved_folder_id, folder_path, false)?);
         let failed_file_count = if needs_file_sync {
             let outcome = sync_folder_direct_files(
                 resolved_folder_id,
                 album_id,
                 folder_path,
-                0,
-                needs_live_photo_reindex,
+                FolderSyncOptions {
+                    full_live_photo_reindex: needs_live_photo_reindex, explicit_refresh: refresh_tree,
+                    on_first_batch, on_progress: Some(&report_progress), ..Default::default()
+                },
             )?;
+            FolderScanState::save_counts([(resolved_folder_id, &outcome.counts)])?;
             result.new_file_count = outcome.new_file_count;
             result.updated_file_count = outcome.updated_file_count;
             result.deleted_file_count = outcome.deleted_file_count;
@@ -3337,8 +3691,17 @@ pub fn sync_single_folder(
                 || folder_layout_changed || result.new_file_count > 0 || result.updated_file_count > 0
                 || result.deleted_file_count > 0 || result.rename_count > 0,
         );
+        let _ = app_handle.emit("album-folder-scanned", serde_json::json!({
+            "libraryId": crate::t_config::current_library_id().unwrap_or_default(),
+            "albumId": album_id,
+            "path": folder_path,
+            "changed": result.dirty_folder_count > 0,
+        }));
         Ok(())
     })();
+    let _ = app_handle.emit("folder-scan-progress", serde_json::json!({
+        "libraryId": library_id, "albumId": album_id, "path": folder_path, "running": false,
+    }));
     if let Err(error) = sync {
         if !refresh_tree {
             return Err(error);
@@ -3370,6 +3733,136 @@ mod folder_refresh_tests {
             TEST_DB_PATH.with(|path| path.replace(None));
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn first_batch_is_emitted_once_only_for_an_initially_empty_directory() {
+        use crate::t_sqlite::scan_test_support::Catalog;
+        let fixture = Catalog::new();
+        let (album, folder) = fixture.album("photos", false);
+        for i in 0..5 {
+            image::RgbImage::new(4, 4).save(fixture.0.join(format!("photos/{i}.png"))).unwrap();
+        }
+        let calls = std::cell::Cell::new(0);
+        let notify = || calls.set(calls.get() + 1);
+        let first = sync_folder_direct_files(folder.id.unwrap(), album.id.unwrap(), &folder.path,
+            FolderSyncOptions { on_first_batch: Some((2, &notify)), ..Default::default() }).unwrap();
+        assert_eq!(first.new_file_count, 5);
+        assert_eq!(calls.get(), 1);
+        let second = sync_folder_direct_files(folder.id.unwrap(), album.id.unwrap(), &folder.path,
+            FolderSyncOptions { on_first_batch: Some((1, &notify)), ..Default::default() }).unwrap();
+        assert_eq!(second.new_file_count, 0);
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[tokio::test]
+    async fn busy_library_work_retries_after_a_writer_releases_the_lock() {
+        let lock = std::sync::Arc::new(std::sync::RwLock::new(()));
+        let writer_lock = lock.clone();
+        let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let _guard = writer_lock.write().unwrap();
+            locked_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        });
+        locked_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let mut attempts = 0;
+        let result = tokio::time::timeout(Duration::from_secs(2), retry_busy_library_work(|| {
+            attempts += 1;
+            let result = match lock.try_read() {
+                Ok(_) => Ok(LibraryWork::Ready(42)),
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    if attempts == 1 { release_tx.send(()).unwrap(); }
+                    Ok(LibraryWork::Busy)
+                }
+                Err(error) => Err(error.to_string()),
+            };
+            std::future::ready(result)
+        })).await.unwrap().unwrap();
+        writer.join().unwrap();
+        assert_eq!(result, 42);
+        assert!(attempts >= 2);
+    }
+
+    #[tokio::test]
+    async fn actual_processing_errors_are_not_automatically_retried() {
+        let mut attempts = 0;
+        let result: Result<(), String> = retry_busy_library_work(|| {
+            attempts += 1;
+            std::future::ready(Err("decode failed".to_string()))
+        }).await;
+        assert_eq!(result.unwrap_err(), "decode failed");
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn relink_browsing_preserves_missing_files_and_metadata_after_reopening_catalog() {
+        let root =
+            Fixture(std::env::temp_dir().join(format!("lap-relink-browse-{}", uuid::Uuid::new_v4())));
+        fs::create_dir(&root.0).unwrap();
+        let old = root.0.join("offline");
+        let target = root.0.join("new");
+        fs::create_dir_all(target.join("child")).unwrap();
+        fs::write(target.join("child/added.jpg"), b"new").unwrap();
+        TEST_DB_PATH
+            .with(|path| path.replace(Some(root.0.join("catalog.db").to_str().unwrap().to_owned())));
+        {
+            let mut conn = open_conn().unwrap();
+            conn.execute_batch("PRAGMA foreign_keys=ON;
+                CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT);
+                CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER,path TEXT,name TEXT,inode INTEGER);
+                CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER,name TEXT,rating INTEGER,comments TEXT,inode INTEGER);
+                CREATE TABLE tags(file_id INTEGER REFERENCES afiles(id) ON DELETE CASCADE,tag TEXT);
+                CREATE TABLE collections(file_id INTEGER REFERENCES afiles(id) ON DELETE CASCADE,name TEXT);
+                INSERT INTO afiles VALUES(100,10,'missing.jpg',5,'keep',123);
+                INSERT INTO tags VALUES(100,'important');
+                INSERT INTO collections VALUES(100,'favorites');").unwrap();
+            conn.execute("INSERT INTO albums VALUES(1,?1)", [old.to_str().unwrap()])
+                .unwrap();
+            conn.execute(
+                "INSERT INTO afolders VALUES(10,1,?1,'child',456)",
+                [old.join("child").to_str().unwrap()],
+            )
+            .unwrap();
+            Album::apply_relink(
+                &mut conn,
+                1,
+                old.to_str().unwrap(),
+                target.to_str().unwrap(),
+                &[],
+            )
+            .unwrap();
+        }
+        assert!(Album::relink_is_protected(1).unwrap());
+        // Both foreground browsing and background direct-file sync use this guarded path.
+        for generation in [0, 1] {
+            let outcome = sync_folder_direct_files(
+                10,
+                1,
+                target.join("child").to_str().unwrap(),
+                FolderSyncOptions { generation, ..Default::default() },
+            )
+            .unwrap();
+            assert_eq!(outcome.deleted_file_count, 0);
+            assert_eq!(outcome.new_file_count, 0);
+        }
+        let conn = open_conn().unwrap();
+        let saved: (i64, String, String, String) = conn.query_row(
+            "SELECT a.rating,a.comments,t.tag,c.name FROM afiles a JOIN tags t ON t.file_id=a.id JOIN collections c ON c.file_id=a.id WHERE a.id=100",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+        ).unwrap();
+        assert_eq!(
+            saved,
+            (5, "keep".into(), "important".into(), "favorites".into())
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        Album::clear_relink_protection(1).unwrap();
+        assert!(!Album::relink_is_protected(1).unwrap());
     }
 
     #[test]
@@ -3426,85 +3919,86 @@ mod folder_refresh_tests {
     }
 }
 
+enum LibraryWork<T> {
+    Busy,
+    Ready(T),
+}
+
+// Only lock contention retries. Errors and stale-library tasks finish normally.
+async fn retry_busy_library_work<T, F, Fut>(mut attempt: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<LibraryWork<T>, String>>,
+{
+    loop {
+        match attempt().await? {
+            LibraryWork::Busy => tokio::time::sleep(Duration::from_millis(100)).await,
+            LibraryWork::Ready(value) => return Ok(value),
+        }
+    }
+}
+
 fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFileTask) {
     tauri::async_runtime::spawn(async move {
-        if album_removal_pending(task.album_id) {
+        let thumb_result = retry_busy_library_work(|| {
+            let task = task.clone();
+            async move {
+                tauri::async_runtime::spawn_blocking(move || {
+                    let album_sync_lock = album_sync_lock(task.album_id);
+                    let _album_sync_guard = album_sync_lock.lock().map_err(|e| e.to_string())?;
+                    let _library_guard = match crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK.try_read() {
+                        Ok(guard) => guard,
+                        Err(std::sync::TryLockError::WouldBlock) => return Ok(LibraryWork::Busy),
+                        Err(error) => return Err(error.to_string()),
+                    };
+                    if crate::t_config::current_library_id().as_deref() != Ok(task.library_id.as_str())
+                        || album_removal_pending(task.album_id) || Album::get_album_by_id(task.album_id).is_err()
+                        || !AFile::is_album_visible(task.file_id)? {
+                        return Ok(LibraryWork::Ready(None));
+                    }
+                    AThumb::get_or_create_thumb(
+                        task.file_id, &task.file_path, task.file_type, task.orientation,
+                        FOLDER_SYNC_THUMBNAIL_SIZE, RawDisplayOptions::rendered_bright(),
+                        false, None, None, false,
+                    ).map(LibraryWork::Ready)
+                }).await.map_err(|e| e.to_string())?
+            }
+        }).await;
+        if !matches!(thumb_result, Ok(Some(_))) || album_removal_pending(task.album_id) {
             return;
         }
-        let file_path_for_thumb = task.file_path.clone();
-        let file_type = task.file_type;
-        let orientation = task.orientation;
-        let file_id = task.file_id;
-        let album_id = task.album_id;
-        let thumb_result = tauri::async_runtime::spawn_blocking(move || {
-            let album_sync_lock = album_sync_lock(album_id);
-            let _album_sync_guard = match album_sync_lock.lock() {
-                Ok(guard) => guard,
-                Err(_) => return Ok(None),
-            };
-            if album_removal_pending(album_id) || Album::get_album_by_id(album_id).is_err() {
-                return Ok(None);
-            }
-            if !AFile::is_album_visible(file_id)? {
-                return Ok(None);
-            }
-            AThumb::get_or_create_thumb(
-                file_id,
-                &file_path_for_thumb,
-                file_type,
-                orientation,
-                FOLDER_SYNC_THUMBNAIL_SIZE,
-                RawDisplayOptions::rendered_bright(),
-                false,
-                None,
-                None,
-                false,
-            )
-        })
-        .await;
+        let _ = app_handle.emit("thumbnail_ready", serde_json::json!({
+            "library_id": task.library_id, "album_id": task.album_id,
+            "file_ids": [task.file_id], "invalidate": task.invalidate_thumbnail,
+        }));
+        if !matches!(task.file_type, 1 | 3) { return; }
 
-        if !matches!(thumb_result, Ok(Ok(Some(_)))) || album_removal_pending(task.album_id) {
-            return;
+        let result = retry_busy_library_work(|| {
+            let task = task.clone();
+            let app_handle = app_handle.clone();
+            async move {
+                tauri::async_runtime::spawn_blocking(move || {
+                    let album_sync_lock = album_sync_lock(task.album_id);
+                    let _album_sync_guard = album_sync_lock.lock().map_err(|e| e.to_string())?;
+                    let _library_guard = match crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK.try_read() {
+                        Ok(guard) => guard,
+                        Err(std::sync::TryLockError::WouldBlock) => return Ok(LibraryWork::Busy),
+                        Err(error) => return Err(error.to_string()),
+                    };
+                    if crate::t_config::current_library_id().as_deref() != Ok(task.library_id.as_str())
+                        || album_removal_pending(task.album_id) || Album::get_album_by_id(task.album_id).is_err()
+                        || !AFile::is_album_visible(task.file_id)? {
+                        return Ok(LibraryWork::Ready(()));
+                    }
+                    crate::t_startup::ensure_ai(&app_handle, None)?;
+                    let ai_state: tauri::State<crate::t_ai::AiState> = app_handle.state();
+                    AFile::generate_embedding(&ai_state, task.file_id).map(|_| LibraryWork::Ready(()))
+                }).await.map_err(|e| e.to_string())?
+            }
+        }).await;
+        if let Err(error) = result {
+            eprintln!("Failed to generate embedding for {}: {}", task.file_path, error);
         }
-
-        let _ = app_handle.emit(
-            "thumbnail_ready",
-            serde_json::json!({
-                "album_id": task.album_id,
-                "file_ids": [task.file_id],
-                "invalidate": task.invalidate_thumbnail,
-            }),
-        );
-
-        if !matches!(task.file_type, 1 | 3) {
-            return;
-        }
-
-        let app_handle_for_embedding = app_handle.clone();
-        let file_path = task.file_path.clone();
-        let album_id = task.album_id;
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            let album_sync_lock = album_sync_lock(album_id);
-            let _album_sync_guard = match album_sync_lock.lock() {
-                Ok(guard) => guard,
-                Err(_) => return,
-            };
-            if album_removal_pending(album_id) || Album::get_album_by_id(album_id).is_err() {
-                return;
-            }
-            if !AFile::is_album_visible(task.file_id).unwrap_or(false) {
-                return;
-            }
-            if let Err(error) = crate::t_startup::ensure_ai(&app_handle_for_embedding, None) {
-                eprintln!("Failed to initialize AI for embedding: {}", error);
-                return;
-            }
-            let ai_state: tauri::State<crate::t_ai::AiState> = app_handle_for_embedding.state();
-            if let Err(e) = AFile::generate_embedding(&ai_state, task.file_id) {
-                eprintln!("Failed to generate embedding for {}: {}", file_path, e);
-            }
-        })
-        .await;
     });
 }
 
@@ -4621,6 +5115,7 @@ pub async fn index_album_worker(
     // unchanged directory just to decide whether to show its expand arrow.
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
+    let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
     for entry in WalkDir::new(&album.path)
         .into_iter()
@@ -4646,6 +5141,7 @@ pub async fn index_album_worker(
 
         if entry.file_type().is_dir() {
             let directory_path = entry.path().to_string_lossy().to_string();
+            directory_counts.entry(directory_path.clone()).or_default();
             let metadata = entry.metadata().ok();
             let modified_at = metadata
                 .as_ref()
@@ -4684,6 +5180,7 @@ pub async fn index_album_worker(
 
         if entry.file_type().is_file() {
             let path_str = entry.path().to_string_lossy().to_string();
+            let parent_path = entry.path().parent().unwrap_or(Path::new(&album.path)).to_string_lossy().to_string();
             if let Some(ftype) = get_file_type(&path_str) {
                 if !album.allows_file_type(ftype) || skip_excluded_image(&album, &path_str, ftype)?.is_some() { continue; }
                 if skip_file_path.as_deref() == Some(path_str.as_str()) {
@@ -4696,6 +5193,9 @@ pub async fn index_album_worker(
                         traversal_failed = true;
                     }
                     let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
+                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    counts.failed_count += 1;
+                    counts.failed_size += file_size;
                     with_progress_tracker(&tracker, |tracker| {
                         tracker.modify(|snapshot| {
                             snapshot.discovered += 1;
@@ -4765,6 +5265,9 @@ pub async fn index_album_worker(
                     });
                 } else {
                     let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
+                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    counts.failed_count += 1;
+                    counts.failed_size += file_size;
                     with_progress_tracker(&tracker, |tracker| {
                         tracker.modify(|snapshot| {
                             snapshot.discovered += 1;
@@ -4778,6 +5281,9 @@ pub async fn index_album_worker(
 
             } else if !is_ignored_scan_sidecar(entry.path()) {
                 let file_size = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+                let counts = directory_counts.entry(parent_path).or_default();
+                counts.skipped_count += 1;
+                counts.skipped_size += file_size;
                 with_progress_tracker(&tracker, |tracker| {
                     tracker.modify(|snapshot| {
                         snapshot.skipped += 1;
@@ -4835,6 +5341,12 @@ pub async fn index_album_worker(
             eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
         }
 
+        let folders = AFolder::get_in_album(album_id)?;
+        if let Err(error) = FolderScanState::save_counts(folders.iter()
+            .filter_map(|folder| Some((folder.id?, directory_counts.get(&folder.path)?)))) {
+            eprintln!("Failed to save directory scan counts for album {album_id}: {error}");
+        }
+
         println!("Cleaning up removed files from DB for album {}", album_id);
         let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
         if deleted_count > 0 {
@@ -4865,6 +5377,12 @@ pub async fn index_album_worker(
     };
 
     if scan_complete {
+        // Only a successful explicit full scan restores automatic reconciliation.
+        if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
+            if let Err(error) = Album::clear_relink_protection(album_id) {
+                eprintln!("Failed to clear Relink protection for album {album_id}: {error}");
+            }
+        }
         // Update last scan time only after a complete filesystem traversal.
         let _ = Album::update_last_scan_time(album_id, current_scan_time);
         let _ = Album::update_last_scan_results(
@@ -5104,6 +5622,42 @@ mod import_file_concurrency_tests {
     use std::{ffi::OsStr, fs, path::Path, sync::{Arc, Barrier}, thread};
 
     #[test]
+    #[ignore = "changes the global database profile; run in an isolated test process"]
+    fn trash_failure_preserves_originals_sidecars_and_catalog() {
+        use crate::{t_config, t_sqlite::{self, AFile}};
+        let root = std::env::temp_dir().join(format!("lap-trash-failure-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let _runtime = runtime.enter();
+        t_config::set_app_identifier(root.join("profile").to_str().unwrap());
+        t_sqlite::create_db().unwrap();
+        let conn = t_sqlite::open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        conn.execute("INSERT INTO afolders(id,album_id,name,path) VALUES(1,1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            fs::write(root.join(name), b"original").unwrap();
+            fs::write(root.join(format!("{name}.xmp")), b"metadata").unwrap();
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,rating,file_type) VALUES(?1,1,?2,8,5,1)", rusqlite::params![id, name]).unwrap();
+            conn.execute("INSERT INTO athumbs(file_id,error_code,thumb_data) VALUES(?1,0,?2)", rusqlite::params![id, b"thumbnail".as_slice()]).unwrap();
+        }
+        conn.execute("UPDATE afiles SET media_subtype='live_photo',live_photo_video_id=2 WHERE id=1", []).unwrap();
+        let path = root.join("photo.jpg");
+        let result = crate::t_cmds::delete_file_group_with(1, path.to_str().unwrap(), false, true, |_| Err("simulated trash failure".into())).unwrap();
+        assert_eq!(result.failed_count, 1);
+        assert_eq!(result.trash_failed_file_ids, [1]);
+        assert!(result.deleted_file_ids.is_empty());
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"original");
+            assert_eq!(fs::read(root.join(format!("{name}.xmp"))).unwrap(), b"metadata");
+            assert_eq!(AFile::get_file_info(id).unwrap().unwrap().rating, Some(5));
+            let thumb: Vec<u8> = conn.query_row("SELECT thumb_data FROM athumbs WHERE file_id=?1", [id], |row| row.get(0)).unwrap();
+            assert_eq!(thumb, b"thumbnail");
+        }
+        drop(conn);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     #[ignore = "requires real media samples and an isolated test process"]
     fn external_folder_import_pairs() {
         use super::{ImportOrganizeProgress, import_and_organize};
@@ -5324,4 +5878,138 @@ fn finder_path_validation_rejects_unsafe_names_and_accepts_safe_names() {
     assert!(finder_trash_path(&safe).is_some());
     assert!(finder_trash_path(&unsafe_name).is_none());
     let _ = std::fs::remove_dir_all(root);
+}
+
+
+#[cfg(test)]
+mod relink_comparison_tests {
+    use super::*;
+    use crate::t_sqlite::RelinkCatalog;
+    use std::sync::atomic::AtomicBool;
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    impl Fixture {
+        fn new() -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("lap-relink-compare-{}", uuid::Uuid::new_v4()));
+            fs::create_dir_all(dir.join("child")).unwrap();
+            fs::create_dir_all(dir.join("excluded")).unwrap();
+            fs::write(dir.join("same.jpg"), b"123").unwrap();
+            fs::write(dir.join("changed.jpg"), b"12345").unwrap();
+            fs::write(dir.join("child/new.jpg"), b"new").unwrap();
+            fs::write(dir.join("new.jpg"), b"new").unwrap();
+            fs::write(dir.join("new.xmp"), b"sidecar").unwrap();
+            fs::write(dir.join("excluded/ignored.jpg"), b"excluded").unwrap();
+            Self(dir)
+        }
+        fn album(&self) -> Album {
+            serde_json::from_value(serde_json::json!({"id":1,"name":"test","path":self.0,"file_types":7,"small_image_filter":0,"excluded_folders":["excluded"]})).unwrap()
+        }
+        fn catalog(&self) -> RelinkCatalog {
+            RelinkCatalog {
+                files: 4,
+                folders: 1,
+                size: 10,
+                unmatched: 1,
+                entries: HashMap::from([
+                    (PathBuf::from("same.jpg"), vec![3]),
+                    (PathBuf::from("changed.jpg"), vec![3]),
+                    (PathBuf::from("missing.jpg"), vec![4]),
+                ]),
+            }
+        }
+    }
+    #[test]
+    fn relink_stream_counts_all_four_categories_without_importing_files() {
+        let fixture = Fixture::new();
+        let progress = Mutex::new(Vec::new());
+        let result = compare_relink_directory(
+            fixture.catalog(),
+            &fixture.album(),
+            &fixture.0,
+            &AtomicBool::new(false),
+            &|value| {
+                progress.lock().unwrap().push(value);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            (result.matched, result.changed, result.missing, result.added),
+            (1, 1, 2, 2)
+        );
+        assert_eq!(result.checked, 4);
+        assert_eq!(progress.lock().unwrap().last().unwrap().checked, 4);
+    }
+    #[test]
+    fn relink_stream_handles_duplicate_records_and_renamed_files() {
+        let fixture = Fixture::new();
+        fs::rename(fixture.0.join("same.jpg"), fixture.0.join("renamed.jpg")).unwrap();
+        let mut catalog = fixture.catalog();
+        catalog
+            .entries
+            .get_mut(Path::new("changed.jpg"))
+            .unwrap()
+            .push(5);
+        let result = compare_relink_directory(
+            catalog,
+            &fixture.album(),
+            &fixture.0,
+            &AtomicBool::new(false),
+            &|_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            (result.matched, result.changed, result.missing, result.added),
+            (1, 1, 3, 3)
+        );
+    }
+    #[test]
+    fn relink_stream_cancellation_and_read_errors_are_not_successful_comparisons() {
+        let fixture = Fixture::new();
+        assert!(compare_relink_directory(
+            fixture.catalog(),
+            &fixture.album(),
+            &fixture.0,
+            &AtomicBool::new(true),
+            &|_| Ok(())
+        )
+        .err()
+        .unwrap()
+        .ends_with("cancelled"));
+        assert!(compare_relink_directory(
+            fixture.catalog(),
+            &fixture.album(),
+            &fixture.0.join("unavailable"),
+            &AtomicBool::new(false),
+            &|_| Ok(())
+        )
+        .err()
+        .unwrap()
+        .ends_with("unavailable"));
+    }
+    #[test]
+    fn relink_stream_compares_a_100_000_entry_catalog_without_a_second_list() {
+        let fixture = Fixture::new();
+        let mut catalog = fixture.catalog();
+        for id in 0..100_000 {
+            catalog
+                .entries
+                .insert(PathBuf::from(format!("archive/{id}.jpg")), vec![1]);
+        }
+        let result = compare_relink_directory(
+            catalog,
+            &fixture.album(),
+            &fixture.0,
+            &AtomicBool::new(false),
+            &|_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(result.missing, 100_002);
+        assert_eq!(result.added, 2);
+    }
 }

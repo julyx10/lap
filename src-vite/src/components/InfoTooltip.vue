@@ -11,7 +11,7 @@
     v-else
     ref="trigger"
     type="button"
-    class="cursor-pointer inline-flex size-5 shrink-0 items-center justify-center rounded text-base-content/40 hover:text-base-content focus-visible:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
+    class="cursor-pointer inline-flex size-5 shrink-0 items-center justify-center rounded text-base-content/50 hover:text-base-content focus-visible:text-base-content focus-visible:outline-2 focus-visible:outline-primary"
     :aria-label="label"
     :aria-describedby="open ? tooltipId : undefined"
     @mouseenter="enter"
@@ -29,7 +29,7 @@
       :id="tooltipId"
       ref="tooltip"
       role="tooltip"
-      class="fixed z-900 w-max max-w-[min(420px,calc(100vw-16px))] rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md px-3 py-2 text-xs leading-5 text-base-content/70 shadow-lg"
+      class="fixed z-900 w-max max-w-[min(420px,calc(100vw-16px))] ui-popover px-3 py-2 text-xs leading-5"
       :style="position"
       @mouseenter="enter"
       @mouseleave="leave"

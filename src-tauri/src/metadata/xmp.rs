@@ -9,8 +9,8 @@
 //! | Lap Field | Canonical Namespace URI | XMP Property / Element | Mapping Rules |
 //! | :--- | :--- | :--- | :--- |
 //! | `afiles.is_favorite` | `https://github.com/julyx10/lap/ns/1.0/` | `lap:Favorite` | Boolean; missing remains `None`; independent of rating, picks and labels. Lap-specific interoperability. |
-//! | `afiles.rating` | `http://ns.adobe.com/xap/1.0/` | `xmp:Rating` (`xap:Rating`) | `0..=5` → `Some(0..=5)`; `""` → `Some(0)`; `-1` → `Some(0)` (and sets reject flag if unflagged); missing → `None` |
-//! | `afiles.culling_flag` | `http://ns.adobe.com/xmp/1.0/DynamicMedia/`<br>`http://darktable.sf.net/`<br>`http://ns.adobe.com/xap/1.0/` | `xmpDM:pick` / `xmpDM:good`<br>`darktable:rejected`<br>`xmp:Rating="-1"` / `xmp:Label` | `xmpDM:pick="1"` or `xmp:Label="Pick"\|"Select"` → `Some(1)` (Pick)<br>`xmpDM:pick="-1"` or `darktable:rejected="1"` or `xmp:Rating="-1"` or `xmp:Label="Reject"\|"Rejected"` → `Some(2)` (Reject)<br>`xmpDM:pick="0"` or `darktable:rejected="0"` → `Some(0)` (Unflagged)<br>missing → `None` |
+//! | `afiles.rating` | `http://ns.adobe.com/xap/1.0/` | `xmp:Rating` (`xap:Rating`) | Import: `0..=5` → `Some(0..=5)`; `""` → `Some(0)`; `-1` → `Some(0)` (and sets reject flag if unflagged); missing → `None`. Export: unrated Reject (`rating == 0 && culling_flag == 2`) writes `-1` (darktable/XMP spec); starred Reject retains its star rating; unflagging writes back `0`. |
+//! | `afiles.culling_flag` | `http://ns.adobe.com/xmp/1.0/DynamicMedia/`<br>`http://darktable.sf.net/`<br>`http://ns.adobe.com/xap/1.0/` | `xmpDM:pick` / `xmpDM:good`<br>`darktable:rejected`<br>`xmp:Rating="-1"` / `xmp:Label` | `xmpDM:pick="1"` or `xmp:Label="Pick"\|"Select"` → `Some(1)` (Pick)<br>`xmpDM:pick="-1"` or `darktable:rejected="1"` or `xmp:Rating="-1"` or `xmp:Label="Reject"\|"Rejected"` → `Some(2)` (Reject)<br>`xmpDM:pick="0"` or `darktable:rejected="0"` → `Some(0)` (Unflagged)<br>missing → `None`. Export omits `xmpDM:pick="0"` when unflagged and no prior culling property existed. |
 //! | `atags` / `afile_tags` | See `schema` | Registered keyword formats | Shared import, path normalization and explicit write capabilities |
 //! | `afiles.comments` | `http://purl.org/dc/elements/1.1/`<br>`http://ns.adobe.com/exif/1.0/`<br>`http://ns.adobe.com/photoshop/1.0/` | `dc:description` (`rdf:Alt`)<br>`photoshop:Caption`<br>`exif:UserComment` (`rdf:Alt`) | Priority: `dc:description` (`xml:lang="x-default"` preferred) → `photoshop:Caption` → `exif:UserComment`; empty element/attr → `Some("")`; missing → `None` |
 
@@ -45,6 +45,9 @@ use super::schema::{NS_LR, NS_DIGIKAM, NS_ACDSEE};
 pub use super::schema::{NS_XMP, NS_XMP_DM, NS_DARKTABLE, NS_DC, NS_RDF};
 #[cfg(test)]
 pub use super::schema::NS_LAP;
+
+#[path = "writeback.rs"]
+pub(crate) mod writeback;
 
 static XMP_IMPORT_ENABLED: AtomicBool = AtomicBool::new(true);
 
@@ -187,9 +190,17 @@ pub fn find_xmp_sidecar(image_path: &Path) -> Option<PathBuf> {
             .or_else(|| directory.sidecars.get(stem))
             .cloned();
     }
+    find_scanned_sidecar(parent, file_name, stem, SIDECAR_REVISION.load(Ordering::Acquire))
+}
+
+#[cfg(test)]
+thread_local! {
+    static SCAN_DIRECTORY_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn find_scanned_sidecar(parent: &Path, file_name: &str, stem: &str, revision: u64) -> Option<PathBuf> {
     INDEX.with(|cache| {
         let generation = SCAN.with(|scan| scan.get());
-        let revision = SIDECAR_REVISION.load(Ordering::Acquire);
         let mut cache = cache.borrow_mut();
         if generation.is_none()
             || cache
@@ -197,6 +208,8 @@ pub fn find_xmp_sidecar(image_path: &Path) -> Option<PathBuf> {
                 .is_none_or(|(scan, dir, old_revision, _)| Some(*scan) != generation || dir != parent || *old_revision != revision)
         {
             let mut names = HashMap::<String, PathBuf>::new();
+            #[cfg(test)]
+            SCAN_DIRECTORY_READS.with(|reads| reads.set(reads.get() + 1));
             for entry in fs::read_dir(parent).ok()?.flatten() {
                 let path = entry.path();
                 if path
@@ -219,6 +232,7 @@ pub fn find_xmp_sidecar(image_path: &Path) -> Option<PathBuf> {
 }
 
 /// Reads and parses an XMP sidecar file, skipping cloud-only (unhydrated) placeholders.
+#[cfg(test)]
 pub fn read_xmp_file(path: &Path) -> Result<XmpMetadata, String> {
     parse_xmp_str(&read_xmp_content(path)?)
 }
@@ -248,7 +262,7 @@ fn read_xmp_content(path: &Path) -> Result<String, String> {
 
 /// Parse the complete XML document before exposing any metadata to the importer.
 pub fn parse_xmp_str(content: &str) -> Result<XmpMetadata, String> {
-    parse_xmp_with_source_text(content).map(|(meta, _, _, _)| meta)
+    parse_xmp_with_source_text(content).map(|(meta, _, _, _, _)| meta)
 }
 
 type Gps = (f64, f64, Option<f64>);
@@ -269,12 +283,13 @@ fn capture_overrides(fingerprint: &str) -> (bool, bool) {
         })
 }
 
-fn parse_xmp_with_source_text(content: &str) -> Result<(XmpMetadata, super::model::SourceText, Option<Gps>, Option<i64>), String> {
+fn parse_xmp_with_source_text(content: &str) -> Result<(XmpMetadata, super::model::SourceText, Option<Gps>, Option<i64>, bool), String> {
     let root = parse_xml(content)?;
     let mut properties = Vec::new();
     collect_properties(&root, &mut properties);
-    Ok((metadata_from_properties(&properties), source_text_from_properties(&properties),
-        gps_from_properties(&properties), capture_timestamp_from_properties(&properties)))
+    let (meta, rating_rejected) = metadata_from_properties_with_raw(&properties);
+    Ok((meta, source_text_from_properties(&properties),
+        gps_from_properties(&properties), capture_timestamp_from_properties(&properties), rating_rejected))
 }
 
 fn capture_timestamp_from_properties(properties: &[&XmlNode]) -> Option<i64> {
@@ -368,6 +383,10 @@ fn source_text_from_properties(properties: &[&XmlNode]) -> super::model::SourceT
 }
 
 fn metadata_from_properties(properties: &[&XmlNode]) -> XmpMetadata {
+    metadata_from_properties_with_raw(properties).0
+}
+
+fn metadata_from_properties_with_raw(properties: &[&XmlNode]) -> (XmpMetadata, bool) {
     let value = |uri: &str, name: &str| {
         properties
             .iter()
@@ -411,7 +430,7 @@ fn metadata_from_properties(properties: &[&XmlNode]) -> XmpMetadata {
         label.as_deref(), if rejected { Some(-1) } else { meta.rating }));
     keywords::import_properties(properties, &mut meta);
     meta.description = schema::DESCRIPTION.iter().find_map(|property| value(property.uri, property.name));
-    meta
+    (meta, rejected)
 }
 
 /// Standard and referenced extended packets form one logical metadata record.
@@ -594,8 +613,11 @@ fn import_sources(
         let Some(path) = sidecar_path else {
             return Ok(false);
         };
-        let meta = read_xmp_file(&path)?;
-        return apply_with_state(file_id, &meta, conn, mode, None);
+        let xml = read_xmp_content(&path)?;
+        let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&xml)?;
+        let changed = apply_with_state(file_id, &meta, conn, mode, None)?;
+        writeback::record_import(conn, file_id, Some(&path), Some((meta, text, rating_rejected)))?;
+        return Ok(changed);
     }
     // The media fingerprint also backfills embedded metadata on existing files
     // once, without repeating deep parsing on every unchanged folder scan.
@@ -635,6 +657,7 @@ fn import_sources(
         [file_id],
         |row| row.get(0),
     ).optional().map_err(|error| error.to_string())?.flatten();
+    let mut imported_packet = None;
     let (had_sidecar_gps, had_sidecar_date) = previous.as_deref().map(capture_overrides).unwrap_or_default();
     if mode != XmpImportMode::RefreshNonDestructive
         && previous.as_deref().and_then(|value| value.strip_prefix(schema::IMPORT_PREFIX))
@@ -666,8 +689,10 @@ fn import_sources(
     let mut sidecar_gps = None;
     let mut sidecar_date = None;
     let mut tag_source = "embedded_metadata";
-    if let Some(path) = sidecar_path {
-        let (sidecar, text, gps, date) = parse_xmp_with_source_text(&read_xmp_content(&path)?)?;
+    if let Some(path) = sidecar_path.as_ref() {
+        let xml = read_xmp_content(path)?;
+        let (sidecar, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&xml)?;
+        imported_packet = Some((sidecar.clone(), text.clone(), rating_rejected));
         sidecar_gps = gps;
         sidecar_date = date;
         source.title = text.title.or(source.title);
@@ -724,7 +749,7 @@ fn import_sources(
                 .or_else(|| crate::t_utils::systemtime_to_timestamp(fs::metadata(file_path).ok()?.modified().ok()));
             Some((value.cloned(), taken))
         } else {
-            file_type.and_then(|file_type| crate::t_sqlite::AFile::native_capture_date(file_path, file_type).ok())
+            file_type.and_then(|file_type| crate::t_sqlite::AFile::native_capture_date(file_path, file_type, None).ok())
         };
     }
     if let Some(fresh) = fresh_capture {
@@ -765,7 +790,7 @@ fn import_sources(
         format!("{}{gps_marker}{date_marker}{source_version}", schema::IMPORT_PREFIX)
     };
     let capture = super::model::SourceCapture { gps, date };
-    super::merge::apply_with_source_text(file_id, &meta, conn, mode, Some(&fingerprint), Some(&source), Some(capture), |tag| {
+    let changed = super::merge::apply_with_source_text(file_id, &meta, conn, mode, Some(&fingerprint), Some(&source), Some(capture), |tag| {
         if tag_source == "embedded_metadata" && !embedded_tags.iter().any(|value| value.trim().eq_ignore_ascii_case(tag.trim()))
             && !meta.hierarchical_tags.as_ref().is_some_and(|paths| paths.iter().any(|path| path == tag))
         {
@@ -773,7 +798,9 @@ fn import_sources(
         } else {
             tag_source
         }
-    })
+    })?;
+    writeback::record_import(conn, file_id, sidecar_path.as_deref(), imported_packet)?;
+    Ok(changed)
 }
 
 /// Scanner-derived descriptions preserve local edits and explicit clears.
@@ -836,6 +863,7 @@ pub fn initialize(conn: &Connection) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     remove_legacy_auto_writeback(conn)?;
+    writeback::initialize(conn)?;
     Ok(())
 }
 
@@ -1136,23 +1164,24 @@ fn merge_with_favorite(
     description: &str,
     mask: i32,
 ) -> Result<String, String> {
-    merge_with_paths(xml,rating,culling,favorite,tags,None,description,mask,&[])
+    merge_with_paths(xml,rating,culling,favorite,tags,None,description,mask,&[],false)
 }
 
 fn merge_with_paths(
     xml: &str, rating: i32, culling: i32, favorite: bool,
     tags: &[String], paths: Option<&[String]>, description: &str, mask: i32,
-    text: &[(schema::XmpProperty, &str)],
+    text: &[(schema::XmpProperty, &str)], explicit_unflagged: bool,
 ) -> Result<String,String> {
     parse_xmp_str(xml)?; // reuse bounded, DTD-free validation
-    // Rating and culling are one export unit: normalize legacy Rating=-1
-    // while preserving the independent Lap star rating and current flag.
+    // Rating and culling are one export unit: Rating=-1 represents an unrated
+    // reject, while starred rejects retain their independent Lap rating.
     let mask = if mask & 3 != 0 { mask | 3 } else { mask };
     let mut reader = NsReader::from_str(xml);
     let mut nodes: Vec<Node> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
     let mut patches: Vec<(usize, usize, String)> = Vec::new();
     let mut tag_writer = keywords::TagWriter::default();
+    let mut had_culling = explicit_unflagged;
     let mut had_darktable_rejected = false;
     let mut digikam_pick = None;
     loop {
@@ -1209,22 +1238,24 @@ fn merge_with_paths(
                         let a = a.map_err(|e| e.to_string())?;
                         let (ns, local) = reader.resolve_attribute(a.key);
                         let uri = namespace(ns)?;
+                        let is_culling = mask & CatalogField::Culling.mask() != 0
+                            && culling_property(
+                                &uri,
+                                local.as_ref(),
+                                &a.decode_and_unescape_value(reader.decoder())
+                                    .map_err(|e| e.to_string())?,
+                            );
                         let own = (schema::FAVORITE.matches(&uri, &String::from_utf8_lossy(local.as_ref()))
                             && mask & CatalogField::Favorite.mask() != 0)
                             || (schema::RATING.matches(&uri, &String::from_utf8_lossy(local.as_ref())) && mask & CatalogField::Rating.mask() != 0)
                             || (keywords::writable_property(&uri, local.as_ref()) && mask & CatalogField::Tags.mask() != 0)
                             || (schema::DESCRIPTION[0].matches(&uri, &String::from_utf8_lossy(local.as_ref())) && mask & CatalogField::Description.mask() != 0)
-                            || (mask & CatalogField::Culling.mask() != 0
-                                && culling_property(
-                                    &uri,
-                                    local.as_ref(),
-                                    &a.decode_and_unescape_value(reader.decoder())
-                                        .map_err(|e| e.to_string())?,
-                                ));
+                            || is_culling;
                         let own = own || text.iter().any(|(property, _)|
                             property.matches(&uri, &String::from_utf8_lossy(local.as_ref())));
                         if own {
                             tag_writer.observe(&uri, &String::from_utf8_lossy(local.as_ref()));
+                            had_culling |= is_culling;
                             had_darktable_rejected |=
                                 schema::REJECTED.matches(&uri, &String::from_utf8_lossy(local.as_ref()));
                             if schema::DIGIKAM_PICK.matches(&uri, &String::from_utf8_lossy(local.as_ref())) {
@@ -1318,12 +1349,14 @@ fn merge_with_paths(
         {
             continue;
         }
+        let is_culling = mask & CatalogField::Culling.mask() != 0
+            && culling_property(&n.uri, n.name.as_bytes(), &property_text(xml, n)?);
         if (mask & CatalogField::Favorite.mask() != 0 && schema::FAVORITE.matches(&n.uri, &n.name))
             || (mask & CatalogField::Rating.mask() != 0 && schema::RATING.matches(&n.uri, &n.name))
             || (mask & CatalogField::Tags.mask() != 0 && keywords::writable_property(&n.uri, n.name.as_bytes()))
-            || (mask & CatalogField::Culling.mask() != 0
-                && culling_property(&n.uri, n.name.as_bytes(), &property_text(xml, n)?))
+            || is_culling
         {
+            had_culling |= is_culling;
             had_darktable_rejected |= schema::REJECTED.matches(&n.uri, &n.name);
             if schema::DIGIKAM_PICK.matches(&n.uri, &n.name) {
                 digikam_pick = Some(property_text(xml, n)?.trim() == "2");
@@ -1392,15 +1425,20 @@ fn merge_with_paths(
             property.prefix, property.uri, if favorite { "True" } else { "False" });
     }
     if mask & CatalogField::Rating.mask() != 0 {
-        properties += &schema::RATING.text_xml(&rating.clamp(0, 5).to_string());
+        // darktable reads Reject from Rating=-1; preserve any existing star rating.
+        let rating = rating.clamp(0, 5);
+        let exported_rating = if rating == 0 && culling == 2 { -1 } else { rating };
+        properties += &schema::RATING.text_xml(&exported_rating.to_string());
     }
     if mask & CatalogField::Culling.mask() != 0 {
-        let pick = match culling {
-            1 => 1,
-            2 => -1,
-            _ => 0,
-        };
-        properties += &schema::PICK.text_xml(&pick.to_string());
+        if culling != 0 || had_culling {
+            let pick = match culling {
+                1 => 1,
+                2 => -1,
+                _ => 0,
+            };
+            properties += &schema::PICK.text_xml(&pick.to_string());
+        }
         if culling == 1 || culling == 2 {
             properties += &schema::GOOD.text_xml(if culling == 1 { "True" } else { "False" });
         }
@@ -1537,7 +1575,7 @@ impl ExportDirectory {
     }
 }
 
-/// Scoped to one explicit export batch; directories may be interleaved.
+/// Scoped to one export batch; directories may be interleaved.
 #[derive(Default)]
 struct ExportIndex(HashMap<PathBuf, Result<ExportDirectory, String>>, u64);
 impl ExportIndex {
@@ -1624,9 +1662,12 @@ fn encode_xmp_text<'a>(text: &'a str, original: Option<&[u8]>) -> std::borrow::C
     }
 }
 
-fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex) -> Result<(), String> {
-    // A consistent catalog snapshot for this explicit manual export.
+fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic: Option<(i64, i32)>) -> Result<(), String> {
+    // Capture the queued revision and catalog values in the same snapshot.
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let queued = tx.query_row("SELECT revision, mask FROM axmp_write_queue WHERE file_id=?1", [file_id],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?))).optional().map_err(|e| e.to_string())?;
+    if automatic.is_some() && automatic != queued { return Ok(()); }
     let (folder, name, rating, culling, description, favorite): (String, String, i32, i32, String, bool) = tx
         .query_row("SELECT f.path,a.name,COALESCE(a.rating,0),COALESCE(a.culling_flag,0),COALESCE(a.comments,''),COALESCE(a.is_favorite,0) FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE a.id=?1",
             [file_id], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))
@@ -1663,13 +1704,24 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex) -> Result
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"></rdf:RDF></x:xmpmeta>"
         ),
     };
+    let mask = if before.is_none() {
+        schema::EDITABLE_XMP_TEXT.iter().fold(ALL, |mask, (_, _, bit)| mask | bit)
+    } else { automatic.map_or(ALL, |(_, mask)| mask) };
+    // Rating and culling share the legacy rejected-rating representation.
+    let mask = if mask & 3 != 0 { mask | 3 } else { mask };
     let text: Vec<_> = schema::EDITABLE_XMP_TEXT.iter().zip(&values)
-        .filter(|((_, _, bit), _)| before.is_none() || dirty & bit != 0)
+        .filter(|((_, _, bit), _)| before.is_none() || automatic.map_or(dirty & bit != 0, |(_, mask)| mask & bit != 0))
         .filter_map(|((_, key, _), value)| {
             let property = schema::DETAIL_FIELDS.iter().find(|field| field.key == *key)?.xmp?;
             Some((property, value.as_deref()?))
         }).collect();
-    let output = merge_with_paths(&xml, rating, culling, favorite, &tags, Some(&paths), &description, ALL, &text)?;
+    // Preserve an explicit local unflag on a newly created sidecar so it overrides
+    // any embedded XMP pick/reject flag on subsequent imports.
+    let explicit_unflagged = before.is_none()
+        && (dirty & CatalogField::Culling.mask() != 0
+            || automatic.is_some_and(|(_, queued_mask)| queued_mask & CatalogField::Culling.mask() != 0));
+    let output = merge_with_paths(&xml, rating, culling, favorite, &tags, Some(&paths), &description, mask, &text, explicit_unflagged)?;
+    if automatic.is_some() { writeback::check_external(conn, file_id, &dest, before.as_deref(), mask, &output)?; }
     let temp = dest.with_file_name(format!(
         ".lap-xmp-{}-{}.tmp",
         std::process::id(),
@@ -1698,15 +1750,15 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex) -> Result
     })();
     let _ = fs::remove_file(&temp);
     result?;
+    sidecars_changed(std::slice::from_ref(&dest));
+    // File operations are excluded by the writer's sidecar lease. Acknowledge
+    // our publication without discarding the directory index for this batch.
+    cache.1 = SIDECAR_REVISION.load(Ordering::Acquire);
     cache.published(&dest);
-    if !schema::EDITABLE_XMP_TEXT.iter().zip(&values)
-        .any(|((_, _, bit), value)| dirty & bit != 0 && value.is_some())
-    {
-        return Ok(());
-    }
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    writeback::record_saved(&tx, file_id, &dest, &output, queued.map(|(revision, _)| revision))?;
     for ((column, _, bit), value) in schema::EDITABLE_XMP_TEXT.iter().zip(&values) {
-        if dirty & bit == 0 || value.is_none() {
+        if dirty & bit == 0 || value.is_none() || (automatic.is_some() && mask & bit == 0) {
             continue;
         }
         // A newer edit remains pending if it differs from the published snapshot.
@@ -1755,9 +1807,13 @@ pub fn save_batch(conn: &Connection, ids: &[i64]) -> BatchResult {
         });
         return result;
     };
+    let Ok(_activity) = super::files::SidecarLease::write() else {
+        result.failures.push(Failure { file_id: 0, error: "XMP writer unavailable".into() });
+        return result;
+    };
     let mut cache = ExportIndex::default();
     for &id in ids {
-        match write_one(conn, id, &mut cache) {
+        match write_one(conn, id, &mut cache, None) {
             Ok(()) => result.saved_ids.push(id),
             Err(error) => result.failures.push(failure(conn, id, error)),
         }
@@ -2388,6 +2444,27 @@ mod import_tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn scan_index_reuses_directory_until_generation_or_revision_changes() {
+        let dir = create_temp_test_dir("cache-reuse");
+        SCAN_DIRECTORY_READS.with(|reads| reads.set(0));
+        {
+            let _scan = sidecar_scan(101);
+            // Supply a stable revision to isolate cache policy from concurrent publishers.
+            assert!(find_scanned_sidecar(&dir, "photo.RAF", "photo", 7).is_none());
+            assert!(find_scanned_sidecar(&dir, "other.RAF", "other", 7).is_none());
+            SCAN_DIRECTORY_READS.with(|reads| assert_eq!(reads.get(), 1));
+            assert!(find_scanned_sidecar(&dir, "photo.RAF", "photo", 8).is_none());
+            SCAN_DIRECTORY_READS.with(|reads| assert_eq!(reads.get(), 2));
+        }
+        {
+            let _scan = sidecar_scan(102);
+            assert!(find_scanned_sidecar(&dir, "photo.RAF", "photo", 8).is_none());
+            SCAN_DIRECTORY_READS.with(|reads| assert_eq!(reads.get(), 3));
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn new_scan_rebuilds_index_without_directory_timestamp() {
         let dir = create_temp_test_dir("generation");
         let image = dir.join("photo.RAF");
@@ -2395,7 +2472,6 @@ mod import_tests {
             let _scan = sidecar_scan(101);
             assert!(find_xmp_sidecar(&image).is_none());
             fs::write(dir.join("photo.Xmp"), "").unwrap();
-            assert!(find_xmp_sidecar(&image).is_none());
         }
         {
             let _scan = sidecar_scan(102);
@@ -2586,7 +2662,7 @@ mod export_tests {
         ).unwrap();
         image::RgbImage::new(8, 8).save(&media).unwrap();
         let path = media.to_str().unwrap();
-        let native = crate::t_sqlite::AFile::native_capture_date(path, 1).unwrap();
+        let native = crate::t_sqlite::AFile::native_capture_date(path, 1, None).unwrap();
         let sidecar = media.with_extension("xmp");
         let write_date = |original, created| {
             fs::write(&sidecar, packet(&format!(
@@ -2695,9 +2771,9 @@ mod export_tests {
         ))).unwrap();
         conn.execute("UPDATE afiles SET e_title='A & B', e_headline='', e_artist='Alice' || char(10) || 'Bob', e_copyright='Catalog rights' WHERE id=1", []).unwrap();
         conn.execute("INSERT INTO axmp_imports(file_id,dirty) VALUES(1,224)", []).unwrap();
-        write_one(&conn, 1, &mut ExportIndex::default()).unwrap();
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
         let xml = fs::read_to_string(&sidecar).unwrap();
-        let (_, text, _, _) = parse_xmp_with_source_text(&xml).unwrap();
+        let (_, text, _, _, _) = parse_xmp_with_source_text(&xml).unwrap();
         assert_eq!(text.title.as_deref(), Some("A & B"));
         assert_eq!(text.headline.as_deref(), Some(""));
         assert_eq!(text.creator.as_deref(), Some("Alice\nBob"));
@@ -2706,8 +2782,8 @@ mod export_tests {
         assert!(xml.contains(">Titre</rdf:li>"));
         fs::write(&sidecar, xml.replace("A &amp; B", "External title")).unwrap();
         conn.execute("UPDATE axmp_imports SET dirty=dirty | 256 WHERE file_id=1", []).unwrap();
-        write_one(&conn, 1, &mut ExportIndex::default()).unwrap();
-        let (_, text, _, _) = parse_xmp_with_source_text(&fs::read_to_string(&sidecar).unwrap()).unwrap();
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let (_, text, _, _, _) = parse_xmp_with_source_text(&fs::read_to_string(&sidecar).unwrap()).unwrap();
         assert_eq!(text.title.as_deref(), Some("External title"));
         assert_eq!(text.copyright.as_deref(), Some("Catalog rights"));
         conn.execute("UPDATE afiles SET e_title=NULL,e_headline=NULL,e_artist=NULL,e_copyright=NULL WHERE id=1", []).unwrap();
@@ -3363,8 +3439,11 @@ mod export_tests {
                 .collect::<Vec<_>>(),
             vec!["4", "旅行, travel & <test>", "local caption"]
         );
-        for (flag, pick) in [(1, "1"), (2, "-1"), (0, "0")] {
-            conn.execute("UPDATE afiles SET culling_flag=?1 WHERE id=1", [flag])
+        for (rating, flag, exported_rating, pick) in [
+            (4, 1, "4", "1"), (4, 2, "4", "-1"), (4, 0, "4", "0"),
+            (0, 2, "-1", "-1"), (0, 0, "0", "0"),
+        ] {
+            conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [rating, flag])
                 .unwrap();
             assert_eq!(save_batch(&conn, &[1]).saved_ids, vec![1]);
             let actual = std::process::Command::new("exiftool")
@@ -3378,7 +3457,7 @@ mod export_tests {
                     .unwrap()
                     .lines()
                     .collect::<Vec<_>>(),
-                vec!["4", pick]
+                vec![exported_rating, pick]
             );
         }
         fs::remove_dir_all(folder).unwrap();
@@ -3391,6 +3470,11 @@ mod export_tests {
         );
         for rating in 0..=5 {
             for flag in 0..=2 {
+                let exported_rating = if rating == 0 && flag == 2 { -1 } else { rating };
+                for mask in [ALL, CatalogField::Rating.mask(), CatalogField::Culling.mask()] {
+                    let output = merge_with_culling(&legacy, rating, flag, &[], "", mask).unwrap();
+                    assert!(output.contains(&format!(">{exported_rating}</xmp:Rating>")));
+                }
                 let output = merge_with_culling(&legacy, rating, flag, &[], "", ALL).unwrap();
                 let parsed = parse_xmp_str(&output).unwrap();
                 assert_eq!(parsed.rating, Some(rating));
@@ -3417,6 +3501,63 @@ mod export_tests {
         let output =
             merge_with_culling(&packet("<r:Label>Red</r:Label>"), 4, 1, &[], "", ALL).unwrap();
         assert!(output.contains("<r:Label>Red</r:Label>"));
+    }
+
+    #[test]
+    fn unflagged_export_omits_pick_so_darktable_reject_imports_back() {
+        let fresh = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"></rdf:RDF></x:xmpmeta>"
+        );
+        let unflagged = merge_with_culling(&fresh, 0, 0, &["Travel".into()], "", ALL).unwrap();
+        assert!(unflagged.contains(">0</xmp:Rating>"));
+        assert!(!unflagged.contains("xmpDM:pick"));
+        // Simulating darktable marking the image Rejected only updates xmp:Rating to -1.
+        let darktable_rejected = unflagged.replace(">0</xmp:Rating>", ">-1</xmp:Rating>");
+        let parsed = parse_xmp_str(&darktable_rejected).unwrap();
+        assert_eq!(parsed.rating, Some(0));
+        assert_eq!(parsed.culling_flag, Some(2));
+        // Once a culling flag was written, unflagging still writes xmpDM:pick=0 explicitly.
+        let flagged = merge_with_culling(&unflagged, 0, 1, &["Travel".into()], "", ALL).unwrap();
+        assert!(flagged.contains(">1</xmpDM:pick>"));
+        let cleared = merge_with_culling(&flagged, 0, 0, &["Travel".into()], "", ALL).unwrap();
+        assert!(cleared.contains(">0</xmpDM:pick>"));
+        assert_eq!(parse_xmp_str(&cleared).unwrap().culling_flag, Some(0));
+    }
+
+    #[test]
+    fn clearing_embedded_reject_writes_explicit_unflagged_pick_to_new_sidecar() {
+        let (conn, folder, media) = fixture();
+        let embedded_xml = format!(
+            "<rdf:RDF xmlns:rdf=\"{NS_RDF}\"><rdf:Description xmlns:xmpDM=\"{NS_XMP_DM}\" xmpDM:pick=\"-1\"/></rdf:RDF>"
+        );
+        fs::write(
+            &media,
+            crate::metadata::embedded::tests::jpeg_with_xmp_packet(embedded_xml.as_bytes()),
+        )
+        .unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::InitialScan)
+            .unwrap();
+        assert_eq!(
+            conn.query_row("SELECT culling_flag FROM afiles WHERE id=1", [], |r| r.get::<_, i32>(0))
+                .unwrap(),
+            2
+        );
+        // User explicitly clears the embedded reject, then exports a brand-new sidecar.
+        conn.execute("UPDATE afiles SET culling_flag=0 WHERE id=1", []).unwrap();
+        assert_eq!(save_batch(&conn, &[1]).saved_ids, vec![1]);
+        let sidecar = folder.join("photo.jpg.xmp");
+        let xml = fs::read_to_string(&sidecar).unwrap();
+        assert!(xml.contains(">0</xmpDM:pick>"));
+        // Re-importing into a fresh catalog row must honor the sidecar's explicit unflag over embedded reject.
+        conn.execute("DELETE FROM axmp_imports WHERE file_id=1", []).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::InitialScan)
+            .unwrap();
+        assert_eq!(
+            conn.query_row("SELECT culling_flag FROM afiles WHERE id=1", [], |r| r.get::<_, i32>(0))
+                .unwrap(),
+            0
+        );
+        fs::remove_dir_all(folder).unwrap();
     }
     #[test]
     fn culling_manual_export_and_local_unflag_are_protected() {
@@ -3612,10 +3753,10 @@ mod export_tests {
             format!("<rdf:Description xmlns:a=\"{NS_ACDSEE}\"><a:categories>{categories}</a:categories></rdf:Description>"),
         ] {
             let xml = format!("<rdf:RDF xmlns:rdf=\"{NS_RDF}\">{description}</rdf:RDF>");
-            let cleared = merge_with_paths(&xml, 0, 0, false, &[], Some(&[]), "", 8, &[]).unwrap();
+            let cleared = merge_with_paths(&xml, 0, 0, false, &[], Some(&[]), "", 8, &[], false).unwrap();
             assert_eq!(parse_xmp_str(&cleared).unwrap().tags, Some(vec![]));
             let paths = vec!["Places|Rome".into()];
-            let replaced = merge_with_paths(&xml, 0, 0, false, &["Rome".into()], Some(&paths), "", 8, &[]).unwrap();
+            let replaced = merge_with_paths(&xml, 0, 0, false, &["Rome".into()], Some(&paths), "", 8, &[], false).unwrap();
             assert_eq!(parse_xmp_str(&replaced).unwrap().hierarchical_tags, Some(paths));
             assert!(!replaced.contains("Paris"));
         }

@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Show sidebar",
+    "hide_sidebar": "Hide sidebar",
     "library": "Library",
     "album": "Albums",
     "tag": "Tags",
@@ -21,10 +23,10 @@
     "default_name": "Collection {index}",
     "rename": "Rename",
     "reorder": "Reorder",
-    "delete": "Delete",
-    "delete_confirm_title": "Delete collection",
-    "delete_confirm_message": "Delete \"{name}\"? Files in the collection will not be deleted.",
-    "delete_confirm_ok": "Delete",
+    "delete": "Remove",
+    "delete_confirm_title": "Remove collection",
+    "delete_confirm_message": "Remove \"{name}\"? Files in the collection will not be deleted.",
+    "delete_confirm_ok": "Remove",
     "empty_content": "Collection is empty",
     "drop_here": "Drop files here",
     "drop_action": "Add",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Please try switching to another library."
   },
   "album": {
+    "folder_unscanned": "Not scanned yet. Open this folder to scan it.",
+    "relink": {
+      "title": "Relink Album",
+      "action": "Relink",
+      "unavailable_hint": "The current location is unavailable. If the folder has moved, use Relink to update its location.",
+      "current": "Current location",
+      "summary": "{files} files · {folders} folders · {size} (catalog records)",
+      "new_location": "New location",
+      "change": "Change…",
+      "choose": "Choose folder…",
+      "errors": {
+        "changed": "The album location changed. Reopen Relink and try again.",
+        "catalog": "Could not read the album records. Please try again.",
+        "unavailable": "Could not read the selected folder or one of its files. Check access and try again.",
+        "same": "Choose a different folder.",
+        "overlap": "This location overlaps another album. Choose a different folder.",
+        "scan": "Finish or cancel the album scan before relinking.",
+        "cancelled": "The check was cancelled.",
+        "failed": "Could not complete the operation. Please try again."
+      },
+      "comparison": "{matched} files match, {changed} differ in size, {missing} are missing, and {added} are new.",
+      "checking": "Checked {checked} files…",
+      "zero": "No files match. I understand and want to relink to this location.",
+      "hint": "Relink this album to a new folder while preserving its organization and metadata.",
+      "saving": "Relinking…",
+      "success": "Album location updated"
+    },
     "drop": {
       "add": "Drag a folder to add",
       "separate": "Drag files and folders separately.",
@@ -65,6 +94,8 @@
       "description": "Reconnect the storage device or check the folder location."
     },
     "edit": {
+      "scan_immediately": "Scan immediately after adding",
+      "scan_immediately_hint": "When checked, all files are scanned immediately after adding the album. Otherwise, opening a folder scans only that folder. You can also scan the entire album later.",
       "title_add": "New album",
       "title": "Edit album",
       "folder": "Folder",
@@ -75,16 +106,20 @@
       "images": "Images",
       "videos": "Videos",
       "section_general": "General",
+      "last_full_scan": "Last full scan",
+      "not_fully_scanned": "Not fully scanned yet",
+      "stats_unavailable": "Statistics unavailable",
       "section_scan": "Scan Status",
-      "scanned_files": "Scanned",
       "indexed_files": "Indexed",
       "skipped_files": "Skipped",
-      "merged_files": "Paired files",
-      "merged_files_hint": "Companion files for RAW pairs and Live Photos, shown with the main photo.",
+      "skipped_files_hint": "Unsupported files, such as text files, PDF documents, and archives.",
       "failed_files": "Failed",
+      "pending_files": "Pending",
       "files_to_scan": "To scan",
       "scanning": "Scanning",
-      "scanning_files": "{current}/{total} files ({size})",
+      "items_count": "{count} items ({size})",
+      "items_count_without_size": "{count} items",
+      "items_counting": "Counting items...",
       "files_count": "{count} files ({size})",
       "files_count_without_size": "{count} files",
       "section_scan_preview": "Scan preview",
@@ -137,8 +172,9 @@
       "group": "Group",
       "sort": "Sort",
       "order": "Order",
-      "delete": "Delete",
-      "delete_message": "The smart album '{name}' will be deleted.",
+      "delete": "Remove",
+      "remove_title": "Remove smart album",
+      "delete_message": "The smart album '{name}' will be removed.",
       "validation_name": "Enter a smart album name.",
       "validation_rule": "Add at least one complete rule.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Available online only — information incomplete",
     "original_unavailable": "Original file is unavailable",
     "requires_original": "Requires the original file. Reconnect the storage device to use this action."
+  },
+  "file_transfer": {
+    "moving": "Moving items",
+    "copying": "Copying items",
+    "progress": "{processed} / {total} items"
   },
   "import_files": {
     "title": "Import Files",
@@ -348,19 +389,19 @@
     "no_selected_tags": "No selected tags",
     "show_selected_only": "Show selected tags only",
     "title": "Tags",
-    "delete_tag": "Delete tag",
+    "delete_tag": "Remove tag",
     "edit_tag": "Edit tags",
     "not_found": "No tags found",
     "name_exists": "A tag with this name already exists",
     "name_save_failed": "Could not save tag name",
     "move_failed": "Could not move tag",
-    "delete_failed": "Could not delete tag",
+    "delete_failed": "Could not remove tag",
     "load_failed": "Failed to load tag states. Try again.",
     "root": "Root level",
     "add_child": "New child tag",
     "invalid_name": "Tag names cannot contain , ; or {'|'}.",
     "invalid_move": "A tag cannot be moved into its own subtree.",
-    "delete_tree": "This tag and its subtags will be deleted. Images will be kept."
+    "delete_tree": "This tag and its subtags will be removed. Images will be kept."
   },
   "subject": {
     "title": "Subjects",
@@ -438,6 +479,7 @@
       "tagged": "Tagged",
       "untagged": "Untagged",
       "reset": "Reset filters",
+      "no_filter": "No filter",
       "rated": "Rated",
       "remove": "Remove filter",
       "clear_all": "Clear all",
@@ -612,8 +654,8 @@
       "folders": "No folders found",
       "favorite_folders": "No favorite folders found",
       "favorite_folders_hint": "Favorite a folder in Albums to see its items, including subfolders",
-      "folder_excluded": "This folder is excluded from search",
-      "folder_excluded_hint": "Include this folder via the context menu to see its items here.",
+      "folder_hidden": "This folder is hidden",
+      "folder_hidden_hint": "Unhide this folder via the context menu to see its items here.",
       "tag": "No tags found",
       "tag_hint": "Add tags to your items to see them here",
       "calendar": "No calendar items found",
@@ -688,7 +730,7 @@
       "invert": "Invert selection"
     },
     "home": {
-      "delete": "Delete"
+      "delete": "Remove"
     },
     "library": {
       "manage": "Manage libraries..."
@@ -700,8 +742,8 @@
       "scan": "Scan album",
       "reorder": "Reorder",
       "pause_scan": "Pause scanning",
-      "include_in_search": "Include in search",
-      "exclude_from_search": "Exclude from search",
+      "unhide_folder": "Unhide folder",
+      "hide_folder": "Hide folder",
       "remove": "Remove",
       "delete_folder": "Delete folder",
       "refresh_folders": "Refresh folders"
@@ -777,7 +819,7 @@
     },
     "tag": {
       "rename": "Rename",
-      "delete": "Delete",
+      "delete": "Remove",
       "search": "Search tags",
       "clear_search": "Clear search"
     },
@@ -863,9 +905,9 @@
       "ok": "Clear"
     },
     "delete_person": {
-      "title": "Delete person",
-      "content": "Are you sure you want to delete '{person}'?",
-      "ok": "Delete"
+      "title": "Remove person",
+      "content": "Are you sure you want to remove '{person}'?",
+      "ok": "Remove"
     },
     "drop_import": {
       "title": "Cannot import files",
@@ -976,8 +1018,7 @@
       "title": "Delete {count} file permanently? | Delete {count} files permanently?",
       "confirm": "Delete {count} file | Delete {count} files",
       "irreversible": "This can’t be undone.",
-      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full.",
-      "trash_unavailable": "These files couldn’t be moved to trash. Trash may be unavailable on this drive."
+      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full."
     },
     "raw_pair_delete": {
       "scope": "RAW pair files to delete",
@@ -995,7 +1036,7 @@
       "folder_content": "The folder '{folder}' will be trashed.",
       "ok": "Trash",
       "file_success": "The file '{file}' has been trashed.",
-      "files_success": "{count} selected items have been trashed.",
+      "files_success": "{count} files have been trashed.",
       "folder_success": "The folder '{folder}' has been trashed.",
       "files_error": "Failed to move selected items to trash.",
       "folder_error": "Failed to move the folder to trash."
@@ -1006,17 +1047,15 @@
       "removable_files_content": "All {count} removable items will be permanently deleted.",
       "folder_content": "The folder '{folder}' will be permanently deleted.",
       "file_success": "The file '{file}' has been permanently deleted.",
-      "files_success": "{count} selected items have been permanently deleted.",
+      "files_success": "{count} files have been permanently deleted.",
       "folder_success": "The folder '{folder}' has been permanently deleted.",
       "files_error": "Failed to permanently delete selected items.",
       "folder_error": "Failed to permanently delete the folder."
     },
     "trash_failed": {
+      "hint": "Use {shortcut} to delete permanently as a separate action.",
       "title": "Trash failed",
-      "file_content": "The file '{file}' could not be moved to trash.\n\nDo you want to permanently delete it instead?",
-      "files_content": "{count} selected items could not be moved to trash.\n\nDo you want to permanently delete them instead?",
-      "folder_partial_warning": "The previous attempt may have moved some contents to trash.",
-      "ok": "Delete permanently"
+      "folder_partial_warning": "The previous attempt may have moved some contents to trash."
     },
     "open_external_many": {
       "title": "Open {count} files in an external app?",
@@ -1027,8 +1066,8 @@
       "title": "New tag"
     },
     "delete_tag": {
-      "title": "Delete “{tag}”?",
-      "ok": "Delete"
+      "title": "Remove “{tag}”?",
+      "ok": "Remove"
     },
     "select_folder": {
       "error": "Failed to select folder."
@@ -1339,7 +1378,9 @@
       "unpin": "Unpin toolbar",
       "close": "Close",
       "sync_viewport_on": "Link zoom and pan",
-      "sync_viewport_off": "Unlink zoom and pan"
+      "sync_viewport_off": "Unlink zoom and pan",
+      "show_histograms": "Show histograms",
+      "hide_histograms": "Hide histograms"
     }
   },
   "video": {
@@ -1428,10 +1469,12 @@
         "sunset": "Sunset",
         "abyss": "Abyss"
       },
-      "theme_builtin": "Built-in",
-      "theme_custom": "Custom",
-      "theme_new": "New theme…",
-      "theme_edit": "Edit theme…"
+      "theme_edit": "Edit theme…",
+      "theme_colors": {
+        "primary": "Accent",
+        "background": "Background",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1451,6 +1494,23 @@
       "preview_mode": "RAW preview mode"
     },
     "metadata": {
+      "section_defaults": "Default values",
+      "default_creator": "Default creator",
+      "default_copyright": "Default copyright",
+      "defaults_hint": "Fill empty Creator and Copyright fields when editing metadata.",
+      "tasks_title": "XMP save tasks",
+      "saved": "All changes saved.",
+      "more_failures": "Showing the first {count} items. More will appear as these are resolved.",
+      "section_write": "Save metadata",
+      "auto_write": "Automatically save to XMP",
+      "auto_write_hint": "Save future changes to XMP files beside your originals.",
+      "write_status": "Current library: {pending} pending, {failed} need attention",
+      "conflict_hint": "Read XMP replaces metadata in Lap. Overwrite XMP saves your changes from Lap.",
+      "retry": "Retry",
+      "read_external": "Read XMP",
+      "overwrite": "Overwrite XMP",
+      "pending_short": "Saving XMP · {count}",
+      "failed_short": "XMP · {count} unsaved",
       "title": "Metadata",
       "section_import": "Import metadata",
       "import": "From EXIF, IPTC and XMP",
@@ -1749,6 +1809,7 @@
         },
         "rolling_back": "Rolling back…",
         "cancelled": "Cancelled. Original cache retained.",
+        "new_location_label": "New location",
         "new_location": "New location: {path}",
         "migrating": "Migrating thumbnails…",
         "migration_hint": "All libraries’ thumbnails will be moved. The new location takes effect only after migration succeeds. Cancelling keeps the current cache location.",
@@ -1776,10 +1837,13 @@
       }
     },
     "database": {
+      "current_location_label": "Current location",
+      "new_location_label": "New location",
+      "start_move": "Start",
       "section_storage": "Library data maintenance",
       "current_location": "Change data location",
       "system_default": "System default",
-      "change_location": "Change",
+      "change_location": "Change...",
       "change_location_confirm": "Choose folder",
       "prechange_title": "Change data location",
       "prechange_message": "Library data stores metadata, favorites, ratings, tags, and other organization data. The system default location is recommended. If you move it, use a local folder for better performance.",
@@ -1792,7 +1856,7 @@
       "cleanup_warning": "Library data was moved, but some old files could not be removed:",
       "change_success": "Library data has been moved successfully",
       "restore_default_success": "Library data has been moved back to the default location",
-      "backup": "Backup",
+      "backup": "Backup...",
       "backup_title": "Backup libraries",
       "backup_hint": "Save selected library databases to a ZIP backup file",
       "backup_dialog_title": "Backup libraries",
@@ -1801,7 +1865,7 @@
       "backup_select_all": "Select all",
       "backup_creating": "Creating backup...",
       "backup_success": "Backup saved to {path} ({size})",
-      "restore": "Restore",
+      "restore": "Restore...",
       "restore_title": "Restore from backup",
       "restore_hint": "Restore libraries from a backup ZIP file",
       "restore_dialog_title": "Restore from backup",
@@ -1837,8 +1901,10 @@
         "license": "License",
         "link": "Link",
         "website": "Website",
-        "github": "Star on GitHub",
+        "github": "GitHub",
         "feedback": "Feedback",
+        "sponsor": "Sponsor",
+        "sponsor_action": "Help Lap keep improving",
         "privacy": "Privacy"
       },
       "section_updates": "Updates",

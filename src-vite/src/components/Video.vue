@@ -9,7 +9,7 @@
   >
     <div v-if="originalUnavailable" class="absolute inset-0 z-30 flex items-center justify-center bg-base-200">
       <img v-if="offlinePoster" :src="offlinePoster" class="max-w-full max-h-full object-contain" @error="offlinePoster = ''" />
-      <div v-else class="flex flex-col items-center justify-center text-base-content/30">
+      <div v-else class="flex flex-col items-center justify-center text-base-content/50">
         <IconVideoSlash class="w-8 h-8 mb-2" />
         <span>{{ $t('tooltip.not_found.files') }}</span>
       </div>
@@ -50,7 +50,7 @@
       <div v-if="showSpinner" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-20 bg-base-200/20 px-6 text-center">
         <span class="loading loading-spinner loading-lg text-primary opacity-80"></span>
         <div class="mt-4 text-sm font-medium text-base-content/70 drop-shadow-md">{{ loadingLabel }}</div>
-        <div v-if="isCompatibilityProcessing" class="mt-2 flex max-w-md flex-col items-center text-xs text-base-content/60">
+        <div v-if="isCompatibilityProcessing" class="mt-2 flex max-w-md flex-col items-center text-xs text-base-content/50">
           <div>
             {{ $t('video.errors.external_player_recommended') }}
           </div>
@@ -68,8 +68,8 @@
     <div v-if="hasError && !isLoading" class="absolute inset-0 flex flex-col items-center justify-center z-10 px-6 text-center overflow-hidden bg-black/50">
       
       <div class="relative z-20 flex flex-col items-center justify-center">
-        <IconVideoSlash class="w-10 h-10 mb-3 text-base-content/30" />
-        <div class="max-w-md text-sm whitespace-pre-line text-base-content/30 font-medium">{{ errorMessage }}</div>
+        <IconVideoSlash class="w-10 h-10 mb-3 text-white/50" />
+        <div class="max-w-md text-sm whitespace-pre-line text-white/70 font-medium">{{ errorMessage }}</div>
         <div v-if="canOpenExternalApp" class="mt-4 pointer-events-auto">
           <button class="btn btn-primary btn-sm" @click.stop="openInExternalApp">{{ externalOpenLabel }}</button>
         </div>

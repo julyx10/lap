@@ -219,6 +219,62 @@ fn nikon_maker_note(data: &[u8], orientation: u8) -> Option<AfArea> {
 }
 
 fn from_tags(tags: &[Tag]) -> Vec<AfArea> {
+    let orientation = tags
+        .iter()
+        .find(|tag| tag.name == "Orientation" && tag.group.family1 == "IFD0")
+        .and_then(|tag| tag.raw_value.as_u64())
+        .filter(|value| (1..=8).contains(value))
+        .unwrap_or(1) as u8;
+    // GR IV uses Pentax AFInfoK3III: each area is seven unsigned words:
+    // frame width/height, center X/Y, area width/height, and status flags.
+    if tags.iter().any(|tag| {
+        tag.name == "Model"
+            && tag.group.family1 == "IFD0"
+            && tag.print_value.trim().eq_ignore_ascii_case("RICOH GR IV")
+    }) {
+        let Some(exiftool_rs::Value::String(raw)) = tags
+            .iter()
+            .find(|tag| {
+                tag.name == "AFAreas"
+                    && tag.group.family0 == "MakerNotes"
+                    && tag.group.family1 == "Pentax"
+            })
+            .map(|tag| &tag.raw_value)
+        else {
+            return vec![];
+        };
+        let Ok(values) = raw
+            .split_whitespace()
+            .map(str::parse::<u16>)
+            .collect::<Result<Vec<_>, _>>()
+        else {
+            return vec![];
+        };
+        if values.len() % 7 != 0 {
+            return vec![];
+        }
+        return values
+            .chunks_exact(7)
+            .take(4096)
+            .filter_map(|area| {
+                let flags = area[6];
+                // Bit 2 confirms focus; bit 3 identifies an area inside the selection.
+                // An unconfirmed selection is not proof of focus failure.
+                if area[0] == 0 || area[1] == 0 || flags & 0x0c == 0 {
+                    return None;
+                }
+                let [w, h, x, y, rw, rh] = std::array::from_fn(|i| f64::from(area[i]));
+                region(
+                    (x - rw / 2.0) / w,
+                    (y - rh / 2.0) / h,
+                    rw / w,
+                    rh / h,
+                    (flags & 4 != 0).then_some(true),
+                    orientation,
+                )
+            })
+            .collect();
+    }
     // Only use camera metadata, not user-supplied XMP regions or preview tags.
     let text = |name: &str| {
         tags.iter()
@@ -258,12 +314,6 @@ fn from_tags(tags: &[Tag]) -> Vec<AfArea> {
     let Some(h) = scalar(height_tag).filter(|n| *n > 0.0) else {
         return vec![];
     };
-    let orientation = tags
-        .iter()
-        .find(|tag| tag.name == "Orientation" && tag.group.family1 == "IFD0")
-        .and_then(|tag| tag.raw_value.as_u64())
-        .filter(|value| (1..=8).contains(value))
-        .unwrap_or(1) as u8;
     let mut regions = vec![];
     // Nikon contrast/hybrid AF: absolute sensor coordinates with explicit result.
     if text("AFCoordinatesAvailable").as_deref() == Some("Yes") {
@@ -487,6 +537,64 @@ mod tests {
         tags[1].print_value = "Canon EOS 5D".into();
         tags[4].print_value = "0".into();
         assert!(from_tags(&tags).is_empty()); // Missing reference size must not produce a guessed box.
+    }
+
+    fn gr_iv_tags(raw: &str) -> Vec<Tag> {
+        let mut areas = tag("AFAreas", "248,168(in-focus)");
+        areas.group.family1 = "Pentax".into();
+        areas.raw_value = exiftool_rs::Value::String(raw.into());
+        vec![camera_tag("Model", "RICOH GR IV"), areas]
+    }
+
+    #[test]
+    fn gr_iv_uses_raw_coordinates_and_preserves_unknown_focus() {
+        let tags = gr_iv_tags(
+            "720 480 248 168 112 72 15 720 480 400 240 80 48 11 720 480 100 100 20 20 3",
+        );
+        let areas = from_tags(&tags);
+        assert_eq!(areas.len(), 2);
+        assert!((areas[0].x - 192.0 / 720.0).abs() < 1e-10);
+        assert!((areas[0].y - 132.0 / 480.0).abs() < 1e-10);
+        assert!((areas[0].width - 112.0 / 720.0).abs() < 1e-10);
+        assert!((areas[0].height - 72.0 / 480.0).abs() < 1e-10);
+        assert_eq!(areas[0].focused, Some(true));
+        assert_eq!(areas[1].focused, None);
+    }
+
+    #[test]
+    fn gr_iv_rejects_invalid_geometry_and_unrelated_metadata() {
+        for raw in [
+            "",
+            "720 480 248",
+            "720 480 bad 168 112 72 15",
+            "0 480 248 168 112 72 15",
+            "720 480 248 168 0 0 15",
+            "720 480 700 168 112 72 15",
+        ] {
+            assert!(from_tags(&gr_iv_tags(raw)).is_empty(), "{raw}");
+        }
+        let mut tags = gr_iv_tags("720 480 248 168 112 72 15");
+        tags[1].group.family1 = "Olympus".into();
+        assert!(from_tags(&tags).is_empty());
+        tags[1].group.family1 = "Pentax".into();
+        tags[1].group.family0 = "XMP".into();
+        assert!(from_tags(&tags).is_empty());
+        tags[1].group.family0 = "MakerNotes".into();
+        tags[0].print_value = "RICOH GR III".into();
+        assert!(from_tags(&tags).is_empty());
+    }
+
+    #[test]
+    fn gr_iv_applies_exif_orientation() {
+        let mut tags = gr_iv_tags("720 480 248 168 112 72 15");
+        let mut orientation = camera_tag("Orientation", "Rotate 90 CW");
+        orientation.raw_value = exiftool_rs::Value::U32(6);
+        tags.push(orientation);
+        let area = from_tags(&tags).pop().unwrap();
+        assert!((area.x - 276.0 / 480.0).abs() < 1e-10);
+        assert!((area.y - 192.0 / 720.0).abs() < 1e-10);
+        assert!((area.width - 72.0 / 480.0).abs() < 1e-10);
+        assert!((area.height - 112.0 / 720.0).abs() < 1e-10);
     }
 
     fn nikon_note() -> Vec<u8> {

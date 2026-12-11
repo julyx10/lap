@@ -194,6 +194,16 @@ fn get_migrations() -> Vec<Migration> {
             description: "Track first library insertion time",
             sql: "",
         },
+        Migration {
+            version: 26,
+            description: "Store per-directory scan counts",
+            sql: "",
+        },
+        Migration {
+            version: 27,
+            description: "Mark legacy directory statistics for backfill",
+            sql: "",
+        },
     ]
 }
 
@@ -584,6 +594,29 @@ pub fn check_and_migrate(conn: &Connection) -> Result<(), String> {
                 tx.pragma_update(None, "user_version", migration.version)
                     .map_err(|e| e.to_string())?;
                 tx.commit().map_err(|e| e.to_string())?;
+            } else if migration.version == 26 {
+                let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                for column in ["skipped_count", "skipped_size", "failed_count", "failed_size"] {
+                    if !table_has_column(&tx, "folder_scan_state", column)? {
+                        tx.execute(&format!("ALTER TABLE folder_scan_state ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"), [])
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+                tx.pragma_update(None, "user_version", migration.version).map_err(|e| e.to_string())?;
+                tx.commit().map_err(|e| e.to_string())?;
+            } else if migration.version == 27 {
+                let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                if table_has_column(&tx, "albums", "last_scan_time")? {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO folder_scan_state (folder_id,scanner,version,updated_at)
+                         SELECT f.id,?1,?2,0 FROM afolders f JOIN albums a ON a.id=f.album_id
+                         WHERE COALESCE(a.last_scan_time,0)>0",
+                        rusqlite::params![crate::t_sqlite::FolderScanState::DIRECTORY_CONTENTS,
+                            crate::t_sqlite::FolderScanState::LEGACY_DIRECTORY_COUNTS],
+                    ).map_err(|e| e.to_string())?;
+                }
+                tx.pragma_update(None, "user_version", migration.version).map_err(|e| e.to_string())?;
+                tx.commit().map_err(|e| e.to_string())?;
             } else if migration.version == 21 {
                 migrate_tag_tree(conn)?;
             } else if !migration.sql.trim().is_empty() {
@@ -651,7 +684,8 @@ mod added_at_migration_tests {
     fn recently_added_migration_preserves_unknown_history_and_stamps_only_new_rows() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE afiles(id INTEGER PRIMARY KEY, last_scan_time INTEGER);
+            "CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY, last_scan_time INTEGER);
             INSERT INTO afiles VALUES(1,100); PRAGMA user_version=24;",
         )
         .unwrap();
@@ -694,7 +728,8 @@ mod album_filter_migration_tests {
     fn exclusion_fixture(rows: &str) -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(&format!(
-            "CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, inode INTEGER,
+            "CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);
+             CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, inode INTEGER,
                                    path TEXT, is_excluded_from_search INTEGER);
              CREATE INDEX idx_afolders_album_inode ON afolders(album_id, inode);
              CREATE INDEX idx_afolders_is_excluded_from_search ON afolders(is_excluded_from_search);
@@ -724,11 +759,11 @@ mod album_filter_migration_tests {
         assert!(!has_exclusion_index(&conn));
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 25);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 27);
         // Running again changes nothing.
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 25);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 27);
     }
 
     #[test]
@@ -763,6 +798,7 @@ mod album_filter_migration_tests {
     #[test]
     fn image_properties_schedule_one_backfill_without_clearing_other_pending_work() {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);").unwrap();
         conn.execute_batch("CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);").unwrap();
         conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY, file_type INTEGER, metadata_pending INTEGER NOT NULL DEFAULT 0);
             INSERT INTO afiles VALUES(1,1,0),(2,3,0),(3,2,0),(4,2,1);
@@ -780,6 +816,7 @@ mod album_filter_migration_tests {
     #[test]
     fn album_filter_migration_is_restartable_and_defaults_to_off() {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);").unwrap();
         conn.execute_batch("CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);").unwrap();
         conn.execute_batch("CREATE TABLE albums(id INTEGER PRIMARY KEY); CREATE TABLE afiles(id INTEGER PRIMARY KEY, file_type INTEGER); INSERT INTO albums VALUES(1); CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT, is_excluded_from_search INTEGER); PRAGMA user_version=17;").unwrap();
         check_and_migrate(&conn).unwrap();
@@ -790,12 +827,13 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=17;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(),25);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(),27);
     }
 
     #[test]
     fn cloud_state_migration_is_restartable_and_defaults_to_local() {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);").unwrap();
         conn.execute_batch("CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE);").unwrap();
         conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY, file_type INTEGER); INSERT INTO afiles(id) VALUES(1); CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT, is_excluded_from_search INTEGER); PRAGMA user_version=18;").unwrap();
         check_and_migrate(&conn).unwrap();
@@ -805,12 +843,13 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=18;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 25);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 27);
     }
 
     #[test]
     fn title_migration_is_restartable_without_scheduling_thumbnail_work() {
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE folder_scan_state(folder_id INTEGER,scanner TEXT,version INTEGER,updated_at INTEGER);").unwrap();
         conn.execute_batch("CREATE TABLE atags(id INTEGER PRIMARY KEY); CREATE TABLE afiles(id INTEGER PRIMARY KEY,metadata_pending INTEGER DEFAULT 0); INSERT INTO afiles(id) VALUES(1); CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER, path TEXT, is_excluded_from_search INTEGER); PRAGMA user_version=21;").unwrap();
         check_and_migrate(&conn).unwrap();
         let values: (Option<String>,Option<String>,i32) = conn.query_row(
@@ -820,7 +859,7 @@ mod album_filter_migration_tests {
         conn.execute_batch("UPDATE afiles SET e_title='Existing'; PRAGMA user_version=21;").unwrap();
         check_and_migrate(&conn).unwrap();
         assert_eq!(conn.query_row("SELECT e_title FROM afiles", [], |r| r.get::<_,String>(0)).unwrap(), "Existing");
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 25);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 27);
     }
 }
 

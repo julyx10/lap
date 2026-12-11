@@ -2,7 +2,6 @@
   <MessageBox
     position-key="file-delete"
     :title="permanently ? $t('msgbox.file_delete.title', confirmationCount) : $t('msgbox.move_to_trash.title')"
-    :message="plan ? undefined : trashMessage"
     :OkText="permanently ? $t('msgbox.file_delete.confirm', confirmationCount) : $t('msgbox.move_to_trash.ok')"
     :cancelText="$t('msgbox.cancel')"
     :warningOk="true"
@@ -16,10 +15,8 @@
         {{ subtitle }}
         {{ permanently ? $t('msgbox.file_delete.irreversible') : '' }}
       </p>
-      <p v-if="plan.trashUnavailable" class="mt-2 text-sm text-warning">
-        {{ $t('msgbox.file_delete.trash_unavailable') }}
-      </p>
     </template>
+    <p v-else class="text-sm whitespace-pre-line wrap-break-word">{{ trashMessage }}</p>
     <div v-if="previewFiles.length" class="my-4 flex flex-wrap gap-3 rounded-box border border-base-content/10 bg-base-300/30 p-3">
       <div v-for="file in previewFiles" :key="file.id"
         class="relative h-12 w-12 shrink-0" :title="file.name">

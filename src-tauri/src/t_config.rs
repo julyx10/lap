@@ -403,6 +403,8 @@ pub struct Library {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default)]
+    pub auto_write_xmp: bool,
+    #[serde(default)]
     pub debug: bool,
     #[serde(default = "default_last_selected_item_index")]
     pub last_selected_item_index: i64,
@@ -422,6 +424,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         let now = chrono::Utc::now().timestamp();
         Self {
+            auto_write_xmp: false,
             debug: false,
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
@@ -745,6 +748,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
     };
 
     Ok(AppConfig {
+        auto_write_xmp: false,
         debug: false,
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,

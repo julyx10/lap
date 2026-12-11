@@ -1,5 +1,11 @@
 <template>
   <ModalDialog class="w-100" :title="$t('statusbar.customize_title')" @cancel="emit('cancel')">
+    <template #title-actions>
+      <TButton :icon="IconRestore" buttonSize="small"
+        :title="$t('statusbar.restore_defaults')" :aria-label="$t('statusbar.restore_defaults')"
+        @click="restoreDefaults" />
+    </template>
+    <div class="rounded-box p-2 bg-base-100/30 border border-base-content/10 min-h-0">
     <VueDraggable
       v-model="fields"
       handle=".status-bar-drag-handle"
@@ -10,14 +16,20 @@
       :bubble-scroll="false"
       ghost-class="sidebar-reorder-placeholder"
       :animation="150"
-      class="relative transform-gpu space-y-1 overflow-x-hidden overflow-y-auto max-h-[60vh]"
+      @start="setReorderDragging(true)"
+      @end="setReorderDragging(false)"
+      class="relative transform-gpu overflow-x-hidden overflow-y-auto max-h-[60vh]"
     >
-      <div v-for="field in fields" :key="field.key" class="flex items-center gap-2 rounded-box bg-base-300/30 px-2 py-1 text-sm select-none">
-        <IconDragHandle class="status-bar-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30 touch-none" aria-hidden="true" />
-        <label class="flex min-w-0 flex-1 items-center gap-2">
+      <div v-for="field in fields" :key="field.key" class="group/status-field flex h-8 items-center gap-1 rounded-box px-2 py-1 text-sm dialog-choice-row"
+        :class="activeField === field.key ? 'sidebar-item-selected' : 'sidebar-item-hover'"
+        @click="activeField = field.key">
+        <IconDragHandle class="status-bar-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30 hover:text-base-content touch-none"
+          :class="activeField === field.key ? 'opacity-100' : 'invisible pointer-events-none group-hover/status-field:visible group-hover/status-field:pointer-events-auto'" @click.stop aria-hidden="true" />
+        <label class="dialog-choice-label" :class="{ 'dialog-choice-checked': field.visible }" @click.stop>
           <input
             type="checkbox"
-            class="checkbox checkbox-primary checkbox-sm"
+            class="checkbox checkbox-xs"
+            :class="{ 'checkbox-primary': field.visible }"
             :checked="field.visible"
             @change="setFieldVisibility(field.key, ($event.target as HTMLInputElement).checked)"
           />
@@ -25,25 +37,27 @@
         </label>
       </div>
     </VueDraggable>
-    <div class="mt-4 flex justify-between select-none">
-      <button class="t-button-default" @click="fields = normalizeStatusBarFields(null)">{{ $t('statusbar.restore_defaults') }}</button>
-      <button class="t-button-primary" @click="emit('cancel')">{{ $t('msgbox.close') }}</button>
     </div>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { useReorderCursor } from '@/common/utils';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { emit as emitWindowEvent } from '@tauri-apps/api/event';
 import { VueDraggable } from 'vue-draggable-plus';
+import TButton from '@/components/TButton.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { config } from '@/common/config';
-import { IconDragHandle } from '@/common/icons';
+import { IconDragHandle, IconRestore } from '@/common/icons';
 import { normalizeStatusBarFields, statusBarFields } from '@/common/statusBarFields';
 import { useUIStore } from '@/stores/uiStore';
 
+const setReorderDragging = useReorderCursor();
+
 const emit = defineEmits(['cancel']);
 const ui = useUIStore();
+const activeField = ref<string | null>(normalizeStatusBarFields(config.settings.statusBarFields)[0]?.key ?? null);
 
 const fields = computed({
   get: () => normalizeStatusBarFields(config.settings.statusBarFields),
@@ -54,7 +68,13 @@ const fields = computed({
   },
 });
 
+function restoreDefaults() {
+  fields.value = normalizeStatusBarFields(null);
+  activeField.value = fields.value[0]?.key ?? null;
+}
+
 function setFieldVisibility(key: string, visible: boolean) {
+  activeField.value = key;
   fields.value = fields.value.map(field => field.key === key ? { ...field, visible } : field);
 }
 

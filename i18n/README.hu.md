@@ -12,7 +12,7 @@
   </p>
 </div>
 
-[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | Magyar | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | Magyar | [Nederlands](README.nl.md) | [Polski](README.pl.md) | [Português](README.pt.md) | [Türkçe](README.tr.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 A Lap ingyenes, nyílt forráskódú, helyi működésre épülő fényképkezelő macOS, Windows és Linux rendszerekre. Rendezze meglévő mappáit, keressen helyi AI-val, és kezeljen nagy könyvtárakat felhőfiók vagy előfizetés nélkül.
 
@@ -48,7 +48,7 @@ A `julyx10/lap` tap segítségével telepítette? Lásd az [átállási útmutat
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="A Lap helyi fotókönyvtár-kezelője" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="A Lap térképnézete" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Fénykép előnézete a Lapban" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Fényképek összehasonlítása hisztogramokkal a Lapban" width="900">
 </p>
 
 ## Miért a Lap?

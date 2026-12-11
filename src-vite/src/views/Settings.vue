@@ -69,21 +69,14 @@
                 <div>{{ $t('settings.general.theme') }}</div>
               </div>
               <div class="flex items-center gap-1">
-                <select :key="JSON.stringify(themeOptions)" class="select select-bordered select-sm min-w-32" :value="currentTheme" @change="selectTheme">
-                  <optgroup :label="$t('settings.general.theme_builtin')" class="text-base-content/30 [&>option]:text-base-content/70">
-                    <option v-for="option in builtinThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                  </optgroup>
-                  <optgroup :label="$t('settings.general.theme_custom')" class="text-base-content/30 [&>option]:text-base-content/70">
-                    <option v-for="option in customThemeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    <option value="__new__">{{ $t('settings.general.theme_new') }}</option>
-                  </optgroup>
+                <select class="select select-bordered select-sm min-w-32" v-model="currentTheme">
+                  <option v-for="option in themeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
                 <TButton
-                  v-if="currentThemeIsCustom"
                   :icon="IconEdit"
                   buttonSize="small"
                   :tooltip="$t('settings.general.theme_edit')"
-                  @click="openThemeEditor(true)"
+                  @click="openThemeEditor"
                 />
               </div>
             </div>
@@ -380,6 +373,38 @@
               <input id="metadata-import" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.importXmpSidecars" aria-describedby="metadata-import-hint" />
             </div>
           </section>
+          <section aria-labelledby="metadata-write-heading" class="ui-section">
+            <div class="ui-section-header">
+              <span id="metadata-write-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_write') }}</span>
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-auto-write" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.auto_write') }}</span>
+                <span id="metadata-auto-write-hint" class="ui-section-label-desp">{{ $t('settings.metadata.auto_write_hint') }}</span>
+              </label>
+              <input id="metadata-auto-write" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="autoWriteXmp ?? false" :disabled="autoWriteXmp === null || xmpBusy"
+                aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
+            </div>
+          </section>
+          <section aria-labelledby="metadata-defaults-heading" class="ui-section">
+            <div class="ui-section-header">
+              <span id="metadata-defaults-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_defaults') }}</span>
+            </div>
+            <p class="pb-1 ui-section-label-desp">{{ $t('settings.metadata.defaults_hint') }}</p>
+
+            <div class="ui-section-row gap-4 items-start">
+              <label for="metadata-default-creator" class="ui-section-label">{{ $t('settings.metadata.default_creator') }}</label>
+              <textarea id="metadata-default-creator" v-model="config.settings.defaultCreator"
+                class="textarea textarea-sm w-1/2 min-w-0 min-h-14 max-h-32 text-sm"
+                :placeholder="$t('file_info.metadata_placeholders.e_artist')" />
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-default-copyright" class="ui-section-label">{{ $t('settings.metadata.default_copyright') }}</label>
+              <input id="metadata-default-copyright" v-model="config.settings.defaultCopyright" type="text"
+                class="input input-sm w-1/2 min-w-0 text-sm" />
+            </div>
+          </section>
         </div>
 
         <!-- Search Tab -->
@@ -469,7 +494,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.enable') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
                     BETA
                   </span>
                 </div>
@@ -481,7 +506,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div class="flex items-center">
                   <div>{{ $t('settings.face_recognition.similarity') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-semibold tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
+                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
                     BETA
                   </span>
                 </div>
@@ -534,7 +559,7 @@
                 <button
                   class="btn btn-sm btn-ghost rounded-box bg-base-100 border border-base-content/30 text-base-content/70 hover:text-base-content"
                   :disabled="isChangingThumbnailCache || isChangingDbStorage"
-                  @click="chooseThumbnailCacheDir"
+                  @click="prepareThumbnailMigration()"
                 >
                   {{ isChangingThumbnailCache ? $t('tooltip.loading') : $t('settings.database.change_location') }}
                 </button>
@@ -754,10 +779,10 @@
     <StatusBarFieldsDialog v-if="showStatusBarFieldsDialog" @cancel="showStatusBarFieldsDialog = false" />
     <ThemeEditorDialog
       v-if="showThemeEditor"
-      :theme="editingTheme"
-      :appearance="themeEditorAppearance"
-      @save="saveCustomTheme"
-      @delete="deleteCustomTheme"
+      :title="editingThemeTitle"
+      :defaults="editingThemeDefaults"
+      :overrides="themeOverrides[editingThemeId] || null"
+      @update="updateThemeOverrides"
       @close="showThemeEditor = false"
     />
     <ModalDialog class="w-110" v-if="cleanupOpen" :title="$t(cleanupKey + '.title')" hide-close>
@@ -785,37 +810,44 @@
       </div>
     </ModalDialog>
 
-    <ModalDialog class="w-120"
-      v-if="showThumbnailMigrationDialog"
+    <ChangeLocationDialog v-if="showThumbnailMigrationDialog"
       :title="$t('settings.advanced.thumbnail_cache.current_location')"
+      :description="$t('settings.advanced.thumbnail_cache.migration_hint')"
+      :current-location="thumbnailCacheDir"
+      :new-location="pendingThumbnailCacheDir === undefined ? '' : pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache`"
+      :fixed-location="pendingThumbnailCacheDir === null"
+      :busy="isChangingThumbnailCache"
+      :confirm-disabled="thumbnailMigrationPreview === 'counting' || thumbnailMigrationPreview === 'error'"
+      :cancel-disabled="thumbnailMigrationCancelling"
+      :confirm-text="$t('settings.advanced.thumbnail_cache.start')"
+      :cancel-text="$t(thumbnailMigrationCancelled ? 'msgbox.close' : 'msgbox.cancel')"
+      @selected="prepareThumbnailMigration"
+      @confirm="pendingThumbnailCacheDir !== undefined && moveThumbnailCache(pendingThumbnailCacheDir)"
       @cancel="cancelThumbnailMigration"
-    >
-      <div class="p-1 space-y-4">
-        <p class="text-sm text-base-content/60">{{ $t('settings.advanced.thumbnail_cache.migration_hint') }}</p>
-        <div class="text-sm text-base-content/75 break-all">{{ $t('settings.advanced.thumbnail_cache.new_location', { path: pendingThumbnailCacheDir === null ? $t('settings.database.system_default') : `${pendingThumbnailCacheDir}/lap-thumbnail-cache` }) }}</div>
-        <div class="space-y-2 text-sm" role="status" aria-live="polite">
-          <div class="flex items-center justify-between gap-2 text-base-content/75">
-            <span>{{ thumbnailMigrationStatusText }}</span>
-            <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
-          </div>
-          <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
-          <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
+      @error="toast.error(String($event))">
+      <div v-if="pendingThumbnailCacheDir !== undefined" class="space-y-2 text-sm" role="status" aria-live="polite">
+        <div class="flex items-center justify-between gap-2 text-base-content/70">
+          <span>{{ thumbnailMigrationStatusText }}</span>
+          <span v-if="thumbnailMigrationPreview === 'ready' && thumbnailCacheProgress.phase !== 'rolling_back'" class="tabular-nums shrink-0">{{ formatMigrationCount(thumbnailCacheProgress.completed) }} / {{ formatMigrationCount(thumbnailCacheProgress.total) }}</span>
         </div>
+        <progress class="progress progress-primary w-full" :value="thumbnailCacheProgress.completed" :max="Math.max(thumbnailCacheProgress.total, 1)" :aria-label="$t('settings.advanced.thumbnail_cache.migration_progress')"></progress>
+        <p v-if="thumbnailMigrationError" class="text-error/70 wrap-break-word" role="alert">{{ thumbnailMigrationError }}</p>
       </div>
-      <div class="mt-4 flex justify-end gap-4">
-        <button class="t-button-default" :disabled="thumbnailMigrationCancelling" @click="cancelThumbnailMigration">{{ $t(thumbnailMigrationCancelled ? 'msgbox.close' : 'msgbox.cancel') }}</button>
-        <button class="t-button-primary" :disabled="isChangingThumbnailCache || thumbnailMigrationPreview === 'counting' || thumbnailMigrationPreview === 'error'" @click="moveThumbnailCache(pendingThumbnailCacheDir)">{{ $t('settings.advanced.thumbnail_cache.start') }}</button>
-      </div>
-    </ModalDialog>
+    </ChangeLocationDialog>
 
-    <MessageBox
-      v-if="showChangeDbStorageDialog"
+    <ChangeLocationDialog v-if="showChangeDbStorageDialog"
       :title="$t('settings.database.prechange_title')"
-      :message="$t('settings.database.prechange_message')"
-      :OkText="$t('settings.database.change_location_confirm')"
-      :cancelText="$t('msgbox.cancel')"
-      @ok="chooseDbStorageDir"
+      :description="$t('settings.database.prechange_message')"
+      :current-location="dbStorageDir"
+      :new-location="pendingDbStorageDir"
+      :busy="isChangingDbStorage"
+      :confirm-disabled="isChangingThumbnailCache"
+      :cancel-disabled="isChangingDbStorage"
+      :confirm-text="isChangingDbStorage ? $t('tooltip.loading') : $t('settings.database.start_move')"
+      @selected="pendingDbStorageDir = $event"
+      @confirm="moveDbStorage"
       @cancel="showChangeDbStorageDialog = false"
+      @error="toast.error(String($event))"
     />
 
     <MessageBox
@@ -847,8 +879,9 @@
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
-import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
+import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
@@ -874,7 +907,7 @@ import {
 } from '@/common/api';
 import { formatFileSize, isLinux, isMac, SCALE_VALUES } from '@/common/utils';
 import { useAppearance } from '@/composables/useAppearance';
-import { BUILTIN_THEMES, sanitizeCustomTheme, themeLabel, type CustomTheme, type ThemeAppearance } from '@/common/themes';
+import { BUILTIN_THEMES, findTheme, readBuiltinThemeColors, sanitizeThemeOverrides, themeLabel, type ThemeAppearance, type ThemeColors } from '@/common/themes';
 import { getShortcutLabels, ShortcutActionId, ShortcutPlatform } from '@/common/shortcuts';
 import { useToast } from '@/common/toast';
 import { IconClose, IconEdit, IconRestore } from '@/common/icons';
@@ -885,6 +918,7 @@ import MessageBox from '@/components/MessageBox.vue';
 import StatusBarFieldsDialog from '@/components/StatusBarFieldsDialog.vue';
 import ThemeEditorDialog from '@/components/ThemeEditorDialog.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
+import ChangeLocationDialog from '@/components/ChangeLocationDialog.vue';
 import BackupDialog from '@/components/BackupDialog.vue';
 import RestoreDialog from '@/components/RestoreDialog.vue';
 import TButton from '@/components/TButton.vue';
@@ -911,6 +945,28 @@ const rawPreviewFields = [
 
 const appWindow = getCurrentWebviewWindow()
 let unlistenCloseRequested: (() => void) | null = null;
+
+const autoWriteXmp = ref<boolean | null>(null);
+const xmpBusy = ref(false);
+async function setXmpAutoWrite(event: Event) {
+  const input = event.target as HTMLInputElement;
+  xmpBusy.value = true;
+  try {
+    await invoke('set_xmp_auto_write', { enabled: input.checked });
+    autoWriteXmp.value = input.checked;
+  } catch (error) {
+    toast.error(String(error));
+    try {
+      const config = await getAppConfig();
+      if (config) autoWriteXmp.value = Boolean(config.auto_write_xmp);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  } finally {
+    input.checked = autoWriteXmp.value ?? false;
+    xmpBusy.value = false;
+  }
+}
 
 const cleanupKey = 'settings.advanced.thumbnail_cache.cleanup';
 const cleanupLibraryCount = ref(0);
@@ -995,7 +1051,7 @@ const thumbnailCacheAvailable = ref(true);
 const hasCustomThumbnailCache = ref(false);
 const isChangingThumbnailCache = ref(false);
 const showThumbnailMigrationDialog = ref(false);
-const pendingThumbnailCacheDir = ref<string | null>(null);
+const pendingThumbnailCacheDir = ref<string | null | undefined>(undefined);
 const thumbnailMigrationCancelling = ref(false);
 const thumbnailMigrationCancelled = ref(false);
 const thumbnailMigrationError = ref('');
@@ -1022,6 +1078,7 @@ const dbStorageDir = ref('');
 const isChangingDbStorage = ref(false);
 const hasCustomDbStorage = ref(false);
 const showChangeDbStorageDialog = ref(false);
+const pendingDbStorageDir = ref('');
 const showResetDbStorageDialog = ref(false);
 const showBackupDialog = ref(false);
 const showStatusBarFieldsDialog = ref(false);
@@ -1053,6 +1110,7 @@ const languages = [
   { label: 'Nederlands', value: 'nl' },
   { label: 'Polski', value: 'pl' },
   { label: 'Português', value: 'pt' },
+  { label: 'Türkçe', value: 'tr' },
   { label: 'Русский', value: 'ru' },
   { label: 'Українська', value: 'uk' },
   { label: 'Tiếng Việt', value: 'vi' },
@@ -1060,6 +1118,7 @@ const languages = [
   { label: '中文繁體', value: 'zh-TW' },
   { label: '日本語', value: 'ja' },
   { label: '한국어', value: 'ko' },
+  { label: 'العربية', value: 'ar' },
 ];
 
 const appearanceOptions = computed(() => {
@@ -1074,13 +1133,8 @@ const appearance = useAppearance();
 
 // Show and edit the theme for the currently displayed appearance.
 const themeAppearance = computed<ThemeAppearance>(() => appearance.value === 0 ? 'light' : 'dark');
-const customThemes = computed<CustomTheme[]>(() => {
-  const list = Array.isArray(config.settings.customThemes) ? config.settings.customThemes : [];
-  return list
-    .map(theme => sanitizeCustomTheme(theme))
-    .filter((theme): theme is CustomTheme => Boolean(theme));
-});
-const builtinThemeOptions = computed(() =>
+const themeOverrides = computed(() => sanitizeThemeOverrides(config.settings.customThemes));
+const themeOptions = computed(() =>
   BUILTIN_THEMES
     .filter(theme => theme.appearance === themeAppearance.value)
     .map(theme => ({
@@ -1088,61 +1142,38 @@ const builtinThemeOptions = computed(() =>
       value: theme.id,
     }))
 );
-const customThemeOptions = computed(() =>
-  customThemes.value
-    .filter(theme => theme.appearance === themeAppearance.value)
-    .map(theme => ({ label: theme.name, value: theme.id }))
-);
-const themeOptions = computed(() => [...builtinThemeOptions.value, ...customThemeOptions.value]);
 const currentTheme = computed({
   get() {
     const value = themeAppearance.value === 'light'
       ? config.settings.lightThemeId
       : config.settings.darkThemeId;
-    return themeOptions.value.some(option => option.value === value) ? value : themeOptions.value[0]?.value;
+    return findTheme(value, themeAppearance.value).id;
   },
-  set(value) {
+  set(value: string) {
     if (themeAppearance.value === 'light') config.settings.lightThemeId = value;
     else config.settings.darkThemeId = value;
-  }
+  },
 });
-const currentThemeIsCustom = computed(() =>
-  customThemeOptions.value.some(option => option.value === currentTheme.value)
-);
 const showThemeEditor = ref(false);
-const editingTheme = ref<CustomTheme | null>(null);
-const themeEditorAppearance = ref<ThemeAppearance>('dark');
-function selectTheme(event: Event) {
-  const select = event.target as HTMLSelectElement;
-  if (select.value === '__new__') {
-    openThemeEditor();
-  } else {
-    currentTheme.value = select.value;
-  }
-  // Commands open the editor without changing the active theme or select label.
-  select.value = currentTheme.value || '';
-}
-function openThemeEditor(editExisting = false) {
-  const existing = editExisting ? customThemes.value.find(theme => theme.id === currentTheme.value) : null;
-  editingTheme.value = existing ? { ...existing, colors: { ...existing.colors } } : null;
-  themeEditorAppearance.value = themeAppearance.value;
+const editingThemeId = ref('');
+const editingThemeTitle = ref('');
+const editingThemeDefaults = ref<ThemeColors>({});
+function openThemeEditor() {
+  const theme = findTheme(currentTheme.value, themeAppearance.value);
+  editingThemeId.value = theme.id;
+  editingThemeTitle.value = themeLabel(theme, (key, fallback) => t(key, fallback));
+  editingThemeDefaults.value = readBuiltinThemeColors();
   showThemeEditor.value = true;
 }
-function saveCustomTheme(theme: CustomTheme) {
-  const next = customThemes.value.filter(item => item.id !== theme.id);
-  next.push(theme);
-  config.$patch({ settings: {
-    customThemes: next,
-    ...(theme.appearance === 'light' ? { lightThemeId: theme.id } : { darkThemeId: theme.id }),
-  } });
-  showThemeEditor.value = false;
+function updateThemeOverrides(colors: ThemeColors | null) {
+  const next = { ...themeOverrides.value };
+  if (colors) next[editingThemeId.value] = colors;
+  else delete next[editingThemeId.value];
+  config.settings.customThemes = next;
 }
-function deleteCustomTheme(id: string) {
-  config.settings.customThemes = customThemes.value.filter(theme => theme.id !== id);
-  if (config.settings.lightThemeId === id) config.settings.lightThemeId = 'light';
-  if (config.settings.darkThemeId === id) config.settings.darkThemeId = 'dark';
+watch(themeAppearance, () => {
   showThemeEditor.value = false;
-}
+});
 
 const scaleOptions = computed(() => {
   const options = localeMsg.value.settings.general.font_size_options;
@@ -1201,7 +1232,7 @@ const tiandituTokenStatusLabel = computed(() => {
 
 const tiandituTokenStatusClass = computed(() => {
   if (tiandituTokenStatus.value === 'saved') return 'text-success';
-  return 'text-base-content/40';
+  return 'text-base-content/50';
 });
 
 function onTiandituTokenInput() {
@@ -1730,7 +1761,9 @@ onMounted(async () => {
   }
 
   
-  cleanupLibraryCount.value = (await getAppConfig())?.libraries?.length ?? 0;
+  const appConfig = await getAppConfig();
+  cleanupLibraryCount.value = appConfig?.libraries?.length ?? 0;
+  autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
 
   // Show window after mount
   await appWindow.show();
@@ -1840,6 +1873,10 @@ watch(() => config.settings.thumbnailSize, (newValue) => {
   emit('settings-thumbnailSize-changed', newValue);
 });
 
+watch(() => [config.settings.defaultCreator, config.settings.defaultCopyright], ([defaultCreator, defaultCopyright]) => {
+  emit('settings-metadata-defaults-changed', { defaultCreator, defaultCopyright });
+});
+
 watch(() => config.settings.mapProvider, (newValue) => {
   emit('settings-mapProvider-changed', newValue);
 });
@@ -1924,6 +1961,13 @@ watch(() => config.settings.face.clusterThresholdIndex, (newValue) => {
 // Handle keyboard shortcuts
 function handleKeyDown(event: KeyboardEvent) {
   if (showStatusBarFieldsDialog.value) return;
+  if (showThemeEditor.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      showThemeEditor.value = false;
+    }
+    return;
+  }
   if (cleanupOpen.value) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -1951,27 +1995,14 @@ function handleKeyDown(event: KeyboardEvent) {
       // Close the topmost dialog first
       if (showBackupDialog.value) { showBackupDialog.value = false; return; }
       if (showRestoreDialog.value) { showRestoreDialog.value = false; return; }
-      if (showChangeDbStorageDialog.value) { showChangeDbStorageDialog.value = false; return; }
+      if (showChangeDbStorageDialog.value) { if (!isChangingDbStorage.value) showChangeDbStorageDialog.value = false; return; }
       if (showResetDbStorageDialog.value) { showResetDbStorageDialog.value = false; return; }
       appWindow.close(); // Close the window
       break;
   }
 }
 
-async function chooseThumbnailCacheDir() {
-  try {
-    const result = await openDialog({
-      title: t('settings.advanced.thumbnail_cache.current_location'),
-      multiple: false,
-      directory: true,
-    });
-    if (typeof result === 'string') prepareThumbnailMigration(result);
-  } catch (error) {
-    toast.error(String(error));
-  }
-}
-
-async function prepareThumbnailMigration(newDir: string | null) {
+async function prepareThumbnailMigration(newDir?: string | null) {
   const request = ++thumbnailMigrationPreviewRequest;
   pendingThumbnailCacheDir.value = newDir;
   thumbnailCacheProgress.value = { phase: 'counting', completed: 0, total: 0 };
@@ -1980,6 +2011,7 @@ async function prepareThumbnailMigration(newDir: string | null) {
   thumbnailMigrationCancelled.value = false;
   thumbnailMigrationPreview.value = 'counting';
   showThumbnailMigrationDialog.value = true;
+  if (newDir === undefined) return;
   try {
     const total = await getThumbnailCacheMigrationCount();
     if (request !== thumbnailMigrationPreviewRequest || !showThumbnailMigrationDialog.value) return;
@@ -2085,25 +2117,19 @@ async function selectDbStorageDir() {
     return;
   }
 
+  pendingDbStorageDir.value = '';
   showChangeDbStorageDialog.value = true;
 }
 
-async function chooseDbStorageDir() {
-  showChangeDbStorageDialog.value = false;
-
-  const result = await openDialog({
-    title: localeMsg.value.settings?.database?.change_location || 'Move data to another folder',
-    multiple: false,
-    directory: true,
-  });
-
-  if (!result || Array.isArray(result) || isChangingDbStorage.value) return;
-
+async function moveDbStorage() {
+  const target = pendingDbStorageDir.value;
+  if (!target || isChangingDbStorage.value || isChangingThumbnailCache.value) return;
   try {
     isChangingDbStorage.value = true;
-    const newPath = await changeDbStorageDir(result);
-    dbStorageDir.value = String(newPath.path || result);
+    const newPath = await changeDbStorageDir(target);
+    dbStorageDir.value = String(newPath.path || target);
     hasCustomDbStorage.value = true;
+    showChangeDbStorageDialog.value = false;
     if (newPath.cleanupWarnings?.length) {
       toast.warning(`${localeMsg.value.settings?.database?.cleanup_warning || 'Library data was moved, but some old files could not be removed:'}\n${newPath.cleanupWarnings.join('\n')}`, { duration: 10000 });
     } else {

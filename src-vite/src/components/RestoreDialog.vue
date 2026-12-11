@@ -11,7 +11,7 @@
 
     <div v-else class="flex flex-col flex-1 min-h-0 overflow-hidden select-none">
       <!-- Backup file info -->
-      <div class="flex justify-between mb-2 px-1 text-sm text-base-content/30">
+      <div class="flex justify-between mb-2 px-1 text-sm text-base-content/50">
         <div>{{ $t('settings.database.restore_file_info', { path: backupFileName }) }}</div>
         <div>{{ $t('settings.database.restore_libraries', { count: parsed.libraries.length, size: formatFileSize(totalBackupSize) }) }}</div>
       </div>
@@ -42,7 +42,7 @@
             >
               {{ $t('settings.database.restore_conflict') }}
             </span>
-            <span class="text-xs text-base-content/30 w-16 text-right">{{ formatFileSize(lib.dbSize) }}</span>
+            <span class="text-xs text-base-content/50 w-16 text-right">{{ formatFileSize(lib.dbSize) }}</span>
           </div>
         </div>
       </div>

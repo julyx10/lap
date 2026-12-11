@@ -1,3 +1,4 @@
+import { onBeforeUnmount } from 'vue';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
@@ -794,4 +795,17 @@ export function getCountryName(cc: string, lang: string = 'en'): string {
   } catch (e) {
     return cc;
   }
+}
+
+// Each list owns its cursor lock so unmounting another list cannot release it.
+const reorderCursorOwners = new Set<symbol>();
+export function useReorderCursor() {
+  const owner = Symbol('reorder');
+  function setReorderDragging(dragging: boolean) {
+    if (dragging) reorderCursorOwners.add(owner);
+    else reorderCursorOwners.delete(owner);
+    document.documentElement.classList.toggle('reorder-dragging', reorderCursorOwners.size > 0);
+  }
+  onBeforeUnmount(() => setReorderDragging(false));
+  return setReorderDragging;
 }

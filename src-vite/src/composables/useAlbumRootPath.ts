@@ -1,4 +1,5 @@
-import { ref, watch, type Ref } from 'vue';
+import { ref, watch, onScopeDispose, type Ref } from 'vue';
+import { listen } from '@tauri-apps/api/event';
 import { getAlbum } from '@/common/api';
 import { libConfig } from '@/common/config';
 
@@ -35,6 +36,18 @@ export function useAlbumRootPath(
     if (path) albumPathCache.set(key, path);
     albumRootPath.value = path;
   }
+
+  let disposed = false;
+  let unlisten: (() => void) | undefined;
+  void listen<{ libraryId?: string; albums?: { id: number; path: string }[] }>('albums-refreshed', ({ payload }) => {
+    if (payload.libraryId && payload.libraryId !== libConfig._libraryId) return;
+    for (const album of payload.albums || []) {
+      if (!album.path) continue;
+      albumPathCache.set(`${libConfig._libraryId}:${album.id}`, album.path);
+      if (Number(albumId.value) === album.id) { ++requestSeq; albumRootPath.value = album.path; }
+    }
+  }).then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(console.error);
+  onScopeDispose(() => { disposed = true; ++requestSeq; unlisten?.(); });
 
   if (options.immediate !== false) watch(albumId, load, { immediate: true });
   return { albumRootPath, load };

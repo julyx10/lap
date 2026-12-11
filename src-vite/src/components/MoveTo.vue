@@ -1,7 +1,7 @@
 <template>
-  <ModalDialog class="w-125" :title="title" position-key="move-to" @cancel="clickCancel">
+  <ModalDialog class="w-125" :hide-close="isLoading" :title="title" position-key="move-to" @cancel="clickCancel">
     <!-- select album and folder -->
-    <div class="h-[400px] overflow-auto">
+    <div class="h-[400px] overflow-auto" :inert="isLoading">
       <AlbumList ref="albumListRef" 
         selectionSource="destFolder"
         :showTotalCount="false"
@@ -12,12 +12,13 @@
     <div class="mt-4 flex justify-end space-x-4">
       <button v-if="cancelText.length > 0" 
         class="t-button-default" 
+        :disabled="isLoading"
         @click="clickCancel"
       >{{ cancelText }}</button>
 
       <button 
         class="t-button-primary" 
-        :disabled="(libConfig.destFolder.albumId ?? 0) == 0 || libConfig.destFolder.selected || creatingFolder || renamingFolder"
+        :disabled="isLoading || (libConfig.destFolder.albumId ?? 0) == 0 || libConfig.destFolder.selected || creatingFolder || renamingFolder"
         @click="clickOk"
       >{{ OkText }}</button>
     </div>
@@ -38,6 +39,7 @@ interface KeyPayload {
 }
 
 const props = defineProps({
+  isLoading: { type: Boolean, default: false },
   title: {
     type: String,
     required: true
@@ -93,12 +95,13 @@ function handleKeyDown(event: Event<KeyPayload>) {
 }
 
 const clickOk = () => {
-  if ((libConfig.destFolder.albumId ?? 0) > 0 && !libConfig.destFolder.selected && !creatingFolder.value && !renamingFolder.value) {
+  if (!props.isLoading && (libConfig.destFolder.albumId ?? 0) > 0 && !libConfig.destFolder.selected && !creatingFolder.value && !renamingFolder.value) {
     emit('ok');
   }
 };
 
 const clickCancel = () => {
+  if (props.isLoading) return;
   emit('cancel');
 };
 

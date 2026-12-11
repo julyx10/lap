@@ -42,12 +42,12 @@
               :text="$t('msgbox.batch_rename.preview_limit')"
             />
           </span>
-          <span v-if="preview && !pending" class="ml-auto text-sm text-base-content/40">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
+          <span v-if="preview && !pending" class="ml-auto text-sm text-base-content/50">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
           <span v-if="pending" class="loading loading-spinner loading-xs"></span>
         </div>
         <div class="max-h-64 overflow-auto rounded-box border border-base-content/10 bg-base-100/30">
           <table class="table table-sm w-full table-fixed text-xs text-base-content/70">
-            <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/30"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
+            <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/50"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.id">
                 <td class="text-xs" :title="item.oldName">{{ shortenFilename(String(item.oldName || ''), 32) }}</td>

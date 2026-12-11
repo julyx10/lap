@@ -60,7 +60,7 @@
       <template v-if="activeTab === 'similar'">
         <p v-if="similarEligibleCountLoading" class="px-3 py-1 text-xs" role="status">{{ $t('tooltip.loading') }}</p>
         <div v-if="similarLoading" class="p-4 flex-1 flex items-center justify-center">
-          <div class="text-center text-base-content/30 space-y-3 max-w-65">
+          <div class="text-center text-base-content/50 space-y-3 max-w-65">
             <span class="loading loading-spinner text-primary w-8 h-8 mx-auto"></span>
             <p class="text-xs font-medium">{{ similarProgressLabel }}</p>
             <progress class="progress progress-primary w-full" :value="similarStatus.current" :max="Math.max(1, similarStatus.total)"></progress>
@@ -68,7 +68,7 @@
           </div>
         </div>
         <div v-else-if="similarError" class="p-4 flex-1 flex items-center justify-center">
-          <div class="text-center text-base-content/30 space-y-3 max-w-65">
+          <div class="text-center text-base-content/50 space-y-3 max-w-65">
             <p class="text-xs font-medium">{{ $t('info_panel.dedup.similar.error_title') }}</p>
             <PanelActionButton
               class="mx-auto"
@@ -81,7 +81,7 @@
           </div>
         </div>
         <div v-else-if="similarGroups.length === 0" class="p-4 flex-1 flex items-center justify-center">
-          <div class="text-center text-base-content/30 space-y-3 max-w-65">
+          <div class="text-center text-base-content/50 space-y-3 max-w-65">
             <p v-if="!viewHasFiles || noEligibleSimilarPhotos || similarHasScanned" class="text-sm" role="status">
               {{ $t(!viewHasFiles || noEligibleSimilarPhotos
                 ? 'info_panel.dedup.similar.no_eligible_photos'
@@ -93,7 +93,7 @@
           </div>
         </div>
         <div v-else class="flex min-h-0 flex-1 flex-col">
-          <p v-if="noEligibleSimilarPhotos" class="text-center text-sm text-base-content/60" role="status">
+          <p v-if="noEligibleSimilarPhotos" class="text-center text-sm text-base-content/50" role="status">
             {{ $t('info_panel.dedup.similar.no_eligible_photos') }}
           </p>
           <div ref="similarSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
@@ -200,11 +200,11 @@
                     <div v-else class="w-full h-full skeleton"></div>
                   </div>
                   <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1 text-xs font-semibold text-base-content/70">
+                    <div class="flex items-center gap-1 text-xs font-medium text-base-content/70">
                       <span class="truncate" :title="item.file?.name">{{ item.file?.name }}</span>
                       <span
                         v-if="dedupPairBadge(item)"
-                        class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/60"
+                        class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/50"
                       >
                         <IconLivePhoto v-if="isDedupLivePhoto(item)" class="h-3 w-3 shrink-0" aria-hidden="true" />
                         {{ dedupPairBadge(item) }}
@@ -212,19 +212,19 @@
                       <IconExclamation v-if="isOriginalUnavailable(item.file)" class="w-3.5 h-3.5 shrink-0 text-warning" />
                     </div>
                     <div
-                      class="text-xs text-base-content/30 truncate"
+                      class="text-xs text-base-content/50 truncate"
                       :title="formatDedupFolderPath(item.file)"
                     >
                       {{ formatDedupFolderPath(item.file) }}
                     </div>
-                    <div v-if="keepRules.preferredSize !== 'ignore'" class="text-xs text-base-content/30 truncate">
+                    <div v-if="keepRules.preferredSize !== 'ignore'" class="text-xs text-base-content/50 truncate">
                       <template v-if="item.file?.width && item.file?.height">
                         {{ item.file.width }} × {{ item.file.height }}
                       </template>
                       <template v-else>—</template>
                       · {{ formatFileSize(getMediaItemSize(item.file)) }}
                     </div>
-                    <div v-else-if="item.file?.[preferredDateField] > 0" class="text-xs text-base-content/30">
+                    <div v-else-if="item.file?.[preferredDateField] > 0" class="text-xs text-base-content/50">
                       {{ $t(`file_info.${preferredDateField}`) }}: {{ formatTimestamp(item.file[preferredDateField], 'date_time') }}
                     </div>
                   </div>
@@ -275,16 +275,16 @@
       </template>
       <template v-else>
       <div v-if="isDedupLoading" class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/30 space-y-3 max-w-65">
+        <div class="text-center text-base-content/50 space-y-3 max-w-65">
           <span class="loading loading-spinner text-primary w-8 h-8 mx-auto"></span>
           <p class="text-xs font-medium">{{ $t('info_panel.dedup.scanning') }}</p>
         </div>
       </div>
 
       <div v-else-if="dedupScanError" class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/30 space-y-3 max-w-65">
+        <div class="text-center text-base-content/50 space-y-3 max-w-65">
           <p class="text-xs font-medium">{{ $t('info_panel.dedup.error_title') }}</p>
-          <p class="text-xs text-base-content/30">{{ $t('info_panel.dedup.error_desc') }}</p>
+          <p class="text-xs text-base-content/50">{{ $t('info_panel.dedup.error_desc') }}</p>
           <PanelActionButton
             class="mx-auto"
             :icon="IconRefresh"
@@ -297,7 +297,7 @@
       </div>
 
       <div v-else-if="duplicateGroups.length === 0" class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/30 space-y-3 max-w-65">
+        <div class="text-center text-base-content/50 space-y-3 max-w-65">
           <p class="text-sm">{{ $t('info_panel.dedup.empty_title') }}</p>
           <!-- <p class="text-xs">{{ $t('info_panel.dedup.empty_desc') }}</p> -->
         </div>
@@ -430,18 +430,18 @@
                   />
                 </label>
                 <div v-else class="w-4 shrink-0 flex items-center justify-center">
-                  <IconShield class="w-3.5 h-3.5 text-base-content/40" aria-hidden="true" />
+                  <IconShield class="w-3.5 h-3.5 text-base-content/30" aria-hidden="true" />
                 </div>
                 <div class="w-10 h-10 rounded-box overflow-hidden shrink-0">
                   <img v-if="item.file?.thumbnail" :src="item.file.thumbnail" class="w-full h-full object-cover" />
                   <div v-else class="w-full h-full skeleton"></div>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-1 text-xs font-semibold text-base-content/70">
+                  <div class="flex items-center gap-1 text-xs font-medium text-base-content/70">
                     <span class="truncate" :title="item.file?.name">{{ item.file?.name }}</span>
                     <span
                       v-if="dedupPairBadge(item)"
-                      class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/60"
+                      class="inline-flex shrink-0 items-center gap-0.5 rounded bg-base-content/10 px-1 text-xs font-medium text-base-content/50"
                     >
                       <IconLivePhoto v-if="isDedupLivePhoto(item)" class="h-3 w-3 shrink-0" aria-hidden="true" />
                       {{ dedupPairBadge(item) }}
@@ -449,12 +449,12 @@
                     <IconExclamation v-if="isOriginalUnavailable(item.file)" class="w-3.5 h-3.5 shrink-0 text-warning" />
                   </div>
                   <div
-                    class="text-xs text-base-content/30 truncate"
+                    class="text-xs text-base-content/50 truncate"
                     :title="formatDedupFolderPath(item.file)"
                   >
                     {{ formatDedupFolderPath(item.file) }}
                   </div>
-                  <div v-if="item.file?.[preferredDateField] > 0" class="text-xs text-base-content/30">
+                  <div v-if="item.file?.[preferredDateField] > 0" class="text-xs text-base-content/50">
                     {{ $t(`file_info.${preferredDateField}`) }}: {{ formatTimestamp(item.file[preferredDateField], 'date_time') }}
                   </div>
                 </div>

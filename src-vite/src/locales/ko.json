@@ -612,8 +612,8 @@
       "folders": "폴더를 찾을 수 없습니다",
       "favorite_folders": "즐겨찾기한 폴더를 찾을 수 없습니다",
       "favorite_folders_hint": "앨범에서 폴더를 즐겨찾기에 추가하면 여기에서 파일과 하위 폴더를 볼 수 있습니다",
-      "folder_excluded": "이 폴더는 검색에서 제외되었습니다",
-      "folder_excluded_hint": "컨텍스트 메뉴를 통해 이 폴더를 검색에 포함하면 여기에서 파일을 볼 수 있습니다.",
+      "folder_hidden": "이 폴더는 검색에서 제외되었습니다",
+      "folder_hidden_hint": "컨텍스트 메뉴를 통해 이 폴더를 검색에 포함하면 여기에서 파일을 볼 수 있습니다.",
       "tag": "태그를 찾을 수 없습니다",
       "tag_hint": "파일에 태그를 추가하면 여기에 표시됩니다",
       "calendar": "캘린더 항목을 찾을 수 없습니다",
@@ -700,8 +700,8 @@
       "scan": "앨범 스캔",
       "reorder": "순서 변경",
       "pause_scan": "스캔 일시중지",
-      "include_in_search": "검색에 포함",
-      "exclude_from_search": "검색에서 제외",
+      "unhide_folder": "검색에 포함",
+      "hide_folder": "검색에서 제외",
       "remove": "제거",
       "delete_folder": "폴더 삭제",
       "refresh_folders": "폴더 새로고침"
@@ -976,8 +976,7 @@
       "title": "파일 {count}개를 영구 삭제하시겠습니까?",
       "confirm": "파일 {count}개 삭제",
       "irreversible": "이 작업은 되돌릴 수 없습니다.",
-      "mixed_hint": "RAW 페어에만 적용됩니다. 다른 선택 항목은 항상 전체가 삭제됩니다.",
-      "trash_unavailable": "파일을 휴지통으로 이동할 수 없습니다. 이 드라이브에서 휴지통을 사용할 수 없을 수 있습니다."
+      "mixed_hint": "RAW 페어에만 적용됩니다. 다른 선택 항목은 항상 전체가 삭제됩니다."
     },
     "raw_pair_delete": {
       "scope": "삭제할 RAW 페어 파일",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "휴지통으로 이동하지 못했습니다",
-      "file_content": "파일 '{file}'을(를) 휴지통으로 이동할 수 없습니다.\n\n대신 영구적으로 삭제하시겠습니까?",
-      "files_content": "선택한 {count}개 항목을 휴지통으로 이동할 수 없습니다.\n\n대신 영구적으로 삭제하시겠습니까?",
-      "folder_partial_warning": "이전 시도로 일부 내용이 휴지통으로 이동했을 수 있습니다.",
-      "ok": "영구 삭제"
+      "folder_partial_warning": "이전 시도로 일부 내용이 휴지통으로 이동했을 수 있습니다."
     },
     "open_external_many": {
       "title": "외부 앱에서 파일 {count}개를 여시겠습니까?",
@@ -1428,10 +1424,12 @@
         "sunset": "석양",
         "abyss": "심해"
       },
-      "theme_builtin": "기본",
-      "theme_custom": "사용자 정의",
-      "theme_new": "새 테마…",
-      "theme_edit": "테마 편집…"
+      "theme_edit": "테마 편집…",
+      "theme_colors": {
+        "primary": "강조 색",
+        "background": "배경",
+        "text": "텍스트"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "라이선스",
         "link": "링크",
         "website": "웹사이트",
-        "github": "GitHub 에서 스타",
+        "github": "GitHub",
         "feedback": "피드백",
+        "sponsor": "후원",
+        "sponsor_action": "Lap이 계속 발전할 수 있도록 도와주세요",
         "privacy": "개인정보"
       },
       "section_updates": "업데이트",

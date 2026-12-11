@@ -13,7 +13,7 @@
       {{ monthTitle }}
     </div>
 
-    <div class="px-2 pt-2 grid grid-cols-7 gap-2 text-center text-xs font-semibold text-base-content/30">
+    <div class="px-2 pt-2 grid grid-cols-7 gap-2 text-center text-xs font-medium text-base-content/50">
       <div
         v-for="(weekday, index) in weekdayLabels"
         :key="index"

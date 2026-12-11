@@ -10,11 +10,11 @@
               <span class="min-w-0 flex flex-col gap-0.5">
                 <span class="flex flex-wrap items-center gap-1.5">
                   {{ $t('info_panel.dedup.keep_rules.folders') }}
-                  <span class="rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50">
+                  <span :class="ruleBadgeClass">
                     {{ $t('msgbox.manage_libraries.current') }}
                   </span>
                 </span>
-                <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
+                <span class="text-xs text-base-content/50">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
               </span>
             </div>
             <PanelActionButton
@@ -43,6 +43,8 @@
                 :revertOnSpill="true"
                 :bubble-scroll="false"
                 :animation="150"
+                @start="setReorderDragging(true)"
+                @end="setReorderDragging(false)"
               >
                 <li
                   v-for="(folderId, index) in preferredFolderIds"
@@ -56,7 +58,7 @@
                   @keydown.space.self.prevent="selectedFolder = folderId"
                 >
                   <IconDragHandle
-                    class="preferred-folder-drag-handle size-4 shrink-0 cursor-grab text-base-content/30"
+                    class="preferred-folder-drag-handle size-4 shrink-0 cursor-ns-resize text-base-content/30"
                     :class="selectedFolder !== folderId && folderActionVisibility"
                     aria-hidden="true"
                   />
@@ -70,7 +72,7 @@
                   <TButton
                     class="shrink-0"
                     :class="selectedFolder !== folderId && folderActionVisibility"
-                    :icon="IconTrash"
+                    :icon="IconRemove"
                     buttonSize="small"
                     :tooltip="$t('menu.album.remove')"
                     @click.stop="removeFolder(index)"
@@ -88,7 +90,7 @@
             <span class="shrink-0" aria-hidden="true">②</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.format') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferFormat" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -102,7 +104,7 @@
             <span class="shrink-0" aria-hidden="true">③</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferredSize" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -139,15 +141,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { VueDraggable } from 'vue-draggable-plus';
 import { getAllAlbumFoldersIncludingExcluded, getAllAlbums } from '@/common/api';
-import { buildFolderBreadcrumbs } from '@/common/utils';
+import { useReorderCursor, buildFolderBreadcrumbs } from '@/common/utils';
 import { config, libConfig } from '@/common/config';
-import { IconAdd, IconDragHandle, IconFolder, IconTrash } from '@/common/icons';
+import { IconAdd, IconDragHandle, IconFolder, IconRemove, IconTrash } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import Breadcrumb from './Breadcrumb.vue';
 import ModalDialog from './ModalDialog.vue';
 import PanelActionButton from './PanelActionButton.vue';
 import PreferredFolderDialog from './PreferredFolderDialog.vue';
 import TButton from './TButton.vue';
+
+const setReorderDragging = useReorderCursor();
 
 const emit = defineEmits<{ cancel: [] }>();
 const uiStore = useUIStore();
@@ -163,6 +167,7 @@ const preferredFolderIds = computed<number[]>({
   get: () => libConfig.dedupPreferredFolderIds,
   set: ids => { libConfig.dedupPreferredFolderIds = ids; },
 });
+const ruleBadgeClass = 'rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50';
 const folderActionVisibility = 'opacity-0 pointer-events-none group-hover/preferred-folder:opacity-100 group-hover/preferred-folder:pointer-events-auto group-focus-within/preferred-folder:opacity-100 group-focus-within/preferred-folder:pointer-events-auto';
 
 watch([() => libConfig._libraryId, () => libConfig._initialized], async ([libraryId, initialized], _, onCleanup) => {

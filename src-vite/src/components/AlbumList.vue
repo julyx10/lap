@@ -38,49 +38,24 @@
     </div>
 
     <div v-if="isMainPane" class="mx-1 mb-2 px-1 shrink-0">
-      <div
-        :class="[
-          'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-          isFolderSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-          !isLoading && albums.length === 0 ? 'opacity-50' : '',
-        ]"
-      >
-        <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isFolderSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-        <input
-          v-model="folderSearch"
-          type="text"
-          :disabled="!isLoading && albums.length === 0"
-          :placeholder="$t('album.search_folders')"
-          class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-          @focus="isFolderSearchFocused = true"
-          @blur="isFolderSearchFocused = false"
-          @keydown.esc.stop="folderSearch = ''"
-        />
-        <span v-if="isFolderSearchLoading" class="loading loading-spinner loading-xs mr-2 text-base-content/30"></span>
-        <button
-          type="button"
-          :title="$t('album.favorite_folders_only')"
-          :aria-pressed="favoriteFoldersOnly"
-          class="cursor-pointer disabled:cursor-default"
-          :class="[
-            'p-2 rounded-box disabled:opacity-30',
-            favoriteFoldersOnly ? 'text-primary!' : 'text-base-content/30 hover:text-base-content/70',
-          ]"
-          :disabled="!isLoading && albums.length === 0"
-          @click="favoriteFoldersOnly = !favoriteFoldersOnly"
-        >
-          <component :is="favoriteFoldersOnly ? IconHeartFilled : IconHeart" class="w-4 h-4 cursor-pointer" />
-        </button>
-        <button
-          v-if="folderSearch"
-          type="button"
-          :disabled="!isLoading && albums.length === 0"
-          class="cursor-pointer disabled:cursor-default mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-          @click="folderSearch = ''"
-        >
-          <IconClose class="w-4 h-4" />
-        </button>
-      </div>
+      <SearchInput v-model="folderSearch" :placeholder="$t('album.search_folders')" :disabled="!isLoading && albums.length === 0" :loading="isFolderSearchLoading">
+        <template #actions>
+          <button
+            type="button"
+            :title="$t('album.favorite_folders_only')"
+            :aria-pressed="favoriteFoldersOnly"
+            class="cursor-pointer disabled:cursor-default"
+            :class="[
+              'rounded-box disabled:opacity-30',
+              favoriteFoldersOnly ? 'text-primary!' : 'text-base-content/70 hover:text-base-content',
+            ]"
+            :disabled="!isLoading && albums.length === 0"
+            @click="favoriteFoldersOnly = !favoriteFoldersOnly"
+          >
+            <component :is="favoriteFoldersOnly ? IconHeartFilled : IconHeart" class="w-4 h-4 cursor-pointer" />
+          </button>
+        </template>
+      </SearchInput>
     </div>
 
     <div class="flex min-h-0 flex-1 transform-gpu overflow-hidden rounded-box">
@@ -106,8 +81,8 @@
           :revertOnSpill="true"
           :bubble-scroll="false"
           :animation="150"
-          @start="onDragStart"
-          @end="onDragEnd"
+          @start="setReorderDragging(true); onDragStart()"
+          @end="setReorderDragging(false); onDragEnd($event)"
         >
           <li
             v-for="album in visibleAlbums"
@@ -133,7 +108,7 @@
             >
               <IconDragHandle
                 v-if="reorderingAlbumId === album.id && !isFolderFiltering"
-                class="album-drag-handle p-1 w-6 h-6 shrink-0 cursor-grab text-base-content/30"
+                class="album-drag-handle p-1 w-6 h-6 shrink-0 cursor-ns-resize text-base-content/30"
                 :title="$t('menu.album.reorder')"
                 @click.stop
                 @dblclick.stop
@@ -311,6 +286,7 @@
 </template>
 
 <script setup lang="ts">
+import SearchInput from '@/components/SearchInput.vue';
 
 import { applyAlbumAccess } from '@/common/albumRecovery';
 import { useToast } from '@/common/toast';
@@ -323,7 +299,7 @@ import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus'
 import { listen, emit as tauriEmit } from '@tauri-apps/api/event';
 import { config, libConfig } from '@/common/config';
 import { useUIStore } from '@/stores/uiStore';
-import {
+import { useReorderCursor,
   scrollToFolder,
   getThumbUrl,
   getThumbnailDataUrl,
@@ -364,12 +340,12 @@ import {
   IconDragHandle,
   IconOrder,
   IconFolders,
-  IconSearch,
-  IconClose,
   IconHeart,
   IconHeartFilled,
 } from '@/common/icons';
 import { SIDEBAR } from '@/common/constants';
+
+const setReorderDragging = useReorderCursor();
 
 const props = withDefaults(defineProps<{
   selectionSource: SelectionSource;
@@ -419,19 +395,39 @@ async function registerAlbumListener(register: () => Promise<() => void>) {
   else albumListeners.push(unlisten);
 }
 
-let albumCountRequest = 0;
+let albumCountQueue: Promise<void> = Promise.resolve();
+const pendingAlbumCounts = new Set<number>();
+let albumCountTimer: ReturnType<typeof setTimeout> | undefined;
 
-async function refreshAlbumVisibleCounts() {
+function queueAlbumVisibleCount(albumId: number) {
   if (props.selectionSource === 'local') return;
-  const request = ++albumCountRequest;
+  pendingAlbumCounts.add(albumId);
+  if (albumCountTimer) return;
+  albumCountTimer = setTimeout(() => {
+    albumCountTimer = undefined;
+    const ids = [...pendingAlbumCounts];
+    pendingAlbumCounts.clear();
+    void refreshAlbumVisibleCounts(ids);
+  }, 300);
+}
+
+async function refreshAlbumVisibleCounts(albumIds?: number[]) {
+  if (props.selectionSource === 'local') return;
   const libraryId = libConfig._libraryId;
-  const counts = await getAlbumVisibleCounts();
-  if (
-    request !== albumCountRequest
-    || libraryId !== libConfig._libraryId
-    || !counts
-  ) return;
-  libConfig.album.counts = counts;
+  // Full and scoped refreshes share one queue so older results cannot overwrite newer counts.
+  albumCountQueue = albumCountQueue.then(async () => {
+    if (disposed || libraryId !== libConfig._libraryId) return;
+    const counts = await Promise.all((albumIds ?? [null]).map(id => getAlbumVisibleCounts(id)));
+    if (disposed || libraryId !== libConfig._libraryId) return;
+    if (!albumIds) {
+      if (counts[0]) libConfig.album.counts = counts[0];
+    } else {
+      const next = { ...libConfig.album.counts };
+      counts.forEach((count, index) => { if (count) next[albumIds[index]] = count[albumIds[index]] ?? 0; });
+      libConfig.album.counts = next;
+    }
+  }).catch(error => console.error('Failed to refresh album counts:', error));
+  await albumCountQueue;
 }
 useLibraryChangeRefresh(refreshAlbumVisibleCounts);
 
@@ -559,7 +555,12 @@ async function handleAlbumFolderDrop(event: DragEvent) {
     albumDropBusy.value = false;
   }
 }
-watch(() => libConfig._libraryId, finishAlbumDrag);
+watch(() => libConfig._libraryId, () => {
+  finishAlbumDrag();
+  clearTimeout(albumCountTimer);
+  albumCountTimer = undefined;
+  pendingAlbumCounts.clear();
+});
 
 const isMainSourceActive = computed(() => libConfig.activePane !== 'collection');
 const albumListRootRef = ref<HTMLElement | null>(null);
@@ -582,7 +583,6 @@ const canCreateSelectedFolder = computed(() => !!selectedFolderTree.value?.canCr
 const albumCovers = ref<Record<number, string>>({});
 const folderSearch = ref('');
 const favoriteFoldersOnly = ref(false);
-const isFolderSearchFocused = ref(false);
 const isFolderSearchLoading = ref(false);
 const folderSearchFolders = ref<AlbumFolderRecord[]>([]);
 let folderSearchRequest = 0;
@@ -1031,6 +1031,22 @@ onMounted( async () => {
     }
   }));
 
+  await registerAlbumListener(() => listen<{ libraryId: string; albumId: number; path: string; changed: boolean }>('album-folder-scanned', ({ payload }) => {
+    if (payload.libraryId !== libConfig._libraryId) return;
+    if (payload.changed) queueAlbumVisibleCount(payload.albumId);
+    for (const folder of folderSearchFolders.value) {
+      if (folder.album_id === payload.albumId && folder.path === payload.path) folder.is_unscanned = false;
+    }
+    const album = getAlbumById(payload.albumId);
+    const update = (folders: Folder[] = []) => {
+      for (const folder of folders) {
+        if (folder.path === payload.path) folder.is_unscanned = false;
+        if (folder.children) update(folder.children);
+      }
+    };
+    if (album) update(album.children);
+  }));
+
   // Keep the sidebar folder selection in sync with content navigation.
   await registerAlbumListener(() => listen('expand-album-folder', async (event: any) => {
     if (props.selectionSource === 'local') return;
@@ -1180,6 +1196,7 @@ watch(isFolderFiltering, (filtering) => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearTimeout(albumCountTimer);
   if (folderSearchDebounceTimer) clearTimeout(folderSearchDebounceTimer);
   if (isMainPane.value) resetExternalDrag();
   document.removeEventListener('pointerdown', handleReorderOutsidePointerDown, true);
@@ -1195,13 +1212,12 @@ onBeforeUnmount(() => {
 });
 
 /// Add a new album
-const clickNewAlbum = async () => {
-  const folderPath = await openFolderDialog(t('album.edit.select_folder'));
-  if (!folderPath || albumDropBusy.value) return;
-  newAlbumFolderPath.value = folderPath;
+const clickNewAlbum = () => {
+  if (albumDropBusy.value || albumEditBusy.value || showAlbumEdit.value) return;
+  newAlbumFolderPath.value = '';
   editingAlbumId.value = 0;
-  showAlbumEdit.value = true;
   isNewAlbum.value = true;
+  showAlbumEdit.value = true;
 };
 
 // Refresh albums function
@@ -1229,9 +1245,9 @@ const handleRootRenamed = (payload: { albumId: number; newPath: string }) => {
 };
 
 async function createAndIndexAlbum(path: string, name: string, description: string,
-  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }) {
+  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, scanImmediately = true) {
   const libraryId = libConfig._libraryId;
-  const album = await addAlbum(path, name, description, filters);
+  const album = await addAlbum(path, name, description, filters, scanImmediately);
   if (!album) throw new Error('Could not create album');
   if (libraryId !== libConfig._libraryId) return album;
   config.leftPanel.show = true;
@@ -1239,19 +1255,19 @@ async function createAndIndexAlbum(path: string, name: string, description: stri
   await clickAlbum(album);
   await tauriEmit('albums-refreshed');
   await tauriEmit('library-total-refreshed');
-  if (libraryId === libConfig._libraryId) await clickIndexAlbum(album.id);
+  if (scanImmediately && libraryId === libConfig._libraryId) await clickIndexAlbum(album.id);
   return album;
 }
 
 /// edit album information or add new album
 const clickEditAlbum = async (folderPathParam: string, newName: string, newDescription: string, isNew: boolean,
-  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, filtersChanged: boolean) => {
+  filters: { fileTypes: number; smallImageFilter: number; excludedFolders: string[] }, filtersChanged: boolean, scanImmediately = true) => {
   if (albumEditBusy.value) return;
   albumEditBusy.value = true;
   let interruptedScan: { id: number; libraryId: string; position: number; status: number; paused: boolean } | null = null;
   try {
     if (isNew) {
-      await createAndIndexAlbum(folderPathParam, newName, newDescription, filters);
+      await createAndIndexAlbum(folderPathParam, newName, newDescription, filters, scanImmediately);
       showAlbumEdit.value = false;
     } else {
       const current = editingAlbum.value;

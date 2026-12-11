@@ -612,8 +612,8 @@
       "folders": "Keine Ordner gefunden",
       "favorite_folders": "Keine Favoritenordner gefunden",
       "favorite_folders_hint": "Favorisieren Sie einen Ordner in Alben, um hier seine Dateien und Unterordner zu sehen",
-      "folder_excluded": "Dieser Ordner ist von der Suche ausgeschlossen",
-      "folder_excluded_hint": "Schließen Sie diesen Ordner über das Kontextmenü in die Suche ein, um seine Dateien hier zu sehen.",
+      "folder_hidden": "Dieser Ordner ist von der Suche ausgeschlossen",
+      "folder_hidden_hint": "Schließen Sie diesen Ordner über das Kontextmenü in die Suche ein, um seine Dateien hier zu sehen.",
       "tag": "Keine Tags gefunden",
       "tag_hint": "Fügen Sie Ihren Dateien Tags hinzu, damit sie hier angezeigt werden",
       "calendar": "Keine Kalendereinträge gefunden",
@@ -700,8 +700,8 @@
       "scan": "Album scannen",
       "reorder": "Neu anordnen",
       "pause_scan": "Scannen pausieren",
-      "include_in_search": "In Suche einbeziehen",
-      "exclude_from_search": "Vom Suchen ausschließen",
+      "unhide_folder": "In Suche einbeziehen",
+      "hide_folder": "Vom Suchen ausschließen",
       "remove": "Entfernen",
       "delete_folder": "Ordner löschen",
       "refresh_folders": "Ordner aktualisieren"
@@ -976,8 +976,7 @@
       "title": "{count} Datei dauerhaft löschen? | {count} Dateien dauerhaft löschen?",
       "confirm": "{count} Datei löschen | {count} Dateien löschen",
       "irreversible": "Dies kann nicht rückgängig gemacht werden.",
-      "mixed_hint": "Gilt nur für RAW-Paare. Andere ausgewählte Elemente werden immer vollständig gelöscht.",
-      "trash_unavailable": "Die Dateien konnten nicht in den Papierkorb verschoben werden. Möglicherweise ist auf diesem Laufwerk kein Papierkorb verfügbar."
+      "mixed_hint": "Gilt nur für RAW-Paare. Andere ausgewählte Elemente werden immer vollständig gelöscht."
     },
     "raw_pair_delete": {
       "scope": "Zu löschende RAW-Paardateien",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "Verschieben in den Papierkorb fehlgeschlagen",
-      "file_content": "Die Datei '{file}' konnte nicht in den Papierkorb verschoben werden.\n\nMöchtest du sie stattdessen endgültig löschen?",
-      "files_content": "{count} ausgewählte Elemente konnten nicht in den Papierkorb verschoben werden.\n\nMöchtest du sie stattdessen endgültig löschen?",
-      "folder_partial_warning": "Beim vorherigen Versuch wurden möglicherweise einige Inhalte in den Papierkorb verschoben.",
-      "ok": "Endgültig löschen"
+      "folder_partial_warning": "Beim vorherigen Versuch wurden möglicherweise einige Inhalte in den Papierkorb verschoben."
     },
     "open_external_many": {
       "title": "{count} Dateien in einer externen App öffnen?",
@@ -1428,10 +1424,12 @@
         "sunset": "Sonnenuntergang",
         "abyss": "Abgrund"
       },
-      "theme_builtin": "Integriert",
-      "theme_custom": "Benutzerdefiniert",
-      "theme_new": "Neues Design…",
-      "theme_edit": "Design bearbeiten…"
+      "theme_edit": "Design bearbeiten…",
+      "theme_colors": {
+        "primary": "Akzent",
+        "background": "Hintergrund",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "Lizenz",
         "link": "Link",
         "website": "Webseite",
-        "github": "Auf GitHub einen Stern geben",
+        "github": "GitHub",
         "feedback": "Feedback",
+        "sponsor": "Unterstützung",
+        "sponsor_action": "Hilf Lap, sich weiter zu verbessern",
         "privacy": "Datenschutz"
       },
       "section_updates": "Aktualisierungen",

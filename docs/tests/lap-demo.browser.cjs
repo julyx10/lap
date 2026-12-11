@@ -34,6 +34,19 @@ const assert = require("node:assert/strict");
       count,
     );
   try {
+    if (process.env.LAP_GUIDE_URL) {
+      for (const name of ["Try Lap in your browser", "Smart Albums", "Search settings", "Duplicates", "Map view", "Filmstrip view", "Dutch demo"]) {
+        const guide = await browser.newPage();
+        await guide.goto(process.env.LAP_GUIDE_URL);
+        await guide.waitForFunction(() => document.querySelector("#app")?.__vue_app__);
+        await guide.locator(".vp-doc").getByRole("link", { name, exact: true }).click();
+        await guide.locator("#native-demo").waitFor();
+        await guide.waitForFunction(() => window.__lapDemoUI?.config);
+        assert.equal(await guide.locator(".not-found").count(), 0);
+        await guide.close();
+      }
+      console.log("PASS: guide demo links navigate outside the VitePress router");
+    }
     await page.goto(
       process.env.LAP_DEMO_URL || "http://127.0.0.1:4179/demos/lap/index.html",
     );
@@ -47,6 +60,55 @@ const assert = require("node:assert/strict");
       await page.evaluate(() => window.__lapDemoBackend.state.photos.length),
       20,
     );
+    const savedConfig = await page.evaluate(() => JSON.parse(JSON.stringify(window.__lapDemoUI.config.$state)));
+    savedConfig.main.sidebarIndex = 4;
+    savedConfig.leftPanel.show = false;
+    savedConfig.settings.tabIndex = 9;
+    savedConfig.settings.language = "en";
+    savedConfig.settings.grid.viewMode = "grid";
+    savedConfig.rightPanel.mode = "info";
+    savedConfig.dedup.activeTab = "similar";
+    for (const [hash, panel, settings, language, view] of [
+      ["#panel=smart-albums", 2, null, "en"],
+      ["#settings=search&lang=nl", 4, 5, "nl"],
+      ["#panel=unknown&settings=unknown&lang=invalid", 4, null, "en"],
+      ["", 4, null, "en"],
+      ["#view=duplicates", 4, null, "en", "duplicates"],
+      ["#view=map", 4, null, "en", "map"],
+      ["#view=filmstrip", 4, null, "en", "filmstrip"],
+      ["#view=unknown", 4, null, "en", "unknown"],
+    ]) {
+      const linked = await browser.newPage();
+      const linkErrors = [];
+      linked.on("pageerror", error => linkErrors.push(error.message));
+      await linked.addInitScript(saved => localStorage.setItem("lap-native-config-v1", JSON.stringify(saved)), savedConfig);
+      await linked.goto((process.env.LAP_DEMO_URL || "http://127.0.0.1:4179/demos/lap/index.html") + hash);
+      await linked.waitForFunction(() => window.__lapDemoUI?.config);
+      assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.main.sidebarIndex), panel);
+      assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.settings.language), language);
+      if (settings !== null) {
+        await linked.locator(".demo-window.settings").waitFor();
+        assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.settings.tabIndex), settings);
+      } else {
+        assert.equal(await linked.locator(".demo-window.settings").count(), 0);
+      }
+      if (hash === "#panel=smart-albums") {
+        await linked.locator('[data-demo-component="SmartAlbumList"]').waitFor();
+        assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.leftPanel.show), true);
+      }
+      if (view === "duplicates") {
+        await linked.locator('[data-demo-component="DedupPane"]').waitFor();
+        assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.dedup.activeTab), "duplicates");
+      } else if (view === "map") {
+        await linked.locator(".photo-map-view").waitFor();
+      } else if (view === "filmstrip" || view === "unknown") {
+        assert.equal(await linked.evaluate(() => window.__lapDemoUI.config.settings.grid.viewMode), view === "unknown" ? "grid" : view);
+      }
+      assert.deepEqual(linkErrors, []);
+      await linked.close();
+    }
+    console.log("PASS: direct demo links override saved state and ignore unknown parameters");
+    if (process.env.LAP_DEMO_LINKS_ONLY) return;
     await shot("native-source");
     console.log("PASS: actual Home/Grid/FileInfo and loaded sample thumbnails");
     const rail = page.locator('.demo-workspace .fixed.top-14 [role="button"]');

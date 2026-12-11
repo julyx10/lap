@@ -64,22 +64,11 @@
               </figure>
 
               <div
-                v-if="showDiffPreview && canShowDiffPreview"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 left-3 top-3"
+                v-for="badge in previewOverlayBadges"
+                :key="badge.key"
+                :class="['pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-medium uppercase tracking-wide text-base-content/70', badge.pos]"
               >
-                {{ $t('msgbox.image_editor.original') }}
-              </div>
-              <div
-                v-if="showDiffPreview && canShowDiffPreview"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 right-3 top-3"
-              >
-                {{ currentPresetLabel || $t('msgbox.image_editor.adjusted') }}
-              </div>
-              <div
-                v-if="imageReady && !(showDiffPreview && canShowDiffPreview) && currentPresetLabel"
-                class="pointer-events-none absolute z-50 rounded-box bg-base-100/80 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-base-content/70 right-3 top-3"
-              >
-                {{ currentPresetLabel }}
+                {{ badge.text }}
               </div>
 
               <img
@@ -264,7 +253,7 @@
               :tooltip="cropApplied ? $t('msgbox.image_editor.restore') : $t('msgbox.image_editor.crop')"
               @click="toggleCropMode"
             />
-            <div class="text-xs leading-5 text-base-content/30">
+            <div class="text-xs leading-5 text-base-content/50">
               {{ cropApplied ? $t('msgbox.image_editor.crop_applied_hint') : $t('msgbox.image_editor.crop_hint') }}
             </div>
           </div>
@@ -309,7 +298,7 @@
           <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-1">
             <div class="form-control w-full">
               <label class="label py-1">
-                <span class="label-text text-xs font-medium opacity-70">{{ $t('msgbox.image_editor.width') }}</span>
+                <span class="label-text text-xs font-medium text-base-content/70">{{ $t('msgbox.image_editor.width') }}</span>
               </label>
               <input
                 v-model="resizeWidthInput"
@@ -336,7 +325,7 @@
 
             <div class="form-control w-full">
               <label class="label py-1">
-                <span class="label-text text-xs font-medium opacity-70">{{ $t('msgbox.image_editor.height') }}</span>
+                <span class="label-text text-xs font-medium text-base-content/70">{{ $t('msgbox.image_editor.height') }}</span>
               </label>
               <input
                 v-model="resizeHeightInput"
@@ -354,7 +343,7 @@
 
           <div class="form-control w-28">
             <label class="label py-1">
-              <span class="label-text text-xs font-medium opacity-70">{{ $t('msgbox.image_editor.percentage') }}</span>
+              <span class="label-text text-xs font-medium text-base-content/70">{{ $t('msgbox.image_editor.percentage') }}</span>
             </label>
             <div class="relative">
               <input
@@ -368,7 +357,7 @@
                 :disabled="cropStatus === 1"
                 @input="handleResizePercentageInput"
               />
-              <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center opacity-50">%</span>
+              <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-base-content/50">%</span>
             </div>
           </div>
         </section>
@@ -434,7 +423,7 @@
                     class="w-full h-full rounded-box object-cover pointer-events-none"
                     :style="{ filter: presetThumbnailFilter(option.value) }"
                   />
-                  <IconPalette v-else class="w-4 h-4 text-base-content/10" />
+                  <IconPalette v-else class="w-4 h-4 text-base-content/30" />
                 </div>
               </div>
               <div
@@ -460,27 +449,18 @@
           </div>
 
           <div class="space-y-4 overflow-hidden">
-            <div class="space-y-3">
-              <div v-for="adj in lightSliders" :key="adj.key" class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-4 items-center">
-                <div class="font-medium text-base-content/70 tracking-wide text-xs">{{ adj.label }}</div>
-                <div class="flex items-center gap-2 pr-2 min-w-0">
-                  <SliderInput v-model="adj.model.value" :min="adj.min" :max="adj.max" :step="adj.step" class="flex-1 min-w-0 w-full" />
-                  <span class="text-xs font-mono text-base-content/70 w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
+            <template v-for="(group, groupIndex) in adjustmentSliderGroups" :key="groupIndex">
+              <div v-if="groupIndex > 0" class="h-px bg-base-content/5 mx-1"></div>
+              <div class="space-y-3">
+                <div v-for="adj in group" :key="adj.key" class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-4 items-center">
+                  <div class="font-medium text-base-content/70 tracking-wide text-xs">{{ adj.label }}</div>
+                  <div class="flex items-center gap-2 pr-2 min-w-0">
+                    <SliderInput v-model="adj.model.value" :min="adj.min" :max="adj.max" :step="adj.step" class="flex-1 min-w-0 w-full" />
+                    <span class="text-xs font-mono text-base-content/70 w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div class="h-px bg-base-content/5 mx-1"></div>
-
-            <div class="space-y-3">
-              <div v-for="adj in colorSliders" :key="adj.key" class="grid grid-cols-[80px_minmax(0,1fr)] gap-x-4 items-center">
-                <div class="font-medium text-base-content/70 tracking-wide text-xs">{{ adj.label }}</div>
-                <div class="flex items-center gap-2 pr-2 min-w-0">
-                  <SliderInput v-model="adj.model.value" :min="adj.min" :max="adj.max" :step="adj.step" class="flex-1 min-w-0 w-full" />
-                  <span class="text-xs font-mono text-base-content/70 w-8 text-right shrink-0">{{ adj.valueDisplay }}</span>
-                </div>
-              </div>
-            </div>
+            </template>
           </div>
         </section>
         </template>
@@ -514,7 +494,7 @@
             >
               <IconArrowDown class="w-3 h-3" />
             </button>
-            <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box shadow-lg mb-1 p-1 text-sm w-32">
+            <ul tabindex="0" class="dropdown-content menu ui-popover mb-1 p-1 text-sm w-32">
               <li>
                 <a :class="config.imageEditor.saveAs === 0 ? 'active' : ''"
                    @click="config.imageEditor.saveAs = 0; closeSaveDropdown()">
@@ -782,6 +762,18 @@ const currentPresetLabel = computed(() => {
   const key = resolvePresetKey(getCurrentAdjustmentValues());
   return presetOptions.value.find(o => o.value === key)?.label || '';
 });
+const previewOverlayBadges = computed(() => {
+  if (showDiffPreview.value && canShowDiffPreview.value) {
+    return [
+      { key: 'original', pos: 'left-3 top-3', text: localeMsg.value.msgbox.image_editor.original },
+      { key: 'adjusted', pos: 'right-3 top-3', text: currentPresetLabel.value || localeMsg.value.msgbox.image_editor.adjusted },
+    ];
+  }
+  if (imageReady.value && currentPresetLabel.value) {
+    return [{ key: 'preset', pos: 'right-3 top-3', text: currentPresetLabel.value }];
+  }
+  return [];
+});
 const adjustmentFilter = computed(() => {
   return buildAdjustmentFilter({
     brightness: brightness.value,
@@ -999,54 +991,56 @@ const presetOptions = computed(() => [
   { value: 'invert', label: localeMsg.value.msgbox.image_editor.presets.invert },
   { value: 'custom', label: localeMsg.value.msgbox.image_editor.presets.custom },
 ]);
-const lightSliders = computed(() => [
-  {
-    key: 'brightness',
-    label: localeMsg.value.msgbox.image_editor.brightness,
-    model: brightness,
-    min: -100,
-    max: 100,
-    step: 1,
-    valueDisplay: `${brightness.value > 0 ? '+' : ''}${brightness.value}`,
-  },
-  {
-    key: 'contrast',
-    label: localeMsg.value.msgbox.image_editor.contrast,
-    model: contrast,
-    min: -100,
-    max: 100,
-    step: 1,
-    valueDisplay: `${contrast.value > 0 ? '+' : ''}${contrast.value}`,
-  },
-]);
-const colorSliders = computed(() => [
-  {
-    key: 'saturation',
-    label: localeMsg.value.msgbox.image_editor.saturation,
-    model: saturation,
-    min: 0,
-    max: 200,
-    step: 1,
-    valueDisplay: `${saturation.value}%`,
-  },
-  {
-    key: 'hue',
-    label: localeMsg.value.msgbox.image_editor.hue_rotate,
-    model: hue,
-    min: -180,
-    max: 180,
-    step: 1,
-    valueDisplay: `${hue.value > 0 ? '+' : ''}${hue.value}`,
-  },
-  {
-    key: 'blur',
-    label: localeMsg.value.msgbox.image_editor.blur,
-    model: blur,
-    min: 0,
-    max: 20,
-    step: 1,
-    valueDisplay: `${blur.value}`,
-  },
+const adjustmentSliderGroups = computed(() => [
+  [
+    {
+      key: 'brightness',
+      label: localeMsg.value.msgbox.image_editor.brightness,
+      model: brightness,
+      min: -100,
+      max: 100,
+      step: 1,
+      valueDisplay: `${brightness.value > 0 ? '+' : ''}${brightness.value}`,
+    },
+    {
+      key: 'contrast',
+      label: localeMsg.value.msgbox.image_editor.contrast,
+      model: contrast,
+      min: -100,
+      max: 100,
+      step: 1,
+      valueDisplay: `${contrast.value > 0 ? '+' : ''}${contrast.value}`,
+    },
+  ],
+  [
+    {
+      key: 'saturation',
+      label: localeMsg.value.msgbox.image_editor.saturation,
+      model: saturation,
+      min: 0,
+      max: 200,
+      step: 1,
+      valueDisplay: `${saturation.value}%`,
+    },
+    {
+      key: 'hue',
+      label: localeMsg.value.msgbox.image_editor.hue_rotate,
+      model: hue,
+      min: -180,
+      max: 180,
+      step: 1,
+      valueDisplay: `${hue.value > 0 ? '+' : ''}${hue.value}`,
+    },
+    {
+      key: 'blur',
+      label: localeMsg.value.msgbox.image_editor.blur,
+      model: blur,
+      min: 0,
+      max: 20,
+      step: 1,
+      valueDisplay: `${blur.value}`,
+    },
+  ],
 ]);
 const hasAdjustmentChanges = computed(() => {
   const p = presets.natural;
@@ -2392,7 +2386,7 @@ const clickSave = async () => {
   left: 50%;
   transform: translateX(-50%);
   background-color: rgba(0, 0, 0, 0.5);
-  color: #aaa;
+  color: rgba(255, 255, 255, 0.85);
   padding: 2px 8px;
   border-radius: 14px;
   white-space: nowrap;

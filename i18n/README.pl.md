@@ -12,7 +12,7 @@
   </p>
 </div>
 
-[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | Polski | [Português](README.pt.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+[English](../README.md) | [Česky](README.cs.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [Italiano](README.it.md) | [Magyar](README.hu.md) | [Nederlands](README.nl.md) | Polski | [Português](README.pt.md) | [Türkçe](README.tr.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Tiếng Việt](README.vi.md) | [中文简体](README.zh-CN.md) | [中文繁體](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
 
 Lap to bezpłatny, otwarty menedżer zdjęć działający lokalnie na macOS, Windows i Linux. Organizuj istniejące foldery, wyszukuj za pomocą lokalnej AI i zarządzaj dużymi bibliotekami bez konta w chmurze ani subskrypcji.
 
@@ -48,7 +48,7 @@ Instalacja przez tap `julyx10/lap`? Zobacz [instrukcję migracji](https://github
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap — lokalny menedżer biblioteki zdjęć" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Widok mapy w Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Podgląd zdjęcia w Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Porównywanie zdjęć z histogramami w Lap" width="900">
 </p>
 
 ## Dlaczego Lap

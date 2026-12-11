@@ -69,6 +69,8 @@
           <div class="overflow-hidden whitespace-pre text-ellipsis">
             {{ child.name }}
           </div>
+          <span v-if="!folderPicker && child.is_unscanned" class="ml-1.5 size-1.5 shrink-0 rounded-full bg-primary/50"
+            :title="$t('album.folder_unscanned')" :aria-label="$t('album.folder_unscanned')"></span>
           <div class="ml-auto flex flex-row items-center text-base-content/30">
             <IconHeartFilled v-if="child.is_favorite" class="mr-1 w-4 h-4 shrink-0 text-primary/70" />
             <span
@@ -221,15 +223,18 @@ import {
   IconMore,
   IconNewFolder,
   IconRename,
-  IconFolderArrowRight,
+  IconFolderMoveTo,
   IconTrash,
   IconFolder,
   IconFolderOff,
+  IconHide,
+  IconUnhide,
   IconRefresh,
   IconClipboard,
   IconDownload,
   IconHeart,
-  IconHeartFilled
+  IconHeartFilled,
+  IconMoveTo
 } from '@/common/icons';
 
 // used for cross-component communication (Content.vue listens for this event)
@@ -298,7 +303,7 @@ const folderClass = (folder: Folder) => {
       : 'hover:text-base-content hover:bg-base-100/30',
     selected ? 'text-primary!' : '',
     folder.is_excluded_from_search ? 'text-base-content/30! hover:text-base-content/30!' : '',
-    matched ? 'text-primary/70' : isFolderFiltering.value && !selected ? 'text-base-content/60' : '',
+    matched ? 'text-primary/70' : isFolderFiltering.value && !selected ? 'text-base-content/50' : '',
   ];
 };
 const shouldShowFilteredChildren = (folder: Folder) =>
@@ -474,7 +479,7 @@ const getMenuItemsForFolder = async (folder: any) => {
       children: [
         {
           label: t('menu.file.move_within_library'),
-          icon: IconFolderArrowRight,
+          icon: IconMoveTo,
           disabled: unavailable || isRoot,
           action: () => {
             showMoveTo.value = true;
@@ -482,6 +487,7 @@ const getMenuItemsForFolder = async (folder: any) => {
         },
         {
           label: t('menu.file.move_to_folder'),
+          icon: IconFolderMoveTo,
           disabled: unavailable || isRoot,
           action: () => {
             void clickMoveToFolder();
@@ -514,8 +520,8 @@ const getMenuItemsForFolder = async (folder: any) => {
       action: () => { void refreshFolders(folder); }
     },
     {
-      label: folder?.is_excluded_from_search ? localeMsg.value.menu.album.include_in_search : localeMsg.value.menu.album.exclude_from_search,
-      icon: folder?.is_excluded_from_search ? IconFolder : IconFolderOff,
+      label: folder?.is_excluded_from_search ? localeMsg.value.menu.album.unhide_folder : localeMsg.value.menu.album.hide_folder,
+      icon: folder?.is_excluded_from_search ? IconUnhide : IconHide,
       action: () => {
         toggleFolderSearchExcluded(folder);
       }

@@ -612,8 +612,8 @@
       "folders": "Nenhuma pasta encontrada",
       "favorite_folders": "Nenhuma pasta favorita encontrada",
       "favorite_folders_hint": "Favorite uma pasta em Álbuns para ver aqui seus arquivos e subpastas",
-      "folder_excluded": "Esta pasta está excluída da pesquisa",
-      "folder_excluded_hint": "Inclua esta pasta através do menu de contexto para ver seus arquivos aqui.",
+      "folder_hidden": "Esta pasta está excluída da pesquisa",
+      "folder_hidden_hint": "Inclua esta pasta através do menu de contexto para ver seus arquivos aqui.",
       "tag": "Nenhuma etiqueta encontrada",
       "tag_hint": "Adicione etiquetas aos seus arquivos para vê-las aqui",
       "calendar": "Nenhum item de calendário encontrado",
@@ -700,8 +700,8 @@
       "scan": "Escanear álbum",
       "reorder": "Reordenar",
       "pause_scan": "Pausar varredura",
-      "include_in_search": "Incluir na pesquisa",
-      "exclude_from_search": "Excluir da pesquisa",
+      "unhide_folder": "Incluir na pesquisa",
+      "hide_folder": "Excluir da pesquisa",
       "remove": "Remover",
       "delete_folder": "Excluir pasta",
       "refresh_folders": "Atualizar pastas"
@@ -976,8 +976,7 @@
       "title": "Excluir {count} arquivo permanentemente? | Excluir {count} arquivos permanentemente?",
       "confirm": "Excluir {count} arquivo | Excluir {count} arquivos",
       "irreversible": "Esta ação não pode ser desfeita.",
-      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo.",
-      "trash_unavailable": "Não foi possível mover estes arquivos para a lixeira. Talvez a lixeira não esteja disponível nesta unidade."
+      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo."
     },
     "raw_pair_delete": {
       "scope": "Arquivos de pares RAW a excluir",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "Falha ao mover para a lixeira",
-      "file_content": "O arquivo '{file}' não pôde ser movido para a lixeira.\n\nDeseja excluí-lo permanentemente em vez disso?",
-      "files_content": "{count} itens selecionados não puderam ser movidos para a lixeira.\n\nDeseja excluí-los permanentemente em vez disso?",
-      "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira.",
-      "ok": "Excluir permanentemente"
+      "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira."
     },
     "open_external_many": {
       "title": "Abrir {count} arquivos em um aplicativo externo?",
@@ -1428,10 +1424,12 @@
         "sunset": "Pôr do sol",
         "abyss": "Abismo"
       },
-      "theme_builtin": "Integrados",
-      "theme_custom": "Personalizados",
-      "theme_new": "Novo tema…",
-      "theme_edit": "Editar tema…"
+      "theme_edit": "Editar tema…",
+      "theme_colors": {
+        "primary": "Destaque",
+        "background": "Fundo",
+        "text": "Texto"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "Licença",
         "link": "Link",
         "website": "Site",
-        "github": "Dar estrela no GitHub",
+        "github": "GitHub",
         "feedback": "Feedback",
+        "sponsor": "Apoio",
+        "sponsor_action": "Ajude o Lap a continuar melhorando",
         "privacy": "Privacidade"
       },
       "section_updates": "Atualizações",

@@ -612,8 +612,8 @@
       "folders": "Nebyly nalezeny žádné složky",
       "favorite_folders": "Nebyly nalezeny žádné oblíbené složky",
       "favorite_folders_hint": "Označte složku v Albech jako oblíbenou, aby se zde zobrazily její soubory včetně podsložek",
-      "folder_excluded": "Tato složka je z vyhledávání vyloučena",
-      "folder_excluded_hint": "Chcete-li zde zobrazit její soubory, zahrňte tuto složku pomocí kontextové nabídky.",
+      "folder_hidden": "Tato složka je z vyhledávání vyloučena",
+      "folder_hidden_hint": "Chcete-li zde zobrazit její soubory, zahrňte tuto složku pomocí kontextové nabídky.",
       "tag": "Nebyly nalezeny žádné štítky",
       "tag_hint": "Přidejte k souborům štítky, aby se zde zobrazily",
       "calendar": "Nebyly nalezeny žádné položky kalendáře",
@@ -700,8 +700,8 @@
       "scan": "Prohledat album",
       "reorder": "Změnit pořadí",
       "pause_scan": "Pozastavit skenování",
-      "include_in_search": "Zahrnout do vyhledávání",
-      "exclude_from_search": "Vyloučit z vyhledávání",
+      "unhide_folder": "Zahrnout do vyhledávání",
+      "hide_folder": "Vyloučit z vyhledávání",
       "remove": "Odebrat",
       "delete_folder": "Odstranit složku",
       "refresh_folders": "Aktualizovat složky"
@@ -976,8 +976,7 @@
       "title": "Trvale odstranit: {count}?",
       "confirm": "Odstranit: {count}",
       "irreversible": "Tuto akci nelze vrátit zpět.",
-      "mixed_hint": "Platí pouze pro páry RAW. Ostatní vybrané položky se vždy odstraní celé.",
-      "trash_unavailable": "Soubory se nepodařilo přesunout do koše. Koš na tomto disku nemusí být dostupný."
+      "mixed_hint": "Platí pouze pro páry RAW. Ostatní vybrané položky se vždy odstraní celé."
     },
     "raw_pair_delete": {
       "scope": "Soubory párů RAW k odstranění",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "Přesunutí do koše se nezdařilo",
-      "file_content": "Soubor „{file}“ se nepodařilo přesunout do koše.\n\nChcete jej místo toho trvale odstranit?",
-      "files_content": "Vybrané položky ({count}) se nepodařilo přesunout do koše.\n\nChcete je místo toho trvale odstranit?",
-      "folder_partial_warning": "Předchozí pokus mohl část obsahu přesunout do koše.",
-      "ok": "Odstranit trvale"
+      "folder_partial_warning": "Předchozí pokus mohl část obsahu přesunout do koše."
     },
     "open_external_many": {
       "title": "Otevřít {count} souborů v externí aplikaci?",
@@ -1428,10 +1424,12 @@
         "sunset": "Západ slunce",
         "abyss": "Propast"
       },
-      "theme_builtin": "Vestavěné",
-      "theme_custom": "Vlastní",
-      "theme_new": "Nový motiv…",
-      "theme_edit": "Upravit motiv…"
+      "theme_edit": "Upravit motiv…",
+      "theme_colors": {
+        "primary": "Akcent",
+        "background": "Pozadí",
+        "text": "Text"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "Licence",
         "link": "Propojit",
         "website": "Webová stránka",
-        "github": "Označit projekt hvězdičkou na GitHubu",
+        "github": "GitHub",
         "feedback": "Zpětná vazba",
+        "sponsor": "Podpora",
+        "sponsor_action": "Pomozte aplikaci Lap se dále zlepšovat",
         "privacy": "Soukromí"
       },
       "section_updates": "Aktualizace",

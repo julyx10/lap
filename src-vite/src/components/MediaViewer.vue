@@ -197,6 +197,12 @@
             :tooltip="isSyncViewport ? $t('image_viewer.toolbar.sync_viewport_off') : $t('image_viewer.toolbar.sync_viewport_on')"
             @click="$emit('item-action', { action: 'toggle-sync-viewport' })"
           />
+          <TButton
+            :icon="IconChartHistogram"
+            :selected="showHistograms"
+            :tooltip="$t(showHistograms ? 'image_viewer.toolbar.hide_histograms' : 'image_viewer.toolbar.show_histograms')"
+            @click="$emit('item-action', { action: 'toggle-histograms' })"
+          />
         </template>
         <ContextMenu v-if="mode !== 2"
           ref="contextMenuRef"
@@ -418,8 +424,10 @@
         @dblclick.stop
       >
         <IconLivePhoto class="h-4 w-4" />
-        <span class="text-xs font-semibold uppercase tracking-wider leading-none">{{ isLivePhoto ? t('image_viewer.live') : t('image_viewer.motion') }}</span>
+        <span class="text-xs font-medium uppercase tracking-wider leading-none">{{ isLivePhoto ? t('image_viewer.live') : t('image_viewer.motion') }}</span>
       </button>
+
+      <slot name="bottom-left" :has-bottom-badge="(Number(file?.file_type) === 3 && !originalUnavailable) || isLivePhotoLike" />
 
       <div
         v-if="file?.file_type === 2"
@@ -513,6 +521,7 @@ import {
   IconWinMaximize,
   IconWinRestore,
   IconLink,
+  IconChartHistogram,
   IconPalette,
   IconVideoPlay,
   IconLivePhoto,
@@ -599,6 +608,7 @@ const props = defineProps({
     type: Boolean,
     default: true
   },
+  showHistograms: { type: Boolean, default: false },
   showSyncViewportControl: {
     type: Boolean,
     default: false,

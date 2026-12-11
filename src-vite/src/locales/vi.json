@@ -612,8 +612,8 @@
       "folders": "Không tìm thấy thư mục nào",
       "favorite_folders": "Không tìm thấy thư mục yêu thích nào",
       "favorite_folders_hint": "Đánh dấu yêu thích một thư mục trong Album để xem các tệp của nó, kể cả thư mục con",
-      "folder_excluded": "Thư mục này bị loại khỏi tìm kiếm",
-      "folder_excluded_hint": "Đưa thư mục này vào tìm kiếm qua menu ngữ cảnh để xem các tệp của nó ở đây.",
+      "folder_hidden": "Thư mục này bị loại khỏi tìm kiếm",
+      "folder_hidden_hint": "Đưa thư mục này vào tìm kiếm qua menu ngữ cảnh để xem các tệp của nó ở đây.",
       "tag": "Không tìm thấy thẻ nào",
       "tag_hint": "Gắn thẻ cho tệp để xem chúng ở đây",
       "calendar": "Không tìm thấy mục lịch nào",
@@ -700,8 +700,8 @@
       "scan": "Quét album",
       "reorder": "Sắp xếp lại",
       "pause_scan": "Tạm dừng quét",
-      "include_in_search": "Đưa vào tìm kiếm",
-      "exclude_from_search": "Loại khỏi tìm kiếm",
+      "unhide_folder": "Đưa vào tìm kiếm",
+      "hide_folder": "Loại khỏi tìm kiếm",
       "remove": "Gỡ bỏ",
       "delete_folder": "Xóa thư mục",
       "refresh_folders": "Làm mới thư mục"
@@ -976,8 +976,7 @@
       "title": "Xóa vĩnh viễn {count} tệp?",
       "confirm": "Xóa {count} tệp",
       "irreversible": "Không thể hoàn tác thao tác này.",
-      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn.",
-      "trash_unavailable": "Không thể chuyển các tệp này vào thùng rác. Có thể ổ đĩa này không hỗ trợ thùng rác."
+      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn."
     },
     "raw_pair_delete": {
       "scope": "Tệp cặp RAW cần xóa",
@@ -1013,10 +1012,7 @@
     },
     "trash_failed": {
       "title": "Không thể chuyển vào thùng rác",
-      "file_content": "Không thể chuyển tệp “{file}” vào thùng rác.\n\nBạn có muốn xóa vĩnh viễn tệp này không?",
-      "files_content": "Không thể chuyển {count} mục đã chọn vào thùng rác.\n\nBạn có muốn xóa vĩnh viễn các mục này không?",
-      "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác.",
-      "ok": "Xóa vĩnh viễn"
+      "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác."
     },
     "open_external_many": {
       "title": "Mở {count} tệp bằng ứng dụng bên ngoài?",
@@ -1428,10 +1424,12 @@
         "sunset": "Hoàng hôn",
         "abyss": "Vực thẳm"
       },
-      "theme_builtin": "Tích hợp",
-      "theme_custom": "Tùy chỉnh",
-      "theme_new": "Chủ đề mới…",
-      "theme_edit": "Chỉnh sửa chủ đề…"
+      "theme_edit": "Chỉnh sửa chủ đề…",
+      "theme_colors": {
+        "primary": "Màu nhấn",
+        "background": "Nền",
+        "text": "Văn bản"
+      }
     },
     "raw": {
       "title": "RAW",
@@ -1837,8 +1835,10 @@
         "license": "Giấy phép",
         "link": "Liên kết",
         "website": "Trang web",
-        "github": "Gắn sao trên GitHub",
+        "github": "GitHub",
         "feedback": "Phản hồi",
+        "sponsor": "Tài trợ",
+        "sponsor_action": "Giúp Lap ngày càng hoàn thiện",
         "privacy": "Quyền riêng tư"
       },
       "section_updates": "Cập nhật",
