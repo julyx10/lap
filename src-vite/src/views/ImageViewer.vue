@@ -1182,6 +1182,12 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
 
+  if (matchesShortcut('file.refreshInfo', event, shortcutPlatform) && !isEditingText) {
+    event.preventDefault();
+    if (!event.repeat) void refreshActiveFileInfo(getActiveFilePane());
+    return;
+  }
+
   const ratingShortcut = getMatchedRating(event);
   if (ratingShortcut !== null) {
     event.preventDefault();
@@ -2306,7 +2312,7 @@ async function printActiveImage(pane: Pane) {
 
 async function refreshActiveFileInfo(pane: Pane) {
   const file = getFileInfoByPane(pane);
-  if (!file) return;
+  if (!file || isOriginalUnavailable(file)) return;
   try {
     const refreshed = await refreshFileInfo(libConfig._libraryId, file.id);
     const message = [refreshed?.warning, refreshed?.error].filter(Boolean).join('; ');

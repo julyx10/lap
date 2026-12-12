@@ -1502,6 +1502,7 @@ const shortcutDisplaySections: Array<{ key: string; items: ShortcutDisplayItem[]
       { actionId: 'file.copyPath', labelKey: 'copy_file_path' },
       { actionId: 'file.paste', labelKey: 'paste_file' },
       { actionId: 'file.reveal', labelKey: 'reveal_in_file_manager' },
+      { actionId: 'file.refreshInfo', labelKey: 'refresh_file_info' },
       { actionId: 'file.trash', labelKey: 'move_to_trash' },
       { actionId: 'file.deletePermanently', labelKey: 'delete_permanently' },
     ],

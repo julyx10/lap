@@ -13,6 +13,19 @@
           <span v-if="skipped">{{ $t('msgbox.file_refresh.skipped', { count: skipped.toLocaleString() }) }}</span>
           <span :class="{ 'text-error/70': failed > 0 }">{{ $t('msgbox.file_refresh.failed', { count: failed.toLocaleString() }) }}</span>
         </div>
+        <div
+          v-if="issueDetails.length > 0"
+          class="max-h-36 overflow-y-auto rounded-box border border-base-content/10 bg-base-200/40 px-2.5 py-2 space-y-1 text-xs"
+        >
+          <div
+            v-for="item in issueDetails"
+            :key="item.key"
+            class="leading-snug wrap-break-word"
+            :class="item.kind === 'error' ? 'text-error/80' : 'text-warning'"
+          >
+            <span class="font-medium">{{ item.name }}:</span> {{ item.message }}
+          </div>
+        </div>
       </div>
     </section>
     <div class="mt-4 flex justify-end gap-4">
@@ -34,7 +47,8 @@ import { useUIStore } from '@/stores/uiStore';
 import ModalDialog from '@/components/ModalDialog.vue';
 
 type FileRefreshResult = { file: any; size_delta: number; skipped: boolean; warning?: string | null; error?: string | null };
-const props = defineProps<{ fileIds: number[]; fileName?: string; libraryId: string; finishRefresh: (results: FileRefreshResult[]) => Promise<void> }>();
+type RefreshIssueDetail = { key: string; name: string; message: string; kind: 'error' | 'warning' };
+const props = defineProps<{ fileIds: number[]; fileName?: string; fileNames?: Record<number, string>; libraryId: string; finishRefresh: (results: FileRefreshResult[]) => Promise<void> }>();
 const emit = defineEmits(['close']);
 const { t } = useI18n();
 const uiStore = useUIStore();
@@ -49,7 +63,17 @@ const succeeded = ref(0);
 const skipped = ref(0);
 const failed = ref(0);
 const warned = ref(0);
+const issueDetails = ref<RefreshIssueDetail[]>([]);
 let disposed = false;
+
+function formatErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message || String(error);
+  return typeof error === 'string' ? error : String(error || 'Unknown error');
+}
+function recordIssue(fileId: number, kind: 'error' | 'warning', message: string, file?: any) {
+  const name = String(file?.name || props.fileNames?.[fileId] || `#${fileId}`);
+  issueDetails.value.push({ key: `${fileId}-${kind}-${issueDetails.value.length}`, name, message, kind });
+}
 
 function closeOrCancel() {
   if (running.value) {
@@ -88,17 +112,25 @@ async function runRefresh() {
         const result = await invoke<FileRefreshResult | null>('refresh_selected_file_info', { libraryId: props.libraryId, fileId, batchId, thumbnailSize: config.settings.thumbnailSize, rawDisplayOptions: getRawDisplayOptions() });
         if (result) {
           results.push(result);
-          if (result.warning) warned.value++;
-          if (result.error) failed.value++;
-          else if (!result.warning) {
+          if (result.warning) {
+            warned.value++;
+            recordIssue(fileId, 'warning', result.warning, result.file);
+          }
+          if (result.error) {
+            failed.value++;
+            recordIssue(fileId, 'error', result.error, result.file);
+          } else if (!result.warning) {
             if (result.skipped) skipped.value++;
             else succeeded.value++;
           }
+        } else {
+          failed.value++;
+          recordIssue(fileId, 'error', 'No refresh result returned');
         }
-        else failed.value++;
       } catch (error) {
         console.error('Failed to refresh selected file:', fileId, error);
         failed.value++;
+        recordIssue(fileId, 'error', formatErrorMessage(error));
       }
       processed.value++;
     }

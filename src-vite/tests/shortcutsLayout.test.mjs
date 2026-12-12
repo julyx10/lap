@@ -177,10 +177,16 @@ test('editing, external opening and album moves have distinct bindings', () => {
       ['E', true, 'file.openExternalApp'],
       ['M', true, 'file.moveTo'],
       ['I', false, 'file.invertSelection'],
+      ['R', false, 'file.reveal'],
+      ['R', true, 'file.refreshInfo'],
     ]) {
       const input = event({ key: letter.toLowerCase(), code: 'Key' + letter, ...modifier, shiftKey });
       assert.deepEqual(findShortcutMatches('content', input, platform), [action]);
     }
+    assert.deepEqual(
+      findShortcutMatches('image-viewer', event({ key: 'r', code: 'KeyR', ...modifier, shiftKey: true }), platform),
+      ['file.refreshInfo'],
+    );
     assert.deepEqual(findShortcutMatches('content', event({ key: 'i', code: 'KeyI' }), platform), ['meta.info']);
     for (const context of ['content', 'media-viewer', 'image-viewer']) {
       assert.deepEqual(findShortcutMatches(context, event({ key: 'm', code: 'KeyM' }), platform), ['meta.edit']);

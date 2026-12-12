@@ -561,6 +561,7 @@
     v-if="fileRefreshSelection"
     :file-ids="fileRefreshSelection.ids"
     :file-name="fileRefreshSelection.fileName"
+    :file-names="fileRefreshSelection.fileNames"
     :library-id="fileRefreshSelection.libraryId"
     :finish-refresh="finishSelectedFileRefresh"
     @close="fileRefreshSelection = null"
@@ -1219,15 +1220,18 @@ function removeDeletedFilesFromImageViewerSession(fileIds: number[]) {
   return files.length;
 }
 
-const fileRefreshSelection = ref<{ ids: number[]; fileName?: string; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
+const fileRefreshSelection = ref<{ ids: number[]; fileName?: string; fileNames: Record<number, string>; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
 function startSelectedFileRefresh() {
   if (fileRefreshSelection.value || selectedFileIds.size === 0) return;
   const ids = Array.from(selectedFileIds);
-  const fileName = ids.length === 1
-    ? (fileList.value.find(file => Number(file?.id) === ids[0])?.name || undefined)
-    : undefined;
+  const fileNames: Record<number, string> = {};
+  for (const file of fileList.value) {
+    const id = Number(file?.id);
+    if (selectedFileIds.has(id) && file?.name) fileNames[id] = String(file.name);
+  }
+  const fileName = ids.length === 1 ? fileNames[ids[0]] : undefined;
   fileRefreshSelection.value = {
-    ids, fileName, libraryId: libConfig._libraryId, requestId: currentContentRequestId,
+    ids, fileName, fileNames, libraryId: libConfig._libraryId, requestId: currentContentRequestId,
     groupSizes: new Map(Array.from(groupMetaMap, ([id, meta]) => [id, meta.size])),
   };
 }
@@ -5345,6 +5349,18 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     event.preventDefault();
     if (selectMode.value && selectedCount.value === 0) return;
     if (!currentOriginalsUnavailable()) revealFile(fileList.value[selectedItemIndex.value]);
+    return;
+  }
+
+  if (matchesShortcut('file.refreshInfo', event, shortcutPlatform)) {
+    event.preventDefault();
+    if (event.repeat || currentOriginalsUnavailable()) return;
+    if (selectMode.value) {
+      if (selectedCount.value > 0) startSelectedFileRefresh();
+    } else {
+      const file = fileList.value[selectedItemIndex.value];
+      if (file) void updateFile(file, true);
+    }
     return;
   }
 

@@ -5070,6 +5070,52 @@ impl AFile {
     }
 
     /// Return successful file metadata even if the subsequent XMP import fails.
+    fn is_transient_metadata_read_error(error: &str) -> bool {
+        let lower = error.to_ascii_lowercase();
+        lower.contains("resource temporarily unavailable")
+            || lower.contains("stale")
+            || lower.contains("busy")
+            || lower.contains("used by another process")
+            || lower.contains("no such file")
+            || lower.contains("cannot find the file")
+            || lower.contains("unexpected end of file")
+            || lower.contains("failed to fill whole buffer")
+    }
+
+    fn extract_with_stability<T>(
+        mut version_fn: impl FnMut() -> String,
+        mut extract_fn: impl FnMut() -> Result<T, String>,
+        retry_delay: Duration,
+    ) -> Result<T, String> {
+        const MAX_ATTEMPTS: usize = 3;
+        for attempt in 0..MAX_ATTEMPTS {
+            let version = version_fn();
+            let extracted = extract_fn();
+            let current = version_fn();
+            if current == version {
+                match extracted {
+                    Ok(value) => return Ok(value),
+                    Err(err)
+                        if attempt + 1 < MAX_ATTEMPTS
+                            && Self::is_transient_metadata_read_error(&err) =>
+                    {
+                        std::thread::sleep(retry_delay.saturating_mul(attempt as u32 + 1));
+                        continue;
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
+            if attempt + 1 == MAX_ATTEMPTS {
+                return Err(match extracted {
+                    Err(err) => err,
+                    Ok(_) => "Source changed during metadata extraction".into(),
+                });
+            }
+            std::thread::sleep(retry_delay.saturating_mul(attempt as u32 + 1));
+        }
+        unreachable!()
+    }
+
     pub fn update_file_info_with_xmp_error(
         file_id: i64,
         file_path: &str,
@@ -5079,17 +5125,15 @@ impl AFile {
         // get old file info
         let old_file_info =
             Self::get_file_info(file_id)?.ok_or_else(|| "File not found".to_string())?;
+        let file_type = old_file_info.file_type.unwrap_or(0);
 
-        // Do not publish metadata extracted from a changing source.
-        let version = source_version(file_path);
-        let mut new_file_info = Self::new(
-            old_file_info.folder_id,
-            file_path,
-            old_file_info.file_type.unwrap_or(0),
+        // Retry briefly when file attributes revalidate during extraction (e.g. SMB stat caches
+        // refreshing on open/read) or an external editor finishes writing an update.
+        let mut new_file_info = Self::extract_with_stability(
+            || source_version(file_path),
+            || Self::new(old_file_info.folder_id, file_path, file_type),
+            Duration::from_millis(120),
         )?;
-        if version != source_version(file_path) {
-            return Err("Source changed during metadata extraction".into());
-        }
         new_file_info.id = Some(file_id);
         new_file_info.is_favorite = old_file_info.is_favorite;
         new_file_info.rating = old_file_info.rating;
@@ -12810,6 +12854,55 @@ mod file_refresh_policy_tests {
             .unwrap()
             .at = std::time::Instant::now() - Duration::from_secs(31);
         assert_eq!(recent_refresh_failure(&key, "v2"), None);
+    }
+
+    #[test]
+    fn stable_metadata_extraction_retries_after_stat_revalidation_and_transient_reads() {
+        // First read sees stale pre-open version (SMB stat cache), second read stabilizes.
+        let mut versions = ["v1", "v2", "v2", "v2"].into_iter();
+        let mut attempts = 0usize;
+        let value = AFile::extract_with_stability(
+            || versions.next().unwrap_or("v2").to_string(),
+            || {
+                attempts += 1;
+                Ok(attempts)
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(value, 2);
+        assert_eq!(attempts, 2);
+
+        // Transient mid-replace IO error retries and succeeds on next attempt.
+        let mut attempts = 0usize;
+        let value = AFile::extract_with_stability(
+            || "v1".to_string(),
+            || {
+                attempts += 1;
+                if attempts == 1 {
+                    Err("Resource temporarily unavailable".into())
+                } else {
+                    Ok("recovered")
+                }
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(value, "recovered");
+        assert_eq!(attempts, 2);
+
+        // Continuously changing source still fails after max attempts.
+        let mut seq = 0usize;
+        let err = AFile::extract_with_stability(
+            || {
+                seq += 1;
+                format!("v{seq}")
+            },
+            || Ok(()),
+            Duration::ZERO,
+        )
+        .unwrap_err();
+        assert_eq!(err, "Source changed during metadata extraction");
     }
 }
 

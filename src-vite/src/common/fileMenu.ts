@@ -140,6 +140,7 @@ export const useFileMenuItems = (
       {
         label: localeMsg.value.menu.file.refresh_file_info,
         icon: markRaw(IconRefresh),
+        shortcut: shortcut('file.refreshInfo'),
         disabled: unavailable || selectionCount === 0,
         action: createAction('refresh-file-info'),
       },
@@ -261,6 +262,7 @@ export const useFileMenuItems = (
       {
         label: localeMsg.value.menu.file.refresh_file_info,
         icon: markRaw(IconRefresh),
+        shortcut: shortcut('file.refreshInfo'),
         action: createAction('refresh-file-info')
       },
       {
