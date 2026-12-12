@@ -690,18 +690,28 @@ pub async fn edit_album(state: State<'_, IndexCancellation>, id: i64, name: Stri
     Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders)
 }
 
+#[derive(serde::Serialize)]
+pub struct AlbumSubfolderEntry {
+    name: String,
+    has_subfolders: bool,
+}
+
 #[tauri::command]
-pub async fn list_album_subfolders(path: String) -> Result<Vec<String>, String> {
+pub async fn list_album_subfolders(path: String) -> Result<Vec<AlbumSubfolderEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut names = Vec::new();
+        let mut entries = Vec::new();
         for entry in std::fs::read_dir(path).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
-            if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-                names.push(entry.file_name().to_string_lossy().to_string());
+            if entry.file_type().map_err(|e| e.to_string())?.is_dir()
+                && !t_utils::is_fs_entry_hidden(&entry)
+            {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let has_subfolders = t_utils::detect_visible_subfolder(&entry.path()).unwrap_or(false);
+                entries.push(AlbumSubfolderEntry { name, has_subfolders });
             }
         }
-        names.sort_by_key(|name| name.to_lowercase());
-        Ok(names)
+        entries.sort_by_key(|entry| entry.name.to_lowercase());
+        Ok(entries)
     }).await.map_err(|e| e.to_string())?
 }
 

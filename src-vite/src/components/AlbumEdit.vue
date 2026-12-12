@@ -122,89 +122,102 @@
       </div>
     </section>
 
-    <section v-show="activeTab === 'exclusions'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-sm">
-      <fieldset :disabled="busy || !selectedFolder" class="flex min-h-0 flex-1 flex-col gap-2">
-        <div class="ui-section shrink-0">
-          <div class="ui-section-header shrink-0">
-            <span >{{ $t('album.edit.file_types') }}</span>
-            <InfoTooltip :hover-delay="500" :label="$t('album.edit.file_types')" :text="$t('album.edit.file_types_hint')" />
+    <section v-show="activeTab === 'exclusions'" class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden text-sm">
+      <fieldset :disabled="busy || !selectedFolder" class="flex min-h-0 min-w-0 w-full flex-1 flex-col">
+        <div class="ui-section flex min-h-0 min-w-0 w-full flex-col">
+          <div class="ui-section-row min-h-8 justify-between gap-4">
+            <div class="ui-section-label flex shrink-0 items-center gap-1">
+              <span>{{ $t('album.edit.file_types') }}</span>
+              <InfoTooltip :hover-delay="500" :label="$t('album.edit.file_types')" :text="$t('album.edit.file_types_hint')" />
+            </div>
+            <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1">
+              <label v-for="type in fileTypeOptions" :key="type.value" class="flex items-center gap-1.5 cursor-pointer">
+                <input v-model="excludedFileTypes" type="checkbox" :value="type.value" class="checkbox checkbox-primary checkbox-xs" />
+                {{ $t(type.label) }}
+              </label>
+            </div>
           </div>
-          <div class="flex gap-5">
-            <label v-for="type in fileTypeOptions" :key="type.value" class="flex items-center gap-2 cursor-pointer">
-              <input v-model="excludedFileTypes" type="checkbox" :value="type.value" class="checkbox checkbox-primary checkbox-xs" />
-              {{ $t(type.label) }}
-            </label>
+          <p v-if="fileTypes === 0" class="text-right text-xs text-error">{{ $t('album.edit.file_types_required') }}</p>
+
+          <div class="ui-section-row min-h-8 justify-between gap-4">
+            <div class="ui-section-label flex shrink-0 items-center gap-1">
+              <label for="album-pixel-filter">{{ $t('album.edit.pixel_filter') }}</label>
+              <InfoTooltip :hover-delay="500" :label="$t('album.edit.pixel_filter')" :text="$t('album.edit.pixel_hint')" />
+            </div>
+            <select id="album-pixel-filter" v-model="smallImageFilter" class="select select-bordered select-sm w-auto shrink-0">
+              <option :value="0">{{ $t('album.edit.filter_off') }}</option>
+              <option v-for="size in [160, 320, 640]" :key="size" :value="size">{{ size }} px</option>
+            </select>
           </div>
-          <p v-if="fileTypes === 0" class="text-error">{{ $t('album.edit.file_types_required') }}</p>
-        </div>
-        <div class="ui-section shrink-0">
-          <div class="ui-section-header shrink-0">
-            <label for="album-pixel-filter" >{{ $t('album.edit.pixel_filter') }}</label>
-            <InfoTooltip :hover-delay="500" :label="$t('album.edit.pixel_filter')" :text="$t('album.edit.pixel_hint')" />
-          </div>
-          <select id="album-pixel-filter" v-model="smallImageFilter" class="select select-bordered select-sm w-auto shrink-0">
-            <option :value="0">{{ $t('album.edit.filter_off') }}</option>
-            <option v-for="size in [160, 320, 640]" :key="size" :value="size">{{ size }} px</option>
-          </select>
-        </div>
-        <div class="ui-section flex min-h-0 flex-col">
-          <div class="ui-section-header shrink-0">
-            <span >{{ $t('album.edit.excluded_folders') }}</span>
-            <InfoTooltip :hover-delay="500" :label="$t('album.edit.excluded_folders')" :text="$t('album.edit.excluded_hint')" />
-          </div>
-          <SearchInput
-            v-if="folderOptions.length > 8"
-            v-model="folderSearch"
-            class="shrink-0"
-            :placeholder="$t('album.edit.search_folders')"
-          />
-          <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
-          <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
-          <p v-else-if="!folderOptions.length" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
-          <div v-if="selectedFolder" class="mt-2 min-h-0 max-h-40 overflow-y-auto overscroll-contain rounded-box border border-base-content/5 bg-base-100/30 p-1">
-            <label
-              v-for="folder in visibleFolders"
-              :key="folder"
-              class="group flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-box px-2 text-sm text-base-content/70 transition-colors hover:bg-base-content/5 hover:text-base-content"
-              :title="folder"
-            >
-              <input v-model="excludedFolders" type="checkbox" :value="folder" class="checkbox checkbox-primary checkbox-xs shrink-0" />
-              <IconFolder class="size-4 shrink-0" />
-              <span class="min-w-0 flex-1 truncate">{{ folder }}</span>
-            </label>
+
+          <div class="flex min-h-0 min-w-0 w-full flex-col gap-2">
+            <div class="ui-section-label flex items-center gap-1">
+              <span>{{ $t('album.edit.excluded_folders') }}</span>
+              <InfoTooltip :hover-delay="500" :label="$t('album.edit.excluded_folders')" :text="$t('album.edit.excluded_hint')" />
+            </div>
+            <SearchInput
+              v-if="showFolderSearch"
+              v-model="folderSearch"
+              class="w-full min-w-0 shrink-0"
+              :placeholder="$t('album.edit.search_folders')"
+            />
+            <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
+            <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
+            <p v-else-if="!visibleFolderNodes.length && !folderSearch.trim()" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
+            <div v-if="selectedFolder && (visibleFolderNodes.length > 0 || folderSearch.trim())" class="min-h-0 min-w-0 w-full max-h-40 overflow-y-auto overflow-x-hidden overscroll-contain rounded-box border border-base-content/5 bg-base-100/30 p-1">
+              <div
+                v-for="node in visibleFolderNodes"
+                :key="node.relPath"
+                class="group flex h-7 w-full min-w-0 items-center gap-1 rounded-box pr-2 text-sm text-base-content/70 transition-colors hover:bg-base-content/5 hover:text-base-content"
+                :style="{ paddingLeft: `${(!folderSearch.trim() ? node.depth : 0) * 16 + 4}px` }"
+                :title="node.relPath"
+              >
+                <button
+                  type="button"
+                  class="flex size-6 shrink-0 items-center justify-center rounded"
+                  :class="node.hasSubfolders ? 'cursor-pointer hover:bg-base-content/10' : 'opacity-0 pointer-events-none'"
+                  :tabindex="node.hasSubfolders ? 0 : -1"
+                  :aria-label="node.relPath"
+                  :aria-expanded="node.hasSubfolders ? node.expanded : undefined"
+                  @click.stop="toggleFolderExpand(node)"
+                >
+                  <span v-if="node.loading" class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                  <IconRight v-else class="album-tree-chevron" :class="{ 'rotate-90': node.expanded }" />
+                </button>
+                <label class="flex min-w-0 flex-1 items-center gap-2" :class="node.inherited ? 'cursor-default opacity-60' : 'cursor-pointer'">
+                  <input
+                    type="checkbox"
+                    :checked="node.excluded || node.inherited"
+                    :disabled="node.inherited"
+                    class="checkbox checkbox-primary checkbox-xs shrink-0"
+                    @change="toggleFolderExcluded(node)"
+                  />
+                  <IconFolder class="size-4 shrink-0" />
+                  <span class="min-w-0 flex-1 truncate" :class="{ 'italic text-warning/80': node.unavailable }">
+                    {{ folderSearch.trim() && node.depth > 0 ? node.relPath : node.name }}
+                  </span>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
       </fieldset>
 
-      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section shrink-0" role="status" aria-live="polite" :aria-busy="previewLoading">
-        <div class="ui-section-header shrink-0">
-          <span >{{ $t('album.edit.section_scan_preview') }}</span>
-        </div>
-        <div class="ui-section-row gap-4">
-          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.files_to_scan') }}</div>
-          <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
-            <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
-            <template v-else>
-              <span v-if="previewCount !== null">{{ $t('album.edit.files_count', { count: previewCount.toLocaleString(), size: formatFileSize(previewSize) }) }}</span>
-              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/50">
-                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-                {{ $t(previewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
-              </span>
-            </template>
-          </div>
-        </div>
-        <div class="ui-section-row gap-4">
-          <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.excluded_files') }}</div>
-          <div class="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
-            <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
-            <template v-else>
-              <span v-if="excludedPreviewCount !== null">{{ $t('album.edit.files_count', { count: excludedPreviewCount.toLocaleString(), size: formatFileSize(excludedPreviewSize) }) }}</span>
-              <span v-if="previewLoading" class="flex items-center gap-1 text-sm text-base-content/50">
-                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-                {{ $t(excludedPreviewCount === null ? 'album.edit.files_counting' : 'album.edit.preview_updating') }}
-              </span>
-            </template>
-          </div>
+      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section shrink-0 border-t border-base-content/10 pt-2" role="status" aria-live="polite" :aria-busy="previewLoading">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-base-content/70">
+          <span v-if="previewError" class="text-warning">{{ $t('album.edit.preview_unavailable') }}</span>
+          <template v-else>
+            <div class="flex items-center gap-1.5">
+              <span class="text-base-content/50">{{ $t('album.edit.files_to_scan') }}:</span>
+              <span v-if="previewLoading" class="loading loading-spinner loading-xs text-base-content/50" :aria-label="$t('album.edit.preview_updating')"></span>
+              <span v-else-if="previewCount !== null">{{ formatCount(previewCount, previewSize) }}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-base-content/50">{{ $t('album.edit.excluded_files') }}:</span>
+              <span v-if="previewLoading" class="loading loading-spinner loading-xs text-base-content/50" :aria-label="$t('album.edit.preview_updating')"></span>
+              <span v-else-if="excludedPreviewCount !== null">{{ formatCount(excludedPreviewCount, excludedPreviewSize) }}</span>
+            </div>
+          </template>
         </div>
       </div>
     </section>
@@ -251,7 +264,15 @@ import AlbumRelinkDialog from '@/components/AlbumRelinkDialog.vue';
 import TButton from '@/components/TButton.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
 import SearchInput from '@/components/SearchInput.vue';
-import { IconFolder, IconEdit } from '@/common/icons';
+import {
+  buildVisibleExcludedFolderNodes,
+  collectAncestorPaths,
+  joinFsPath,
+  normalizeExcludedFolders,
+  type AlbumSubfolderEntry,
+  type ExcludedFolderTreeNode,
+} from '@/common/excludedFoldersTree';
+import { IconFolder, IconEdit, IconRight } from '@/common/icons';
 
 const props = defineProps({
   busy: { type: Boolean, default: false },
@@ -320,7 +341,9 @@ const activeTab = ref('general');
 const excludedFileTypes = ref<number[]>([]);
 const smallImageFilter = ref(0);
 const excludedFolders = ref<string[]>([]);
-const subfolders = ref<string[]>([]);
+const childrenByParent = ref<Record<string, AlbumSubfolderEntry[]>>({});
+const expandedFolderPaths = ref<Set<string>>(new Set());
+const loadingFolderPaths = ref<Set<string>>(new Set());
 const folderSearch = ref('');
 const foldersLoading = ref(false);
 const foldersError = ref(false);
@@ -331,11 +354,68 @@ const fileTypeOptions = [
 ];
 // Persist the existing inclusion mask; only the checkbox presentation is inverted.
 const fileTypes = computed(() => 7 & ~excludedFileTypes.value.reduce((mask, type) => mask | type, 0));
-const filters = computed(() => ({ fileTypes: fileTypes.value, smallImageFilter: smallImageFilter.value, excludedFolders: [...excludedFolders.value].sort() }));
+const filters = computed(() => ({
+  fileTypes: fileTypes.value,
+  smallImageFilter: smallImageFilter.value,
+  excludedFolders: normalizeExcludedFolders(excludedFolders.value),
+}));
 const initialFilters = ref(JSON.stringify(filters.value));
 const filtersChanged = computed(() => JSON.stringify(filters.value) !== initialFilters.value);
-const folderOptions = computed(() => [...new Set([...subfolders.value, ...excludedFolders.value])].sort((a, b) => a.localeCompare(b)));
-const visibleFolders = computed(() => folderOptions.value.filter(folder => folder.toLowerCase().includes(folderSearch.value.toLowerCase())));
+const visibleFolderNodes = computed(() =>
+  buildVisibleExcludedFolderNodes({
+    rootFsPath: selectedFolder.value,
+    childrenByParent: childrenByParent.value,
+    expandedPaths: expandedFolderPaths.value,
+    loadingPaths: loadingFolderPaths.value,
+    excludedPaths: excludedFolders.value,
+    searchQuery: folderSearch.value,
+  }),
+);
+const showFolderSearch = computed(() => folderSearch.value.trim().length > 0 || visibleFolderNodes.value.length > 8);
+
+async function loadFolderChildren(relPath: string, request: number): Promise<boolean> {
+  if (!selectedFolder.value || relPath in childrenByParent.value || loadingFolderPaths.value.has(relPath)) {
+    return relPath in childrenByParent.value;
+  }
+  loadingFolderPaths.value = new Set([...loadingFolderPaths.value, relPath]);
+  try {
+    const entries = await listAlbumSubfolders(joinFsPath(selectedFolder.value, relPath)) as AlbumSubfolderEntry[];
+    if (request !== folderRequest || disposed) return false;
+    childrenByParent.value = { ...childrenByParent.value, [relPath]: entries };
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (loadingFolderPaths.value.has(relPath)) {
+      const next = new Set(loadingFolderPaths.value);
+      next.delete(relPath);
+      loadingFolderPaths.value = next;
+    }
+  }
+}
+
+function toggleFolderExpand(node: ExcludedFolderTreeNode) {
+  if (!node.hasSubfolders) return;
+  const next = new Set(expandedFolderPaths.value);
+  if (next.has(node.relPath)) {
+    next.delete(node.relPath);
+    expandedFolderPaths.value = next;
+    return;
+  }
+  next.add(node.relPath);
+  expandedFolderPaths.value = next;
+  if (!(node.relPath in childrenByParent.value)) {
+    void loadFolderChildren(node.relPath, folderRequest);
+  }
+}
+
+function toggleFolderExcluded(node: ExcludedFolderTreeNode) {
+  if (node.inherited) return;
+  const exists = excludedFolders.value.includes(node.relPath);
+  excludedFolders.value = exists
+    ? excludedFolders.value.filter(path => path !== node.relPath)
+    : [...excludedFolders.value, node.relPath];
+}
 let folderRequest = 0;
 let countRequest = 0;
 let countTimer: ReturnType<typeof setTimeout> | undefined;
@@ -479,7 +559,9 @@ watch(() => selectedFolder.value, async (newPath) => {
   failedFileCount.value = 0;
   failedFileSize.value = 0;
   const request = ++folderRequest;
-  subfolders.value = [];
+  childrenByParent.value = {};
+  expandedFolderPaths.value = new Set();
+  loadingFolderPaths.value = new Set();
   foldersError.value = false;
   folderSearch.value = '';
   previewCache.clear();
@@ -492,12 +574,21 @@ watch(() => selectedFolder.value, async (newPath) => {
   schedulePreview(true);
   foldersLoading.value = true;
   try {
-    const folders = await listAlbumSubfolders(newPath);
-    if (request === folderRequest) subfolders.value = folders;
-  } catch {
-    if (request === folderRequest) foldersError.value = true;
+    const ok = await loadFolderChildren('', request);
+    if (request !== folderRequest || disposed) return;
+    if (!ok) {
+      foldersError.value = true;
+      return;
+    }
+    // Expand saved nested exclusions so they appear checked in place within the tree.
+    for (const ancestor of collectAncestorPaths(excludedFolders.value)) {
+      if (request !== folderRequest || disposed) return;
+      if (await loadFolderChildren(ancestor, request)) {
+        expandedFolderPaths.value = new Set([...expandedFolderPaths.value, ancestor]);
+      }
+    }
   } finally {
-    if (request === folderRequest) foldersLoading.value = false;
+    if (request === folderRequest && !disposed) foldersLoading.value = false;
   }
 });
 

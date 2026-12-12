@@ -451,10 +451,64 @@ impl Album {
         Self::path_is_excluded(Path::new(&self.path), &self.excluded_folders, path)
     }
 
+    fn normalize_excluded_folder(raw: &str) -> Result<String, String> {
+        if raw.is_empty() || raw.contains('\\') || raw.contains('\0')
+            || raw.starts_with('/') || raw.ends_with('/') {
+            return Err("Excluded folders must be relative folder paths".into());
+        }
+        let mut parts = Vec::new();
+        for segment in raw.split('/') {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err("Excluded folders must be relative folder paths".into());
+            }
+            let mut components = Path::new(segment).components();
+            if !matches!(components.next(), Some(std::path::Component::Normal(_)))
+                || components.next().is_some()
+            {
+                return Err("Excluded folders must be relative folder paths".into());
+            }
+            parts.push(segment);
+        }
+        Ok(parts.join("/"))
+    }
+
+    fn normalize_excluded_folders(excluded_folders: &[String]) -> Result<Vec<String>, String> {
+        let mut normalized = excluded_folders
+            .iter()
+            .map(|raw| Self::normalize_excluded_folder(raw))
+            .collect::<Result<Vec<_>, _>>()?;
+        normalized.sort();
+        normalized.dedup();
+        // Drop nested paths already covered by an excluded ancestor.
+        let mut pruned: Vec<String> = Vec::with_capacity(normalized.len());
+        for path in normalized {
+            if !pruned.iter().any(|ancestor| {
+                path.strip_prefix(ancestor.as_str()).is_some_and(|rest| rest.starts_with('/'))
+            }) {
+                pruned.push(path);
+            }
+        }
+        Ok(pruned)
+    }
+
     pub(crate) fn path_is_excluded(root: &Path, excluded_folders: &[String], path: &Path) -> bool {
         let Ok(relative) = path.strip_prefix(root) else { return false; };
-        relative.components().next().is_some_and(|component| {
-            excluded_folders.iter().any(|folder| component.as_os_str() == folder.as_str())
+        if relative.as_os_str().is_empty() {
+            return false;
+        }
+        excluded_folders.iter().any(|excluded| {
+            let mut rel = relative.components();
+            let mut exc = excluded.split('/').filter(|segment| !segment.is_empty());
+            let Some(first) = exc.next() else { return false; };
+            if rel.next().is_none_or(|component| component.as_os_str() != first) {
+                return false;
+            }
+            for segment in exc {
+                if rel.next().is_none_or(|component| component.as_os_str() != segment) {
+                    return false;
+                }
+            }
+            true
         })
     }
 
@@ -463,14 +517,9 @@ impl Album {
         if !(1..=7).contains(&file_types) || !matches!(small_image_filter, 0 | 160 | 320 | 640) {
             return Err("Invalid album filters".into());
         }
-        // Only one normal path component is allowed; never accept a relative traversal or glob.
-        if excluded_folders.iter().any(|name| name.is_empty() || name == "." || name == ".."
-            || name.contains('/') || name.contains('\\') || name.contains('\0')
-            || !matches!(Path::new(name).components().next(), Some(std::path::Component::Normal(_)))) {
-            return Err("Excluded folders must be first-level subfolder names".into());
-        }
+        let normalized = Self::normalize_excluded_folders(excluded_folders)?;
         let mut conn = open_conn()?;
-        Self::edit_on(&mut conn, id, name, description, file_types, small_image_filter, excluded_folders)
+        Self::edit_on(&mut conn, id, name, description, file_types, small_image_filter, &normalized)
     }
 
     fn edit_on(conn: &mut Connection, id: i64, name: &str, description: &str, file_types: i64,
@@ -12046,13 +12095,32 @@ mod album_filter_tests {
     }
 
     #[test]
-    fn excluded_paths_match_only_the_first_relative_component() {
-        let excluded = vec!["Exports".to_string(), "客户".to_string()];
-        for path in ["/photos/Exports", "/photos/Exports/nested", "/photos/客户/子目录"] {
-            assert!(Album::path_is_excluded(Path::new("/photos"), &excluded, Path::new(path)));
+    fn excluded_paths_match_exact_relative_folder_subtrees() {
+        let excluded = vec![
+            "Exports".to_string(),
+            "客户".to_string(),
+            "Trip/2024/RAW".to_string(),
+        ];
+        for path in [
+            "/photos/Exports",
+            "/photos/Exports/nested",
+            "/photos/客户/子目录",
+            "/photos/Trip/2024/RAW",
+            "/photos/Trip/2024/RAW/sub/img.cr3",
+        ] {
+            assert!(Album::path_is_excluded(Path::new("/photos"), &excluded, Path::new(path)), "{path}");
         }
-        for path in ["/photos", "/photos/Exports-old", "/photos/Other/Exports", "/other/Exports"] {
-            assert!(!Album::path_is_excluded(Path::new("/photos"), &excluded, Path::new(path)));
+        for path in [
+            "/photos",
+            "/photos/Exports-old",
+            "/photos/Other/Exports",
+            "/other/Exports",
+            "/photos/Trip",
+            "/photos/Trip/2024",
+            "/photos/Trip/2024/RAW-2",
+            "/photos/Other/Trip/2024/RAW",
+        ] {
+            assert!(!Album::path_is_excluded(Path::new("/photos"), &excluded, Path::new(path)), "{path}");
         }
     }
 
@@ -12144,9 +12212,39 @@ mod album_filter_tests {
         assert!(Album::edit(1,"name","",0,0,&[]).is_err());
         assert!(Album::edit(1,"name","",8,0,&[]).is_err());
         assert!(Album::edit(1,"name","",7,200,&[]).is_err());
-        for path in ["", ".", "..", "../sibling", "parent/child", "parent\\child", "/absolute"] {
-            assert!(Album::edit(1,"name","",7,0,&[path.into()]).is_err());
+        for path in ["", ".", "..", "../sibling", "a/../b", "a/./b", "a//b", "trailing/", "parent\\child", "/absolute"] {
+            assert!(Album::edit(1,"name","",7,0,&[path.into()]).is_err(), "{path}");
         }
+        let normalized = Album::normalize_excluded_folders(&[
+            "Trip/2024/RAW".into(),
+            "Trip".into(),
+            "Exports".into(),
+            "Exports".into(),
+        ]).unwrap();
+        assert_eq!(normalized, vec!["Exports", "Trip"]);
+        assert_eq!(
+            Album::normalize_excluded_folders(&["Trip/2024/RAW".into(), "Trip/2024-old".into()]).unwrap(),
+            vec!["Trip/2024-old", "Trip/2024/RAW"]
+        );
+    }
+
+    #[test]
+    fn album_filters_exclude_nested_relative_folders_in_sql_queries() {
+        let mut conn = fixture();
+        conn.execute_batch(
+            "INSERT INTO afolders VALUES (90, 1, '/photos/Trip/2024/RAW'), (91, 1, '/photos/Trip/2024/RAW/Day1'), (92, 1, '/photos/Trip/2024/JPEG');
+             INSERT INTO afiles (id, folder_id, file_type, width, height, live_photo_video_id) VALUES
+               (901, 90, 3, 1000, 1000, NULL),
+               (902, 91, 3, 1000, 1000, NULL),
+               (903, 92, 1, 1000, 1000, NULL);"
+        ).unwrap();
+        let before = visible(&conn);
+        assert!(before.contains(&901) && before.contains(&902) && before.contains(&903));
+        Album::edit_on(&mut conn, 1, "Album", "Description", 7, 0, &["Trip/2024/RAW".into()]).unwrap();
+        let after = visible(&conn);
+        assert!(!after.contains(&901));
+        assert!(!after.contains(&902));
+        assert!(after.contains(&903));
     }
 }
 
