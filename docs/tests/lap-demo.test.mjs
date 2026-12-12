@@ -242,3 +242,24 @@ test('demo view links select map, filmstrip or the duplicates pane over saved st
   assert.equal(demo.config.rightPanel.mode, 'info');
   assert.equal(demo.config.dedup.activeTab, 'similar');
 });
+
+
+test('album subfolders expose tree entries rather than path strings', async () => {
+  const a = await adapter();
+  const albums = await a.invoke('get_all_albums');
+  const children = await a.invoke('list_album_subfolders', { path: albums[0].path });
+  assert(children.length > 0);
+  assert(children.every(child => typeof child.name === 'string' && typeof child.has_subfolders === 'boolean'));
+  assert(children.every(child => !child.name.includes('/')));
+});
+
+test('simulated viewer windows retain startup parameters and their own identity', async () => {
+  const a = await adapter();
+  const viewer = new a.WebviewWindow('imageviewer', { url: '/image-viewer?fileId=8&compareMode=1&forceSplitCount=2' });
+  assert.equal(viewer.label, 'imageviewer');
+  assert.equal(a.getCurrentWebviewWindow('imageviewer').label, 'imageviewer');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '8');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('compareMode'), '1');
+  await viewer.close();
+  assert.equal(a.overlay.value, null);
+});

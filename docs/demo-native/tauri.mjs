@@ -464,6 +464,7 @@ export const once = async (name, fn) => {
   });
   return off;
 };
+export const demoWindowSearch = ref("");
 const windows = new Map();
 function makeWindow(label = "main") {
   const noop = async () => {};
@@ -527,6 +528,7 @@ function makeWindow(label = "main") {
 export class WebviewWindow {
   constructor(label, options) {
     const win = makeWindow(label);
+    demoWindowSearch.value = new URL(options?.url || "", location.href).search;
     windows.set(label, win);
     if (options?.width && options?.height)
       overlayBounds.value = { width: options.width, height: options.height };
@@ -807,10 +809,12 @@ export async function invoke(command, args = {}) {
       0,
     ];
   }
-  if (command === "list_album_subfolders")
-    return db.folders
-      .map((f) => folderPath(f.id))
-      .filter((path) => path.startsWith(args.path + "/"));
+  if (command === "list_album_subfolders") {
+    const prefix = args.path.replace(/\/$/, "") + "/";
+    const names = [...new Set(db.folders.map(f => folderPath(f.id))
+      .filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length).split("/")[0]))];
+    return names.map(name => ({ name, has_subfolders: db.folders.some(f => folderPath(f.id).startsWith(prefix + name + "/")) }));
+  }
   if (command === "recount_album")
     return nativeAlbum(
       db.albums.find((a) => a.id === args.albumId) || db.albums[0],
