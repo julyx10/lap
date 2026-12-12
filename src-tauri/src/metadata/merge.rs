@@ -55,11 +55,23 @@ pub(super) fn apply_with_source_text(
             params![source.title, source.headline, source.creator, source.copyright, source.software, file_id],
         ).map_err(|e| e.to_string())?;
     }
-    if let Some((date, taken)) = capture.as_ref().and_then(|capture| capture.date.as_ref()) {
+    let protect_date = matches!(
+        mode,
+        XmpImportMode::RescanNonDestructive | XmpImportMode::RefreshNonDestructive
+    ) && dirty & schema::CAPTURE_DATE_BIT != 0;
+    if !protect_date
+        && let Some((date, taken)) = capture.as_ref().and_then(|capture| capture.date.as_ref())
+    {
         tx.execute("UPDATE afiles SET e_date_time=?1, taken_date=?2 WHERE id=?3",
             params![date, taken, file_id]).map_err(|e| e.to_string())?;
     }
-    if let Some((lat, lon, alt)) = capture.and_then(|capture| capture.gps) {
+    let protect_gps = matches!(
+        mode,
+        XmpImportMode::RescanNonDestructive | XmpImportMode::RefreshNonDestructive
+    ) && dirty & schema::GPS_BIT != 0;
+    if !protect_gps
+        && let Some((lat, lon, alt)) = capture.and_then(|capture| capture.gps)
+    {
         let (name, admin1, admin2, country) = crate::t_sqlite::AFile::geocode(lat, lon);
         tx.execute(
             "UPDATE afiles SET gps_latitude=?1, gps_longitude=?2, gps_altitude=?3,
@@ -73,8 +85,21 @@ pub(super) fn apply_with_source_text(
 }
 
 /// Explicit conflict resolution. Caller owns the transaction and queue dismissal.
+#[cfg(test)]
 pub(super) fn replace_from_sidecar(conn: &Connection, id: i64, meta: &XmpMetadata,
     text: &super::model::SourceText) -> Result<(), String> {
+    replace_from_sidecar_with_capture(conn, id, meta, text, None, None, None)
+}
+
+pub(super) fn replace_from_sidecar_with_capture(
+    conn: &Connection,
+    id: i64,
+    meta: &XmpMetadata,
+    text: &super::model::SourceText,
+    gps: Option<super::xmp::Gps>,
+    date: Option<i64>,
+    fallback: Option<super::model::SourceCapture>,
+) -> Result<(), String> {
     conn.execute("UPDATE axmp_sync_control SET paused=paused+1", []).map_err(|e| e.to_string())?;
     let mut replacement = meta.clone();
     replacement.rating = Some(meta.rating.unwrap_or_default());
@@ -86,9 +111,50 @@ pub(super) fn replace_from_sidecar(conn: &Connection, id: i64, meta: &XmpMetadat
     conn.execute("UPDATE afiles SET comments=?2,e_title=COALESCE(?3,''),e_headline=COALESCE(?4,''),
         e_artist=COALESCE(?5,''),e_copyright=COALESCE(?6,'') WHERE id=?1",
         params![id,replacement.description,text.title,text.headline,text.creator,text.copyright]).map_err(|e| e.to_string())?;
+    let resolved_date = date
+        .and_then(|taken| {
+            let local = chrono::DateTime::from_timestamp(taken, 0)?.with_timezone(&chrono::Local);
+            Some((Some(local.format("%Y:%m:%d %H:%M:%S").to_string()), Some(taken)))
+        })
+        .or_else(|| fallback.as_ref().and_then(|f| f.date.clone()));
+    if let Some((display, taken)) = resolved_date
+        && super::xmp::table_has_columns(conn, "afiles", &["e_date_time", "taken_date"])?
+    {
+        conn.execute(
+            "UPDATE afiles SET e_date_time=?2, taken_date=COALESCE(?3, modified_at, created_at) WHERE id=?1",
+            params![id, display, taken],
+        ).map_err(|e| e.to_string())?;
+    }
+    let resolved_gps = gps
+        .map(|(lat, lon, alt)| (Some(lat), Some(lon), alt))
+        .or_else(|| fallback.and_then(|f| f.gps));
+    if let Some((lat, lon, alt)) = resolved_gps
+        && super::xmp::table_has_columns(
+            conn,
+            "afiles",
+            &[
+                "gps_latitude",
+                "gps_longitude",
+                "gps_altitude",
+                "geo_name",
+                "geo_admin1",
+                "geo_admin2",
+                "geo_cc",
+            ],
+        )?
+    {
+        let (name, admin1, admin2, country) = crate::t_sqlite::AFile::geocode(lat, lon);
+        conn.execute(
+            "UPDATE afiles SET gps_latitude=?2, gps_longitude=?3, gps_altitude=?4,
+             geo_name=?5, geo_admin1=?6, geo_admin2=?7, geo_cc=?8 WHERE id=?1",
+            params![id, lat, lon, alt, name, admin1, admin2, country],
+        ).map_err(|e| e.to_string())?;
+    }
     // Choosing the external version is an explicit catalog edit, including clears.
     let dirty = schema::CATALOG_FIELDS.iter().fold(0, |mask, field| mask | field.mask());
     let dirty = schema::EDITABLE_XMP_TEXT.iter().fold(dirty, |mask, (_, _, bit)| mask | bit);
+    let dirty = if date.is_some() { dirty | schema::CAPTURE_DATE_BIT } else { dirty };
+    let dirty = if gps.is_some() { dirty | schema::GPS_BIT } else { dirty };
     conn.execute("UPDATE axmp_imports SET dirty=?2 WHERE file_id=?1", params![id, dirty]).map_err(|e| e.to_string())?;
     conn.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;
     Ok(())

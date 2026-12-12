@@ -43,7 +43,7 @@
     "on_this_day": "Ngày này năm xưa",
     "recently_added": "Đã thêm gần đây",
     "database_corrupted": "Cơ sở dữ liệu của thư viện này bị hỏng",
-    "database_corrupted_hint": "Hãy thử chuyển sang thư viện khác."
+    "database_corrupted_hint": "Hãy thử chuyển sang thư viện khác"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Album thông minh mới",
     "folder_unavailable": {
       "title": "Thư mục không khả dụng",
-      "description": "Hãy kết nối lại thiết bị lưu trữ hoặc kiểm tra vị trí thư mục."
+      "description": "Hãy kết nối lại thiết bị lưu trữ hoặc kiểm tra vị trí thư mục"
     },
     "edit": {
       "title_add": "Album mới",
@@ -80,7 +80,7 @@
       "indexed_files": "Đã lập chỉ mục",
       "skipped_files": "Đã bỏ qua",
       "merged_files": "Tệp ghép cặp",
-      "merged_files_hint": "Các tệp đi kèm của cặp RAW và Live Photos, hiển thị cùng ảnh chính.",
+      "merged_files_hint": "Các tệp đi kèm của cặp RAW và Live Photos, hiển thị cùng ảnh chính",
       "failed_files": "Thất bại",
       "files_to_scan": "Cần quét",
       "scanning": "Đang quét",
@@ -101,20 +101,20 @@
       "file_types_required": "Hãy giữ lại ít nhất một loại tệp.",
       "pixel_filter": "Loại trừ ảnh nhỏ",
       "filter_off": "Tắt",
-      "pixel_hint": "Loại trừ ảnh có cả chiều rộng và chiều cao nhỏ hơn giá trị này.",
+      "pixel_hint": "Loại trừ ảnh có cả chiều rộng và chiều cao nhỏ hơn giá trị này",
       "excluded_folders": "Loại trừ thư mục",
-      "excluded_hint": "Chọn các thư mục con cấp một cần loại trừ, kể cả toàn bộ nội dung bên trong.",
+      "excluded_hint": "Chọn các thư mục con cấp một cần loại trừ, kể cả toàn bộ nội dung bên trong",
       "search_folders": "Tìm thư mục",
       "loading_folders": "Đang tải thư mục…",
       "folders_unavailable": "Không thể truy cập thư mục. Các mục loại trừ đã lưu vẫn được giữ lại.",
       "no_subfolders": "Không có thư mục con cấp một.",
       "save_update": "Lưu và cập nhật",
       "save_failed": "Không thể lưu cài đặt album. Vui lòng thử lại.",
-      "file_types_hint": "Các loại tệp được chọn sẽ bị loại trừ khỏi album này.",
+      "file_types_hint": "Các loại tệp được chọn sẽ bị loại trừ khỏi album này",
       "tab_exclusions": "Loại trừ"
     },
     "no_smart_albums": {
-      "description": "Tạo album thông minh từ các quy tắc truy vấn tùy chỉnh."
+      "description": "Tạo album thông minh từ các quy tắc truy vấn tùy chỉnh"
     },
     "smart_edit": {
       "title_add": "Album thông minh mới",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Bắt đầu với một album mới",
-    "add_album_description": "Chọn một thư mục và để Lap sắp xếp ảnh và video của bạn.",
+    "add_album_description": "Chọn một thư mục và để Lap sắp xếp ảnh và video của bạn",
     "smart_album_title": "Sắp xếp bằng album thông minh",
-    "smart_album_description": "Dùng quy tắc để tự động nhóm các ảnh khớp với tiêu chí của bạn.",
+    "smart_album_description": "Dùng quy tắc để tự động nhóm các ảnh khớp với tiêu chí của bạn",
     "text_search_title": "Tìm ảnh bằng từ ngữ",
-    "text_search_description": "Mô tả một khung cảnh, đồ vật hoặc khoảnh khắc. AI trên thiết bị của Lap sẽ tìm những bức ảnh phù hợp về mặt hình ảnh."
+    "text_search_description": "Mô tả một khung cảnh, đồ vật hoặc khoảnh khắc. AI trên thiết bị của Lap sẽ tìm những bức ảnh phù hợp về mặt hình ảnh"
   },
   "search": {
     "in_scope": "Tìm kiếm trong “{scope}”",
@@ -342,10 +342,11 @@
     "title": "Gán thẻ"
   },
   "tag": {
-    "multi_filter": "Lọc nhiều thẻ",
-    "exit_multi_filter": "Thoát lọc nhiều thẻ",
+    "multi_filter": "Chọn nhiều",
+    "exit_multi_filter": "Thoát chọn nhiều",
     "selected_files": "Đã chọn {count} tệp",
     "no_selected_tags": "Không có thẻ nào được chọn",
+    "no_recent_tags": "Không có thẻ gần đây",
     "show_selected_only": "Chỉ hiển thị các thẻ đã chọn",
     "title": "Thẻ",
     "delete_tag": "Xóa thẻ",
@@ -360,7 +361,14 @@
     "add_child": "Thẻ con mới",
     "invalid_name": "Tên thẻ không được chứa , ; hoặc {'|'}.",
     "invalid_move": "Không thể di chuyển thẻ vào cây con của chính nó.",
-    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị xóa. Ảnh vẫn được giữ lại."
+    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị xóa. Ảnh vẫn được giữ lại.",
+    "selected_count": "Đã chọn {count}",
+    "match_all_hint": "Khớp tất cả thẻ đã chọn (AND)",
+    "match_any_hint": "Khớp bất kỳ thẻ nào đã chọn (OR)",
+    "delete_selected": "Xóa các thẻ đã chọn",
+    "delete_selected_title": "Xóa {count} thẻ đã chọn?",
+    "delete_selected_message": "Các thẻ đã chọn sẽ bị xóa. Ảnh sẽ được giữ lại.",
+    "delete_selected_with_subtags": "Tổng cộng {total} thẻ gồm cả thẻ con sẽ bị xóa. Ảnh sẽ được giữ lại."
   },
   "subject": {
     "title": "Chủ đề",
@@ -533,7 +541,7 @@
       "trash_selected": "Chuyển mục đã chọn vào thùng rác",
       "delete_selected": "Xóa mục đã chọn",
       "keep_rules": {
-        "description": "Các tệp được tự động giữ theo thứ tự ưu tiên bên dưới.",
+        "description": "Các tệp được tự động giữ theo thứ tự ưu tiên bên dưới",
         "title": "Quy tắc giữ lại",
         "folders": "Thư mục ưu tiên",
         "subfolders": "Bao gồm thư mục con. Mục ở trên trong danh sách được ưu tiên",
@@ -605,15 +613,15 @@
       "albums": "Không tìm thấy album nào",
       "files": "Không tìm thấy mục nào",
       "image_search_failed": "Không thể tìm kiếm ảnh",
-      "image_search_failed_hint": "Hãy kiểm tra mô hình tìm kiếm ảnh đã sẵn sàng rồi thử lại.",
+      "image_search_failed_hint": "Hãy kiểm tra mô hình tìm kiếm ảnh đã sẵn sàng rồi thử lại",
       "image_search_language_unsupported": "Mô hình tìm kiếm mặc định chỉ hỗ trợ tiếng Anh",
-      "image_search_language_unsupported_hint": "Chọn mô hình Đa ngôn ngữ trong Cài đặt để tìm kiếm bằng ngôn ngữ này.",
+      "image_search_language_unsupported_hint": "Chọn mô hình Đa ngôn ngữ trong Cài đặt để tìm kiếm bằng ngôn ngữ này",
       "folder_files": "Thư mục này không có tệp nào",
       "folders": "Không tìm thấy thư mục nào",
       "favorite_folders": "Không tìm thấy thư mục yêu thích nào",
       "favorite_folders_hint": "Đánh dấu yêu thích một thư mục trong Album để xem các tệp của nó, kể cả thư mục con",
       "folder_hidden": "Thư mục này bị loại khỏi tìm kiếm",
-      "folder_hidden_hint": "Đưa thư mục này vào tìm kiếm qua menu ngữ cảnh để xem các tệp của nó ở đây.",
+      "folder_hidden_hint": "Đưa thư mục này vào tìm kiếm qua menu ngữ cảnh để xem các tệp của nó ở đây",
       "tag": "Không tìm thấy thẻ nào",
       "tag_hint": "Gắn thẻ cho tệp để xem chúng ở đây",
       "calendar": "Không tìm thấy mục lịch nào",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Mục",
       "size": "Kích thước",
-      "description": "Quản lý ảnh và video công việc, cá nhân, v.v. trong các thư viện riêng.",
+      "description": "Quản lý ảnh và video công việc, cá nhân, v.v. trong các thư viện riêng",
       "title": "Quản lý thư viện",
       "libraries": "Thư viện",
       "default": "Mặc định",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Bắc từ",
     "camera_settings": "Cài đặt máy ảnh",
     "show_camera_parameters": "Hiển thị thông số máy ảnh",
-    "camera_settings_hint": "Hiển thị các thông số máy ảnh được ghi trong ảnh. Các trường có sẵn tùy thuộc vào nhà sản xuất.",
-    "all_brands": "Tất cả"
+    "camera_settings_hint": "Hiển thị các thông số máy ảnh được ghi trong ảnh. Các trường có sẵn tùy thuộc vào nhà sản xuất",
+    "all_brands": "Tất cả",
+    "clear": "Xóa",
+    "edit_taken_at": "Ngày chụp…",
+    "edit_location": "Vị trí…",
+    "add_taken_at": "Thêm ngày chụp…",
+    "invalid_date": "Vui lòng nhập ngày và giờ hợp lệ.",
+    "capture_edit": {
+      "mode_set": "Đặt giá trị",
+      "mode_shift": "Dịch thời gian",
+      "shift_forward": "+ Tiến",
+      "shift_backward": "− Lùi",
+      "days": "Ngày",
+      "hours": "Giờ",
+      "minutes": "Phút",
+      "seconds": "Giây",
+      "pick_gps_hint": "Nhấp vào bản đồ để đặt hoặc kéo ghim"
+    },
+    "edit_location_title": "Chỉnh sửa vị trí"
   },
   "map": {
     "zoom_in": "Phóng to",
@@ -1386,7 +1411,7 @@
       "title": "Siêu dữ liệu",
       "section_import": "Nhập siêu dữ liệu",
       "import": "Từ EXIF, IPTC và XMP",
-      "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ."
+      "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",
@@ -1644,6 +1669,7 @@
       "title": "Nâng cao",
       "external_app": {
         "manage_external_apps": "Quản lý ứng dụng bên ngoài",
+        "description": "Chọn ứng dụng ngoài để mở ảnh và video",
         "external_image_editor": "Mở hình ảnh bằng",
         "external_video_app": "Mở video bằng",
         "no_apps_added": "Chưa có ứng dụng nào được thêm",
@@ -1683,7 +1709,7 @@
         "cancelled": "Đã hủy. Bộ nhớ đệm ban đầu được giữ nguyên.",
         "new_location": "Vị trí mới: {path}",
         "migrating": "Đang di chuyển ảnh thu nhỏ…",
-        "migration_hint": "Ảnh thu nhỏ của tất cả thư viện sẽ được di chuyển. Vị trí mới chỉ có hiệu lực sau khi di chuyển thành công. Nếu hủy, vị trí bộ nhớ đệm hiện tại sẽ được giữ nguyên.",
+        "migration_hint": "Ảnh thu nhỏ của tất cả thư viện sẽ được di chuyển. Vị trí mới chỉ có hiệu lực sau khi di chuyển thành công. Nếu hủy, vị trí bộ nhớ đệm hiện tại sẽ được giữ nguyên",
         "migration_progress": "Tiến độ di chuyển",
         "ready": "Sẵn sàng di chuyển",
         "start": "Bắt đầu",
@@ -1714,7 +1740,7 @@
       "change_location": "Thay đổi",
       "change_location_confirm": "Chọn thư mục",
       "prechange_title": "Thay đổi vị trí dữ liệu",
-      "prechange_message": "Dữ liệu thư viện lưu siêu dữ liệu, mục yêu thích, đánh giá, thẻ và các dữ liệu phân loại khác. Nên dùng vị trí mặc định của hệ thống. Nếu di chuyển, hãy dùng một thư mục cục bộ để có hiệu năng tốt hơn.",
+      "prechange_message": "Dữ liệu thư viện lưu siêu dữ liệu, mục yêu thích, đánh giá, thẻ và các dữ liệu phân loại khác. Nên dùng vị trí mặc định của hệ thống. Nếu di chuyển, hãy dùng một thư mục cục bộ để có hiệu năng tốt hơn",
       "restore_default_location": "Đặt lại vị trí mặc định",
       "restore_default_confirm_title": "Đặt lại vị trí mặc định",
       "restore_default_confirm_message": "Tất cả tệp dữ liệu thư viện sẽ được chuyển về vị trí mặc định.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Sao lưu thư viện",
       "backup_hint": "Lưu cơ sở dữ liệu của các thư viện đã chọn vào một tệp sao lưu ZIP",
       "backup_dialog_title": "Sao lưu thư viện",
-      "backup_select_hint": "Chọn các thư viện cần đưa vào tệp sao lưu:",
+      "backup_select_hint": "Chọn các thư viện cần đưa vào tệp sao lưu",
       "backup_estimated_size": "Kích thước ước tính: {size}",
       "backup_select_all": "Chọn tất cả",
       "backup_creating": "Đang tạo bản sao lưu...",

@@ -1,5 +1,10 @@
 <template>
-  <ModalDialog class="w-120 select-none" :title="$t('settings.advanced.external_app.manage_external_apps')" @cancel="close">
+  <ModalDialog
+    class="w-120"
+    :title="$t('settings.advanced.external_app.manage_external_apps')"
+    :subtitle="$t('settings.advanced.external_app.description')"
+    @cancel="close"
+  >
     <template #title-actions>
       <button
         type="button"
@@ -12,7 +17,7 @@
       </button>
     </template>
     <div class="flex flex-col gap-3 mb-1">
-      <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
+      <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
         <button
           v-for="group in externalAppGroups"
           :key="group.kind"
@@ -96,7 +101,7 @@ import { useUIStore } from '@/stores/uiStore';
 type ExternalAppKind = 'image' | 'video';
 
 const emit = defineEmits(['cancel']);
-const { locale, messages } = useI18n();
+const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 const activeTab = ref<ExternalAppKind>('image');
@@ -104,8 +109,8 @@ const selectedAppId = ref<string | null>(null);
 const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
   kind: kind as ExternalAppKind,
   label: kind === 'image'
-    ? localeMsg.value.settings.advanced.external_app.external_image_editor
-    : localeMsg.value.settings.advanced.external_app.external_video_app,
+    ? t('album.edit.images')
+    : t('album.edit.videos'),
   apps: config.externalAppsFor(kind),
   defaultId: config.settings.externalApps?.[kind]?.defaultId || null,
 })));

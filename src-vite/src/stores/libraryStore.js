@@ -82,7 +82,7 @@ export const useLibraryStore = defineStore('libraryStore', {
       item: 'pick',
     },
 
-    /** @type {{ id: number | null, multi: boolean, previousId: number | null, selectedIds: number[], matchAny: boolean, collapsedTagIds: number[], assignCollapsedTagIds: number[], activateTick: number, counts: Record<string, number> }} */
+    /** @type {{ id: number | null, multi: boolean, previousId: number | null, selectedIds: number[], matchAny: boolean, collapsedTagIds: number[], recentIds: number[], activateTick: number, counts: Record<string, number> }} */
     tag: {
       id: null,
       multi: false,
@@ -90,7 +90,7 @@ export const useLibraryStore = defineStore('libraryStore', {
       selectedIds: [],
       matchAny: false,
       collapsedTagIds: [],
-      assignCollapsedTagIds: [],
+      recentIds: [],
       activateTick: 0,
       counts: {},
     },
@@ -266,6 +266,7 @@ export const useLibraryStore = defineStore('libraryStore', {
           const {
             counts: _tagCounts,
             activateTick: _tagActivateTick,
+            recentIds: _tagRecentIds,
             ...tagState
           } = this.tag;
             const stateToSave = {

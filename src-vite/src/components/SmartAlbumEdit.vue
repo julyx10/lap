@@ -7,7 +7,7 @@
       @dragleave.stop
       @drop.stop
     >
-      <div class="px-2 space-y-2 text-sm select-none">
+      <div class="px-2 space-y-2 text-sm">
         <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-start mb-4">
           <label for="smart-album-name" class="min-h-8 flex items-center text-base-content/70">{{ $t('album.smart_edit.name') }}</label>
           <input id="smart-album-name" ref="inputNameRef" v-model="name" type="text" maxlength="255" class="w-full input input-sm text-sm" :placeholder="$t('album.smart_edit.validation_name')" />
@@ -42,7 +42,7 @@
         </div>
         <div
           ref="rulesListRef"
-          class="w-full min-w-0 max-h-59 overflow-x-hidden overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 p-1 select-none"
+          class="w-full min-w-0 max-h-59 overflow-x-hidden overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 p-1"
         >
           <template v-for="(rule, index) in rules" :key="rule.id">
             <div class="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem] @[28rem]:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.4fr)_1.75rem] items-center gap-x-2 gap-y-1 rounded-box p-2">
@@ -89,7 +89,7 @@
 
     <div v-if="validationMessage" class="mt-3 shrink-0 text-xs text-warning">{{ validationMessage }}</div>
 
-    <div class="mt-2 p-2 flex shrink-0 justify-end space-x-4">
+    <div class="mt-2 p-2 flex shrink-0 justify-end gap-4">
       <button class="t-button-default" @click="clickCancel">{{ $t('msgbox.cancel') }}</button>
       <button class="t-button-primary" :disabled="!canSave" @click="clickOk">{{ $t('msgbox.ok') }}</button>
     </div>
@@ -103,6 +103,7 @@ import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersons, ge
 import { IconAdd, IconRemove } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import ModalDialog from '@/components/ModalDialog.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
 import TButton from '@/components/TButton.vue';
 
@@ -506,13 +507,6 @@ function dateInputToUnix(value: string) {
   return Math.floor(new Date(year, month - 1, day).getTime() / 1000);
 }
 
-function isValidDateInput(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-}
-
 function unixToDateInputInclusiveEnd(value: number) {
   if (!isDateTimestampValid(value)) return '';
   return unixToDateInput(value - 1);
@@ -619,7 +613,6 @@ const RuleValueControl = defineComponent({
     extensionOptions: { type: Array, default: () => [] },
   },
   setup(props: any) {
-    const suppressDatePopoverUntil = ref(0);
     const inputClass = 'input input-sm text-sm w-full';
     const selectClass = 'select select-sm text-sm w-full';
     const numberInput = (value: any, onInput: any, attrs: Record<string, any> = {}) => h('input', { class: inputClass, type: 'number', value, onInput, ...attrs });
@@ -642,97 +635,12 @@ const RuleValueControl = defineComponent({
       }),
       unit,
     );
-    const calendarIcon = (label: string, path: string, slot: string) => h('svg', {
-      'aria-label': label,
-      class: 'fill-current size-4',
-      slot,
-      xmlns: 'http://www.w3.org/2000/svg',
-      viewBox: '0 0 24 24',
-    }, [
-      h('path', { fill: 'currentColor', d: path }),
-    ]);
-    const closeDateDropdown = (popoverId: string) => {
-      const popover = document.getElementById(popoverId) as HTMLElement & { hidePopover?: () => void } | null;
-      popover?.hidePopover?.();
-    };
-    const dateInput = (value: string, onSelect: any, key: string) => {
-      const popoverId = `smart-date-${props.rule.id}-${key}`;
-      const calendarId = `${popoverId}-calendar`;
-      const anchorName = `--${popoverId}`;
-      const showDateDropdown = () => {
-        if (Date.now() < suppressDatePopoverUntil.value) return;
-        const popover = document.getElementById(popoverId) as HTMLElement & { showPopover?: () => void } | null;
-        popover?.showPopover?.();
-      };
-      const closeDateDropdownAfterSelect = () => {
-        suppressDatePopoverUntil.value = Date.now() + 250;
-        setTimeout(() => {
-          closeDateDropdown(popoverId);
-          (document.activeElement as HTMLElement | null)?.blur?.();
-        });
-      };
-      const syncDateValue = (nextValue: string) => {
-        onSelect(nextValue);
-        const calendar = document.getElementById(calendarId) as HTMLElement & { value?: string; focusedDate?: string } | null;
-        if (calendar) {
-          calendar.value = nextValue;
-          calendar.focusedDate = nextValue;
-        }
-      };
-      const commitDateInput = (event: Event) => {
-        const target = event.currentTarget as HTMLInputElement;
-        if (target.value === '' || isValidDateInput(target.value)) syncDateValue(target.value);
-      };
-      return h('div', { class: 'w-full' }, [
-        h('input', {
-          type: 'text',
-          class: 'input input-sm w-full text-sm',
-          value,
-          placeholder: 'YYYY-MM-DD',
-          style: `anchor-name:${anchorName}`,
-          onFocus: showDateDropdown,
-          onClick: showDateDropdown,
-          onInput: commitDateInput,
-          onChange: commitDateInput,
-          onKeydown: (event: KeyboardEvent) => {
-            if (event.key === 'Enter') {
-              commitDateInput(event);
-              (event.currentTarget as HTMLInputElement).blur();
-            }
-          },
-        }),
-        h('div', {
-          id: popoverId,
-          popover: 'auto',
-          class: 'dropdown ui-popover',
-          style: `position-anchor:${anchorName}`,
-          onClick: (event: Event) => event.stopPropagation(),
-        }, [
-          h('calendar-date', {
-            id: calendarId,
-            class: 'cally',
-            value,
-            focusedDate: value || undefined,
-            onSelectday: closeDateDropdownAfterSelect,
-            onChange: (event: Event) => {
-              const target = event.currentTarget as HTMLElement & { value?: string };
-              syncDateValue(target.value || '');
-              closeDateDropdownAfterSelect();
-            },
-            onKeydown: (event: KeyboardEvent) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation();
-                closeDateDropdown(popoverId);
-              }
-            },
-          }, [
-            calendarIcon('Previous', 'M15.75 19.5 8.25 12l7.5-7.5', 'previous'),
-            calendarIcon('Next', 'm8.25 4.5 7.5 7.5-7.5 7.5', 'next'),
-            h('calendar-month'),
-          ]),
-        ]),
-      ]);
-    };
+    const dateInput = (value: string, onSelect: (nextValue: string) => void) => h(DatePicker, {
+      modelValue: value,
+      size: 'sm',
+      allowClear: true,
+      'onUpdate:modelValue': onSelect,
+    });
     const textInput = () => h('input', {
       class: inputClass,
       type: 'text',
@@ -780,7 +688,7 @@ const RuleValueControl = defineComponent({
       unitNumberInput(scaleValue(props.rule.value?.min, scale), unit, (event: any) => {
         props.rule.value = { ...(props.rule.value || {}), min: readNumberInput(event) };
       }, attrs),
-      h('span', { class: 'text-base-content/50 select-none' }, '-'),
+      h('span', { class: 'text-base-content/50' }, '-'),
       unitNumberInput(scaleValue(props.rule.value?.max, scale), unit, (event: any) => {
         props.rule.value = { ...(props.rule.value || {}), max: readNumberInput(event) };
       }, attrs),
@@ -817,11 +725,11 @@ const RuleValueControl = defineComponent({
       }
       if (props.rule.operator === 'between') {
         return h('div', { class: 'grid grid-cols-[1fr_1fr] gap-1' }, [
-          dateInput(unixToDateInput(value.start), (nextValue: string) => { props.rule.value = { ...value, start: dateInputToUnix(nextValue) }; }, 'start'),
-          dateInput(unixToDateInputInclusiveEnd(value.end), (nextValue: string) => { props.rule.value = { ...value, end: dateInputToUnixExclusiveEnd(nextValue) }; }, 'end'),
+          dateInput(unixToDateInput(value.start), (nextValue: string) => { props.rule.value = { ...value, start: dateInputToUnix(nextValue) }; }),
+          dateInput(unixToDateInputInclusiveEnd(value.end), (nextValue: string) => { props.rule.value = { ...value, end: dateInputToUnixExclusiveEnd(nextValue) }; }),
         ]);
       }
-      return dateInput(unixToDateInput(value.value), (nextValue: string) => { props.rule.value = { ...value, value: dateInputToUnix(nextValue) }; }, 'value');
+      return dateInput(unixToDateInput(value.value), (nextValue: string) => { props.rule.value = { ...value, value: dateInputToUnix(nextValue) }; });
     };
     const orientationSelect = () => h('select', {
       class: selectClass,

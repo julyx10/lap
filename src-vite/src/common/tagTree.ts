@@ -18,16 +18,30 @@ export function isValidTagName(name: string): boolean {
 }
 
 export function ancestorIds(tags: LibraryTag[], id: number): number[] {
+  return tagBreadcrumbChain(tags, id).slice(0, -1).reverse().map((tag) => tag.id);
+}
+
+export function tagBreadcrumbChain(tags: LibraryTag[], id: number): LibraryTag[] {
   const byId = new Map(tags.map((tag) => [tag.id, tag]));
-  const result: number[] = [];
+  const chain: LibraryTag[] = [];
   const seen = new Set<number>();
-  let parent = byId.get(id)?.parent_id;
-  while (parent != null && !seen.has(parent)) {
-    seen.add(parent);
-    result.push(parent);
-    parent = byId.get(parent)?.parent_id;
+  let current = byId.get(id);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    chain.unshift(current);
+    current = current.parent_id != null ? byId.get(current.parent_id) : undefined;
   }
-  return result;
+  return chain;
+}
+
+export function tagBreadcrumbSegments(tag: { name?: string; path?: string }): string[] {
+  const parts = String(tag?.path || '').split('|').filter(Boolean);
+  if (parts.length > 0) return parts;
+  return tag?.name ? [tag.name] : [];
+}
+
+export function formatTagBreadcrumb(pathOrName: string): string {
+  return tagBreadcrumbSegments({ path: pathOrName }).join(' > ');
 }
 
 export function subtreeIds(tags: LibraryTag[], id: number): Set<number> {
@@ -46,6 +60,21 @@ export function subtreeIds(tags: LibraryTag[], id: number): Set<number> {
     pending.push(...(children.get(next) || []));
   }
   return result;
+}
+
+export function selectedTagRoots(tags: LibraryTag[], selectedIds: number[]): number[] {
+  const selected = new Set(selectedIds);
+  return selectedIds.filter((id, index) =>
+    selectedIds.indexOf(id) === index && !ancestorIds(tags, id).some(ancestor => selected.has(ancestor))
+  );
+}
+
+export function selectedTagSubtreeCount(tags: LibraryTag[], rootIds: number[]): number {
+  const all = new Set<number>();
+  for (const id of rootIds) {
+    for (const nodeId of subtreeIds(tags, id)) all.add(nodeId);
+  }
+  return all.size;
 }
 
 export function tagRows(

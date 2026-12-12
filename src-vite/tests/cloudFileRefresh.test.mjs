@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const source = fs.readFileSync(new URL('../src/components/RefreshFileInfoDialog.vue', import.meta.url), 'utf8');
 const body = ts.transpile(source.split('<script setup lang="ts">')[1].split('</script>')[0]
@@ -15,7 +15,9 @@ function fixture(responses, options = {}) {
   const props = { fileIds: options.fileIds ?? responses.map((_, i) => i + 1), libraryId: 'test',
     finishRefresh: async results => refreshed.push(...results) };
   const deps = {
-    ref, defineProps: () => props, defineEmits: () => () => {},
+    ref, computed, defineProps: () => props, defineEmits: () => () => {},
+    useI18n: () => ({ t: k => k }),
+    formatSelectionDialogHeader: (title) => ({ title, subtitle: '' }),
     onMounted: callback => { mounted = callback; }, onBeforeUnmount: () => {}, watch: () => {},
     invoke: async (command, args) => {
       calls.push({ command, args });

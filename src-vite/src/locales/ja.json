@@ -43,7 +43,7 @@
     "on_this_day": "この日",
     "recently_added": "最近追加した項目",
     "database_corrupted": "このライブラリのデータベースが破損しています",
-    "database_corrupted_hint": "他のライブラリに切り替えてみてください。"
+    "database_corrupted_hint": "他のライブラリに切り替えてみてください"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "新規スマートアルバム",
     "folder_unavailable": {
       "title": "フォルダーを利用できません",
-      "description": "ストレージデバイスを再接続するか、フォルダーの場所を確認してください。"
+      "description": "ストレージデバイスを再接続するか、フォルダーの場所を確認してください"
     },
     "edit": {
       "title_add": "新規アルバム",
@@ -80,7 +80,7 @@
       "indexed_files": "インデックス済み",
       "skipped_files": "スキップ済み",
       "merged_files": "ペアファイル",
-      "merged_files_hint": "RAW ペアと Live Photo の付随ファイル。メインの写真とまとめて表示されます。",
+      "merged_files_hint": "RAW ペアと Live Photo の付随ファイル。メインの写真とまとめて表示されます",
       "failed_files": "失敗",
       "files_to_scan": "スキャン待ち",
       "scanning": "スキャン中",
@@ -101,20 +101,20 @@
       "file_types_required": "少なくとも1つのファイル形式を対象として残してください。",
       "pixel_filter": "小さい画像を除外",
       "filter_off": "オフ",
-      "pixel_hint": "幅と高さが両方ともこの値未満の画像を除外します。",
+      "pixel_hint": "幅と高さが両方ともこの値未満の画像を除外します",
       "excluded_folders": "フォルダーを除外",
-      "excluded_hint": "ルートフォルダー直下のサブフォルダーを選択すると、その中のすべての内容が除外されます。",
+      "excluded_hint": "ルートフォルダー直下のサブフォルダーを選択すると、その中のすべての内容が除外されます",
       "search_folders": "フォルダーを検索",
       "loading_folders": "フォルダーを読み込み中…",
       "folders_unavailable": "フォルダーを読み込めません。保存済みの除外設定は保持されます。",
       "no_subfolders": "直下にサブフォルダーがありません。",
       "save_update": "保存して更新",
       "save_failed": "アルバム設定を保存できませんでした。もう一度お試しください。",
-      "file_types_hint": "選択したファイル形式はこのアルバムから除外されます。",
+      "file_types_hint": "選択したファイル形式はこのアルバムから除外されます",
       "tab_exclusions": "除外設定"
     },
     "no_smart_albums": {
-      "description": "カスタムクエリ条件からスマートアルバムを作成できます。"
+      "description": "カスタムクエリ条件からスマートアルバムを作成できます"
     },
     "smart_edit": {
       "title_add": "新規スマートアルバム",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "新しいアルバムから始めましょう",
-    "add_album_description": "フォルダを選択して、Lapに写真と動画を整理させましょう。",
+    "add_album_description": "フォルダを選択して、Lapに写真と動画を整理させましょう",
     "smart_album_title": "スマートアルバムで整理",
-    "smart_album_description": "条件に合う写真をルールで自動的にまとめます。",
+    "smart_album_description": "条件に合う写真をルールで自動的にまとめます",
     "text_search_title": "言葉で写真を検索",
-    "text_search_description": "風景、物体、瞬間を説明してください。Lap のオンデバイス AI が視覚的に一致する写真を見つけます。"
+    "text_search_description": "風景、物体、瞬間を説明してください。Lap のオンデバイス AI が視覚的に一致する写真を見つけます"
   },
   "search": {
     "in_scope": "「{scope}」内を検索",
@@ -342,10 +342,11 @@
     "title": "タグを追加"
   },
   "tag": {
-    "multi_filter": "複数タグで絞り込み",
-    "exit_multi_filter": "複数タグの絞り込みを終了",
+    "multi_filter": "複数選択",
+    "exit_multi_filter": "複数選択を終了",
     "selected_files": "{count} 個のファイルを選択中",
     "no_selected_tags": "選択したタグはありません",
+    "no_recent_tags": "最近のタグはありません",
     "show_selected_only": "選択したタグのみ表示",
     "title": "タグ",
     "delete_tag": "タグを削除",
@@ -360,7 +361,14 @@
     "add_child": "子タグを作成",
     "invalid_name": "タグ名に , ; {'|'} は使えません。",
     "invalid_move": "タグを自身やその子タグの下へ移動できません。",
-    "delete_tree": "このタグと子タグを削除します。画像は保持されます。"
+    "delete_tree": "このタグと子タグを削除します。画像は保持されます。",
+    "selected_count": "{count} 件選択",
+    "match_all_hint": "選択したすべてのタグに一致 (AND)",
+    "match_any_hint": "選択したいずれかのタグに一致 (OR)",
+    "delete_selected": "選択したタグを削除",
+    "delete_selected_title": "選択した {count} 件のタグを削除しますか？",
+    "delete_selected_message": "選択したタグが削除されます。画像は保持されます。",
+    "delete_selected_with_subtags": "サブタグを含め合計 {total} 件のタグが削除されます。画像は保持されます。"
   },
   "subject": {
     "title": "被写体",
@@ -533,7 +541,7 @@
       "trash_selected": "選択項目をゴミ箱へ移動",
       "delete_selected": "選択項目を削除",
       "keep_rules": {
-        "description": "以下の優先順位に従ってファイルが自動的に保持されます。",
+        "description": "以下の優先順位に従ってファイルが自動的に保持されます",
         "title": "保持ルール",
         "folders": "優先フォルダー",
         "subfolders": "サブフォルダーも対象です。リストの上位が優先されます",
@@ -605,15 +613,15 @@
       "albums": "アルバムが見つかりません",
       "files": "項目が見つかりません",
       "image_search_failed": "画像検索を利用できません",
-      "image_search_failed_hint": "画像検索モデルを確認してから、もう一度お試しください。",
+      "image_search_failed_hint": "画像検索モデルを確認してから、もう一度お試しください",
       "image_search_language_unsupported": "デフォルトの検索モデルは英語のみ対応しています",
-      "image_search_language_unsupported_hint": "この言語で検索するには、設定で多言語モデルを選択してください。",
+      "image_search_language_unsupported_hint": "この言語で検索するには、設定で多言語モデルを選択してください",
       "folder_files": "このフォルダーにはファイルがありません",
       "folders": "フォルダーが見つかりません",
       "favorite_folders": "お気に入りのフォルダーが見つかりません",
       "favorite_folders_hint": "アルバムでフォルダーをお気に入りに追加すると、ここにそのファイルやサブフォルダーが表示されます",
       "folder_hidden": "このフォルダーは検索対象から除外されています",
-      "folder_hidden_hint": "コンテキストメニューからこのフォルダーを検索対象に含めると、ここにファイルが表示されます。",
+      "folder_hidden_hint": "コンテキストメニューからこのフォルダーを検索対象に含めると、ここにファイルが表示されます",
       "tag": "タグが見つかりません",
       "tag_hint": "ファイルにタグを追加すると、ここに表示されます",
       "calendar": "カレンダー項目が見つかりません",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "アイテム",
       "size": "サイズ",
-      "description": "仕事用・プライベート用など、写真や動画を別々のライブラリで管理できます。",
+      "description": "仕事用・プライベート用など、写真や動画を別々のライブラリで管理できます",
       "title": "ライブラリ管理",
       "libraries": "ライブラリ",
       "default": "デフォルト",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "磁北",
     "camera_settings": "カメラ設定",
     "show_camera_parameters": "カメラの設定値を表示",
-    "camera_settings_hint": "写真に記録されたカメラの設定値を表示します。表示できる項目はメーカーによって異なります。",
-    "all_brands": "すべて"
+    "camera_settings_hint": "写真に記録されたカメラの設定値を表示します。表示できる項目はメーカーによって異なります",
+    "all_brands": "すべて",
+    "clear": "クリア",
+    "edit_taken_at": "撮影日時…",
+    "edit_location": "位置情報…",
+    "add_taken_at": "撮影日時を追加…",
+    "invalid_date": "有効な日時を入力してください。",
+    "capture_edit": {
+      "mode_set": "値を設定",
+      "mode_shift": "時間をシフト",
+      "shift_forward": "+ 進める",
+      "shift_backward": "− 戻す",
+      "days": "日",
+      "hours": "時",
+      "minutes": "分",
+      "seconds": "秒",
+      "pick_gps_hint": "地図をクリックしてピンを配置・ドラッグして調整"
+    },
+    "edit_location_title": "位置情報を編集"
   },
   "map": {
     "zoom_in": "拡大",
@@ -1386,7 +1411,7 @@
       "title": "メタデータ",
       "section_import": "メタデータを取り込む",
       "import": "EXIF・IPTC・XMP から取り込む",
-      "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します。"
+      "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します"
     },
     "browse": {
       "show_subfolder_files": "サブフォルダーを表示",
@@ -1644,6 +1669,7 @@
       "title": "詳細",
       "external_app": {
         "manage_external_apps": "外部アプリを管理",
+        "description": "画像や動画を開く外部アプリを選択",
         "external_image_editor": "画像を次で開く",
         "external_video_app": "動画を開くアプリ",
         "no_apps_added": "アプリはまだ追加されていません",
@@ -1683,7 +1709,7 @@
         "cancelled": "キャンセルしました。元のキャッシュは保持されています。",
         "new_location": "新しい保存先：{path}",
         "migrating": "サムネイルを移行しています…",
-        "migration_hint": "すべてのライブラリのサムネイルを移行します。新しい保存先は移行がすべて成功した後に有効になります。キャンセルすると現在の保存先が維持されます。",
+        "migration_hint": "すべてのライブラリのサムネイルを移行します。新しい保存先は移行がすべて成功した後に有効になります。キャンセルすると現在の保存先が維持されます",
         "migration_progress": "移行の進行状況",
         "ready": "移行の準備完了",
         "start": "開始",
@@ -1714,7 +1740,7 @@
       "change_location": "変更",
       "change_location_confirm": "フォルダーを選択",
       "prechange_title": "データ保存場所を変更",
-      "prechange_message": "ライブラリデータには、メタデータ、お気に入り、評価、タグ、その他の整理情報が含まれます。通常はシステム既定の保存場所を推奨します。変更する場合は、性能のためローカルフォルダーを使用してください。",
+      "prechange_message": "ライブラリデータには、メタデータ、お気に入り、評価、タグ、その他の整理情報が含まれます。通常はシステム既定の保存場所を推奨します。変更する場合は、性能のためローカルフォルダーを使用してください",
       "restore_default_location": "既定の保存場所に戻す",
       "restore_default_confirm_title": "既定の保存場所にリセット",
       "restore_default_confirm_message": "すべてのライブラリデータを既定の保存場所に戻します。",
@@ -1728,7 +1754,7 @@
       "backup_title": "ライブラリをバックアップ",
       "backup_hint": "選択したライブラリデータベースをZIPファイルに保存",
       "backup_dialog_title": "ライブラリをバックアップ",
-      "backup_select_hint": "バックアップに含めるライブラリを選択：",
+      "backup_select_hint": "バックアップに含めるライブラリを選択",
       "backup_estimated_size": "推定サイズ：{size}",
       "backup_select_all": "すべて選択",
       "backup_creating": "バックアップを作成中...",
@@ -1763,7 +1789,7 @@
     "about": {
       "title": "情報",
       "package": {
-        "app_description": "大規模なローカルライブラリ向けの、オフラインファーストのフォトマネージャー。",
+        "app_description": "大規模なローカルライブラリ向けの、オフラインファーストのフォトマネージャー",
         "version": "バージョン",
         "build_time": "ビルド日時",
         "license": "ライセンス",

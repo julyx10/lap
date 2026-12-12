@@ -1,7 +1,6 @@
 <template>
-  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
-    <div class="space-y-2 max-h-[65vh] overflow-y-auto select-none">
-      <p class="ui-section-label mx-2">{{ $t('info_panel.dedup.keep_rules.description') }}</p>
+  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" :subtitle="$t('info_panel.dedup.keep_rules.description')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
+    <div class="space-y-2 max-h-[65vh] overflow-y-auto">
       <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="p-2 space-y-3">
         <div class="space-y-2">
           <div class="flex items-start justify-between gap-2">

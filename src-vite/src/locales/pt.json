@@ -43,7 +43,7 @@
     "on_this_day": "Neste dia",
     "recently_added": "Adicionados recentemente",
     "database_corrupted": "O banco de dados desta biblioteca está corrompido",
-    "database_corrupted_hint": "Tente mudar para outra biblioteca."
+    "database_corrupted_hint": "Tente mudar para outra biblioteca"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Novo álbum inteligente",
     "folder_unavailable": {
       "title": "Pasta indisponível",
-      "description": "Reconecte o dispositivo de armazenamento ou verifique a localização da pasta."
+      "description": "Reconecte o dispositivo de armazenamento ou verifique a localização da pasta"
     },
     "edit": {
       "title_add": "Novo álbum",
@@ -80,7 +80,7 @@
       "indexed_files": "Indexados",
       "skipped_files": "Ignorados",
       "merged_files": "Arquivos emparelhados",
-      "merged_files_hint": "Arquivos complementares de pares RAW e Live Photos, exibidos com a foto principal.",
+      "merged_files_hint": "Arquivos complementares de pares RAW e Live Photos, exibidos com a foto principal",
       "failed_files": "Com falha",
       "files_to_scan": "Para verificar",
       "scanning": "Verificando",
@@ -101,20 +101,20 @@
       "file_types_required": "Mantenha pelo menos um tipo de arquivo incluído.",
       "pixel_filter": "Excluir imagens pequenas",
       "filter_off": "Desativado",
-      "pixel_hint": "Exclui imagens cuja largura e altura sejam inferiores a este valor.",
+      "pixel_hint": "Exclui imagens cuja largura e altura sejam inferiores a este valor",
       "excluded_folders": "Excluir pastas",
-      "excluded_hint": "Selecione as subpastas de primeiro nível a excluir, incluindo todo o seu conteúdo.",
+      "excluded_hint": "Selecione as subpastas de primeiro nível a excluir, incluindo todo o seu conteúdo",
       "search_folders": "Buscar pastas",
       "loading_folders": "Carregando pastas…",
       "folders_unavailable": "As pastas estão indisponíveis. As exclusões salvas serão mantidas.",
       "no_subfolders": "Não há subpastas de primeiro nível.",
       "save_update": "Salvar e atualizar",
       "save_failed": "Não foi possível salvar as configurações do álbum. Tente novamente.",
-      "file_types_hint": "Os tipos de arquivo selecionados são excluídos deste álbum.",
+      "file_types_hint": "Os tipos de arquivo selecionados são excluídos deste álbum",
       "tab_exclusions": "Exclusões"
     },
     "no_smart_albums": {
-      "description": "Crie álbuns inteligentes com regras de consulta personalizadas."
+      "description": "Crie álbuns inteligentes com regras de consulta personalizadas"
     },
     "smart_edit": {
       "title_add": "Novo álbum inteligente",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Comece com um novo álbum",
-    "add_album_description": "Selecione uma pasta e deixe o Lap organizar suas fotos e vídeos.",
+    "add_album_description": "Selecione uma pasta e deixe o Lap organizar suas fotos e vídeos",
     "smart_album_title": "Organize com álbuns inteligentes",
-    "smart_album_description": "Use regras para agrupar automaticamente as fotos que correspondem aos seus critérios.",
+    "smart_album_description": "Use regras para agrupar automaticamente as fotos que correspondem aos seus critérios",
     "text_search_title": "Pesquisar fotos com palavras",
-    "text_search_description": "Descreva uma cena, objeto ou momento. A IA local do Lap encontra fotos visualmente correspondentes."
+    "text_search_description": "Descreva uma cena, objeto ou momento. A IA local do Lap encontra fotos visualmente correspondentes"
   },
   "search": {
     "in_scope": "Pesquisar em “{scope}”",
@@ -342,10 +342,11 @@
     "title": "Atribuir etiquetas"
   },
   "tag": {
-    "multi_filter": "Filtro de várias etiquetas",
-    "exit_multi_filter": "Sair do filtro de várias etiquetas",
+    "multi_filter": "Seleção múltipla",
+    "exit_multi_filter": "Sair da seleção múltipla",
     "selected_files": "{count} arquivos selecionados",
     "no_selected_tags": "Nenhuma etiqueta selecionada",
+    "no_recent_tags": "Nenhuma etiqueta recente",
     "show_selected_only": "Mostrar apenas etiquetas selecionadas",
     "title": "Tags",
     "delete_tag": "Excluir tag",
@@ -360,7 +361,14 @@
     "add_child": "Nova etiqueta filha",
     "invalid_name": "Os nomes das etiquetas não podem conter , ; ou {'|'}.",
     "invalid_move": "Uma etiqueta não pode ser movida para a própria subárvore.",
-    "delete_tree": "Esta etiqueta e as suas subetiquetas serão eliminadas. As imagens serão mantidas."
+    "delete_tree": "Esta etiqueta e as suas subetiquetas serão eliminadas. As imagens serão mantidas.",
+    "selected_count": "{count} selecionados",
+    "match_all_hint": "Corresponder a todas as etiquetas selecionadas (AND)",
+    "match_any_hint": "Corresponder a qualquer etiqueta selecionada (OR)",
+    "delete_selected": "Remover etiquetas selecionadas",
+    "delete_selected_title": "Remover {count} etiquetas selecionadas?",
+    "delete_selected_message": "As etiquetas selecionadas serão removidas. As imagens serão mantidas.",
+    "delete_selected_with_subtags": "{total} etiquetas no total, incluindo subetiquetas, serão removidas. As imagens serão mantidas."
   },
   "subject": {
     "title": "Temas",
@@ -533,7 +541,7 @@
       "trash_selected": "Mover selecionados para a lixeira",
       "delete_selected": "Excluir selecionados",
       "keep_rules": {
-        "description": "Os arquivos são mantidos automaticamente conforme a ordem de prioridade abaixo.",
+        "description": "Os arquivos são mantidos automaticamente conforme a ordem de prioridade abaixo",
         "title": "Regras de retenção",
         "folders": "Pastas preferidas",
         "subfolders": "Inclui subpastas. As primeiras da lista têm prioridade",
@@ -605,15 +613,15 @@
       "albums": "Nenhum álbum encontrado",
       "files": "Nenhum item encontrado",
       "image_search_failed": "Pesquisa de imagens indisponível",
-      "image_search_failed_hint": "Verifique se o modelo de pesquisa de imagens está disponível e tente novamente.",
+      "image_search_failed_hint": "Verifique se o modelo de pesquisa de imagens está disponível e tente novamente",
       "image_search_language_unsupported": "O modelo de pesquisa padrão só oferece suporte ao inglês",
-      "image_search_language_unsupported_hint": "Escolha o modelo multilíngue nas Configurações para pesquisar neste idioma.",
+      "image_search_language_unsupported_hint": "Escolha o modelo multilíngue nas Configurações para pesquisar neste idioma",
       "folder_files": "Esta pasta não contém arquivos",
       "folders": "Nenhuma pasta encontrada",
       "favorite_folders": "Nenhuma pasta favorita encontrada",
       "favorite_folders_hint": "Favorite uma pasta em Álbuns para ver aqui seus arquivos e subpastas",
       "folder_hidden": "Esta pasta está excluída da pesquisa",
-      "folder_hidden_hint": "Inclua esta pasta através do menu de contexto para ver seus arquivos aqui.",
+      "folder_hidden_hint": "Inclua esta pasta através do menu de contexto para ver seus arquivos aqui",
       "tag": "Nenhuma etiqueta encontrada",
       "tag_hint": "Adicione etiquetas aos seus arquivos para vê-las aqui",
       "calendar": "Nenhum item de calendário encontrado",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Itens",
       "size": "Tamanho",
-      "description": "Gerencie fotos e vídeos de trabalho, pessoais e outros em bibliotecas separadas.",
+      "description": "Gerencie fotos e vídeos de trabalho, pessoais e outros em bibliotecas separadas",
       "title": "Gerenciar bibliotecas",
       "libraries": "Bibliotecas",
       "default": "Padrão",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Norte magnético",
     "camera_settings": "Configurações da câmera",
     "show_camera_parameters": "Mostrar parâmetros da câmera",
-    "camera_settings_hint": "Mostra os parâmetros da câmera registrados na foto. Os campos disponíveis variam conforme o fabricante.",
-    "all_brands": "Todas"
+    "camera_settings_hint": "Mostra os parâmetros da câmera registrados na foto. Os campos disponíveis variam conforme o fabricante",
+    "all_brands": "Todas",
+    "clear": "Limpar",
+    "edit_taken_at": "Data de captura…",
+    "edit_location": "Localização…",
+    "add_taken_at": "Adicionar data…",
+    "invalid_date": "Introduza uma data e hora válidas.",
+    "capture_edit": {
+      "mode_set": "Definir valor",
+      "mode_shift": "Ajustar hora",
+      "shift_forward": "+ Avançar",
+      "shift_backward": "− Recuar",
+      "days": "Dias",
+      "hours": "Horas",
+      "minutes": "Minutos",
+      "seconds": "Segundos",
+      "pick_gps_hint": "Clique no mapa ou arraste o marcador"
+    },
+    "edit_location_title": "Editar localização"
   },
   "map": {
     "zoom_in": "Ampliar",
@@ -1386,7 +1411,7 @@
       "title": "Metadados",
       "section_import": "Importar metadados",
       "import": "De EXIF, IPTC e XMP",
-      "import_hint": "Importar favoritos, avaliações, marcações de seleção, etiquetas e descrições durante verificações e atualizações, preservando as edições locais."
+      "import_hint": "Importar favoritos, avaliações, marcações de seleção, etiquetas e descrições durante verificações e atualizações, preservando as edições locais"
     },
     "browse": {
       "show_subfolder_files": "Mostrar subpastas",
@@ -1644,6 +1669,7 @@
       "title": "Avançado",
       "external_app": {
         "manage_external_apps": "Gerenciar apps externos",
+        "description": "Escolha aplicativos externos para abrir imagens e vídeos",
         "external_image_editor": "Abrir imagem com",
         "external_video_app": "Abrir vídeo com",
         "no_apps_added": "Nenhum app adicionado ainda",
@@ -1683,7 +1709,7 @@
         "cancelled": "Cancelado. O cache original foi mantido.",
         "new_location": "Novo local: {path}",
         "migrating": "Migrando miniaturas…",
-        "migration_hint": "As miniaturas de todas as bibliotecas serão movidas. O novo local só será usado após a migração ser concluída com sucesso. Cancelar mantém o local atual do cache.",
+        "migration_hint": "As miniaturas de todas as bibliotecas serão movidas. O novo local só será usado após a migração ser concluída com sucesso. Cancelar mantém o local atual do cache",
         "migration_progress": "Progresso da migração",
         "ready": "Pronto para migrar",
         "start": "Iniciar",
@@ -1714,7 +1740,7 @@
       "change_location": "Alterar",
       "change_location_confirm": "Escolher pasta",
       "prechange_title": "Alterar local dos dados",
-      "prechange_message": "Os dados da biblioteca armazenam metadados, favoritos, classificações, tags e outras informações de organização. O local padrão do sistema é o recomendado. Se você mudar, use uma pasta local para obter melhor desempenho.",
+      "prechange_message": "Os dados da biblioteca armazenam metadados, favoritos, classificações, tags e outras informações de organização. O local padrão do sistema é o recomendado. Se você mudar, use uma pasta local para obter melhor desempenho",
       "restore_default_location": "Redefinir local padrão",
       "restore_default_confirm_title": "Redefinir local padrão",
       "restore_default_confirm_message": "Todos os dados da biblioteca serão movidos de volta para o local padrão.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Fazer backup das bibliotecas",
       "backup_hint": "Salvar os bancos de dados selecionados em um arquivo ZIP",
       "backup_dialog_title": "Fazer backup das bibliotecas",
-      "backup_select_hint": "Selecione as bibliotecas para incluir no arquivo de backup:",
+      "backup_select_hint": "Selecione as bibliotecas para incluir no arquivo de backup",
       "backup_estimated_size": "Tamanho estimado: {size}",
       "backup_select_all": "Selecionar tudo",
       "backup_creating": "Criando backup...",
@@ -1763,7 +1789,7 @@
     "about": {
       "title": "Sobre",
       "package": {
-        "app_description": "Um gerenciador de fotos local e offline para grandes bibliotecas.",
+        "app_description": "Um gerenciador de fotos local e offline para grandes bibliotecas",
         "version": "Versão",
         "build_time": "Hora do build",
         "license": "Licença",

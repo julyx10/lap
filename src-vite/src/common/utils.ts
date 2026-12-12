@@ -321,6 +321,73 @@ export function formatGeoLocation(file?: { geo_name?: string | null; geo_admin2?
   ].filter(Boolean).join(', ');
 }
 
+export interface LocationBreadcrumbTarget {
+  cc: string | null;
+  admin1: string;
+  name: string;
+  depth: 1 | 2 | 3;
+}
+
+export interface LocationBreadcrumbItem {
+  label: string;
+  path: string;
+  target: LocationBreadcrumbTarget;
+}
+
+export function buildLocationBreadcrumbs(
+  file?: {
+    geo_name?: string | null;
+    geo_admin1?: string | null;
+    geo_cc?: string | null;
+  } | null,
+  lang = 'en',
+): LocationBreadcrumbItem[] {
+  if (!file) return [];
+  const cc = file.geo_cc ? String(file.geo_cc).trim().toUpperCase() : null;
+  const admin1 = String(file.geo_admin1 || '').trim();
+  const name = String(file.geo_name || '').trim();
+  const items: LocationBreadcrumbItem[] = [];
+
+  if (cc) {
+    const target: LocationBreadcrumbTarget = { cc, admin1: '', name: '', depth: 1 };
+    items.push({
+      label: getCountryName(cc, lang),
+      path: JSON.stringify(target),
+      target,
+    });
+  }
+  if (admin1) {
+    const target: LocationBreadcrumbTarget = { cc, admin1, name: '', depth: 2 };
+    items.push({
+      label: admin1,
+      path: JSON.stringify(target),
+      target,
+    });
+  }
+  if (name) {
+    const target: LocationBreadcrumbTarget = { cc, admin1, name, depth: 3 };
+    items.push({
+      label: name,
+      path: JSON.stringify(target),
+      target,
+    });
+  }
+  return items;
+}
+
+export function formatLocationBreadcrumb(
+  file?: {
+    geo_name?: string | null;
+    geo_admin1?: string | null;
+    geo_cc?: string | null;
+  } | null,
+  lang = 'en',
+): string {
+  return buildLocationBreadcrumbs(file, lang)
+    .map(item => item.label)
+    .join(' > ');
+}
+
 /// Format EXIF numeric values for display without reducing the precision stored in the database.
 export function formatCaptureSettingValue(value: string | null | undefined): string {
   if (!value) return '';
@@ -717,6 +784,54 @@ export function shortenFilename(fileName: string, maxLength = 16): string {
   return name.substring(0, front) + ellipsis + name.substring(name.length - back) + ext;
 }
 
+/// Strip trailing ellipsis markers from menu or launcher labels.
+export function stripTrailingEllipsis(label: string): string {
+  return String(label || '').replace(/(?:…|\.\.\.)+$/, '').trim();
+}
+
+/// Format the target label (single shortened filename or selected item count) for titles and subtitles.
+export function formatSelectionTarget(
+  t: (...args: any[]) => string,
+  count: number,
+  fileName?: string | null,
+  maxLength = 40,
+): string {
+  if (count === 1) {
+    const trimmedName = String(fileName || '').trim();
+    return trimmedName ? shortenFilename(trimmedName, maxLength) : '';
+  }
+  if (count > 1) {
+    return t('tag.selected_files', { count: count.toLocaleString() });
+  }
+  return '';
+}
+
+/// Format a dialog header with an action title and a secondary target subtitle.
+export function formatSelectionDialogHeader(
+  baseTitle: string,
+  t: (...args: any[]) => string,
+  count: number,
+  fileName?: string | null,
+  maxLength = 40,
+): { title: string; subtitle: string } {
+  return {
+    title: stripTrailingEllipsis(baseTitle),
+    subtitle: formatSelectionTarget(t, count, fileName, maxLength),
+  };
+}
+
+/// Format a single-line window title with a single shortened filename or selected item count.
+export function formatSelectionTitle(
+  baseTitle: string,
+  t: (...args: any[]) => string,
+  count: number,
+  fileName?: string | null,
+  maxLength = 24,
+): string {
+  const { title, subtitle } = formatSelectionDialogHeader(baseTitle, t, count, fileName, maxLength);
+  return subtitle ? `${title} - ${subtitle}` : title;
+}
+
 // validate the file or folder name
 export const isValidFileName = (name: string) => {
   const invalidChars = /[\\/:*?"<>|]/;
@@ -788,12 +903,13 @@ export function getAssetSrc(filePath: string, fileVersion = 0): string {
 
 // get country name from country code
 export function getCountryName(cc: string, lang: string = 'en'): string {
-  if (!cc) return '';
+  const normalized = String(cc || '').trim().toUpperCase();
+  if (!normalized) return '';
   try {
-    const regionNames = new Intl.DisplayNames([lang], { type: 'region' });
-    return regionNames.of(cc) || cc;
+    const regionNames = new Intl.DisplayNames([lang || 'en'], { type: 'region' });
+    return regionNames.of(normalized) || normalized;
   } catch (e) {
-    return cc;
+    return normalized;
   }
 }
 

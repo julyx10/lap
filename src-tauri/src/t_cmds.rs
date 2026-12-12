@@ -1010,6 +1010,7 @@ pub fn copy_folder(
     new_album_id: i64,
     conflict_policy: &str,
 ) -> Result<String, String> {
+    crate::metadata::xmp::writeback::flush_path(Path::new(folder_path), false)?;
     let transfer = t_utils::copy_folder_with_policy(
         folder_path,
         new_folder_path,
@@ -4033,6 +4034,224 @@ fn delete_resolved_files(
     })
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureMetadataChanges {
+    pub date_mode: Option<String>,
+    pub taken_date: Option<i64>,
+    pub date_offset_secs: Option<i64>,
+    pub gps_mode: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub altitude: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CaptureMetadataItem {
+    pub id: i64,
+    pub e_date_time: Option<String>,
+    pub taken_date: Option<i64>,
+    pub gps_latitude: Option<f64>,
+    pub gps_longitude: Option<f64>,
+    pub gps_altitude: Option<f64>,
+    pub geo_name: Option<String>,
+    pub geo_admin1: Option<String>,
+    pub geo_admin2: Option<String>,
+    pub geo_cc: Option<String>,
+}
+
+fn validate_gps_coordinates(lat: f64, lon: f64) -> Result<(), String> {
+    if !lat.is_finite() || !(-90.0..=90.0).contains(&lat) {
+        return Err("Latitude must be between -90 and 90".into());
+    }
+    if !lon.is_finite() || !(-180.0..=180.0).contains(&lon) {
+        return Err("Longitude must be between -180 and 180".into());
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+pub struct GeoLocationPreview {
+    pub geo_name: Option<String>,
+    pub geo_admin1: Option<String>,
+    pub geo_admin2: Option<String>,
+    pub geo_cc: Option<String>,
+}
+
+#[tauri::command]
+pub fn preview_geo_location(latitude: f64, longitude: f64) -> Result<GeoLocationPreview, String> {
+    validate_gps_coordinates(latitude, longitude)?;
+    let (geo_name, geo_admin1, geo_admin2, geo_cc) =
+        crate::t_sqlite::AFile::geocode(Some(latitude), Some(longitude));
+    Ok(GeoLocationPreview {
+        geo_name,
+        geo_admin1,
+        geo_admin2,
+        geo_cc,
+    })
+}
+
+fn format_capture_timestamp(ts: i64, max_year: i32) -> Result<String, String> {
+    use chrono::Datelike;
+    let dt = chrono::DateTime::from_timestamp(ts, 0)
+        .ok_or("Invalid capture timestamp")?
+        .with_timezone(&chrono::Local);
+    let year = dt.year();
+    if !(1900..=max_year).contains(&year) {
+        return Err(format!("Capture year must be between 1900 and {max_year}"));
+    }
+    Ok(dt.format("%Y:%m:%d %H:%M:%S").to_string())
+}
+
+#[tauri::command]
+pub fn edit_capture_metadata(
+    library_id: String,
+    file_ids: Vec<i64>,
+    changes: CaptureMetadataChanges,
+) -> Result<Vec<CaptureMetadataItem>, String> {
+    use chrono::Datelike;
+    if file_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let max_year = chrono::Local::now().year();
+    let mut dirty_mask = 0;
+    if let Some(mode) = changes.date_mode.as_deref() {
+        match mode {
+            "set" => {
+                let ts = changes.taken_date.ok_or("Missing capture timestamp")?;
+                format_capture_timestamp(ts, max_year)?;
+            }
+            "clear" => {}
+            "shift" => {
+                changes.date_offset_secs.ok_or("Missing date shift offset")?;
+            }
+            other => return Err(format!("Invalid date mode: {other}")),
+        }
+        dirty_mask |= crate::metadata::schema::CAPTURE_DATE_BIT;
+    }
+    let resolved_geo = match changes.gps_mode.as_deref() {
+        Some("set") => {
+            let lat = changes.latitude.ok_or("Missing latitude")?;
+            let lon = changes.longitude.ok_or("Missing longitude")?;
+            validate_gps_coordinates(lat, lon)?;
+            if let Some(alt) = changes.altitude
+                && !alt.is_finite()
+            {
+                return Err("Invalid altitude".into());
+            }
+            dirty_mask |= crate::metadata::schema::GPS_BIT;
+            Some((lat, lon, changes.altitude, crate::t_sqlite::AFile::geocode(Some(lat), Some(lon))))
+        }
+        Some("clear") => {
+            dirty_mask |= crate::metadata::schema::GPS_BIT;
+            None
+        }
+        Some(other) => return Err(format!("Invalid GPS mode: {other}")),
+        None => None,
+    };
+
+    with_current_library(&library_id, || {
+        let mut conn = crate::t_sqlite::open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut results = Vec::with_capacity(file_ids.len());
+
+        for &id in &file_ids {
+            if let Some(mode) = changes.date_mode.as_deref() {
+                let (e_date_time, taken_date): (Option<String>, Option<i64>) = match mode {
+                    "set" => {
+                        let ts = changes.taken_date.unwrap();
+                        let display = format_capture_timestamp(ts, max_year)?;
+                        (Some(display), Some(ts))
+                    }
+                    "clear" => {
+                        let fallback: Option<i64> = tx
+                            .query_row(
+                                "SELECT COALESCE(modified_at, created_at) FROM afiles WHERE id = ?1",
+                                [id],
+                                |r| r.get(0),
+                            )
+                            .map_err(|_| format!("File {id} no longer exists"))?;
+                        (None, fallback)
+                    }
+                    "shift" => {
+                        let offset = changes.date_offset_secs.unwrap();
+                        let current: Option<i64> = tx
+                            .query_row(
+                                "SELECT COALESCE(taken_date, modified_at, created_at) FROM afiles WHERE id = ?1",
+                                [id],
+                                |r| r.get(0),
+                            )
+                            .map_err(|_| format!("File {id} no longer exists"))?;
+                        let shifted = current
+                            .ok_or_else(|| format!("File {id} has no base timestamp to shift"))?
+                            .checked_add(offset)
+                            .ok_or("Shifted timestamp is out of range")?;
+                        let display = format_capture_timestamp(shifted, max_year)?;
+                        (Some(display), Some(shifted))
+                    }
+                    _ => unreachable!(),
+                };
+                if tx.execute(
+                    "UPDATE afiles SET e_date_time = ?1, taken_date = ?2 WHERE id = ?3",
+                    rusqlite::params![e_date_time, taken_date, id],
+                ).map_err(|e| e.to_string())? != 1 {
+                    return Err(format!("File {id} no longer exists"));
+                }
+            }
+
+            if let Some(mode) = changes.gps_mode.as_deref() {
+                let updated = if mode == "set" {
+                    let (lat, lon, alt, (name, admin1, admin2, cc)) = resolved_geo.as_ref().unwrap();
+                    tx.execute(
+                        "UPDATE afiles SET gps_latitude = ?1, gps_longitude = ?2, gps_altitude = ?3,
+                         geo_name = ?4, geo_admin1 = ?5, geo_admin2 = ?6, geo_cc = ?7 WHERE id = ?8",
+                        rusqlite::params![lat, lon, alt, name, admin1, admin2, cc, id],
+                    ).map_err(|e| e.to_string())?
+                } else {
+                    tx.execute(
+                        "UPDATE afiles SET gps_latitude = NULL, gps_longitude = NULL, gps_altitude = NULL,
+                         geo_name = NULL, geo_admin1 = NULL, geo_admin2 = NULL, geo_cc = NULL WHERE id = ?1",
+                        [id],
+                    ).map_err(|e| e.to_string())?
+                };
+                if updated != 1 {
+                    return Err(format!("File {id} no longer exists"));
+                }
+            }
+
+            if dirty_mask != 0 {
+                tx.execute(
+                    "INSERT INTO axmp_imports(file_id, dirty) VALUES(?1, ?2)
+                     ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | excluded.dirty",
+                    rusqlite::params![id, dirty_mask],
+                ).map_err(|e| e.to_string())?;
+            }
+
+            let row = tx.query_row(
+                "SELECT id, e_date_time, taken_date, gps_latitude, gps_longitude, gps_altitude,
+                 geo_name, geo_admin1, geo_admin2, geo_cc FROM afiles WHERE id = ?1",
+                [id],
+                |r| Ok(CaptureMetadataItem {
+                    id: r.get(0)?,
+                    e_date_time: r.get(1)?,
+                    taken_date: r.get(2)?,
+                    gps_latitude: r.get(3)?,
+                    gps_longitude: r.get(4)?,
+                    gps_altitude: r.get(5)?,
+                    geo_name: r.get(6)?,
+                    geo_admin1: r.get(7)?,
+                    geo_admin2: r.get(8)?,
+                    geo_cc: r.get(9)?,
+                }),
+            ).map_err(|_| format!("File {id} no longer exists"))?;
+            results.push(row);
+        }
+
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(results)
+    })
+}
+
 #[tauri::command]
 pub fn edit_file_metadata(
     library_id: String,
@@ -4808,6 +5027,12 @@ pub fn rename_tag(tag_id: i64, new_name: &str) -> Result<usize, String> {
 #[tauri::command]
 pub fn delete_tag(tag_id: i64) -> Result<usize, String> {
     ATag::delete(tag_id).map_err(|e| format!("Error while deleting tag: {}", e))
+}
+
+/// delete multiple tags
+#[tauri::command]
+pub fn delete_tags(tag_ids: Vec<i64>) -> Result<usize, String> {
+    ATag::delete_batch(&tag_ids).map_err(|e| format!("Error while deleting tags: {}", e))
 }
 
 /// get all tags for a specific file

@@ -228,7 +228,8 @@
     <MoveTo
       ref="moveToRef"
       v-if="showMoveTo"
-      :title="$t(moveMode === 'copy' ? 'msgbox.copy_to.title' : 'msgbox.move_to.title', { source: moveTarget?.name || '' })"
+      :title="moveToDialogHeader.title"
+      :subtitle="moveToDialogHeader.subtitle"
       :message="$t(moveMode === 'copy' ? 'msgbox.copy_to.content' : 'msgbox.move_to.content')"
       :OkText="$t(moveMode === 'copy' ? 'msgbox.copy_to.ok' : 'msgbox.move_to.ok')"
       :cancelText="$t('msgbox.cancel')"
@@ -317,7 +318,7 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { isWin, isMac, isLinux, extractFileName, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
+import { isWin, isMac, isLinux, extractFileName, formatSelectionDialogHeader, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
 import { getShortcutLabel, matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/common/metadataSync';
 import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common/video';
@@ -404,6 +405,14 @@ const isDeleting = ref(false);
 const showMoveTo = ref(false);
 const moveTarget = ref<any>(null);
 const moveMode = ref<'move' | 'copy'>('move');
+const moveToDialogHeader = computed(() =>
+  formatSelectionDialogHeader(
+    t(moveMode.value === 'copy' ? 'menu.file.copy_to' : 'menu.file.move_to'),
+    t,
+    moveTarget.value ? 1 : 0,
+    moveTarget.value?.name,
+  ),
+);
 const printImageView = ref<InstanceType<typeof PrintImage> | null>(null);
 const moveToRef = ref<InstanceType<typeof MoveTo> | null>(null);
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';

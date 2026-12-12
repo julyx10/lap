@@ -1,22 +1,17 @@
 <template>
   <div class="w-full h-full rounded-box bg-base-200 flex flex-col overflow-hidden">
-    <div class="my-2 px-3 flex h-8 items-center w-full shrink-0">
-      <div class="min-w-0 flex-1 p-1">
-        <span class="text-sm">
-          {{ $t('info_panel.bulk_actions') }}
-        </span>
-      </div>
-      <div class="flex shrink-0 items-center gap-1">
+    <PanelHeader card :title="$t('info_panel.bulk_actions')">
+      <template #actions>
         <TButton
           :icon="IconClose"
           :tooltip="$t('msgbox.close')"
           :buttonSize="'small'"
           @click.stop="$emit('close')"
         />
-      </div>
-    </div>
+      </template>
+    </PanelHeader>
 
-    <div class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
+    <div class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col scroll-fade-bottom">
       <section class="ui-section">
         <div class="ui-section-header">
           <span>{{ $t('info_panel.selected_items') }}</span>
@@ -132,6 +127,20 @@
           >
             {{ $t('menu.meta.collection') }}
           </PanelActionButton>
+          <PanelActionButton
+            :icon="IconCalendar"
+            :disabled="selectedCount === 0"
+            @click="$emit('editTakenDate')"
+          >
+            {{ $t('file_info.edit_taken_at') }}
+          </PanelActionButton>
+          <PanelActionButton
+            :icon="IconLocation"
+            :disabled="selectedCount === 0"
+            @click="$emit('editLocation')"
+          >
+            {{ $t('file_info.edit_location') }}
+          </PanelActionButton>
         </div>
       </section>
 
@@ -216,6 +225,7 @@
 </template>
 
 <script setup lang="ts">
+import PanelHeader from '@/components/PanelHeader.vue';
 import { config } from '@/common/config';
 import { computed, ref, watch, onMounted, onBeforeUnmount, type CSSProperties } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -231,6 +241,8 @@ import {
   IconTrash,
   IconRename,
   IconCollection,
+  IconCalendar,
+  IconLocation,
 } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
 import FavoriteRatingControl from '@/components/FavoriteRatingControl.vue';
@@ -286,6 +298,8 @@ const emit = defineEmits([
   'setCullingAll',
   'tagAll',
   'addToCollection',
+  'editTakenDate',
+  'editLocation',
   'copyToClipboard',
   'removeFromCollection',
   'unselectFile',

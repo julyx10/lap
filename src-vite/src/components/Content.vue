@@ -481,6 +481,8 @@
             @set-culling-all="selectModeSetCullingFlags"
             @tag-all="clickTag"
             @add-to-collection="clickAddToCollection"
+            @edit-taken-date="openCaptureMetadataEditor('date')"
+            @edit-location="openCaptureMetadataEditor('gps')"
             @unselect-file="unselectFileFromSelection"
             @focus-file="focusSelectionPreview"
             @more-action="action => action()"
@@ -506,8 +508,10 @@
             @setCulling="setSelectedFileCullingFlag"
             @rotate="rotateSelected(90, true)"
             @tag-states-changed="handleInlineTagsChanged"
+            @edit-tags="clickTag(true)"
             @quick-edit-collection="clickAddToCollection(true)"
             @edit-metadata="field => openCommentEditor(true, field)"
+            @edit-location="openCaptureMetadataEditor('gps', true)"
             @metadata-saved="onMetadataSaved"
             @navigate-folder="handleInfoNavigateFolder"
             @navigate-metadata="handleNavigateMetadata"
@@ -556,6 +560,7 @@
   <RefreshFileInfoDialog
     v-if="fileRefreshSelection"
     :file-ids="fileRefreshSelection.ids"
+    :file-name="fileRefreshSelection.fileName"
     :library-id="fileRefreshSelection.libraryId"
     :finish-refresh="finishSelectedFileRefresh"
     @close="fileRefreshSelection = null"
@@ -565,7 +570,8 @@
   <MoveTo
     v-if="showMoveTo"
     :is-loading="isFileActionBusy"
-    :title="`${$t('msgbox.move_to.title', { source: selectMode ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : shortenFilename(fileList[selectedItemIndex]?.name || '', 32) })}`"
+    :title="moveToDialogHeader.title"
+    :subtitle="moveToDialogHeader.subtitle"
     :message="$t('msgbox.move_to.content')"
     :OkText="$t('msgbox.move_to.ok')" 
     :cancelText="$t('msgbox.cancel')"
@@ -646,6 +652,13 @@
   <!-- comment -->
   <EditMetadataDialog v-if="showCommentMsgbox && metadataFiles.length" :files="metadataFiles" :focus-field="metadataFocus"
     @saved="onMetadataSaved" @cancel="showCommentMsgbox = false" />
+  <EditCaptureMetadataDialog
+    v-if="captureEditDialog"
+    :files="captureEditDialog.files"
+    :mode="captureEditDialog.mode"
+    @saved="onCaptureMetadataSaved"
+    @cancel="captureEditDialog = null"
+  />
 
   <!-- Unsaved Changes Confirmation -->
   <MessageBox
@@ -731,6 +744,7 @@ import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
 import { browserFilters, passesBrowserFilters } from '@/common/browserFilters';
 import { getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
 import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
+import EditCaptureMetadataDialog from "@/components/EditCaptureMetadataDialog.vue";
 import { externalDragKind, updateExternalDrag, resetExternalDrag, finishExternalDrag } from '@/common/externalDrag';
 import { getExternalDropUris, getExternalHttpDropUrls, getExternalFileDropPaths, fileUrlToPath, hasExternalDropIntent } from '@/common/externalDrop';
 
@@ -753,7 +767,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
 import { sameTagFilter } from '@/common/tagFilter';
-import { subtreeIds } from '@/common/tagTree';
+import { subtreeIds, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
 import {
@@ -770,11 +784,11 @@ import { createEmptyLibraryCounts } from '@/stores/libraryStore';
 import { getAlbumScanState, getAlbumScanIcon, shouldAnimateAlbumScanIcon } from '@/common/scanStatus';
 import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD, SORT_MENU_MORE, SORT_MENU_PRIMARY, SORT_TYPE } from '@/common/constants';
 import { isWin, isMac, isLinux, separator,
-         formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
+         formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, buildLocationBreadcrumbs, formatLocationBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
          getCachedThumbnailDataUrl,
          clearCachedThumbnailDataUrl,
          extractFileName, getFolderPath, getFolderName, getSelectOptions,
-         getCountryName, getMediaItemSize, shortenFilename, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
+         getCountryName, getMediaItemSize, formatSelectionDialogHeader, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
 
 import ProgressBar from '@/components/ProgressBar.vue';
 import GridView  from '@/components/GridView.vue';
@@ -852,7 +866,7 @@ import {
   IconFolder,
   IconFolderCog,
   IconTag,
-  IconBolt,
+  getSubjectIcon,
   IconLocation,
   IconCameraAperture,
   IconLeft,
@@ -910,6 +924,7 @@ const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 
 const contentTitle = ref("");
+const activeTagBreadcrumbs = ref<Array<{ id: number; name: string }>>([]);
 
 const titleSegments = computed(() => {
   if (!contentTitle.value) return [];
@@ -937,6 +952,18 @@ function handleTitleBreadcrumbNavigate(path: string) {
 }
 
 function handleBreadcrumbClick(segmentIndex: number) {
+  const reloadTempView = (title: string, params: Record<string, any>) => {
+    contentTitle.value = title;
+    const requestId = ++currentContentRequestId;
+    clearContentRows();
+    totalFileCount.value = 0;
+    totalFileSize.value = 0;
+    scrollPosition.value = 0;
+    selectedItemIndex.value = 0;
+    gridViewRef.value?.scrollToPosition(0);
+    getFileList(params, requestId);
+  };
+
   if (tempViewMode.value === 'album') {
     const segments = titleSegments.value;
     if (segmentIndex < 0 || segmentIndex >= segments.length - 1) return;
@@ -950,24 +977,56 @@ function handleBreadcrumbClick(segmentIndex: number) {
 
     if (!targetPath || targetPath === currentPath) return;
 
-    // Update breadcrumb title immediately to reflect parent navigation in temp album mode.
-    contentTitle.value = segments.slice(0, segmentIndex + 1).join(' > ');
+    reloadTempView(segments.slice(0, segmentIndex + 1).join(' > '), { searchFolder: targetPath });
+    return;
+  }
 
-    const requestId = ++currentContentRequestId;
-    clearContentRows();
-    totalFileCount.value = 0;
-    totalFileSize.value = 0;
-    scrollPosition.value = 0;
-    selectedItemIndex.value = 0;
-    if (gridViewRef.value) {
-      gridViewRef.value.scrollToPosition(0);
-    }
+  if (tempViewMode.value === 'location') {
+    const segments = titleSegments.value;
+    if (segmentIndex < 0 || segmentIndex >= segments.length - 1) return;
 
-    getFileList({ searchFolder: targetPath }, requestId);
+    const currentCc = currentQueryParams.value.locationCc ?? null;
+    const currentAdmin1 = String(currentQueryParams.value.locationAdmin1 || '');
+    const currentName = String(currentQueryParams.value.locationName || '');
+    const levels = buildLocationBreadcrumbs(
+      { geo_cc: currentCc, geo_admin1: currentAdmin1, geo_name: currentName },
+      locale.value,
+    );
+    const level = levels[segmentIndex];
+    if (!level) return;
+
+    reloadTempView(segments.slice(0, segmentIndex + 1).join(' > '), {
+      locationDepth: level.target.depth,
+      locationCc: level.target.cc,
+      locationAdmin1: level.target.admin1,
+      locationName: level.target.name,
+      searchFileType: 0,
+    });
+    return;
+  }
+
+  if (tempViewMode.value === 'tag') {
+    const target = activeTagBreadcrumbs.value[segmentIndex];
+    if (!target || segmentIndex < 0 || segmentIndex >= activeTagBreadcrumbs.value.length - 1) return;
+
+    activeTagBreadcrumbs.value = activeTagBreadcrumbs.value.slice(0, segmentIndex + 1);
+    reloadTempView(activeTagBreadcrumbs.value.map(tag => tag.name).join(' > '), {
+      tagId: target.id,
+      searchFileType: 0,
+    });
     return;
   }
 
   const sidebarIndex = config.main.sidebarIndex;
+
+  // Tag: segments navigate to ancestor tags
+  if (sidebarIndex === SIDEBAR.TAG && !libConfig.tag.multi) {
+    const target = activeTagBreadcrumbs.value[segmentIndex];
+    if (target && target.id !== Number(libConfig.tag.id)) {
+      libConfig.tag.id = target.id;
+    }
+    return;
+  }
 
   // Location: segments navigate the country > region > place path
   if (sidebarIndex === SIDEBAR.LOCATION) {
@@ -1160,11 +1219,15 @@ function removeDeletedFilesFromImageViewerSession(fileIds: number[]) {
   return files.length;
 }
 
-const fileRefreshSelection = ref<{ ids: number[]; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
+const fileRefreshSelection = ref<{ ids: number[]; fileName?: string; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
 function startSelectedFileRefresh() {
   if (fileRefreshSelection.value || selectedFileIds.size === 0) return;
+  const ids = Array.from(selectedFileIds);
+  const fileName = ids.length === 1
+    ? (fileList.value.find(file => Number(file?.id) === ids[0])?.name || undefined)
+    : undefined;
   fileRefreshSelection.value = {
-    ids: Array.from(selectedFileIds), libraryId: libConfig._libraryId, requestId: currentContentRequestId,
+    ids, fileName, libraryId: libConfig._libraryId, requestId: currentContentRequestId,
     groupSizes: new Map(Array.from(groupMetaMap, ([id, meta]) => [id, meta.size])),
   };
 }
@@ -1693,6 +1756,7 @@ function createViewBackup() {
     totalFileSize: totalFileSize.value,
     contentCountIsAuthoritative: contentCountIsAuthoritative.value,
     contentTitle: contentTitle.value,
+    activeTagBreadcrumbs: activeTagBreadcrumbs.value.map(tag => ({ ...tag })),
     selectedItemIndex: selectedItemIndex.value,
     scrollPosition: scrollPosition.value,
     timelineData: [...timelineData.value],
@@ -2254,6 +2318,14 @@ const showRenameMsgbox = ref(false);  // show rename message box
 const renamingFileName = ref<{name?: string, ext?: string}>({}); // extract the file name to {name, ext}
 
 const showMoveTo = ref(false);
+const moveToDialogHeader = computed(() =>
+  formatSelectionDialogHeader(
+    t('menu.file.move_to'),
+    t,
+    selectMode.value ? selectedCount.value : (fileList.value[selectedItemIndex.value] ? 1 : 0),
+    fileList.value[selectedItemIndex.value]?.name,
+  ),
+);
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';
 const fileConflictDialog = ref({
   show: false,
@@ -2307,6 +2379,7 @@ let dedupDeletePreviewRequest = 0;
 const dedupPaneRef = ref<InstanceType<typeof DedupPane> | null>(null);
 const dedupStatuses = ref<Record<number, 'keep' | 'dup'>>({});
 const showCommentMsgbox = ref(false);
+const captureEditDialog = ref<{ mode: 'date' | 'gps'; files: any[] } | null>(null);
 const metadataFiles = ref<any[]>([]);
 const metadataFocus = ref('comments');
 const errorMessage = ref('');
@@ -2489,7 +2562,18 @@ function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
   switch (payload?.type) {
     case 'tag': {
       const tagId = Number(payload.tagId);
-      if (tagId > 0) enterMetadataTempView('tag', payload.name || '', { tagId, searchFileType: 0 });
+      if (tagId > 0) {
+        activeTagBreadcrumbs.value = [];
+        enterMetadataTempView('tag', formatTagBreadcrumb(payload.name || ''), { tagId, searchFileType: 0 });
+        const requestId = currentContentRequestId;
+        void getAllTags(0).then(allTags => {
+          if (requestId !== currentContentRequestId || tempViewMode.value !== 'tag' || !Array.isArray(allTags)) return;
+          const chain = tagBreadcrumbChain(allTags, tagId);
+          if (!chain.length) return;
+          activeTagBreadcrumbs.value = chain.map(tag => ({ id: tag.id, name: tag.name }));
+          contentTitle.value = chain.map(tag => tag.name).join(' > ');
+        });
+      }
       break;
     }
     case 'camera': {
@@ -2507,9 +2591,31 @@ function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
       break;
     }
     case 'location': {
-      const title = [payload.name, payload.admin1, payload.cc].filter(Boolean).join(', ');
+      const cc = payload.cc ? String(payload.cc).trim().toUpperCase() : null;
+      const admin1 = String(payload.admin1 || '').trim();
+      const name = String(payload.name || '').trim();
+      const depth = Number(payload.depth || (name ? 3 : admin1 ? 2 : 1));
+      const target = {
+        geo_cc: cc,
+        geo_admin1: depth >= 2 ? admin1 : '',
+        geo_name: depth >= 3 ? name : '',
+      };
+      const title = formatLocationBreadcrumb(target, locale.value) || localeMsg.value.search.unknown_location;
+      if (
+        tempViewMode.value === 'location'
+        && currentQueryParams.value.locationDepth === depth
+        && (currentQueryParams.value.locationCc ?? null) === cc
+        && (currentQueryParams.value.locationAdmin1 || '') === target.geo_admin1
+        && (currentQueryParams.value.locationName || '') === target.geo_name
+      ) {
+        return;
+      }
       enterMetadataTempView('location', title, {
-        locationCc: payload.cc ?? null, locationAdmin1: payload.admin1 || '', locationName: payload.name || '', searchFileType: 0,
+        locationDepth: depth,
+        locationCc: cc,
+        locationAdmin1: target.geo_admin1,
+        locationName: target.geo_name,
+        searchFileType: 0,
       });
       break;
     }
@@ -4178,7 +4284,7 @@ const currentTitleIcon = computed(() => {
                   : libConfig.culling.item === CULLING.REJECT
                     ? IconFlagOff
                     : IconFlag;
-              case LIB_ITEM.SUBJECTS: return IconBolt;
+              case LIB_ITEM.SUBJECTS: return getSubjectIcon(libConfig.library.smartId);
               case LIB_ITEM.TODAY: return IconCalendarDay;
               case LIB_ITEM.RECENT: return IconHistory;
               default: return IconFiles;
@@ -6420,6 +6526,9 @@ onMounted( async() => {
           }
           if (changes.culling_flag !== undefined || changes.cullingFlag !== undefined) {
             void tauriEmit('culling-status-updated', { fileIds: [targetFileId], cullingFlag: changes.culling_flag ?? changes.cullingFlag });
+          }
+          if ('taken_date' in changes || 'e_date_time' in changes || 'gps_latitude' in changes || 'gps_longitude' in changes) {
+            fileInfoRevision.value++;
           }
         }
         break;
@@ -8718,6 +8827,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
 
   // Reset temp view mode on any content update
   tempViewMode.value = 'none';
+  activeTagBreadcrumbs.value = [];
   if (!preserveQuickView) showQuickView.value = false;
   isSlideShow.value = false;
   stopSlideShow();
@@ -9017,14 +9127,34 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     const ids = multi ? [...(libConfig.tag.selectedIds || [])] : (libConfig.tag.id ? [libConfig.tag.id] : []);
     const any = !!libConfig.tag.matchAny;
     if (!ids.length) {
+      activeTagBreadcrumbs.value = [];
       contentTitle.value = multi ? localeMsg.value.tag.title : '';
       if (multi) getFileList({ tagFilter: { ids: [], any } }, requestId);
       else showEmptyContent(requestId);
-    } else {
+    } else if (multi) {
       Promise.all(ids.map(id => getTagName(id))).then(names => {
         if (requestId !== currentContentRequestId) return;
-        contentTitle.value = names.filter(Boolean).join(any && multi ? ' OR ' : ' AND ');
-        getFileList(multi ? { tagFilter: { ids, any } } : { tagId: ids[0] }, requestId);
+        activeTagBreadcrumbs.value = [];
+        contentTitle.value = names
+          .filter(Boolean)
+          .map(name => tagBreadcrumbSegments({ path: String(name) }).join(' / '))
+          .join(any ? ' OR ' : ' AND ');
+        getFileList({ tagFilter: { ids, any } }, requestId);
+      });
+    } else {
+      getAllTags(0).then(async allTags => {
+        if (requestId !== currentContentRequestId) return;
+        const chain = Array.isArray(allTags) ? tagBreadcrumbChain(allTags, ids[0]) : [];
+        if (chain.length > 0) {
+          activeTagBreadcrumbs.value = chain.map(tag => ({ id: tag.id, name: tag.name }));
+          contentTitle.value = chain.map(tag => tag.name).join(' > ');
+        } else {
+          const name = await getTagName(ids[0]);
+          if (requestId !== currentContentRequestId) return;
+          activeTagBreadcrumbs.value = [];
+          contentTitle.value = formatTagBreadcrumb(name || '');
+        }
+        getFileList({ tagId: ids[0] }, requestId);
       });
     }
   }
@@ -9268,6 +9398,9 @@ function exitTempViewMode() {
   isLoading.value = false;
   contentReady.value = true;
   contentTitle.value = state.contentTitle;
+  activeTagBreadcrumbs.value = Array.isArray(state.activeTagBreadcrumbs)
+    ? state.activeTagBreadcrumbs.map((tag: { id: number; name: string }) => ({ ...tag }))
+    : [];
   selectedItemIndex.value = state.selectedItemIndex;
   scrollPosition.value = state.scrollPosition;
   timelineData.value = state.timelineData;
@@ -10814,13 +10947,159 @@ const clickAddToCollection = async (singleFile = false) => {
   showAddToCollectionDialog.value = fileIdsToAddToCollection.value.length > 0;
 };
 
-function onMetadataSaved(files: any[], changes: Record<string, string>) {
-  const byId = new Set(files.map(file => file.id));
-  for (const file of files) Object.assign(file, changes);
-  for (const file of fileList.value) if (byId.has(file.id)) Object.assign(file, changes);
+function smartQueryHasRuleField(smartParams: any, fields: string[]) {
+  const rules = Array.isArray(smartParams?.rules) ? smartParams.rules : [];
+  return rules.some((rule: any) => fields.includes(String(rule?.field || '')));
+}
+
+function hasGpsBoundsQuery(params: any) {
+  return params?.gpsMinLat != null
+    || params?.gpsMaxLat != null
+    || params?.gpsMinLon != null
+    || params?.gpsMaxLon != null;
+}
+
+function refreshCurrentTempQueryView() {
+  if (tempViewMode.value === 'similar') return;
+  rememberFocusedFileForPresentationRefresh();
+  if (selectMode.value) {
+    captureSelectionForFileListRefresh();
+  } else {
+    pendingSelectionRestore = null;
+  }
+  invalidateThumbnailRequests();
+  const requestId = ++currentContentRequestId;
+  const params = { ...(currentQueryParams?.value || {}) };
+  if (tempViewMode.value === 'map') {
+    if (currentQuerySource?.value === 'search') {
+      void getMapSearchClusterFileList(currentSearchFileIds.value, params, requestId);
+      return;
+    }
+    if (currentQuerySource?.value === 'smart' && currentSmartQueryParams?.value) {
+      void getFileList(params, requestId, { source: 'smart', smartParams: { ...currentSmartQueryParams.value } });
+      return;
+    }
+    if (currentQuerySource?.value === 'collection') {
+      void getFileList(params, requestId, { source: 'collection', collectionId: currentCollectionId.value });
+      return;
+    }
+  }
+  void getFileList(params, requestId);
+}
+
+function refreshCaptureViewPresentation(dateChanged: boolean, gpsChanged: boolean) {
+  if (!dateChanged && !gpsChanged) return;
+
+  const queryParams = currentQueryParams?.value || {};
+  const querySource = currentQuerySource?.value || 'query';
+  const smartParams = currentSmartQueryParams?.value;
+
+  const needsDateScopeRefresh = dateChanged && (
+    (tempViewMode.value === 'none' && (
+      config.main.sidebarIndex === SIDEBAR.CALENDAR
+      || (config.main.sidebarIndex === SIDEBAR.LIBRARY && libConfig?.library?.item === LIB_ITEM?.TODAY)
+    ))
+    || Number(queryParams.startDate || 0) !== 0
+    || Number(queryParams.endDate || 0) !== 0
+    || (querySource === 'smart' && smartQueryHasRuleField(smartParams, ['date_taken']))
+  );
+
+  const needsGpsScopeRefresh = gpsChanged && (
+    (tempViewMode.value === 'none' && config.main.sidebarIndex === SIDEBAR.LOCATION)
+    || tempViewMode.value === 'location'
+    || tempViewMode.value === 'map'
+    || Number(queryParams.locationDepth || 0) > 0
+    || queryParams.locationCc != null
+    || Boolean(queryParams.locationAdmin1 || queryParams.locationName)
+    || hasGpsBoundsQuery(queryParams)
+    || (querySource === 'smart' && smartQueryHasRuleField(smartParams, ['location', 'has_gps']))
+  );
+
+  const needsGroupRefresh = tempViewMode.value === 'none'
+    && groupedModeActive.value
+    && (
+      (dateChanged && [GROUP.DAY, GROUP.MONTH, GROUP.YEAR].includes(effectiveGroupBy.value))
+      || (gpsChanged && effectiveGroupBy.value === GROUP.LOCATION)
+    );
+
+  const needsSortRefresh = !groupedModeActive.value
+    && dateChanged
+    && Number(config.search.sortType) === SORT_TYPE.TAKEN_DATE
+    && (tempViewMode.value === 'none' || ['camera', 'lens', 'location', 'tag', 'map'].includes(tempViewMode.value));
+
+  if (!needsDateScopeRefresh && !needsGpsScopeRefresh && !needsGroupRefresh && !needsSortRefresh) {
+    return;
+  }
+
+  if (tempViewMode.value === 'none') {
+    rememberFocusedFileForPresentationRefresh();
+    void updateContent(true);
+    return;
+  }
+
+  refreshCurrentTempQueryView();
+}
+
+function onMetadataSaved(files: any[], changes: Record<string, any>) {
+  const realFiles = (files || []).filter(isRealFileItem);
+  const byId = new Set(realFiles.map(file => file.id));
+  for (const file of realFiles) Object.assign(file, changes);
+  for (const file of fileList.value) if (isRealFileItem(file) && byId.has(file.id)) Object.assign(file, changes);
   const active = fileList.value[selectedItemIndex.value];
-  if (active && byId.has(active.id)) void syncFileMetaToImageViewer(active.id, changes);
+  if (isRealFileItem(active) && byId.has(active.id)) void syncFileMetaToImageViewer(active.id, changes);
+  const dateChanged = 'taken_date' in changes || 'e_date_time' in changes;
+  const gpsChanged = 'gps_latitude' in changes || 'gps_longitude' in changes;
+  if (dateChanged || gpsChanged) {
+    fileInfoRevision.value++;
+    refreshCaptureViewPresentation(dateChanged, gpsChanged);
+  }
   showCommentMsgbox.value = false;
+}
+
+async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = false) {
+  if (captureEditDialog.value) return;
+  const file = fileList.value[selectedItemIndex.value];
+  const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : isRealFileItem(file) ? [file] : [];
+  if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
+  captureEditDialog.value = { mode, files };
+}
+
+function onCaptureMetadataSaved(files: any[], updatedItems: Array<Record<string, any>>) {
+  const byId = new Map((updatedItems || []).filter(Boolean).map(item => [Number(item.id), item]));
+  let dateChanged = false;
+  let gpsChanged = false;
+  const apply = (file: any) => {
+    if (!isRealFileItem(file)) return;
+    const updated = byId.get(Number(file.id));
+    if (!updated) return;
+    const { id: _ignored, ...fields } = updated;
+    if (file.taken_date !== fields.taken_date || file.e_date_time !== fields.e_date_time) {
+      dateChanged = true;
+    }
+    if (
+      file.gps_latitude !== fields.gps_latitude
+      || file.gps_longitude !== fields.gps_longitude
+      || file.geo_cc !== fields.geo_cc
+      || file.geo_admin1 !== fields.geo_admin1
+      || file.geo_name !== fields.geo_name
+    ) {
+      gpsChanged = true;
+    }
+    Object.assign(file, fields);
+  };
+  for (const file of files || []) apply(file);
+  for (const file of fileList.value) apply(file);
+  const active = fileList.value[selectedItemIndex.value];
+  if (isRealFileItem(active)) {
+    const updated = byId.get(Number(active.id));
+    if (updated) {
+      const { id: _ignored, ...fields } = updated;
+      void syncFileMetaToImageViewer(active.id, fields);
+    }
+  }
+  captureEditDialog.value = null;
+  fileInfoRevision.value++;
+  refreshCaptureViewPresentation(dateChanged, gpsChanged);
 }
 
 async function openCommentEditor(singleFile = false, field = 'comments') {

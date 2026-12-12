@@ -81,18 +81,18 @@
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 right-0 z-10 h-10 mr-1 flex items-center"
-            :style="{ left: sidebarInset }"
+            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 border-b border-base-content/5 flex items-center gap-1"
             data-tauri-drag-region
           >
-            <ContextMenu :menuItems="getLibraryMenuItems">
+            <ContextMenu class="min-w-0" :menuItems="getLibraryMenuItems">
               <template #trigger="{ toggle }">
                 <button
-                  class="p-2 flex items-center gap-1 border border-base-200 rounded-box text-base-content/70 hover:bg-base-100/30 hover:border-base-100/15 hover:text-base-content cursor-pointer transition-colors"
+                  class="h-7 min-w-0 max-w-full px-2 flex items-center gap-1.5 rounded-box bg-base-100/30 border border-base-content/5 text-sm font-medium text-base-content hover:bg-base-100/60 hover:border-base-content/10 cursor-pointer transition-colors"
                   @click="toggle"
                 >
-                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
-                  <IconSelector class="w-4 h-4 shrink-0" />
+                  <IconStack class="w-4 h-4 shrink-0 text-base-content/60" />
+                  <span class="truncate max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
+                  <IconSelector class="w-3.5 h-3.5 shrink-0 text-base-content/50" />
                 </button>
               </template>
             </ContextMenu>
@@ -186,7 +186,7 @@
           <template v-if="!showPanel && !uiStore.isFullScreen" #title-leading>
             <TButton :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
               @click="toggleSidebar" />
-            <IconSeparator class="size-6 shrink-0 text-base-content/15" aria-hidden="true" />
+            <IconSeparator class="-ml-2 -mr-1 size-6 shrink-0 text-base-content/15" aria-hidden="true" />
           </template>
         </Content>
       </div>
@@ -252,6 +252,7 @@ import {
   IconDot,
   IconPhotoAll,
   IconSelector,
+  IconStack,
   IconCalendar,
   IconFolders,
   IconFolderCog, IconLeftPaneOn, IconLeftPaneOff, IconSeparator

@@ -25,7 +25,7 @@ new Function(
     module: ts.ModuleKind.CommonJS,
   }),
 )(exports);
-const { tagRows, ancestorIds, subtreeIds } = exports;
+const { tagRows, ancestorIds, subtreeIds, selectedTagRoots, selectedTagSubtreeCount, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } = exports;
 test("tag names reject delimiters and allow asterisks", () => {
   for (const name of ["", " ", "\t ", "a,b", "a;b", "a|b", "bad\0name", "a".repeat(256)])
     assert.equal(exports.isValidTagName(name), false, JSON.stringify(name));
@@ -57,6 +57,8 @@ test("tree rows preserve depth, distinct paths and collapse boundaries", () => {
   );
   assert.deepEqual(ancestorIds(tags, 3), [2, 1]);
   assert.deepEqual([...subtreeIds(tags, 1)].sort(), [1, 2, 3]);
+  assert.deepEqual(selectedTagRoots(tags, [1, 3, 5, 1]), [1, 5]);
+  assert.equal(selectedTagSubtreeCount(tags, selectedTagRoots(tags, [1, 3, 5])), 4);
 });
 
 test("search reveals the matching paths and their ancestors without opening unrelated branches", () => {
@@ -237,8 +239,8 @@ test("selected-only tags retain unselected ancestors and combine with search", (
   ]);
   const selectedTags = ref(new Set([2]));
   const intermediateTags = ref(new Set([3]));
-  const showSelectedOnly = ref(true), tagSearch = ref(''), editor = ref(null);
-  const deps = { computed, tagRows, allTags, selectedTags, intermediateTags, showSelectedOnly, tagSearch, editor, collapsed: ref([]) };
+  const showSelectedOnly = ref(true), showRecentOnly = ref(false), tagSearch = ref(''), editor = ref(null);
+  const deps = { computed, tagRows, allTags, selectedTags, intermediateTags, showSelectedOnly, showRecentOnly, tagSearch, editor, collapsed: ref([]), libConfig: { tag: { recentIds: [] } }, MAX_RECENT_TAGS: 12, formatTagBreadcrumb };
   const rows = new Function(...Object.keys(deps), ts.transpile(dialog.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + ';return filteredTags;')(...Object.values(deps));
   assert.deepEqual(rows.value.map(tag => tag.id), [3, 1, 2]);
   assert.equal(rows.value.at(-1).depth, 1);
@@ -409,56 +411,163 @@ test('restoring the same index refreshes the photo and syncs ImageViewer', async
   assert.deepEqual(calls, [['photo', 1], ['viewer', 1]]);
 });
 
-test('inline tag filters keep ten recent tags in usage order and support assigned-only filtering', async () => {
-  const panel = await readFile(new URL('../src/components/AssignTagsPanel.vue', import.meta.url), 'utf8');
-  const start = panel.indexOf('const rows = computed');
-  const end = panel.indexOf('const ROW_HEIGHT', start);
-  const deps = { computed, tagRows, ancestorIds,
-    tags: ref(Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `Tag ${i + 1}`, path: `Tag ${i + 1}`, parent_id: null }))),
-    selected: ref(new Set([12])), partial: ref(new Set([11])),
-    recent: ref([12,11,10,9,8,7,6,5,4,3,2,1]), recentOnly: ref(true),
-    showSelectedOnly: ref(false), search: ref(''), collapsed: ref([]) };
-  const rows = new Function(...Object.keys(deps), ts.transpile(panel.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + ';return rows;')(...Object.values(deps));
-  assert.deepEqual(rows.value.map(t => t.id), [12,11,10,9,8,7,6,5,4,3]);
-  deps.showSelectedOnly.value = true;
-  assert.deepEqual(rows.value.map(t => t.id), [12,11]);
-  deps.search.value = 'Tag 12';
-  assert.deepEqual(rows.value.map(t => t.id), [12]);
+test('TaggingDialog recent quick filter keeps assigned order, composes with selected/search, and formats breadcrumbs', async () => {
+  const dialog = await readFile(new URL('../src/components/TaggingDialog.vue', import.meta.url), 'utf8');
+  assert.match(dialog, /v-if="showRecentOnly"[\s\S]*tagBreadcrumbSegments\(tag\)/);
+  assert.match(dialog, /toggleFilterFlag\('recent'/);
+
+  const start = dialog.indexOf('const filteredTags = computed(');
+  const end = dialog.indexOf('const editor = ref', start);
+  const okStart = dialog.indexOf('function recordRecentAssignedTags(');
+  const okEnd = dialog.indexOf('function toggleFilterFlag(', okStart);
+  assert.ok(start >= 0 && end > start && okStart >= 0 && okEnd > okStart);
+
+  const allTags = ref([
+    { id: 1, name: 'Travel', parent_id: null, path: 'Travel' },
+    { id: 2, name: 'Europe', parent_id: 1, path: 'Travel|Europe' },
+    { id: 3, name: 'Paris', parent_id: 2, path: 'Travel|Europe|Paris' },
+    { id: 4, name: 'Nature', parent_id: null, path: 'Nature' },
+  ]);
+  const libConfig = { _libraryId: 'lib', tag: { id: 1, multi: false, recentIds: [3, 4, 1], selectedIds: [], matchAny: false } };
+  const selectedTags = ref(new Set([3]));
+  const intermediateTags = ref(new Set([1]));
+  const editor = ref(null);
+  const collapsed = ref([]);
+  const showRecentOnly = ref(false);
+  const showSelectedOnly = ref(false);
+  const tagSearch = ref('');
+  const isApplyingTags = ref(false);
+  const applyCalls = [];
+  const tagChanges = ref(new Map([[2, 'add'], [4, 'add']]));
+  const canEditTags = computed(() => true);
+  const emits = [];
+
+  const {
+    filteredTags,
+    emptyTagMessageKey,
+    clickOk,
+  } = new Function(
+    'ref', 'computed', 'allTags', 'libConfig', 'selectedTags', 'intermediateTags',
+    'editor', 'collapsed', 'tagRows', 'formatTagBreadcrumb',
+    'showRecentOnly', 'showSelectedOnly', 'tagSearch', 'MAX_RECENT_TAGS',
+    'isApplyingTags', 'tagChanges', 'canEditTags', 'props', 'subtreeIds', 'applyTagsToFiles', 'emit', 'disposed',
+    ts.transpile(dialog.slice(start, end) + '\n' + dialog.slice(okStart, okEnd), { target: ts.ScriptTarget.ES2022 })
+      + '; return { filteredTags, emptyTagMessageKey, clickOk };',
+  )(
+    ref, computed, allTags, libConfig, selectedTags, intermediateTags,
+    editor, collapsed, tagRows, formatTagBreadcrumb,
+    showRecentOnly, showSelectedOnly, tagSearch, 12,
+    isApplyingTags, tagChanges, canEditTags,
+    { fileIds: [10] }, subtreeIds, async (...args) => {
+      applyCalls.push(args);
+      return [{ file_id: 10, has_tags: true }];
+    },
+    (...args) => emits.push(args), false,
+  );
+
+  showRecentOnly.value = true;
+  assert.deepEqual(filteredTags.value.map(t => ({ id: t.id, depth: t.depth, hasChildren: t.hasChildren })), [
+    { id: 3, depth: 0, hasChildren: false },
+    { id: 4, depth: 0, hasChildren: false },
+    { id: 1, depth: 0, hasChildren: false },
+  ]);
+  assert.deepEqual(tagBreadcrumbSegments(filteredTags.value[0]), ['Travel', 'Europe', 'Paris']);
+
+  showSelectedOnly.value = true;
+  assert.deepEqual(filteredTags.value.map(t => t.id), [3, 1]);
+
+  tagSearch.value = 'Travel > Europe';
+  assert.deepEqual(filteredTags.value.map(t => t.id), [3]);
+
+  showSelectedOnly.value = false;
+  tagSearch.value = '';
+  libConfig.tag.recentIds = [];
+  assert.equal(emptyTagMessageKey.value, 'tag.no_recent_tags');
+
+  await clickOk();
+  assert.equal(applyCalls.length, 1);
+  assert.deepEqual(libConfig.tag.recentIds, [4, 2]);
+  assert.equal(emits[0][0], 'ok');
+
+  // No-op OK skips backend applyTagsToFiles call and emits cancel
+  tagChanges.value = new Map();
+  await clickOk();
+  assert.equal(applyCalls.length, 1);
+  assert.equal(emits[1][0], 'cancel');
+
+  // Keyboard flow in TaggingDialog: ArrowUp/ArrowDown from search, Enter on search/checkbox, and Space on checkbox
+  const keyStart = dialog.indexOf('function handleKeyDown(');
+  const keyEnd = dialog.indexOf('onMounted(async () =>', keyStart);
+  assert.ok(keyStart >= 0 && keyEnd > keyStart);
+  const searchInput = { focus() {}, blur() {}, input: { tagName: 'INPUT', closest: () => true } };
+  const checkboxEl = { tagName: 'INPUT', type: 'checkbox', closest: (sel) => (sel.includes('not([type=checkbox])') ? null : true) };
+  const focusedTagIndex = ref(-1);
+  const keySearch = ref('Paris');
+  const toggled = [];
+  const scrolled = [];
+  let submitted = 0;
+  const keyRows = ref([{ id: 3, name: 'Paris', path: 'Travel|Europe|Paris', hasChildren: false }]);
+  const handleKeyDown = new Function(
+    'uiStore', 'editor', 'tagSearch', 'tagSearchInputRef', 'filteredTags', 'focusedTagIndex',
+    'scrollToTag', 'toggleTag', 'showRecentOnly', 'collapsed', 'toggleBranch', 'clickOk', 'clickCancel', 'formatTagBreadcrumb',
+    ts.transpile(dialog.slice(keyStart, keyEnd), { target: ts.ScriptTarget.ES2022 }) + '; return handleKeyDown;',
+  )(
+    { isInputActive: () => true }, ref(null), keySearch, { value: searchInput }, keyRows, focusedTagIndex,
+    (idx) => scrolled.push(idx), (id) => toggled.push(id), ref(false), ref([]), () => {},
+    async () => { submitted++; }, () => {}, formatTagBreadcrumb,
+  );
+  handleKeyDown({ key: 'Enter', target: searchInput.input, defaultPrevented: false, isComposing: false, preventDefault() {} });
+  assert.deepEqual(toggled, [3]);
+  assert.equal(focusedTagIndex.value, 0);
+  assert.equal(submitted, 0);
+  // Space on checkbox delegates to native checkbox (no duplicate handler call); Enter submits OK
+  handleKeyDown({ key: ' ', target: checkboxEl, defaultPrevented: false, isComposing: false, preventDefault() {} });
+  assert.deepEqual(toggled, [3]);
+  handleKeyDown({ key: 'Enter', target: checkboxEl, defaultPrevented: false, isComposing: false, preventDefault() {} });
+  assert.equal(submitted, 1);
+  focusedTagIndex.value = -1;
+  handleKeyDown({ key: 'ArrowUp', target: searchInput.input, defaultPrevented: false, isComposing: false, preventDefault() {} });
+  assert.equal(focusedTagIndex.value, 0);
+  keySearch.value = '';
+  handleKeyDown({ key: 'Enter', target: searchInput.input, defaultPrevented: false, isComposing: false, preventDefault() {} });
+  assert.equal(submitted, 2);
 });
 
-test('inline assignment keeps its original file target and does not reload after switching photos', async () => {
-  const panel = await readFile(new URL('../src/components/AssignTagsPanel.vue', import.meta.url), 'utf8');
-  const changeSource = componentFunction(panel, 'change');
-  let finish;
-  const calls = [], updates = [], events = [];
-  const props = { fileIds: [10] };
-  const deps = { props, libConfig: { _libraryId: 'library', tag: {id: 1} }, subtreeIds, tags: ref([]), busy: ref(false), loading: ref(false), failed: ref(false),
-    recent: ref([]), updateTagCount: (...args) => updates.push(args), emit: (...args) => events.push(args),
-    source: 'test', tauriEmit: () => {}, applyTagsToFiles: (...args) => { calls.push(args); return new Promise(resolve => { finish = resolve; }); } };
-  const handlers = new Function(...Object.keys(deps), 'let version=1, disposed=false;' + ts.transpile(changeSource, { target: ts.ScriptTarget.ES2022 }) + ';return {change, switchFile:()=>version++};')(...Object.values(deps));
-  const saving = handlers.change(3, true);
-  props.fileIds = [20]; handlers.switchFile();
-  finish([{file_id: 10, has_tags: true}]);
-  await saving;
-  assert.deepEqual(calls, [[[10], [3], []]]);
-  assert.deepEqual(updates, []);
-  assert.equal(events[0][1][0].file_id, 10);
-  assert.equal(deps.busy.value, false);
-});
+test('FileInfo opens TaggingDialog via editTags and supports quick tag removal without AssignTagsPanel', async () => {
+  const info = await readFile(new URL('../src/components/FileInfo.vue', import.meta.url), 'utf8');
+  assert.ok(!info.includes('AssignTagsPanel'), 'FileInfo should no longer embed AssignTagsPanel');
+  assert.match(info, /@click\.stop="emit\('editTags'\)"/);
 
-test('inline Enter never assigns a tag outside the filtered list', async () => {
-  const panel = await readFile(new URL('../src/components/AssignTagsPanel.vue', import.meta.url), 'utf8');
-  const start = panel.indexOf('function searchKey('), end = panel.indexOf('function toggleBranch(', start);
-  const calls = [];
-  const deps = { search: ref('Hidden'), rows: ref([{id: 3, name: 'Visible'}]), selected: ref(new Set()),
-    searchInput: ref(null), change: (...args) => calls.push(args) };
-  const handler = new Function(...Object.keys(deps), ts.transpile(panel.slice(start, end), {target: ts.ScriptTarget.ES2022}) + ';return searchKey;')(...Object.values(deps));
-  handler({key:'Enter',preventDefault(){}});
-  assert.deepEqual(calls, []);
-  deps.rows.value = [{id:1,name:'Travel',path:'Travel'}, {id:2,name:'Paris',path:'Travel/Paris'}];
-  deps.search.value = 'Travel/Paris';
-  handler({key:'Enter',preventDefault(){}});
-  assert.deepEqual(calls, [[2, true]]);
+  const start = info.indexOf('async function removeTag(');
+  const end = info.indexOf('async function refreshTags(', start);
+  assert.ok(start >= 0 && end > start);
+
+  const displayTags = ref([{ id: 3, name: 'Paris', path: 'Travel|Europe|Paris' }, { id: 4, name: 'Nature' }]);
+  const removingTagId = ref(null);
+  const emits = [];
+  const fn = new Function(
+    'props', 'libConfig', 'removingTagId', 'tagBadgeChangeSource', 'getAllTags', 'subtreeIds',
+    'applyTagsToFiles', 'displayTags', 'emit', 'tagsDisposed',
+    ts.transpile(info.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + '; return removeTag;',
+  );
+  const removeTag = fn(
+    { fileInfo: { id: 10 } },
+    { _libraryId: 'library', tag: { id: 1 } },
+    removingTagId,
+    'badge-src',
+    async () => [{ id: 1, parent_id: null }, { id: 3, parent_id: 1 }],
+    subtreeIds,
+    async () => [{ file_id: 10, has_tags: true }],
+    displayTags,
+    (...args) => emits.push(args),
+    false,
+  );
+  await removeTag(3);
+  assert.deepEqual(displayTags.value.map(t => t.id), [4]);
+  assert.equal(emits[0][0], 'tagStatesChanged');
+  assert.equal(emits[0][1][0].file_id, 10);
+  assert.equal(emits[0][2].add, false);
+  assert.equal(removingTagId.value, null);
 });
 
 test('same-file tag invalidation keeps badges visible until replacement data arrives', async () => {
@@ -482,24 +591,6 @@ test('same-file tag invalidation keeps badges visible until replacement data arr
   assert.equal(displayTags.value.length, 0);
 });
 
-test('switching photos reuses the tag catalog and only refreshes membership', async () => {
-  const panel = await readFile(new URL('../src/components/AssignTagsPanel.vue', import.meta.url), 'utf8');
-  const start = panel.indexOf('const catalogReady ='), end = panel.indexOf('async function change(', start);
-  let reads = 0;
-  const deps = {ref, props:{fileIds:[10]},libConfig:{_libraryId:'library'},loading:ref(false),failed:ref(false),tags:ref([]),selected:ref(new Set()),partial:ref(new Set()),locate:()=>{},
-    getAllTags:async()=>{reads++;return [{id:3,name:'Travel'}];},
-    getTagSelectionCounts:async(ids)=>ids[0]===10?[{tag_id:3,count:1}]:[]};
-  const load = new Function(...Object.keys(deps), 'let version=0, disposed=false, pendingFocusTagId=0;' + ts.transpile(panel.slice(start,end),{target:ts.ScriptTarget.ES2022}) + ';return load;')(...Object.values(deps));
-  await load(false);
-  const catalog = deps.tags.value;
-  assert.equal(deps.selected.value.has(3), true);
-  deps.props.fileIds = [20];
-  await load(false);
-  assert.equal(reads, 1);
-  assert.equal(deps.tags.value, catalog);
-  assert.equal(deps.selected.value.size, 0);
-});
-
 test('inline tag additions refresh the active query and removals reuse its patch path', async () => {
   const source = await readFile(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
   const start = source.indexOf('async function handleInlineTagsChanged('), end = source.indexOf('async function updateFileHasTags(', start);
@@ -514,24 +605,6 @@ test('inline tag additions refresh the active query and removals reuse its patch
   assert.equal(removals.length,1);
   assert.equal(removals[0][2],'inline');
   assert.equal(notifications.length,1);
-});
-
-test('a refresh overlapping a tag save reconciles membership after the write commits', async () => {
-  const panel = await readFile(new URL('../src/components/AssignTagsPanel.vue', import.meta.url), 'utf8');
-  const changeSource = componentFunction(panel, 'change');
-  let finish;
-  const refreshes = [], updates = [];
-  const deps = {props:{fileIds:[10]},libConfig:{_libraryId:'library',tag:{id:1}},subtreeIds,tags:ref([]),busy:ref(false),loading:ref(false),failed:ref(false),recent:ref([]),source:'inline',
-    updateTagCount:(...args)=>updates.push(args),emit:()=>{},load:async(catalog)=>refreshes.push(catalog),
-    applyTagsToFiles:()=>new Promise(resolve=>{finish=resolve;})};
-  const handlers = new Function(...Object.keys(deps),'let version=1,disposed=false;'+ts.transpile(changeSource,{target:ts.ScriptTarget.ES2022})+';return {change,refresh:()=>version++};')(...Object.values(deps));
-  const saving = handlers.change(3,true);
-  handlers.refresh();
-  finish([{file_id:10,has_tags:true}]);
-  await saving;
-  assert.deepEqual(updates,[]);
-  assert.deepEqual(refreshes,[false]);
-  assert.equal(deps.busy.value,false);
 });
 
 test('shared tag menu action respects selection mode and single-file mode', async () => {
@@ -554,13 +627,204 @@ test('shared tag menu action respects selection mode and single-file mode', asyn
   assert.equal(deps.showTaggingDialog.value,false);
 });
 
-test('File Info tag navigation opens a temporary view with a tag filter', async () => {
-  const content=await readFile(new URL('../src/components/Content.vue',import.meta.url),'utf8');
-  const start=content.indexOf('function handleNavigateMetadata('),end=content.indexOf('async function removeFileFromCurrentCollection',start);
-  const calls=[];
-  const handler=new Function('enterMetadataTempView',ts.transpile(content.slice(start,end),{target:ts.ScriptTarget.ES2022})+';return handleNavigateMetadata;')((...args)=>calls.push(args));
-  handler({type:'tag',tagId:7,name:'Travel/Paris'});
-  assert.deepEqual(calls,[['tag','Travel/Paris',{tagId:7,searchFileType:0}]]);
-  handler({type:'tag',tagId:0});
-  assert.equal(calls.length,1);
+test('File Info tag navigation opens a temporary view with tag breadcrumbs and supports parent navigation', async () => {
+  assert.equal(formatTagBreadcrumb('Travel|Europe|Paris'), 'Travel > Europe > Paris');
+  assert.deepEqual(
+    tagBreadcrumbChain(
+      [
+        { id: 1, name: 'Travel', parent_id: null, path: 'Travel' },
+        { id: 4, name: 'Europe', parent_id: 1, path: 'Travel|Europe' },
+        { id: 7, name: 'Paris', parent_id: 4, path: 'Travel|Europe|Paris' },
+      ],
+      7,
+    ).map((t) => ({ id: t.id, name: t.name })),
+    [
+      { id: 1, name: 'Travel' },
+      { id: 4, name: 'Europe' },
+      { id: 7, name: 'Paris' },
+    ],
+  );
+
+  const content = await readFile(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const start = content.indexOf('function handleNavigateMetadata(');
+  const end = content.indexOf('async function removeFileFromCurrentCollection', start);
+  const breadStart = content.indexOf('function handleBreadcrumbClick(');
+  const breadEnd = content.indexOf("// album's folder mode", breadStart);
+  assert.ok(start >= 0 && end > start && breadStart >= 0 && breadEnd > breadStart);
+
+  const calls = [];
+  const fileListCalls = [];
+  const activeTagBreadcrumbs = { value: [] };
+  const contentTitle = { value: '' };
+  const tempViewMode = { value: 'none' };
+  const config = { main: { sidebarIndex: 1 } };
+  const libConfig = { tag: { multi: false, id: 7 } };
+  const SIDEBAR = { TAG: 1, LOCATION: 3, CAMERA: 5, ALBUM: 4 };
+  const currentContentRequestId = 1;
+  const allTags = [
+    { id: 1, name: 'Travel', parent_id: null, path: 'Travel' },
+    { id: 4, name: 'Europe', parent_id: 1, path: 'Travel|Europe' },
+    { id: 7, name: 'Paris', parent_id: 4, path: 'Travel|Europe|Paris' },
+  ];
+
+  const handler = new Function(
+    'enterMetadataTempView', 'activeTagBreadcrumbs', 'formatTagBreadcrumb', 'currentContentRequestId',
+    'tempViewMode', 'getAllTags', 'tagBreadcrumbChain', 'contentTitle',
+    ts.transpile(content.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + '; return handleNavigateMetadata;',
+  )(
+    (mode, title, params) => {
+      tempViewMode.value = mode;
+      contentTitle.value = title;
+      calls.push([mode, title, params]);
+    },
+    activeTagBreadcrumbs,
+    formatTagBreadcrumb,
+    currentContentRequestId,
+    tempViewMode,
+    async () => allTags,
+    tagBreadcrumbChain,
+    contentTitle,
+  );
+
+  handler({ type: 'tag', tagId: 7, name: 'Travel|Europe|Paris' });
+  assert.deepEqual(calls, [['tag', 'Travel > Europe > Paris', { tagId: 7, searchFileType: 0 }]]);
+  handler({ type: 'tag', tagId: 0 });
+  assert.equal(calls.length, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(activeTagBreadcrumbs.value, [
+    { id: 1, name: 'Travel' },
+    { id: 4, name: 'Europe' },
+    { id: 7, name: 'Paris' },
+  ]);
+
+  const handleBreadcrumb = new Function(
+    'tempViewMode', 'activeTagBreadcrumbs', 'contentTitle', 'currentContentRequestId',
+    'clearContentRows', 'totalFileCount', 'totalFileSize', 'scrollPosition',
+    'selectedItemIndex', 'gridViewRef', 'getFileList', 'config', 'SIDEBAR', 'libConfig',
+    'titleSegments', 'currentQueryParams', 'locale', 'separator', 'buildLocationBreadcrumbs', 'tauriEmit',
+    ts.transpile(content.slice(breadStart, breadEnd), { target: ts.ScriptTarget.ES2022 }) + '; return handleBreadcrumbClick;',
+  )(
+    tempViewMode, activeTagBreadcrumbs, contentTitle, currentContentRequestId,
+    () => {}, { value: 0 }, { value: 0 }, { value: 0 },
+    { value: 0 }, { value: null }, async (params) => fileListCalls.push(params),
+    config, SIDEBAR, libConfig,
+    { value: [] }, { value: {} }, { value: 'en' }, '/', () => [], () => {},
+  );
+
+  // Temp tag view breadcrumb click navigates up to Europe (index 1)
+  handleBreadcrumb(1);
+  assert.equal(contentTitle.value, 'Travel > Europe');
+  assert.deepEqual(activeTagBreadcrumbs.value, [
+    { id: 1, name: 'Travel' },
+    { id: 4, name: 'Europe' },
+  ]);
+  assert.deepEqual(fileListCalls, [{ tagId: 4, searchFileType: 0 }]);
+
+  // Sidebar tag mode breadcrumb click updates libConfig.tag.id
+  tempViewMode.value = 'none';
+  handleBreadcrumb(0);
+  assert.equal(libConfig.tag.id, 1);
+});
+
+test('Tag panel drag tracks a container-bounded ghost and clears cursor state cleanly', async () => {
+  const start = tagPanel.indexOf('let dragStart:');
+  const end = tagPanel.indexOf('async function move(', start);
+  assert.ok(start >= 0 && end > start, 'Tag drag handlers not found');
+  assert.match(tagPanel, /<div ref="dragBounds" class="relative flex flex-col grow min-h-0 overflow-hidden">[\s\S]*v-if="dragPreview"/);
+  assert.match(tagPanel, /v-if="dragged !== null && dragPreview\?\.tag\.parent_id !== null"/);
+
+  const dragged = { value: null };
+  const dragPreview = { value: null };
+  const excludedDropIds = { value: new Set() };
+  const dropTarget = { value: undefined };
+  const tags = {
+    value: [
+      { id: 1, name: 'Travel', parent_id: null, path: 'Travel' },
+      { id: 2, name: 'Paris', parent_id: 1, path: 'Travel/Paris', depth: 1, hasChildren: false, count: 3 },
+      { id: 3, name: 'Nature', parent_id: null, path: 'Nature' },
+    ],
+  };
+  const classList = new Set();
+  const rowTarget = {
+    dataset: { tagDropId: '3' },
+    closest(sel) {
+      if (sel === '[data-tag-drop-id]') return this;
+      return null;
+    },
+  };
+  const listeners = new Map();
+  const doc = {
+    documentElement: {
+      classList: {
+        add: (c) => classList.add(c),
+        remove: (c) => classList.delete(c),
+      },
+    },
+    elementFromPoint: () => rowTarget,
+  };
+  const win = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: (type, fn) => {
+      if (listeners.get(type) === fn) listeners.delete(type);
+    },
+  };
+  const boundsRect = { left: 6, top: 40, width: 228, height: 180 };
+  const dragBounds = { value: { getBoundingClientRect: () => boundsRect, contains: (el) => el === rowTarget } };
+  const tagList = { value: { clientWidth: 228, getBoundingClientRect: () => boundsRect, contains: (el) => el === rowTarget } };
+  const moves = [];
+  const fn = new Function(
+    'ref', 'libConfig', 'editor', 'saving', 'dragged', 'dragPreview', 'dropTarget', 'dragBounds', 'tagList', 'tags',
+    'subtreeIds', 'uiStore', 'document', 'window', 'move',
+    ts.transpile(tagPanel.slice(start, end), { target: ts.ScriptTarget.ES2022 })
+      + '; return { startDrag, dragMove, finishDrag, stopDrag };',
+  );
+  const { startDrag, dragMove, finishDrag } = fn(
+    (value) => ({ value }),
+    { tag: { multi: false } }, { value: null }, { value: false },
+    dragged, dragPreview, dropTarget, dragBounds, tagList, tags,
+    (_all, id) => new Set([id]),
+    { pushInputHandler() {}, removeInputHandler() {} },
+    doc, win,
+    async (id, parent) => moves.push([id, parent]),
+  );
+
+  startDrag({
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    clientX: 40,
+    clientY: 60,
+    metaKey: false,
+    ctrlKey: false,
+    target: { closest: () => null },
+    currentTarget: { getBoundingClientRect: () => ({ left: 10, top: 50, width: 220, height: 40 }) },
+  }, tags.value[1]);
+
+  // Moving outside the container horizontally and vertically clamps inside dragBounds.
+  dragMove({ pointerId: 1, clientX: 500, clientY: 10, preventDefault() {} });
+  assert.equal(dragged.value, 2);
+  assert.equal(classList.has('tag-dragging'), true);
+  assert.deepEqual(dragPreview.value, {
+    tag: tags.value[1],
+    left: 4,
+    top: 0,
+    width: 220,
+    height: 40,
+  });
+
+  dragMove({ pointerId: 1, clientX: 55, clientY: 95, preventDefault() {} });
+  assert.deepEqual(dragPreview.value, {
+    tag: tags.value[1],
+    left: 4,
+    top: 45,
+    width: 220,
+    height: 40,
+  });
+  assert.equal(dropTarget.value, 3);
+
+  finishDrag({ pointerId: 1, clientX: 55, clientY: 95, preventDefault() {} });
+  assert.equal(dragged.value, null);
+  assert.equal(dragPreview.value, null);
+  assert.equal(classList.has('tag-dragging'), false);
+  assert.deepEqual(moves, [[2, 3]]);
 });

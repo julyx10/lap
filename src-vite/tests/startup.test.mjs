@@ -136,11 +136,11 @@ test('Home starts warmup and update checking once, including the corrupt-library
     const calls = [];
     const frames = [];
     const databaseCorrupted = ref(false);
-    const finish = new Function('watch', 'nextTick', 'databaseCorrupted', 'requestAnimationFrame', 'performance', 'invoke', 'config', 'checkForUpdates', 'uiStore',
+    const finish = new Function('watch', 'nextTick', 'databaseCorrupted', 'requestAnimationFrame', 'performance', 'invoke', 'config', 'checkForUpdates', 'uiStore', 'showLeftPane', 'SIDEBAR',
       code + ';return finishStartup;')(
       watch, nextTick, databaseCorrupted, callback => frames.push(callback), { mark() {} },
-      async (...args) => calls.push(args), { settings: { imageSearch: { model: 1 }, autoCheckUpdates } },
-      () => calls.push(['update']), { startupReady: false },
+      async (...args) => calls.push(args), { main: { sidebarIndex: 0 }, settings: { imageSearch: { model: 1 }, autoCheckUpdates } },
+      () => calls.push(['update']), { startupReady: false }, ref(false), { LIBRARY: 0, SEARCH: 1 },
     );
     databaseCorrupted.value = true;
     await nextTick();

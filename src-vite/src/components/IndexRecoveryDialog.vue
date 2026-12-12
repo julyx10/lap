@@ -1,6 +1,6 @@
 <template>
   <ModalDialog class="w-110" :title="title" position-key="index-recovery" @cancel="clickCancel">
-    <div class="flex flex-col gap-2 select-none">
+    <div class="flex flex-col gap-2">
       <div v-if="message" class="text-sm wrap-break-word text-base-content/70">
         {{ message }}
       </div>
@@ -24,7 +24,7 @@
         <span>{{ skipLabel }}</span>
       </label>
 
-      <div class="mt-2 flex justify-end space-x-4">
+      <div class="mt-2 flex justify-end gap-4">
         <button
           class="t-button-default"
           @click="clickCancel"

@@ -1,14 +1,15 @@
 <template>
 
   <div class="sidebar-panel">
-    <div class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1">{{ titlebar }}</span>
-      <ContextMenu
-        :iconMenu="IconMore"
-        :smallIcon="true"
-        :menuItems="visibilityMenuItems"
-      />
-    </div>
+    <PanelHeader :title="titlebar">
+      <template #actions>
+        <ContextMenu
+          :iconMenu="IconAdjustments"
+          :smallIcon="true"
+          :menuItems="visibilityMenuItems"
+        />
+      </template>
+    </PanelHeader>
 
     <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
       <template v-for="item in libraryItems" :key="item.id">
@@ -165,7 +166,7 @@
                 ]"
                 @click="selectSmartTag(item.id)"
               >
-                <IconBolt class="mx-1 w-4 h-4 shrink-0" />
+                <component :is="item.icon" class="mx-1 w-4 h-4 shrink-0" />
                 <span class="sidebar-item-label">{{ item.label }}</span>
                 <span v-if="item.count" class="text-xs tabular-nums text-base-content/50 mr-2">{{ formatSearchResultCount(item.count) }}</span>
               </div>
@@ -191,7 +192,7 @@ import {
   IconFiles,
   IconHeartFilled,
   IconRight,
-  IconBolt,
+  getSubjectIcon,
   IconFlag,
   IconFlagFilled,
   IconFlagOff,
@@ -199,10 +200,11 @@ import {
   IconStarFilled,
   IconHistory,
   IconCalendarDay,
-  IconMore,
+  IconAdjustments,
   IconOk,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import { SMART_TAG_CATEGORIES } from '@/common/smartTags';
 import { getLibraryVisibleCounts } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
@@ -326,6 +328,7 @@ const smartTagItems = computed(() =>
     return {
       id: item.id,
       label: localeMsg.value.subject.items?.[item.id] || item.id,
+      icon: getSubjectIcon(item.id),
       count: Number(subjectCounts.value[item.id] || 0),
     };
   })

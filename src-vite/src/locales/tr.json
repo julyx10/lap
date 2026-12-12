@@ -43,7 +43,7 @@
     "on_this_day": "Tarihte bugün",
     "recently_added": "Son eklenenler",
     "database_corrupted": "Bu kitaplığın veritabanı bozuk",
-    "database_corrupted_hint": "Lütfen başka bir kitaplığa geçmeyi deneyin."
+    "database_corrupted_hint": "Lütfen başka bir kitaplığa geçmeyi deneyin"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Yeni akıllı albüm",
     "folder_unavailable": {
       "title": "Klasör kullanılamıyor",
-      "description": "Depolama aygıtını yeniden bağlayın veya klasör konumunu kontrol edin."
+      "description": "Depolama aygıtını yeniden bağlayın veya klasör konumunu kontrol edin"
     },
     "edit": {
       "title_add": "Yeni albüm",
@@ -80,7 +80,7 @@
       "indexed_files": "Dizine eklenen",
       "skipped_files": "Atlanan",
       "merged_files": "Eşleştirilmiş dosyalar",
-      "merged_files_hint": "RAW çiftleri ve Live Photos için ana fotoğrafla birlikte gösterilen tamamlayıcı dosyalar.",
+      "merged_files_hint": "RAW çiftleri ve Live Photos için ana fotoğrafla birlikte gösterilen tamamlayıcı dosyalar",
       "failed_files": "Başarısız",
       "files_to_scan": "Taranacak",
       "scanning": "Taranıyor",
@@ -101,20 +101,20 @@
       "file_types_required": "En az bir dosya türü dahil edilmelidir.",
       "pixel_filter": "Küçük fotoğrafları hariç tut",
       "filter_off": "Kapalı",
-      "pixel_hint": "Genişliği ve yüksekliği bu değerin altında olan fotoğrafları hariç tutar.",
+      "pixel_hint": "Genişliği ve yüksekliği bu değerin altında olan fotoğrafları hariç tutar",
       "excluded_folders": "Klasörleri hariç tut",
-      "excluded_hint": "Tüm içerikleriyle birlikte hariç tutulacak birinci düzey alt klasörleri seçin.",
+      "excluded_hint": "Tüm içerikleriyle birlikte hariç tutulacak birinci düzey alt klasörleri seçin",
       "search_folders": "Klasörlerde ara",
       "loading_folders": "Klasörler yükleniyor…",
       "folders_unavailable": "Klasörler kullanılamıyor. Kaydedilen hariç tutmalar korunur.",
       "no_subfolders": "Birinci düzey alt klasör yok.",
       "save_update": "Kaydet ve güncelle",
       "save_failed": "Albüm ayarları kaydedilemedi. Lütfen tekrar deneyin.",
-      "file_types_hint": "Seçilen dosya türleri bu albümden hariç tutulur.",
+      "file_types_hint": "Seçilen dosya türleri bu albümden hariç tutulur",
       "tab_exclusions": "Hariç tutulanlar"
     },
     "no_smart_albums": {
-      "description": "Özel sorgu kurallarından akıllı albümler oluşturun."
+      "description": "Özel sorgu kurallarından akıllı albümler oluşturun"
     },
     "smart_edit": {
       "title_add": "Yeni akıllı albüm",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Yeni bir albümle başlayın",
-    "add_album_description": "Bir klasör seçin ve Lap'in fotoğraflarınızı ve videolarınızı düzenlemesine izin verin.",
+    "add_album_description": "Bir klasör seçin ve Lap'in fotoğraflarınızı ve videolarınızı düzenlemesine izin verin",
     "smart_album_title": "Akıllı albümlerle düzenleyin",
-    "smart_album_description": "Ölçütlerinize uyan fotoğrafları otomatik olarak gruplandırmak için kuralları kullanın.",
+    "smart_album_description": "Ölçütlerinize uyan fotoğrafları otomatik olarak gruplandırmak için kuralları kullanın",
     "text_search_title": "Fotoğrafları kelimelerle arayın",
-    "text_search_description": "Bir sahneyi, nesneyi veya anı tarif edin. Lap'in cihaz üzerinde çalışan yapay zekası görsel olarak eşleşen fotoğrafları bulur."
+    "text_search_description": "Bir sahneyi, nesneyi veya anı tarif edin. Lap'in cihaz üzerinde çalışan yapay zekası görsel olarak eşleşen fotoğrafları bulur"
   },
   "search": {
     "in_scope": "“{scope}” içinde ara",
@@ -342,10 +342,11 @@
     "title": "Etiket ata"
   },
   "tag": {
-    "multi_filter": "Çoklu etiket filtresi",
-    "exit_multi_filter": "Çoklu etiket filtrelemesinden çık",
+    "multi_filter": "Çoklu seçim",
+    "exit_multi_filter": "Çoklu seçimden çık",
     "selected_files": "{count} seçili öğe",
     "no_selected_tags": "Seçili etiket yok",
+    "no_recent_tags": "Son kullanılan etiket yok",
     "show_selected_only": "Yalnızca seçili etiketleri göster",
     "title": "Etiketler",
     "delete_tag": "Etiketi sil",
@@ -360,7 +361,14 @@
     "add_child": "Yeni alt etiket",
     "invalid_name": "Etiket adları , ; veya {'|'} karakterlerini içeremez.",
     "invalid_move": "Bir etiket kendi alt ağacına taşınamaz.",
-    "delete_tree": "Bu etiket ve alt etiketleri silinecek. Fotoğraflar korunacak."
+    "delete_tree": "Bu etiket ve alt etiketleri silinecek. Fotoğraflar korunacak.",
+    "selected_count": "{count} seçildi",
+    "match_all_hint": "Seçili tüm etiketlerle eşleş (AND)",
+    "match_any_hint": "Seçili herhangi bir etiketle eşleş (OR)",
+    "delete_selected": "Seçili etiketleri kaldır",
+    "delete_selected_title": "Seçili {count} etiket kaldırılsın mı?",
+    "delete_selected_message": "Seçili etiketler kaldırılacak. Görseller korunacaktır.",
+    "delete_selected_with_subtags": "Alt etiketler dahil toplam {total} etiket kaldırılacak. Görseller korunacaktır."
   },
   "subject": {
     "title": "Konular",
@@ -601,15 +609,15 @@
       "albums": "Albüm bulunamadı",
       "files": "Öğe bulunamadı",
       "image_search_failed": "Fotoğraf arama kullanılamıyor",
-      "image_search_failed_hint": "Fotoğraf arama modelinin kullanılabilir olduğunu kontrol edip tekrar deneyin.",
+      "image_search_failed_hint": "Fotoğraf arama modelinin kullanılabilir olduğunu kontrol edip tekrar deneyin",
       "image_search_language_unsupported": "Varsayılan arama modeli yalnızca İngilizce destekler",
-      "image_search_language_unsupported_hint": "Bu dilde arama yapmak için Ayarlar'dan çok dilli modeli seçin.",
+      "image_search_language_unsupported_hint": "Bu dilde arama yapmak için Ayarlar'dan çok dilli modeli seçin",
       "folder_files": "Bu klasörde öğe yok",
       "folders": "Klasör bulunamadı",
       "favorite_folders": "Favori klasör bulunamadı",
       "favorite_folders_hint": "Alt klasörler dahil öğelerini görmek için Albümler'de bir klasörü favorilere ekleyin",
       "folder_hidden": "Bu klasör aramadan hariç tutuldu",
-      "folder_hidden_hint": "Öğelerini burada görmek için bağlam menüsünden bu klasörü dahil edin.",
+      "folder_hidden_hint": "Öğelerini burada görmek için bağlam menüsünden bu klasörü dahil edin",
       "tag": "Etiket bulunamadı",
       "tag_hint": "Burada görmek için öğelerinize etiket ekleyin",
       "calendar": "Takvim öğesi bulunamadı",
@@ -1208,7 +1216,24 @@
     "true_north": "Gerçek kuzey",
     "magnetic_north": "Manyetik kuzey",
     "camera_settings": "Kamera ayarları",
-    "all_brands": "Tümü"
+    "all_brands": "Tümü",
+    "clear": "Temizle",
+    "edit_taken_at": "Çekim Tarihi…",
+    "edit_location": "Konum…",
+    "add_taken_at": "Çekim tarihi ekle…",
+    "invalid_date": "Lütfen geçerli bir tarih ve saat girin.",
+    "capture_edit": {
+      "mode_set": "Değer belirle",
+      "mode_shift": "Zamanı kaydır",
+      "shift_forward": "+ İleri",
+      "shift_backward": "− Geri",
+      "days": "Gün",
+      "hours": "Saat",
+      "minutes": "Dakika",
+      "seconds": "Saniye",
+      "pick_gps_hint": "Haritaya tıklayın veya pini sürükleyin"
+    },
+    "edit_location_title": "Konumu Düzenle"
   },
   "map": {
     "zoom_in": "Yakınlaştır",
@@ -1375,7 +1400,7 @@
       "title": "Meta veriler",
       "section_import": "Meta verileri içe aktar",
       "import": "EXIF, IPTC ve XMP'den",
-      "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur."
+      "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",
@@ -1633,6 +1658,7 @@
       "title": "Gelişmiş",
       "external_app": {
         "manage_external_apps": "Harici uygulamaları yönet",
+        "description": "Görselleri ve videoları açmak için harici uygulamaları seçin",
         "external_image_editor": "Fotoğraf düzenleyici",
         "external_video_app": "Video oynatıcı",
         "no_apps_added": "Henüz uygulama eklenmedi",
@@ -1672,7 +1698,7 @@
         "cancelled": "İptal edildi. Özgün önbellek korundu.",
         "new_location": "Yeni konum: {path}",
         "migrating": "Küçük resimler taşınıyor…",
-        "migration_hint": "Tüm kitaplıkların küçük resimleri taşınacak. Yeni konum yalnızca taşıma başarılı olduktan sonra geçerli olur. İptal etmek geçerli önbellek konumunu korur.",
+        "migration_hint": "Tüm kitaplıkların küçük resimleri taşınacak. Yeni konum yalnızca taşıma başarılı olduktan sonra geçerli olur. İptal etmek geçerli önbellek konumunu korur",
         "migration_progress": "Taşıma ilerlemesi",
         "ready": "Taşımaya hazır",
         "start": "Başlat",
@@ -1703,7 +1729,7 @@
       "change_location": "Değiştir",
       "change_location_confirm": "Klasör seç",
       "prechange_title": "Veri konumunu değiştir",
-      "prechange_message": "Kitaplık verileri meta verileri, favorileri, derecelendirmeleri, etiketleri ve diğer düzenleme verilerini depolar. Sistem varsayılan konumu önerilir. Taşıyacaksanız daha iyi performans için yerel bir klasör kullanın.",
+      "prechange_message": "Kitaplık verileri meta verileri, favorileri, derecelendirmeleri, etiketleri ve diğer düzenleme verilerini depolar. Sistem varsayılan konumu önerilir. Taşıyacaksanız daha iyi performans için yerel bir klasör kullanın",
       "restore_default_location": "Varsayılan konuma geri taşı",
       "restore_default_confirm_title": "Varsayılan konuma geri taşı",
       "restore_default_confirm_message": "Tüm kitaplık veri dosyaları varsayılan konuma geri taşınacak.",
@@ -1717,7 +1743,7 @@
       "backup_title": "Kitaplıkları yedekle",
       "backup_hint": "Seçili kitaplık veritabanlarını bir ZIP yedek dosyasına kaydet",
       "backup_dialog_title": "Kitaplıkları yedekle",
-      "backup_select_hint": "Yedek dosyasına dahil edilecek kitaplıkları seçin:",
+      "backup_select_hint": "Yedek dosyasına dahil edilecek kitaplıkları seçin",
       "backup_estimated_size": "Tahmini boyut: {size}",
       "backup_select_all": "Tümünü seç",
       "backup_creating": "Yedek oluşturuluyor...",

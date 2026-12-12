@@ -123,6 +123,8 @@ function nativeFile(p) {
     geo_name: p.location,
     geo_admin1: p.location,
     geo_cc: { Austria: "AT", Italy: "IT", Switzerland: "CH" }[p.location],
+    e_date_time: p.date.replace("T", " ").slice(0, 19),
+    ...p.capture,
     file_path: folderPath(p.folder) + "/" + p.name,
     album_id: p.album,
     album_name: a?.name || "Sample album",
@@ -924,6 +926,68 @@ export async function invoke(command, args = {}) {
     }
     changed();
     return null;
+  }
+  if (command === "preview_geo_location") {
+    const lat = Number(args.latitude);
+    const lon = Number(args.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return { geo_name: null, geo_admin1: null, geo_admin2: null, geo_cc: null };
+    }
+    return {
+      geo_name: `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+      geo_admin1: null,
+      geo_admin2: null,
+      geo_cc: null,
+    };
+  }
+  if (command === "edit_capture_metadata") {
+    const changes = args.changes || {};
+    const results = [];
+    for (const id of args.fileIds || []) {
+      const file = photo(id);
+      if (!file || file.deleted) throw new Error("Sample file no longer exists.");
+      const baseTime = file.capture?.taken_date ?? Math.floor(Date.parse(file.date) / 1000);
+      const next = {
+        e_date_time: file.capture?.e_date_time ?? new Date(baseTime * 1000).toISOString().replace("T", " ").slice(0, 19),
+        taken_date: file.capture?.taken_date !== undefined ? file.capture.taken_date : baseTime,
+        gps_latitude: file.capture?.gps_latitude !== undefined ? file.capture.gps_latitude : 48.23 + file.id * 0.002,
+        gps_longitude: file.capture?.gps_longitude !== undefined ? file.capture.gps_longitude : 15.33 + file.id * 0.003,
+        gps_altitude: file.capture?.gps_altitude !== undefined ? file.capture.gps_altitude : null,
+        geo_name: file.capture?.geo_name !== undefined ? file.capture.geo_name : file.location,
+        geo_admin1: file.capture?.geo_admin1 !== undefined ? file.capture.geo_admin1 : file.location,
+        geo_admin2: file.capture?.geo_admin2 !== undefined ? file.capture.geo_admin2 : null,
+        geo_cc: file.capture?.geo_cc !== undefined ? file.capture.geo_cc : ({ Austria: "AT", Italy: "IT", Switzerland: "CH" }[file.location] || null),
+      };
+      if (changes.dateMode === "set") {
+        const ts = Number(changes.takenDate);
+        next.taken_date = ts;
+        next.e_date_time = new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19);
+      } else if (changes.dateMode === "shift" && next.taken_date != null) {
+        const ts = Number(next.taken_date) + Number(changes.dateOffsetSecs || 0);
+        next.taken_date = ts;
+        next.e_date_time = new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19);
+      } else if (changes.dateMode === "clear") {
+        next.taken_date = null;
+        next.e_date_time = null;
+      }
+      if (changes.gpsMode === "set") {
+        next.gps_latitude = Number(changes.latitude);
+        next.gps_longitude = Number(changes.longitude);
+        next.gps_altitude = changes.altitude != null ? Number(changes.altitude) : null;
+      } else if (changes.gpsMode === "clear") {
+        next.gps_latitude = null;
+        next.gps_longitude = null;
+        next.gps_altitude = null;
+        next.geo_name = null;
+        next.geo_admin1 = null;
+        next.geo_admin2 = null;
+        next.geo_cc = null;
+      }
+      file.capture = next;
+      results.push({ id: file.id, ...next });
+    }
+    changed();
+    return results;
   }
   if (command === "get_file_metadata_details") {
     if (!p) return {};

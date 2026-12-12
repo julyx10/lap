@@ -1,6 +1,6 @@
 <template>
   <ModalDialog class="w-130" :title="$t('import_organize.title')" position-key="import-organize" @cancel="close">
-    <div class="space-y-2 select-none">
+    <div class="space-y-2">
       <section class="ui-section">
         <div class="ui-section-header">
           <h2 >{{ $t('import_organize.section_folders') }}</h2>
@@ -61,7 +61,7 @@
         <div v-if="importError" role="alert" class="px-1 text-xs text-error/70 wrap-break-word">{{ importError }}</div>
       </section>
     </div>
-    <div class="mt-4 flex justify-end gap-4 select-none">
+    <div class="mt-4 flex justify-end gap-4">
       <button v-if="!running" class="t-button-default" @click="close">{{ completed ? $t('msgbox.close') : $t('msgbox.cancel') }}</button>
       <button v-if="completed && cancelled" class="t-button-primary" @click="continueImport">{{ $t('import_organize.continue') }}</button>
       <button v-if="!running && !completed" class="t-button-primary" :disabled="!sourcePath || counting || !destinationTree" @click="startImport">{{ $t('import_organize.import') }}</button>

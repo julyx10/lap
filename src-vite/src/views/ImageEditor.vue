@@ -4,7 +4,7 @@
     <!-- Title Bar -->
     <TitleBar
       v-if="showDesktopTitleBar"
-      :titlebar="`${$t('msgbox.image_editor.title')} - ${shortenFilename(fileInfo?.name || '', 32)}`"
+      :titlebar="editorTitle"
       :resizable="false"
       viewName="ImageEditor"
       class="shrink-0 z-50"
@@ -15,7 +15,7 @@
       data-tauri-drag-region
     >
       <div class="min-w-0 max-w-full text-center text-sm font-medium text-base-content/70 truncate" data-tauri-drag-region>
-        {{ $t('msgbox.image_editor.title') }} - {{ shortenFilename(fileInfo?.name || '', 32) }}
+        {{ editorTitle }}
       </div>
     </div>
 
@@ -531,7 +531,7 @@ import { useRouter } from 'vue-router';
 import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
-import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, shortenFilename, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
+import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, formatSelectionTitle, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
 import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/common/api';
 import { getMaxInscribedRect, clampCenterInRotatedRect, maxResizeT } from '@/common/geometry';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -577,6 +577,9 @@ const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 const appWindow = getCurrentWebviewWindow();
 const showDesktopTitleBar = isWin || isLinux;
+const editorTitle = computed(() =>
+  formatSelectionTitle(t('msgbox.image_editor.title'), t, fileInfo.value?.name ? 1 : 0, fileInfo.value?.name, 32),
+);
 
 function sendToParent(payload: Record<string, any>) {
   void tauriEmit('message-from-image-editor', payload).catch((error) => {

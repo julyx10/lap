@@ -351,6 +351,8 @@ async fn main() {
             t_cmds::delete_db_file,
             t_cmds::batch_delete_files,
             // file metadata
+            t_cmds::preview_geo_location,
+            t_cmds::edit_capture_metadata,
             t_cmds::edit_file_metadata,
             t_cmds::clean_unused_thumbnail_cache,
             t_cmds::get_file_thumb,
@@ -399,6 +401,7 @@ async fn main() {
             t_cmds::get_tag_subtree_info,
             t_cmds::rename_tag,
             t_cmds::delete_tag,
+            t_cmds::delete_tags,
             t_cmds::get_tags_for_file,
             t_cmds::add_tag_to_file,
             t_cmds::remove_tag_from_file,

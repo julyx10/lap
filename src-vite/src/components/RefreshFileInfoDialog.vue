@@ -1,6 +1,6 @@
 <template>
-  <ModalDialog class="w-110" :title="$t('menu.file.refresh_file_info')" @cancel="closeOrCancel">
-    <section class="space-y-2 select-none">
+  <ModalDialog class="w-110" :title="dialogHeader.title" :subtitle="dialogHeader.subtitle" @cancel="closeOrCancel">
+    <section class="space-y-2">
       <div class="space-y-2 px-1 text-sm" role="status" aria-live="polite">
         <div class="flex items-center justify-between gap-2 text-base-content/70">
           <span>{{ $t(running ? (cancelled ? 'msgbox.file_refresh.cancelling' : 'msgbox.file_refresh.running') : cancelled ? 'msgbox.file_refresh.cancelled' : 'msgbox.file_refresh.complete') }}</span>
@@ -15,7 +15,7 @@
         </div>
       </div>
     </section>
-    <div class="mt-4 flex justify-end gap-4 select-none">
+    <div class="mt-4 flex justify-end gap-4">
       <button class="t-button-default" :disabled="running && cancelled" @click="closeOrCancel">
         {{ $t(running ? 'msgbox.cancel' : 'msgbox.close') }}
       </button>
@@ -24,18 +24,24 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { config, libConfig } from '@/common/config';
 import { getRawDisplayOptions } from '@/common/rawDisplay';
+import { formatSelectionDialogHeader } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 import ModalDialog from '@/components/ModalDialog.vue';
 
 type FileRefreshResult = { file: any; size_delta: number; skipped: boolean; warning?: string | null; error?: string | null };
-const props = defineProps<{ fileIds: number[]; libraryId: string; finishRefresh: (results: FileRefreshResult[]) => Promise<void> }>();
+const props = defineProps<{ fileIds: number[]; fileName?: string; libraryId: string; finishRefresh: (results: FileRefreshResult[]) => Promise<void> }>();
 const emit = defineEmits(['close']);
+const { t } = useI18n();
 const uiStore = useUIStore();
 const selectionIds = [...new Set(props.fileIds)];
+const dialogHeader = computed(() =>
+  formatSelectionDialogHeader(t('menu.file.refresh_file_info'), t, selectionIds.length, props.fileName),
+);
 const running = ref(true);
 const cancelled = ref(false);
 const processed = ref(0);

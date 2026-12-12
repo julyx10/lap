@@ -1,7 +1,7 @@
 <template>
-  <ModalDialog class="w-135" :scrollable="false" :title="$t('file_info.edit_metadata')" position-key="edit-metadata" @cancel="close">
+  <ModalDialog class="w-135" :scrollable="false" :title="dialogHeader.title" :subtitle="dialogHeader.subtitle" position-key="edit-metadata" @cancel="close">
     <form class="flex flex-col gap-3 min-h-0 max-h-[70vh] overflow-hidden" @submit.prevent="save" @keydown.esc.stop.prevent="close">
-      <div class="min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-box p-2 bg-base-300/30 border border-base-content/5 select-none">
+      <div class="min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-box p-2 bg-base-300/30 border border-base-content/5">
         <p v-if="!visibleFields.length" class="px-1 text-sm text-base-content/70">
           {{ $t('file_info.edit_metadata_no_fields') }}
         </p>
@@ -36,7 +36,7 @@
         </div>
       </div>
       <p v-if="failed" role="alert" class="shrink-0 text-error text-sm">{{ $t('file_info.metadata_save_failed') }}: {{ failed }}</p>
-      <div class="flex shrink-0 justify-end gap-2 select-none">
+      <div class="flex shrink-0 justify-end gap-4">
         <button type="button" class="t-button-default" :disabled="saving" @click="close">{{ $t('msgbox.cancel') }}</button>
         <button v-if="visibleFields.length" type="submit" class="t-button-primary" :disabled="saving">{{ $t('msgbox.save') }}</button>
       </div>
@@ -50,6 +50,7 @@ import ModalDialog from './ModalDialog.vue';
 import { config, libConfig } from '@/common/config';
 import { editFileMetadata } from '@/common/api';
 import { editableMetadataFields, getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
+import { formatSelectionDialogHeader } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
 
@@ -78,6 +79,9 @@ const saving = ref(false);
 const failed = ref('');
 const ui = useUIStore();
 const { t } = useI18n();
+const dialogHeader = computed(() =>
+  formatSelectionDialogHeader(t('file_info.edit_metadata'), t, files.length, files[0]?.name),
+);
 const currentYear = new Date().getFullYear();
 const metadataPlaceholder = (key: string) => key === 'e_copyright'
   ? t('file_info.metadata_placeholders.e_copyright', { year: currentYear })

@@ -4,7 +4,7 @@
     @mouseenter="uiStore.setMapActive(true)"
     @mouseleave="uiStore.setMapActive(false)"
   >
-    <div ref="mapEl" style="width:100%; height:100%;"></div>
+    <div ref="mapEl" :class="editable ? 'map-pin-cursor' : ''" style="width:100%; height:100%;"></div>
     <div class="absolute top-2 left-2 flex bg-base-100/30 hover:bg-base-100/70 rounded-box z-500 cursor-pointer opacity-0 pointer-events-none transition-opacity duration-150 group-hover/map:opacity-100 group-hover/map:pointer-events-auto">
       <TButton
         :icon="IconZoomOut"
@@ -61,24 +61,42 @@ import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 // Props: lat/lon from parent; no geolocation fallback
 const props = defineProps({
   lat: {
-    type: Number, 
+    type: Number,
     required: false,
-    default: 0,
+    default: null,
   },
   lon: {
-    type: Number, 
+    type: Number,
     required: false,
-    default: 0,
+    default: null,
   },
   zoom: {
-    type: Number, 
+    type: Number,
     default: 13,
   },
   label: {
     type: String,
     default: 'Lap',
   },
+  editable: {
+    type: Boolean,
+    default: false,
+  },
+  initialLat: {
+    type: Number,
+    default: null,
+  },
+  initialLon: {
+    type: Number,
+    default: null,
+  },
+  initialZoom: {
+    type: Number,
+    default: 10,
+  },
 })
+
+const emit = defineEmits(['pick', 'zoom'])
 
 const { t } = useI18n()
 const uiStore = useUIStore()
@@ -91,6 +109,8 @@ let tileErrorFallbackTriggered = false
 let zoom = ref(props.zoom)
 let activeMaxZoom = ref(19)
 let resizeObserver = null
+let isDraggingMarker = false
+let skipNextView = false
 const showAppleMapsButton = computed(() => isMac && validLatLon(props.lat, props.lon))
 
 onMounted(() => {
@@ -100,14 +120,23 @@ onMounted(() => {
     // attributionControl: false,
     keyboard: false,
     zoomControl: false,
-    // Scrolling the info sidebar should not change the map zoom.
-    scrollWheelZoom: false,
+    // Allow wheel zoom inside the editable modal picker; disable in scrollable info sidebar.
+    scrollWheelZoom: props.editable,
     maxZoom: 19,
   })
   map.attributionControl.setPrefix('')
 
   map.on('zoomend', () => {
     zoom.value = map.getZoom()
+    emit('zoom', zoom.value)
+  })
+
+  map.on('click', (event) => {
+    if (!props.editable) return
+    skipNextView = true
+    const lat = Number(event.latlng.lat.toFixed(6))
+    const lon = Number(event.latlng.lng.toFixed(6))
+    emit('pick', { lat, lon })
   })
 
   // delete default marker icon
@@ -141,30 +170,75 @@ onBeforeUnmount(() => {
 watch(() => [props.lat, props.lon, props.zoom], () => {
   updateFromProps()
 })
+watch(() => props.editable, (editable) => {
+  if (map) {
+    if (editable) map.scrollWheelZoom.enable()
+    else map.scrollWheelZoom.disable()
+  }
+  if (!marker?.dragging) return
+  if (editable) marker.dragging.enable()
+  else marker.dragging.disable()
+})
 watch(() => [config.infoPanel.mapTheme, config.settings.mapProvider, config.settings.tiandituToken], updateTheme)
 
+function emitMarkerPosition() {
+  if (!props.editable || !marker) return
+  const { lat, lng } = marker.getLatLng()
+  emit('pick', { lat: Number(lat.toFixed(6)), lon: Number(lng.toFixed(6)) })
+}
+
+function initialFallbackView() {
+  if (validLatLon(props.initialLat, props.initialLon)) {
+    const fallbackZoom = Math.min(Math.max(Number(props.initialZoom) || 10, 2), activeMaxZoom.value)
+    return { center: [props.initialLat, props.initialLon], zoom: fallbackZoom }
+  }
+  return { center: [0, 0], zoom: 2 }
+}
+
 function updateFromProps() {
-  if (!map) return
+  if (!map || isDraggingMarker) return
+  const preserveView = skipNextView
+  skipNextView = false
   if (validLatLon(props.lat, props.lon)) {
+    const pos = [props.lat, props.lon]
     if (marker) {
-      marker.setLatLng([props.lat, props.lon])
+      marker.setLatLng(pos)
     } else {
-      marker = L.marker([props.lat, props.lon]).addTo(map)
+      marker = L.marker(pos, { draggable: props.editable }).addTo(map)
+      marker.on('dragstart', () => {
+        isDraggingMarker = true
+      })
+      marker.on('drag', emitMarkerPosition)
+      marker.on('dragend', () => {
+        isDraggingMarker = false
+        skipNextView = true
+        emitMarkerPosition()
+      })
     }
-    map.setView([props.lat, props.lon], zoom.value)
+    if (marker.dragging) {
+      if (props.editable) marker.dragging.enable()
+      else marker.dragging.disable()
+    }
+    if (!preserveView) {
+      map.setView(pos, props.zoom)
+    }
   } else {
-    // remove marker if any and show world view
+    // remove marker if any and show fallback view
     if (marker) {
       map.removeLayer(marker)
       marker = null
     }
-    map.setView([0, 0], 2)
+    if (!preserveView) {
+      const fallback = initialFallbackView()
+      map.setView(fallback.center, fallback.zoom)
+    }
   }
 }
 
 // validate latitude and longitude
 function validLatLon(lat, lon) {
-  return lat !== null && lon !== null && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+  return lat !== null && lon !== null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+    && Number(lat) >= -90 && Number(lat) <= 90 && Number(lon) >= -180 && Number(lon) <= 180
 }
 
 function zoomIn() {
@@ -184,8 +258,13 @@ function zoomOut() {
 }
 
 function zoomCenter() {
-  zoom.value = props.zoom
-  updateFromProps()
+  if (!map) return
+  if (validLatLon(props.lat, props.lon)) {
+    map.setView([props.lat, props.lon], Math.max(map.getZoom(), props.zoom))
+    return
+  }
+  const fallback = initialFallbackView()
+  map.setView(fallback.center, fallback.zoom)
 }
 
 function toggleMap() {

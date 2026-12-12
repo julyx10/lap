@@ -43,14 +43,14 @@
     "on_this_day": "當年今日",
     "recently_added": "最近加入",
     "database_corrupted": "此媒體庫的資料庫已損毀",
-    "database_corrupted_hint": "請嘗試切換到其他媒體庫。"
+    "database_corrupted_hint": "請嘗試切換到其他媒體庫"
   },
   "album": {
     "folder_unscanned": "尚未掃描，開啟資料夾後掃描。",
     "relink": {
       "title": "重新關聯相簿",
       "action": "重新關聯",
-      "unavailable_hint": "目前位置無法存取。如果資料夾已移動，請使用「重新關聯」更新位置。",
+      "unavailable_hint": "目前位置無法存取。如果資料夾已移動，請使用「重新關聯」更新位置",
       "current": "目前位置",
       "summary": "{files} 個檔案 · {folders} 個資料夾 · {size}（資料庫記錄）",
       "new_location": "新位置",
@@ -69,7 +69,7 @@
       "comparison": "{matched} 個相符，{changed} 個大小不同，{missing} 個遺失，{added} 個新增。",
       "checking": "已檢查 {checked} 個檔案…",
       "zero": "沒有相符的檔案。我已瞭解，仍要關聯到此位置。",
-      "hint": "將相簿重新關聯至新資料夾，並保留現有整理資訊和中繼資料。",
+      "hint": "將相簿重新關聯至新資料夾，並保留現有整理資訊和中繼資料",
       "saving": "正在關聯…",
       "success": "相簿位置已更新"
     },
@@ -89,11 +89,11 @@
     "add_smart_album": "新增智慧相簿",
     "folder_unavailable": {
       "title": "資料夾無法使用",
-      "description": "請重新連接儲存裝置或檢查資料夾位置。"
+      "description": "請重新連接儲存裝置或檢查資料夾位置"
     },
     "edit": {
       "scan_immediately": "新增後立即掃描",
-      "scan_immediately_hint": "勾選後，新增相簿時立即掃描所有檔案；取消勾選後，開啟資料夾時掃描目前目錄，也可稍後掃描整個相簿。",
+      "scan_immediately_hint": "勾選後，新增相簿時立即掃描所有檔案；取消勾選後，開啟資料夾時掃描目前目錄，也可稍後掃描整個相簿",
       "title_add": "新增相簿",
       "title": "編輯相簿",
       "folder": "資料夾",
@@ -110,7 +110,7 @@
       "section_scan": "掃描狀態",
       "indexed_files": "已索引",
       "skipped_files": "已跳過",
-      "skipped_files_hint": "不支援的檔案，例如文字檔、PDF 文件和壓縮檔等。",
+      "skipped_files_hint": "不支援的檔案，例如文字檔、PDF 文件和壓縮檔等",
       "failed_files": "失敗",
       "pending_files": "待處理",
       "files_to_scan": "待掃描",
@@ -134,20 +134,20 @@
       "file_types_required": "請至少保留一種檔案類型。",
       "pixel_filter": "排除小圖片",
       "filter_off": "關閉",
-      "pixel_hint": "排除寬度與高度都小於此值的圖片。",
+      "pixel_hint": "排除寬度與高度都小於此值的圖片",
       "excluded_folders": "排除資料夾",
-      "excluded_hint": "選取要排除的第一層子資料夾，包含其所有內容。",
+      "excluded_hint": "選取要排除的第一層子資料夾，包含其所有內容",
       "search_folders": "搜尋資料夾",
       "loading_folders": "正在載入資料夾…",
       "folders_unavailable": "資料夾無法使用。已儲存的排除項目會保留。",
       "no_subfolders": "沒有第一層子資料夾。",
       "save_update": "儲存並更新",
       "save_failed": "無法儲存相簿設定。請再試一次。",
-      "file_types_hint": "已選取的檔案類型將從此相簿排除。",
+      "file_types_hint": "已選取的檔案類型將從此相簿排除",
       "tab_exclusions": "排除項目"
     },
     "no_smart_albums": {
-      "description": "用自訂查詢規則建立智慧相簿。"
+      "description": "用自訂查詢規則建立智慧相簿"
     },
     "smart_edit": {
       "title_add": "新增智慧相簿",
@@ -305,11 +305,11 @@
   },
   "welcome": {
     "add_album_title": "從新相簿開始",
-    "add_album_description": "選擇資料夾，讓 Lap 為你整理相片與影片。",
+    "add_album_description": "選擇資料夾，讓 Lap 為你整理相片與影片",
     "smart_album_title": "用智慧相簿整理",
-    "smart_album_description": "用規則自動分組符合條件的相片。",
+    "smart_album_description": "用規則自動分組符合條件的相片",
     "text_search_title": "以文搜圖",
-    "text_search_description": "描述場景、物體或瞬間，Lap 的本地 AI 會找到視覺上符合的照片。"
+    "text_search_description": "描述場景、物體或瞬間，Lap 的本地 AI 會找到視覺上符合的照片"
   },
   "search": {
     "in_scope": "在“{scope}”中搜尋",
@@ -381,10 +381,18 @@
     "title": "新增標籤"
   },
   "tag": {
-    "multi_filter": "多標籤篩選",
-    "exit_multi_filter": "退出多標籤篩選",
+    "multi_filter": "多選",
+    "exit_multi_filter": "退出多選",
+    "selected_count": "已選 {count}",
+    "match_all_hint": "符合所有已選標籤 (AND)",
+    "match_any_hint": "符合任一已選標籤 (OR)",
+    "delete_selected": "移除所選標籤",
+    "delete_selected_title": "移除所選 {count} 個標籤？",
+    "delete_selected_message": "所選標籤將被移除，保留照片。",
+    "delete_selected_with_subtags": "含子標籤共 {total} 個標籤將被移除，保留照片。",
     "selected_files": "已選取 {count} 個檔案",
     "no_selected_tags": "沒有已選標籤",
+    "no_recent_tags": "暫無最近標籤",
     "show_selected_only": "僅顯示已選標籤",
     "title": "標籤",
     "delete_tag": "移除標籤",
@@ -572,7 +580,7 @@
       "trash_selected": "將選取項目移至垃圾桶",
       "delete_selected": "刪除選取項目",
       "keep_rules": {
-        "description": "將按下方優先順序自動保留檔案。",
+        "description": "將按下方優先順序自動保留檔案",
         "title": "保留規則",
         "folders": "優先保留資料夾",
         "subfolders": "包含子資料夾。清單中越靠前，優先順序越高",
@@ -644,15 +652,15 @@
       "albums": "找不到相簿",
       "files": "未找到任何項目",
       "image_search_failed": "無法使用圖片搜尋",
-      "image_search_failed_hint": "請確認圖片搜尋模型可用，然後再試一次。",
+      "image_search_failed_hint": "請確認圖片搜尋模型可用，然後再試一次",
       "image_search_language_unsupported": "預設搜尋模型僅支援英文",
-      "image_search_language_unsupported_hint": "請在設定中選擇多語言模型，以用此語言搜尋。",
+      "image_search_language_unsupported_hint": "請在設定中選擇多語言模型，以用此語言搜尋",
       "folder_files": "此資料夾沒有檔案",
       "folders": "找不到資料夾",
       "favorite_folders": "找不到我的最愛資料夾",
       "favorite_folders_hint": "在相簿中將資料夾加入我的最愛，即可查看其檔案（含子資料夾）",
       "folder_hidden": "此資料夾已隱藏",
-      "folder_hidden_hint": "透過右鍵選單取消隱藏此資料夾，即可在此查看其檔案。",
+      "folder_hidden_hint": "透過右鍵選單取消隱藏此資料夾，即可在此查看其檔案",
       "tag": "找不到標籤",
       "tag_hint": "為檔案新增標籤即可在此查看",
       "calendar": "找不到行事曆項目",
@@ -851,7 +859,7 @@
     "manage_libraries": {
       "items": "項目",
       "size": "大小",
-      "description": "使用不同的庫，分別管理工作、生活等照片和影片。",
+      "description": "使用不同的庫，分別管理工作、生活等照片和影片",
       "title": "管理媒體庫",
       "libraries": "媒體庫",
       "default": "預設",
@@ -1258,8 +1266,25 @@
     "magnetic_north": "磁北",
     "camera_settings": "相機設定",
     "show_camera_parameters": "顯示相機參數",
-    "camera_settings_hint": "顯示照片中記錄的相機參數，欄位因相機廠商而異。",
-    "all_brands": "全部"
+    "camera_settings_hint": "顯示照片中記錄的相機參數，欄位因相機廠商而異",
+    "all_brands": "全部",
+    "clear": "清除",
+    "edit_taken_at": "拍攝日期…",
+    "edit_location": "位置…",
+    "add_taken_at": "新增拍攝時間…",
+    "invalid_date": "請輸入有效的日期與時間。",
+    "capture_edit": {
+      "mode_set": "設為指定值",
+      "mode_shift": "整體位移",
+      "shift_forward": "+ 延後",
+      "shift_backward": "− 提前",
+      "days": "天",
+      "hours": "時",
+      "minutes": "分",
+      "seconds": "秒",
+      "pick_gps_hint": "點擊地圖放置圖釘，或拖動圖釘調整位置"
+    },
+    "edit_location_title": "編輯位置"
   },
   "map": {
     "zoom_in": "放大",
@@ -1428,15 +1453,15 @@
       "section_defaults": "預設值",
       "default_creator": "預設作者",
       "default_copyright": "預設版權",
-      "defaults_hint": "編輯中繼資料時，自動填入空白的作者與版權欄位。",
+      "defaults_hint": "編輯中繼資料時，自動填入空白的作者與版權欄位",
       "tasks_title": "XMP 儲存任務",
       "saved": "所有修改已儲存。",
       "more_failures": "僅顯示前 {count} 項，處理後會顯示其餘任務。",
       "section_write": "儲存中繼資料",
       "auto_write": "自動儲存到 XMP",
-      "auto_write_hint": "將後續修改儲存到原始檔案旁的 XMP 檔案。",
+      "auto_write_hint": "將後續修改儲存到原始檔案旁的 XMP 檔案",
       "write_status": "目前資料庫：{pending} 項待儲存，{failed} 項需處理",
-      "conflict_hint": "讀取 XMP 會取代 Lap 中的中繼資料；覆寫 XMP 會儲存 Lap 中的修改。",
+      "conflict_hint": "讀取 XMP 會取代 Lap 中的中繼資料；覆寫 XMP 會儲存 Lap 中的修改",
       "retry": "重試",
       "read_external": "讀取 XMP",
       "overwrite": "覆寫 XMP",
@@ -1445,7 +1470,7 @@
       "title": "中繼資料",
       "section_import": "匯入中繼資料",
       "import": "從 EXIF、IPTC 和 XMP 匯入",
-      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯。"
+      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -1703,6 +1728,7 @@
       "title": "進階",
       "external_app": {
         "manage_external_apps": "管理外部應用程式",
+        "description": "選擇用於開啟圖片和影片的外部應用程式",
         "external_image_editor": "開啟圖片於",
         "external_video_app": "開啟影片於",
         "no_apps_added": "尚未新增應用",
@@ -1743,7 +1769,7 @@
         "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在遷移縮圖…",
-        "migration_hint": "將遷移所有圖庫的縮圖，全部成功後新位置才會生效。取消將保留目前的快取位置。",
+        "migration_hint": "將遷移所有圖庫的縮圖，全部成功後新位置才會生效。取消將保留目前的快取位置",
         "migration_progress": "遷移進度",
         "ready": "準備遷移",
         "start": "開始",
@@ -1777,7 +1803,7 @@
       "change_location": "變更...",
       "change_location_confirm": "選擇資料夾",
       "prechange_title": "變更資料位置",
-      "prechange_message": "媒體庫資料儲存中繼資料、我的最愛、評分、標籤及其他整理資料。建議使用系統預設位置。若要移動，請使用本機資料夾以獲得較佳效能。",
+      "prechange_message": "媒體庫資料儲存中繼資料、我的最愛、評分、標籤及其他整理資料。建議使用系統預設位置。若要移動，請使用本機資料夾以獲得較佳效能",
       "restore_default_location": "重設為預設位置",
       "restore_default_confirm_title": "重設為預設位置",
       "restore_default_confirm_message": "所有媒體庫資料檔案將移回預設位置。",
@@ -1791,7 +1817,7 @@
       "backup_title": "備份媒體庫",
       "backup_hint": "將所選媒體庫資料庫儲存為 ZIP 備份檔",
       "backup_dialog_title": "備份媒體庫",
-      "backup_select_hint": "選擇要納入備份檔的媒體庫：",
+      "backup_select_hint": "選擇要納入備份檔的媒體庫",
       "backup_estimated_size": "預估大小：{size}",
       "backup_select_all": "全選",
       "backup_creating": "正在建立備份...",

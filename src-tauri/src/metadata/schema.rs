@@ -866,6 +866,8 @@ pub(crate) const EDITABLE_XMP_TEXT: [(&str, &str, i32); 4] = [
     ("e_artist", "creator", 128),
     ("e_copyright", "copyright", 256),
 ];
+pub(crate) const CAPTURE_DATE_BIT: i32 = 512;
+pub(crate) const GPS_BIT: i32 = 1024;
 
 pub(super) const CATALOG_FIELDS: &[CatalogField] = &[
     CatalogField::Rating,

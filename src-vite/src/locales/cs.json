@@ -43,7 +43,7 @@
     "on_this_day": "V tento den",
     "recently_added": "Nedávno přidané",
     "database_corrupted": "Databáze této knihovny je poškozená",
-    "database_corrupted_hint": "Zkuste přepnout na jinou knihovnu."
+    "database_corrupted_hint": "Zkuste přepnout na jinou knihovnu"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Nové chytré album",
     "folder_unavailable": {
       "title": "Složka není dostupná",
-      "description": "Znovu připojte úložné zařízení nebo zkontrolujte umístění složky."
+      "description": "Znovu připojte úložné zařízení nebo zkontrolujte umístění složky"
     },
     "edit": {
       "title_add": "Nové album",
@@ -80,7 +80,7 @@
       "indexed_files": "Zaindexováno",
       "skipped_files": "Přeskočeno",
       "merged_files": "Spárované soubory",
-      "merged_files_hint": "Doplňkové soubory dvojic RAW a Live Photos, které se zobrazují společně s hlavní fotografií.",
+      "merged_files_hint": "Doplňkové soubory dvojic RAW a Live Photos, které se zobrazují společně s hlavní fotografií",
       "failed_files": "Chyba",
       "files_to_scan": "Skenovat",
       "scanning": "Probíhá skenování",
@@ -101,20 +101,20 @@
       "file_types_required": "Musí zůstat zahrnut alespoň jeden typ souboru.",
       "pixel_filter": "Vyloučit malé obrázky",
       "filter_off": "Vypnuto",
-      "pixel_hint": "Vyloučit obrázky, jejichž šířka i výška jsou menší než tato hodnota.",
+      "pixel_hint": "Vyloučit obrázky, jejichž šířka i výška jsou menší než tato hodnota",
       "excluded_folders": "Vyloučit složky",
-      "excluded_hint": "Vyberte podsložky první úrovně, které chcete vyloučit, včetně veškerého jejich obsahu.",
+      "excluded_hint": "Vyberte podsložky první úrovně, které chcete vyloučit, včetně veškerého jejich obsahu",
       "search_folders": "Hledat složky",
       "loading_folders": "Načítají se složky…",
       "folders_unavailable": "Složky nejsou dostupné. Uložená vyloučení zůstávají zachována.",
       "no_subfolders": "Žádné podsložky první úrovně.",
       "save_update": "Uložit a aktualizovat",
       "save_failed": "Nastavení alba se nepodařilo uložit. Zkuste to znovu.",
-      "file_types_hint": "Vybrané typy souborů jsou z tohoto alba vyloučeny.",
+      "file_types_hint": "Vybrané typy souborů jsou z tohoto alba vyloučeny",
       "tab_exclusions": "Vyloučení"
     },
     "no_smart_albums": {
-      "description": "Vytvářejte chytrá alba pomocí vlastních pravidel dotazů."
+      "description": "Vytvářejte chytrá alba pomocí vlastních pravidel dotazů"
     },
     "smart_edit": {
       "title_add": "Nové chytré album",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Začněte novým albem",
-    "add_album_description": "Vyberte složku a nechte Lap uspořádat vaše fotografie a videa.",
+    "add_album_description": "Vyberte složku a nechte Lap uspořádat vaše fotografie a videa",
     "smart_album_title": "Organizujte pomocí chytrých alb",
-    "smart_album_description": "Pomocí pravidel automaticky seskupujte fotografie, které odpovídají vašim kritériím.",
+    "smart_album_description": "Pomocí pravidel automaticky seskupujte fotografie, které odpovídají vašim kritériím",
     "text_search_title": "Hledat fotografie slovy",
-    "text_search_description": "Popište scénu, objekt nebo okamžik. Místní AI v Lapu najde vizuálně odpovídající fotografie."
+    "text_search_description": "Popište scénu, objekt nebo okamžik. Místní AI v Lapu najde vizuálně odpovídající fotografie"
   },
   "search": {
     "in_scope": "Hledat v „{scope}“",
@@ -342,10 +342,11 @@
     "title": "Přiřadit štítky"
   },
   "tag": {
-    "multi_filter": "Filtr více štítků",
-    "exit_multi_filter": "Ukončit filtrování více štítky",
+    "multi_filter": "Vícečetný výběr",
+    "exit_multi_filter": "Ukončit vícečetný výběr",
     "selected_files": "Vybrané soubory: {count}",
     "no_selected_tags": "Žádné vybrané štítky",
+    "no_recent_tags": "Žádné nedávné štítky",
     "show_selected_only": "Zobrazit jen vybrané štítky",
     "title": "Štítky",
     "delete_tag": "Odstranit štítek",
@@ -360,7 +361,14 @@
     "add_child": "Nový podřízený štítek",
     "invalid_name": "Název štítku nesmí obsahovat , ; ani {'|'}.",
     "invalid_move": "Štítek nelze přesunout do jeho vlastních podřízených štítků.",
-    "delete_tree": "Tento štítek i jeho podřízené štítky budou odstraněny. Obrázky zůstanou zachovány."
+    "delete_tree": "Tento štítek i jeho podřízené štítky budou odstraněny. Obrázky zůstanou zachovány.",
+    "selected_count": "Vybráno {count}",
+    "match_all_hint": "Shoda všech vybraných štítků (AND)",
+    "match_any_hint": "Shoda libovolného vybraného štítku (OR)",
+    "delete_selected": "Odebrat vybrané štítky",
+    "delete_selected_title": "Odebrat {count} vybraných štítků?",
+    "delete_selected_message": "Vybrané štítky budou odebrány. Obrázky zůstanou zachovány.",
+    "delete_selected_with_subtags": "Celkem bude odebráno {total} štítků včetně podštítků. Obrázky zůstanou zachovány."
   },
   "subject": {
     "title": "Objekty",
@@ -533,7 +541,7 @@
       "trash_selected": "Přesunout vybrané do koše",
       "delete_selected": "Smazat vybrané",
       "keep_rules": {
-        "description": "Soubory se automaticky zachovávají podle níže uvedeného pořadí priorit.",
+        "description": "Soubory se automaticky zachovávají podle níže uvedeného pořadí priorit",
         "title": "Pravidla pro zachování",
         "folders": "Preferované složky",
         "subfolders": "Zahrnuje podsložky. Vyšší položka v seznamu vyhrává",
@@ -605,15 +613,15 @@
       "albums": "Nebyla nalezena žádná alba",
       "files": "Nebyly nalezeny žádné položky",
       "image_search_failed": "Vyhledávání obrázků není dostupné",
-      "image_search_failed_hint": "Zkontrolujte, zda je dostupný model pro vyhledávání obrázků, a zkuste to znovu.",
+      "image_search_failed_hint": "Zkontrolujte, zda je dostupný model pro vyhledávání obrázků, a zkuste to znovu",
       "image_search_language_unsupported": "Výchozí model vyhledávání podporuje pouze angličtinu",
-      "image_search_language_unsupported_hint": "Chcete-li hledat v tomto jazyce, vyberte v Nastavení vícejazyčný model.",
+      "image_search_language_unsupported_hint": "Chcete-li hledat v tomto jazyce, vyberte v Nastavení vícejazyčný model",
       "folder_files": "Tato složka neobsahuje žádné soubory",
       "folders": "Nebyly nalezeny žádné složky",
       "favorite_folders": "Nebyly nalezeny žádné oblíbené složky",
       "favorite_folders_hint": "Označte složku v Albech jako oblíbenou, aby se zde zobrazily její soubory včetně podsložek",
       "folder_hidden": "Tato složka je z vyhledávání vyloučena",
-      "folder_hidden_hint": "Chcete-li zde zobrazit její soubory, zahrňte tuto složku pomocí kontextové nabídky.",
+      "folder_hidden_hint": "Chcete-li zde zobrazit její soubory, zahrňte tuto složku pomocí kontextové nabídky",
       "tag": "Nebyly nalezeny žádné štítky",
       "tag_hint": "Přidejte k souborům štítky, aby se zde zobrazily",
       "calendar": "Nebyly nalezeny žádné položky kalendáře",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Položky",
       "size": "Velikost",
-      "description": "Spravujte pracovní, osobní a další fotografie a videa v samostatných knihovnách.",
+      "description": "Spravujte pracovní, osobní a další fotografie a videa v samostatných knihovnách",
       "title": "Správa knihoven",
       "libraries": "Knihovny",
       "default": "Výchozí",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Magnetický sever",
     "camera_settings": "Nastavení fotoaparátu",
     "show_camera_parameters": "Zobrazit parametry fotoaparátu",
-    "camera_settings_hint": "Zobrazí parametry fotoaparátu uložené ve fotografii. Dostupná pole se liší podle výrobce.",
-    "all_brands": "Vše"
+    "camera_settings_hint": "Zobrazí parametry fotoaparátu uložené ve fotografii. Dostupná pole se liší podle výrobce",
+    "all_brands": "Vše",
+    "clear": "Vymazat",
+    "edit_taken_at": "Datum pořízení…",
+    "edit_location": "Poloha…",
+    "add_taken_at": "Přidat datum…",
+    "invalid_date": "Zadejte platné datum a čas.",
+    "capture_edit": {
+      "mode_set": "Nastavit hodnotu",
+      "mode_shift": "Posunout čas",
+      "shift_forward": "+ Dopředu",
+      "shift_backward": "− Dozadu",
+      "days": "Dny",
+      "hours": "Hodiny",
+      "minutes": "Minuty",
+      "seconds": "Sekundy",
+      "pick_gps_hint": "Klikněte na mapu nebo přetáhněte špendlík"
+    },
+    "edit_location_title": "Upravit polohu"
   },
   "map": {
     "zoom_in": "Přiblížit",
@@ -1386,7 +1411,7 @@
       "title": "Metadata",
       "section_import": "Import metadat",
       "import": "Z EXIF, IPTC a XMP",
-      "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány."
+      "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány"
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",
@@ -1644,6 +1669,7 @@
       "title": "Pokročilé",
       "external_app": {
         "manage_external_apps": "Spravovat externí aplikace",
+        "description": "Vyberte externí aplikace pro otevírání obrázků a videí",
         "external_image_editor": "Otevřít obrázek v",
         "external_video_app": "Otevřít video v",
         "no_apps_added": "Zatím nebyly přidány žádné aplikace",
@@ -1683,7 +1709,7 @@
         "cancelled": "Zrušeno. Původní mezipaměť zůstala zachována.",
         "new_location": "Nové umístění: {path}",
         "migrating": "Přesouvají se miniatury…",
-        "migration_hint": "Miniatury všech knihoven budou přesunuty. Nové umístění začne platit až po úspěšné migraci. Zrušením zůstane zachováno současné umístění mezipaměti.",
+        "migration_hint": "Miniatury všech knihoven budou přesunuty. Nové umístění začne platit až po úspěšné migraci. Zrušením zůstane zachováno současné umístění mezipaměti",
         "migration_progress": "Průběh migrace",
         "ready": "Připraveno k migraci",
         "start": "Spustit",
@@ -1714,7 +1740,7 @@
       "change_location": "Změnit",
       "change_location_confirm": "Vybrat složku",
       "prechange_title": "Změnit umístění dat",
-      "prechange_message": "Data knihovny uchovávají metadata, oblíbené položky, hodnocení, štítky a další organizační údaje. Doporučuje se výchozí systémové umístění. Pokud data přesunete, použijte místní složku kvůli vyššímu výkonu.",
+      "prechange_message": "Data knihovny uchovávají metadata, oblíbené položky, hodnocení, štítky a další organizační údaje. Doporučuje se výchozí systémové umístění. Pokud data přesunete, použijte místní složku kvůli vyššímu výkonu",
       "restore_default_location": "Obnovit výchozí umístění",
       "restore_default_confirm_title": "Obnovit výchozí umístění",
       "restore_default_confirm_message": "Všechny datové soubory knihoven budou přesunuty zpět do výchozího umístění.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Zálohovat knihovny",
       "backup_hint": "Uložit vybrané databáze knihoven do záložního souboru ZIP",
       "backup_dialog_title": "Zálohovat knihovny",
-      "backup_select_hint": "Vyberte knihovny, které mají být zahrnuty do záložního souboru:",
+      "backup_select_hint": "Vyberte knihovny, které mají být zahrnuty do záložního souboru",
       "backup_estimated_size": "Odhadovaná velikost: {size}",
       "backup_select_all": "Vybrat vše",
       "backup_creating": "Vytváří se záloha…",

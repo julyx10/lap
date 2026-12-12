@@ -178,7 +178,7 @@ test('content rename displays the backend reason and keeps the dialog open', asy
 test('file info rename reports the backend reason without changing catalog fields', async () => {
   const source = fs.readFileSync(new URL('../src/components/FileInfo.vue', import.meta.url), 'utf8');
   const start = source.indexOf('const finishRename = async');
-  const end = source.indexOf('function formatGeoLocation', start);
+  const end = source.indexOf('// Clickable metadata values', start);
   assert.ok(start >= 0 && end > start);
   const error = 'Destination XMP already exists: /target/photo.xmp';
   const f = transferFixture({ commandError: error });

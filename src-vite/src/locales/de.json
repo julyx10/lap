@@ -43,7 +43,7 @@
     "on_this_day": "An diesem Tag",
     "recently_added": "Zuletzt hinzugefügt",
     "database_corrupted": "Die Datenbank dieser Bibliothek ist beschädigt",
-    "database_corrupted_hint": "Bitte versuchen Sie, zu einer anderen Bibliothek zu wechseln."
+    "database_corrupted_hint": "Bitte versuchen Sie, zu einer anderen Bibliothek zu wechseln"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Neues Smart-Album",
     "folder_unavailable": {
       "title": "Ordner nicht verfügbar",
-      "description": "Verbinden Sie das Speichergerät erneut oder prüfen Sie den Ordnerpfad."
+      "description": "Verbinden Sie das Speichergerät erneut oder prüfen Sie den Ordnerpfad"
     },
     "edit": {
       "title_add": "Neues Album",
@@ -80,7 +80,7 @@
       "indexed_files": "Indiziert",
       "skipped_files": "Übersprungen",
       "merged_files": "Gekoppelte Dateien",
-      "merged_files_hint": "Begleitdateien von RAW-Paaren und Live Photos, die mit dem Hauptfoto angezeigt werden.",
+      "merged_files_hint": "Begleitdateien von RAW-Paaren und Live Photos, die mit dem Hauptfoto angezeigt werden",
       "failed_files": "Fehlgeschlagen",
       "files_to_scan": "Zu scannen",
       "scanning": "Scannen",
@@ -101,20 +101,20 @@
       "file_types_required": "Mindestens einen Dateityp eingeschlossen lassen.",
       "pixel_filter": "Kleine Bilder ausschließen",
       "filter_off": "Aus",
-      "pixel_hint": "Bilder ausschließen, deren Breite und Höhe beide unter diesem Wert liegen.",
+      "pixel_hint": "Bilder ausschließen, deren Breite und Höhe beide unter diesem Wert liegen",
       "excluded_folders": "Ordner ausschließen",
-      "excluded_hint": "Unterordner direkt im Stammordner auswählen, die mit ihrem gesamten Inhalt ausgeschlossen werden sollen.",
+      "excluded_hint": "Unterordner direkt im Stammordner auswählen, die mit ihrem gesamten Inhalt ausgeschlossen werden sollen",
       "search_folders": "Ordner suchen",
       "loading_folders": "Ordner werden geladen…",
       "folders_unavailable": "Ordner sind nicht verfügbar. Gespeicherte Ausschlüsse bleiben erhalten.",
       "no_subfolders": "Keine direkten Unterordner.",
       "save_update": "Speichern und aktualisieren",
       "save_failed": "Albumeinstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
-      "file_types_hint": "Ausgewählte Dateitypen werden aus diesem Album ausgeschlossen.",
+      "file_types_hint": "Ausgewählte Dateitypen werden aus diesem Album ausgeschlossen",
       "tab_exclusions": "Ausschlüsse"
     },
     "no_smart_albums": {
-      "description": "Erstellen Sie Smart-Alben aus benutzerdefinierten Abfrageregeln."
+      "description": "Erstellen Sie Smart-Alben aus benutzerdefinierten Abfrageregeln"
     },
     "smart_edit": {
       "title_add": "Neues Smart-Album",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Beginne mit einem neuen Album",
-    "add_album_description": "Wähle einen Ordner und lass Lap deine Fotos und Videos organisieren.",
+    "add_album_description": "Wähle einen Ordner und lass Lap deine Fotos und Videos organisieren",
     "smart_album_title": "Mit Smart-Alben organisieren",
-    "smart_album_description": "Mit Regeln werden passende Fotos automatisch gruppiert.",
+    "smart_album_description": "Mit Regeln werden passende Fotos automatisch gruppiert",
     "text_search_title": "Fotos mit Worten suchen",
-    "text_search_description": "Beschreibe eine Szene, ein Objekt oder einen Moment. Laps lokale KI findet visuell passende Fotos."
+    "text_search_description": "Beschreibe eine Szene, ein Objekt oder einen Moment. Laps lokale KI findet visuell passende Fotos"
   },
   "search": {
     "in_scope": "In „{scope}“ suchen",
@@ -342,10 +342,11 @@
     "title": "Tags zuweisen"
   },
   "tag": {
-    "multi_filter": "Mehrfach-Tag-Filter",
-    "exit_multi_filter": "Mehrfach-Tag-Filter beenden",
+    "multi_filter": "Mehrfachauswahl",
+    "exit_multi_filter": "Mehrfachauswahl beenden",
     "selected_files": "{count} ausgewählte Dateien",
     "no_selected_tags": "Keine ausgewählten Tags",
+    "no_recent_tags": "Keine zuletzt verwendeten Tags",
     "show_selected_only": "Nur ausgewählte Tags anzeigen",
     "title": "Tags",
     "delete_tag": "Tag löschen",
@@ -360,7 +361,14 @@
     "add_child": "Neues Untertag",
     "invalid_name": "Tag-Namen dürfen kein , ; oder {'|'} enthalten.",
     "invalid_move": "Ein Tag kann nicht unter sich selbst verschoben werden.",
-    "delete_tree": "Dieses Tag und seine Untertags werden gelöscht. Bilder bleiben erhalten."
+    "delete_tree": "Dieses Tag und seine Untertags werden gelöscht. Bilder bleiben erhalten.",
+    "selected_count": "{count} ausgewählt",
+    "match_all_hint": "Alle ausgewählten Tags abgleichen (AND)",
+    "match_any_hint": "Beliebigen ausgewählten Tag abgleichen (OR)",
+    "delete_selected": "Ausgewählte Tags entfernen",
+    "delete_selected_title": "{count} ausgewählte Tags entfernen?",
+    "delete_selected_message": "Ausgewählte Tags werden entfernt. Bilder bleiben erhalten.",
+    "delete_selected_with_subtags": "Insgesamt werden {total} Tags einschließlich Untertags entfernt. Bilder bleiben erhalten."
   },
   "subject": {
     "title": "Motive",
@@ -533,7 +541,7 @@
       "trash_selected": "Ausgewählte in den Papierkorb verschieben",
       "delete_selected": "Ausgewählte löschen",
       "keep_rules": {
-        "description": "Dateien werden automatisch nach der untenstehenden Prioritätsreihenfolge behalten.",
+        "description": "Dateien werden automatisch nach der untenstehenden Prioritätsreihenfolge behalten",
         "title": "Behalten-Regeln",
         "folders": "Bevorzugte Ordner",
         "subfolders": "Unterordner sind eingeschlossen. Weiter oben hat Vorrang",
@@ -605,15 +613,15 @@
       "albums": "Keine Alben gefunden",
       "files": "Keine Elemente gefunden",
       "image_search_failed": "Bildsuche nicht verfügbar",
-      "image_search_failed_hint": "Prüfen Sie, ob das Bildsuchmodell verfügbar ist, und versuchen Sie es erneut.",
+      "image_search_failed_hint": "Prüfen Sie, ob das Bildsuchmodell verfügbar ist, und versuchen Sie es erneut",
       "image_search_language_unsupported": "Das Standard-Suchmodell unterstützt nur Englisch",
-      "image_search_language_unsupported_hint": "Wählen Sie in den Einstellungen das mehrsprachige Modell, um in dieser Sprache zu suchen.",
+      "image_search_language_unsupported_hint": "Wählen Sie in den Einstellungen das mehrsprachige Modell, um in dieser Sprache zu suchen",
       "folder_files": "Dieser Ordner enthält keine Dateien",
       "folders": "Keine Ordner gefunden",
       "favorite_folders": "Keine Favoritenordner gefunden",
       "favorite_folders_hint": "Favorisieren Sie einen Ordner in Alben, um hier seine Dateien und Unterordner zu sehen",
       "folder_hidden": "Dieser Ordner ist von der Suche ausgeschlossen",
-      "folder_hidden_hint": "Schließen Sie diesen Ordner über das Kontextmenü in die Suche ein, um seine Dateien hier zu sehen.",
+      "folder_hidden_hint": "Schließen Sie diesen Ordner über das Kontextmenü in die Suche ein, um seine Dateien hier zu sehen",
       "tag": "Keine Tags gefunden",
       "tag_hint": "Fügen Sie Ihren Dateien Tags hinzu, damit sie hier angezeigt werden",
       "calendar": "Keine Kalendereinträge gefunden",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Elemente",
       "size": "Größe",
-      "description": "Arbeit, Privates und andere Fotos und Videos in getrennten Bibliotheken verwalten.",
+      "description": "Arbeit, Privates und andere Fotos und Videos in getrennten Bibliotheken verwalten",
       "title": "Bibliotheken verwalten",
       "libraries": "Bibliotheken",
       "default": "Standard",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Magnetischer Norden",
     "camera_settings": "Kameraeinstellungen",
     "show_camera_parameters": "Kameraparameter anzeigen",
-    "camera_settings_hint": "Zeigt die im Foto gespeicherten Kameraparameter an. Die verfügbaren Felder variieren je nach Hersteller.",
-    "all_brands": "Alle"
+    "camera_settings_hint": "Zeigt die im Foto gespeicherten Kameraparameter an. Die verfügbaren Felder variieren je nach Hersteller",
+    "all_brands": "Alle",
+    "clear": "Löschen",
+    "edit_taken_at": "Aufnahmedatum…",
+    "edit_location": "Standort…",
+    "add_taken_at": "Aufnahmezeit hinzufügen…",
+    "invalid_date": "Bitte ein gültiges Datum und eine gültige Uhrzeit eingeben.",
+    "capture_edit": {
+      "mode_set": "Wert festlegen",
+      "mode_shift": "Zeit verschieben",
+      "shift_forward": "+ Vorwärts",
+      "shift_backward": "− Rückwärts",
+      "days": "Tage",
+      "hours": "Std.",
+      "minutes": "Min.",
+      "seconds": "Sek.",
+      "pick_gps_hint": "Auf die Karte klicken oder die Stecknadel ziehen"
+    },
+    "edit_location_title": "Standort bearbeiten"
   },
   "map": {
     "zoom_in": "Zoom +",
@@ -1386,7 +1411,7 @@
       "title": "Metadaten",
       "section_import": "Metadaten importieren",
       "import": "Aus EXIF, IPTC und XMP",
-      "import_hint": "Beim Scannen und Aktualisieren Favoriten, Bewertungen, Auswahlmarkierungen, Tags und Beschreibungen importieren. Lokale Änderungen bleiben erhalten."
+      "import_hint": "Beim Scannen und Aktualisieren Favoriten, Bewertungen, Auswahlmarkierungen, Tags und Beschreibungen importieren. Lokale Änderungen bleiben erhalten"
     },
     "browse": {
       "show_subfolder_files": "Unterordner anzeigen",
@@ -1644,6 +1669,7 @@
       "title": "Erweitert",
       "external_app": {
         "manage_external_apps": "Externe Apps verwalten",
+        "description": "Externe Apps zum Öffnen von Bildern und Videos auswählen",
         "external_image_editor": "Bild öffnen mit",
         "external_video_app": "Video öffnen mit",
         "no_apps_added": "Noch keine Apps hinzugefügt",
@@ -1683,7 +1709,7 @@
         "cancelled": "Abgebrochen. Der ursprüngliche Cache bleibt erhalten.",
         "new_location": "Neuer Speicherort: {path}",
         "migrating": "Miniaturansichten werden verschoben…",
-        "migration_hint": "Die Miniaturansichten aller Bibliotheken werden verschoben. Der neue Speicherort gilt erst nach erfolgreichem Abschluss. Beim Abbrechen bleibt der bisherige Speicherort erhalten.",
+        "migration_hint": "Die Miniaturansichten aller Bibliotheken werden verschoben. Der neue Speicherort gilt erst nach erfolgreichem Abschluss. Beim Abbrechen bleibt der bisherige Speicherort erhalten",
         "migration_progress": "Fortschritt der Migration",
         "ready": "Bereit zur Migration",
         "start": "Starten",
@@ -1714,7 +1740,7 @@
       "change_location": "Ändern",
       "change_location_confirm": "Ordner wählen",
       "prechange_title": "Datenort ändern",
-      "prechange_message": "Bibliotheksdaten enthalten Metadaten, Favoriten, Bewertungen, Tags und andere Organisationsdaten. Der Standardspeicherort wird empfohlen. Wenn Sie ihn ändern, verwenden Sie für beste Leistung einen lokalen Ordner.",
+      "prechange_message": "Bibliotheksdaten enthalten Metadaten, Favoriten, Bewertungen, Tags und andere Organisationsdaten. Der Standardspeicherort wird empfohlen. Wenn Sie ihn ändern, verwenden Sie für beste Leistung einen lokalen Ordner",
       "restore_default_location": "Auf Standard zurücksetzen",
       "restore_default_confirm_title": "Standard zurücksetzen",
       "restore_default_confirm_message": "Alle Bibliotheksdaten werden an den Standardspeicherort zurückverschoben.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Bibliotheken sichern",
       "backup_hint": "Ausgewählte Bibliotheksdatenbanken als ZIP-Datei speichern",
       "backup_dialog_title": "Bibliotheken sichern",
-      "backup_select_hint": "Wählen Sie die Bibliotheken für das Backup aus:",
+      "backup_select_hint": "Wählen Sie die Bibliotheken für das Backup aus",
       "backup_estimated_size": "Größe geschätzt: {size}",
       "backup_select_all": "Alle auswählen",
       "backup_creating": "Backup wird erstellt...",
@@ -1763,7 +1789,7 @@
     "about": {
       "title": "Über",
       "package": {
-        "app_description": "Ein Offline-First-Fotomanager für große lokale Bibliotheken.",
+        "app_description": "Ein Offline-First-Fotomanager für große lokale Bibliotheken",
         "version": "Version",
         "build_time": "Build-Zeit",
         "license": "Lizenz",

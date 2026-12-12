@@ -5,29 +5,35 @@
     class="collection-tray min-h-0 flex flex-col border-t border-base-content/5"
     :class="libConfig.activePane === 'collection' ? '' : 'sidebar-pane-inactive'"
   >
-    <div class="sidebar-panel-header cursor-pointer" @click="$emit('toggle-expanded')">
-      <TButton
-        :icon="IconRight"
-        :buttonSize="'small'"
-        iconClasses="transition-transform duration-200"
-        :iconStyle="{ transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)' }"
-        @click.stop="$emit('toggle-expanded')"
-      />
-      <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-        {{ $t('collection.title') }}<template v-if="collections.length > 0"> ({{ collections.length.toLocaleString() }})</template>
-      </span>
-      <span v-if="isItemDragging" class="badge badge-sm badge-primary badge-outline shrink-0">
-        {{ $t('collection.drop_title_hint') }}
-      </span>
-      <TButton
-        v-if="expanded"
-        :icon="IconAdd"
-        :buttonSize="'small'"
-        :tooltip="$t('collection.add')"
-        :disabled="collections.length >= maxCollectionCount"
-        @click.stop="addCollection"
-      />
-    </div>
+    <PanelHeader
+      class="cursor-pointer"
+      :title="$t('collection.title')"
+      :count="collections.length"
+      @click="$emit('toggle-expanded')"
+    >
+      <template #leading>
+        <TButton
+          :icon="IconRight"
+          :buttonSize="'small'"
+          iconClasses="transition-transform duration-200"
+          :iconStyle="{ transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)' }"
+          @click.stop="$emit('toggle-expanded')"
+        />
+      </template>
+      <template v-if="isItemDragging || expanded" #actions>
+        <span v-if="isItemDragging" class="badge badge-sm badge-primary badge-outline shrink-0">
+          {{ $t('collection.drop_title_hint') }}
+        </span>
+        <TButton
+          v-if="expanded"
+          :icon="IconAdd"
+          :buttonSize="'small'"
+          :tooltip="$t('collection.add')"
+          :disabled="collections.length >= maxCollectionCount"
+          @click.stop="addCollection"
+        />
+      </template>
+    </PanelHeader>
 
     <transition
       enter-active-class="transition-all duration-200 ease-out"
@@ -40,30 +46,7 @@
       <div v-if="expanded" class="flex min-h-0 flex-1 transform-gpu overflow-hidden">
         <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1">
           <div v-if="collections.length > 10" class="mx-1 mb-2 px-1 shrink-0">
-            <div
-              :class="[
-                'h-8 flex items-center rounded-box transition-colors bg-base-100/40',
-                isSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-              ]"
-            >
-              <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="$t('collection.search')"
-                class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none"
-                @focus="isSearchFocused = true"
-                @blur="isSearchFocused = false"
-              />
-              <button
-                v-if="searchQuery"
-                type="button"
-                class="cursor-pointer mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70"
-                @click="searchQuery = ''"
-              >
-                <IconClose class="w-4 h-4" />
-              </button>
-            </div>
+            <SearchInput v-model="searchQuery" :placeholder="$t('collection.search')" />
           </div>
           <VueDraggable
             v-model="collections"
@@ -112,7 +95,7 @@
               @keydown.escape.prevent="cancelRename"
               @blur="commitRename(collection)"
             />
-            <span v-else class="sidebar-item-label">{{ collection.name }}</span>
+            <span v-else class="sidebar-item-label" @dblclick.stop="startRename(collection)">{{ collection.name }}</span>
             <div class="ml-auto flex flex-row items-center text-base-content/30">
               <span
                 v-if="renamingId !== collection.id && getCollectionDisplayCount(collection) > 0"
@@ -173,6 +156,7 @@
 </template>
 
 <script setup lang="ts">
+import PanelHeader from '@/components/PanelHeader.vue';
 import { useReorderCursor } from '@/common/utils';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
@@ -181,10 +165,11 @@ import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
 import { clearCollection, createCollection, deleteCollection as deleteCollectionApi, getCollectionCounts, listCollections, renameCollection, reorderCollections } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
-import { IconAdd, IconRight, IconRename, IconMore, IconCollection, IconRemove, IconClose, IconSearch, IconDragHandle, IconOrder } from '@/common/icons';
+import { IconAdd, IconRight, IconRename, IconMore, IconCollection, IconRemove, IconDragHandle, IconOrder } from '@/common/icons';
 import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus';
 import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
+import SearchInput from '@/components/SearchInput.vue';
 import TButton from '@/components/TButton.vue';
 
 const setReorderDragging = useReorderCursor();
@@ -211,7 +196,6 @@ const collections = ref<Collection[]>([]);
 const isLoadingCollections = ref(true);
 const maxCollectionCount = computed(() => Math.max(1, Number(config.main.maxCollectionCount) || 100));
 const searchQuery = ref('');
-const isSearchFocused = ref(false);
 const filteredCollections = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase();
   return query

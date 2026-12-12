@@ -43,7 +43,7 @@
     "on_this_day": "과거의 오늘",
     "recently_added": "최근 추가됨",
     "database_corrupted": "이 라이브러리의 데이터베이스가 손상되었습니다",
-    "database_corrupted_hint": "다른 라이브러리로 전환해 보세요."
+    "database_corrupted_hint": "다른 라이브러리로 전환해 보세요"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "새 스마트 앨범",
     "folder_unavailable": {
       "title": "폴더를 사용할 수 없음",
-      "description": "저장 장치를 다시 연결하거나 폴더 위치를 확인하세요."
+      "description": "저장 장치를 다시 연결하거나 폴더 위치를 확인하세요"
     },
     "edit": {
       "title_add": "새 앨범",
@@ -80,7 +80,7 @@
       "indexed_files": "인덱싱됨",
       "skipped_files": "건너뜀",
       "merged_files": "페어 파일",
-      "merged_files_hint": "주 사진과 함께 표시되는 RAW 쌍 및 Live Photo의 동반 파일입니다.",
+      "merged_files_hint": "주 사진과 함께 표시되는 RAW 쌍 및 Live Photo의 동반 파일입니다",
       "failed_files": "실패",
       "files_to_scan": "스캔 대기",
       "scanning": "스캔 중",
@@ -101,20 +101,20 @@
       "file_types_required": "파일 형식을 하나 이상 포함해야 합니다.",
       "pixel_filter": "작은 이미지 제외",
       "filter_off": "끄기",
-      "pixel_hint": "너비와 높이가 모두 이 값보다 작은 이미지를 제외합니다.",
+      "pixel_hint": "너비와 높이가 모두 이 값보다 작은 이미지를 제외합니다",
       "excluded_folders": "폴더 제외",
-      "excluded_hint": "제외할 최상위 하위 폴더를 선택하세요. 폴더 안의 모든 내용이 제외됩니다.",
+      "excluded_hint": "제외할 최상위 하위 폴더를 선택하세요. 폴더 안의 모든 내용이 제외됩니다",
       "search_folders": "폴더 검색",
       "loading_folders": "폴더 불러오는 중…",
       "folders_unavailable": "폴더를 불러올 수 없습니다. 저장된 제외 설정은 유지됩니다.",
       "no_subfolders": "최상위 하위 폴더가 없습니다.",
       "save_update": "저장 및 업데이트",
       "save_failed": "앨범 설정을 저장하지 못했습니다. 다시 시도하세요.",
-      "file_types_hint": "선택한 파일 형식은 이 앨범에서 제외됩니다.",
+      "file_types_hint": "선택한 파일 형식은 이 앨범에서 제외됩니다",
       "tab_exclusions": "제외 설정"
     },
     "no_smart_albums": {
-      "description": "사용자 지정 쿼리 규칙으로 스마트 앨범을 만들 수 있습니다."
+      "description": "사용자 지정 쿼리 규칙으로 스마트 앨범을 만들 수 있습니다"
     },
     "smart_edit": {
       "title_add": "새 스마트 앨범",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "새 앨범으로 시작하세요",
-    "add_album_description": "폴더를 선택하고 Lap이 사진과 동영상을 정리하도록 하세요.",
+    "add_album_description": "폴더를 선택하고 Lap이 사진과 동영상을 정리하도록 하세요",
     "smart_album_title": "스마트 앨범으로 정리",
-    "smart_album_description": "규칙에 맞는 사진을 자동으로 그룹화합니다.",
+    "smart_album_description": "규칙에 맞는 사진을 자동으로 그룹화합니다",
     "text_search_title": "단어로 사진 검색",
-    "text_search_description": "장면, 사물 또는 순간을 설명하세요. Lap의 온디바이스 AI가 시각적으로 일치하는 사진을 찾아줍니다."
+    "text_search_description": "장면, 사물 또는 순간을 설명하세요. Lap의 온디바이스 AI가 시각적으로 일치하는 사진을 찾아줍니다"
   },
   "search": {
     "in_scope": "‘{scope}’에서 검색",
@@ -342,10 +342,11 @@
     "title": "태그 지정"
   },
   "tag": {
-    "multi_filter": "다중 태그 필터",
-    "exit_multi_filter": "다중 태그 필터 종료",
+    "multi_filter": "다중 선택",
+    "exit_multi_filter": "다중 선택 종료",
     "selected_files": "파일 {count}개 선택됨",
     "no_selected_tags": "선택한 태그가 없습니다",
+    "no_recent_tags": "최근 태그가 없습니다",
     "show_selected_only": "선택한 태그만 표시",
     "title": "태그",
     "delete_tag": "태그 삭제",
@@ -360,7 +361,14 @@
     "add_child": "하위 태그 만들기",
     "invalid_name": "태그 이름에 , ; {'|'} 문자를 사용할 수 없습니다.",
     "invalid_move": "태그를 자신이나 하위 태그로 이동할 수 없습니다.",
-    "delete_tree": "이 태그와 하위 태그가 삭제됩니다. 이미지는 유지됩니다."
+    "delete_tree": "이 태그와 하위 태그가 삭제됩니다. 이미지는 유지됩니다.",
+    "selected_count": "{count}개 선택됨",
+    "match_all_hint": "선택한 모든 태그 일치 (AND)",
+    "match_any_hint": "선택한 태그 중 하나라도 일치 (OR)",
+    "delete_selected": "선택한 태그 제거",
+    "delete_selected_title": "선택한 태그 {count}개를 제거할까요?",
+    "delete_selected_message": "선택한 태그가 제거됩니다. 이미지는 유지됩니다.",
+    "delete_selected_with_subtags": "하위 태그 포함 총 {total}개의 태그가 제거됩니다. 이미지는 유지됩니다."
   },
   "subject": {
     "title": "주제",
@@ -533,7 +541,7 @@
       "trash_selected": "선택 항목을 휴지통으로 이동",
       "delete_selected": "선택 항목 삭제",
       "keep_rules": {
-        "description": "아래 우선순위에 따라 파일이 자동으로 유지됩니다.",
+        "description": "아래 우선순위에 따라 파일이 자동으로 유지됩니다",
         "title": "보존 규칙",
         "folders": "우선 폴더",
         "subfolders": "하위 폴더를 포함합니다. 목록에서 위에 있는 폴더가 우선입니다",
@@ -605,15 +613,15 @@
       "albums": "앨범을 찾을 수 없습니다",
       "files": "항목을 찾을 수 없습니다",
       "image_search_failed": "이미지 검색을 사용할 수 없습니다",
-      "image_search_failed_hint": "이미지 검색 모델을 확인한 후 다시 시도하세요.",
+      "image_search_failed_hint": "이미지 검색 모델을 확인한 후 다시 시도하세요",
       "image_search_language_unsupported": "기본 검색 모델은 영어만 지원합니다",
-      "image_search_language_unsupported_hint": "이 언어로 검색하려면 설정에서 다국어 모델을 선택하세요.",
+      "image_search_language_unsupported_hint": "이 언어로 검색하려면 설정에서 다국어 모델을 선택하세요",
       "folder_files": "이 폴더에는 파일이 없습니다",
       "folders": "폴더를 찾을 수 없습니다",
       "favorite_folders": "즐겨찾기한 폴더를 찾을 수 없습니다",
       "favorite_folders_hint": "앨범에서 폴더를 즐겨찾기에 추가하면 여기에서 파일과 하위 폴더를 볼 수 있습니다",
       "folder_hidden": "이 폴더는 검색에서 제외되었습니다",
-      "folder_hidden_hint": "컨텍스트 메뉴를 통해 이 폴더를 검색에 포함하면 여기에서 파일을 볼 수 있습니다.",
+      "folder_hidden_hint": "컨텍스트 메뉴를 통해 이 폴더를 검색에 포함하면 여기에서 파일을 볼 수 있습니다",
       "tag": "태그를 찾을 수 없습니다",
       "tag_hint": "파일에 태그를 추가하면 여기에 표시됩니다",
       "calendar": "캘린더 항목을 찾을 수 없습니다",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "항목",
       "size": "크기",
-      "description": "업무용, 개인용 등 사진과 동영상을 라이브러리별로 관리하세요.",
+      "description": "업무용, 개인용 등 사진과 동영상을 라이브러리별로 관리하세요",
       "title": "라이브러리 관리",
       "libraries": "라이브러리",
       "default": "기본",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "자북",
     "camera_settings": "카메라 설정",
     "show_camera_parameters": "카메라 설정값 표시",
-    "camera_settings_hint": "사진에 기록된 카메라 설정값을 표시합니다. 사용 가능한 항목은 제조사에 따라 다릅니다.",
-    "all_brands": "전체"
+    "camera_settings_hint": "사진에 기록된 카메라 설정값을 표시합니다. 사용 가능한 항목은 제조사에 따라 다릅니다",
+    "all_brands": "전체",
+    "clear": "지우기",
+    "edit_taken_at": "촬영 날짜…",
+    "edit_location": "위치…",
+    "add_taken_at": "촬영 시간 추가…",
+    "invalid_date": "유효한 날짜와 시간을 입력하세요.",
+    "capture_edit": {
+      "mode_set": "값 설정",
+      "mode_shift": "시간 이동",
+      "shift_forward": "+ 앞으로",
+      "shift_backward": "− 뒤로",
+      "days": "일",
+      "hours": "시",
+      "minutes": "분",
+      "seconds": "초",
+      "pick_gps_hint": "지도를 클릭해 핀을 놓거나 드래그하여 조정하세요"
+    },
+    "edit_location_title": "위치 편집"
   },
   "map": {
     "zoom_in": "확대",
@@ -1386,7 +1411,7 @@
       "title": "메타데이터",
       "section_import": "메타데이터 가져오기",
       "import": "EXIF, IPTC 및 XMP에서 가져오기",
-      "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다."
+      "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다"
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",
@@ -1644,6 +1669,7 @@
       "title": "고급",
       "external_app": {
         "manage_external_apps": "외부 앱 관리",
+        "description": "이미지와 동영상을 여는 데 사용할 외부 앱 선택",
         "external_image_editor": "이미지를 다음으로 열기",
         "external_video_app": "동영상 열기 앱",
         "no_apps_added": "아직 추가된 앱이 없습니다",
@@ -1683,7 +1709,7 @@
         "cancelled": "취소되었습니다. 기존 캐시가 유지됩니다.",
         "new_location": "새 위치: {path}",
         "migrating": "썸네일 이동 중…",
-        "migration_hint": "모든 라이브러리의 썸네일을 이동합니다. 새 위치는 이동이 모두 완료된 후 적용됩니다. 취소하면 현재 캐시 위치가 유지됩니다.",
+        "migration_hint": "모든 라이브러리의 썸네일을 이동합니다. 새 위치는 이동이 모두 완료된 후 적용됩니다. 취소하면 현재 캐시 위치가 유지됩니다",
         "migration_progress": "이동 진행률",
         "ready": "이동 준비 완료",
         "start": "시작",
@@ -1714,7 +1740,7 @@
       "change_location": "변경",
       "change_location_confirm": "폴더 선택",
       "prechange_title": "데이터 위치 변경",
-      "prechange_message": "라이브러리 데이터에는 메타데이터, 즐겨찾기, 평점, 태그 및 기타 정리 정보가 포함됩니다. 기본 시스템 위치 사용을 권장합니다. 위치를 바꾸려면 성능을 위해 로컬 폴더를 사용하세요.",
+      "prechange_message": "라이브러리 데이터에는 메타데이터, 즐겨찾기, 평점, 태그 및 기타 정리 정보가 포함됩니다. 기본 시스템 위치 사용을 권장합니다. 위치를 바꾸려면 성능을 위해 로컬 폴더를 사용하세요",
       "restore_default_location": "기본 위치로 재설정",
       "restore_default_confirm_title": "기본 위치로 재설정",
       "restore_default_confirm_message": "모든 라이브러리 데이터 파일이 기본 위치로 다시 이동됩니다.",
@@ -1728,7 +1754,7 @@
       "backup_title": "라이브러리 백업",
       "backup_hint": "선택한 라이브러리 데이터베이스를 ZIP 파일로 저장",
       "backup_dialog_title": "라이브러리 백업",
-      "backup_select_hint": "백업 파일에 포함할 라이브러리 선택:",
+      "backup_select_hint": "백업 파일에 포함할 라이브러리 선택",
       "backup_estimated_size": "예상 크기: {size}",
       "backup_select_all": "모두 선택",
       "backup_creating": "백업 생성 중...",
@@ -1763,7 +1789,7 @@
     "about": {
       "title": "정보",
       "package": {
-        "app_description": "대규모 로컬 라이브러리를 위한 오프라인 우선 사진 관리자입니다.",
+        "app_description": "대규모 로컬 라이브러리를 위한 오프라인 우선 사진 관리자입니다",
         "version": "버전",
         "build_time": "빌드 시간",
         "license": "라이선스",

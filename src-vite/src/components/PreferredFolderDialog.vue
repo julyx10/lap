@@ -1,9 +1,9 @@
 <template>
   <ModalDialog class="w-125" :title="$t('info_panel.dedup.keep_rules.add_folder')" position-key="preferred-folder" @cancel="emit('cancel')">
-    <div class="h-[min(400px,55vh)] overflow-auto">
+    <div class="h-[min(400px,55vh)] overflow-auto rounded-box p-2 bg-base-100/30 border border-base-content/10">
       <AlbumList ref="albumList" selection-source="local" :show-total-count="false" />
     </div>
-    <div class="mt-4 flex items-center gap-2 select-none">
+    <div class="mt-4 flex items-center gap-4">
       <p role="status" class="mr-auto text-xs text-base-content/50">
         {{ alreadyAdded ? $t('info_panel.dedup.keep_rules.folder_already_added') : (selectionFailed ? $t('msgbox.select_folder.error') : '') }}
       </p>

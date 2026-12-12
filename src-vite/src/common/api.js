@@ -1279,6 +1279,14 @@ export async function batchDeleteFiles(files, permanently = false, selection = n
   }
 }
 
+export function previewGeoLocation(latitude, longitude) {
+  return invoke('preview_geo_location', { latitude, longitude });
+}
+
+export function editCaptureMetadata(libraryId, fileIds, changes) {
+  return invoke('edit_capture_metadata', { libraryId, fileIds, changes });
+}
+
 export function editFileMetadata(libraryId, fileIds, changes) {
   return invoke('edit_file_metadata', { libraryId, fileIds, changes });
 }
@@ -1720,6 +1728,17 @@ export async function deleteTag(tagId) {
     return result;
   } catch (error) {
     console.error('Failed to delete tag:', error);
+  }
+  return null;
+}
+
+// delete multiple tags
+export async function deleteTags(tagIds) {
+  try {
+    const result = await invoke('delete_tags', { tagIds });
+    return result;
+  } catch (error) {
+    console.error('Failed to delete tags:', error);
   }
   return null;
 }

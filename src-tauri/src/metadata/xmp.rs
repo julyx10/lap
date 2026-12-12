@@ -42,7 +42,7 @@ use crate::metadata::keywords as keywords;
 #[cfg(test)]
 use super::schema::{NS_LR, NS_DIGIKAM, NS_ACDSEE};
 
-pub use super::schema::{NS_XMP, NS_XMP_DM, NS_DARKTABLE, NS_DC, NS_RDF};
+pub use super::schema::{NS_XMP, NS_XMP_DM, NS_DARKTABLE, NS_DC, NS_RDF, NS_EXIF, NS_PHOTOSHOP};
 #[cfg(test)]
 pub use super::schema::NS_LAP;
 
@@ -265,9 +265,21 @@ pub fn parse_xmp_str(content: &str) -> Result<XmpMetadata, String> {
     parse_xmp_with_source_text(content).map(|(meta, _, _, _, _)| meta)
 }
 
-type Gps = (f64, f64, Option<f64>);
+pub(super) type Gps = (f64, f64, Option<f64>);
 const GPS_FINGERPRINT_MARKER: &str = "sidecar-gps:";
 const DATE_FINGERPRINT_MARKER: &str = "sidecar-date:";
+
+pub(super) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+        .map_err(|e| e.to_string())?;
+    let present: std::collections::HashSet<String> = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(columns.iter().all(|column| present.contains(*column)))
+}
 
 pub(crate) fn fingerprint_has_capture_override(fingerprint: &str) -> bool {
     let (gps, date) = capture_overrides(fingerprint);
@@ -597,6 +609,83 @@ pub(crate) fn import_initial_scan(
     result
 }
 
+fn extract_native_capture(
+    file_path: &str,
+    file_type: Option<i64>,
+    embedded_gps: crate::t_sqlite::FileGps,
+    embedded_date: Option<&str>,
+    video: Option<&crate::t_video::VideoMetadata>,
+    restore_gps: bool,
+    restore_date: bool,
+) -> super::model::SourceCapture {
+    let mut capture = super::model::SourceCapture::default();
+    if restore_gps {
+        let native = if let Some(video) = video {
+            (video.gps_latitude, video.gps_longitude, video.gps_altitude)
+        } else {
+            crate::t_sqlite::AFile::extract_gps_data(&crate::t_image::read_exif_permissive(file_path))
+        };
+        let (lat, lon) = if native.0.is_none() && native.1.is_none() {
+            (embedded_gps.0, embedded_gps.1)
+        } else {
+            (native.0, native.1)
+        };
+        capture.gps = Some((lat, lon, native.2.or(embedded_gps.2)));
+    }
+    if restore_date {
+        capture.date = if let Some(video) = video {
+            let value = video.e_date_time.as_deref().or(embedded_date);
+            let taken = value
+                .and_then(crate::t_utils::meta_date_to_timestamp)
+                .or_else(|| {
+                    crate::t_utils::systemtime_to_timestamp(
+                        fs::metadata(file_path).ok().and_then(|info| info.modified().ok()),
+                    )
+                });
+            Some((value.map(str::to_owned), taken))
+        } else {
+            file_type.and_then(|file_type| {
+                crate::t_sqlite::AFile::native_capture_date(file_path, file_type, None).ok()
+            })
+        };
+    }
+    capture
+}
+
+pub(super) fn read_native_capture(
+    file_path: &str,
+    restore_gps: bool,
+    restore_date: bool,
+) -> super::model::SourceCapture {
+    if !restore_gps && !restore_date {
+        return super::model::SourceCapture::default();
+    }
+    let Ok(info) = fs::metadata(file_path) else {
+        return super::model::SourceCapture::default();
+    };
+    if !info.is_file() || crate::t_utils::is_cloud_only(&info) {
+        return super::model::SourceCapture::default();
+    }
+    let file_type = crate::t_utils::get_file_type(file_path);
+    let Ok(embedded) = super::embedded::try_read(Path::new(file_path)) else {
+        return super::model::SourceCapture::default();
+    };
+    let probe = (file_type == Some(2)).then(|| crate::t_video::get_video_metadata(file_path));
+    if probe.as_ref().is_some_and(Result::is_err) {
+        return super::model::SourceCapture::default();
+    }
+    let video = probe.as_ref().and_then(|result| result.as_ref().ok());
+    extract_native_capture(
+        file_path,
+        file_type,
+        (embedded.latitude, embedded.longitude, embedded.altitude),
+        embedded.date.as_deref(),
+        video,
+        restore_gps,
+        restore_date,
+    )
+}
+
 fn import_sources(
     file_id: i64,
     file_path: &str,
@@ -614,9 +703,27 @@ fn import_sources(
             return Ok(false);
         };
         let xml = read_xmp_content(&path)?;
-        let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&xml)?;
-        let changed = apply_with_state(file_id, &meta, conn, mode, None)?;
-        writeback::record_import(conn, file_id, Some(&path), Some((meta, text, rating_rejected)))?;
+        let parsed = parse_xmp_with_source_text(&xml)?;
+        let (meta, _text, gps, date, _rating_rejected) = &parsed;
+        let date_capture = date.and_then(|taken| {
+            let local = chrono::DateTime::from_timestamp(taken, 0)?.with_timezone(&chrono::Local);
+            Some((Some(local.format("%Y:%m:%d %H:%M:%S").to_string()), Some(taken)))
+        });
+        let capture = super::model::SourceCapture {
+            gps: gps.map(|(lat, lon, alt)| (Some(lat), Some(lon), alt)),
+            date: date_capture,
+        };
+        let changed = super::merge::apply_with_source_text(
+            file_id,
+            meta,
+            conn,
+            mode,
+            None,
+            None,
+            Some(capture),
+            |_| "xmp_sidecar",
+        )?;
+        writeback::record_import(conn, file_id, Some(&path), Some(parsed))?;
         return Ok(changed);
     }
     // The media fingerprint also backfills embedded metadata on existing files
@@ -691,8 +798,9 @@ fn import_sources(
     let mut tag_source = "embedded_metadata";
     if let Some(path) = sidecar_path.as_ref() {
         let xml = read_xmp_content(path)?;
-        let (sidecar, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&xml)?;
-        imported_packet = Some((sidecar.clone(), text.clone(), rating_rejected));
+        let parsed = parse_xmp_with_source_text(&xml)?;
+        let (sidecar, text, gps, date, _rating_rejected) = parsed.clone();
+        imported_packet = Some(parsed);
         sidecar_gps = gps;
         sidecar_date = date;
         source.title = text.title.or(source.title);
@@ -724,37 +832,47 @@ fn import_sources(
         };
     }
     let mut gps = sidecar_gps.map(|(lat, lon, alt)| (Some(lat), Some(lon), alt));
-    if restore_gps && local_media && !embedded_failed && !probe_failed {
-        let native = if let Some(video) = video {
-            (video.gps_latitude, video.gps_longitude, video.gps_altitude)
-        } else {
-            crate::t_sqlite::AFile::extract_gps_data(&crate::t_image::read_exif_permissive(file_path))
-        };
-        let (lat, lon) = if native.0.is_none() && native.1.is_none() {
-            (embedded_gps.0, embedded_gps.1)
-        } else {
-            (native.0, native.1)
-        };
-        gps = Some((lat, lon, native.2.or(embedded_gps.2)));
-    }
     // Store the local display form, while keeping the exact instant in taken_date.
     let mut date = sidecar_date.and_then(|taken| {
         let local = chrono::DateTime::from_timestamp(taken, 0)?.with_timezone(&chrono::Local);
         Some((Some(local.format("%Y:%m:%d %H:%M:%S").to_string()), Some(taken)))
     });
-    if restore_date && local_media && !embedded_failed && !probe_failed {
-        date = if let Some(video) = video {
-            let value = video.e_date_time.as_ref().or(embedded.date.as_ref());
-            let taken = value.and_then(|date| crate::t_utils::meta_date_to_timestamp(date))
-                .or_else(|| crate::t_utils::systemtime_to_timestamp(fs::metadata(file_path).ok()?.modified().ok()));
-            Some((value.cloned(), taken))
-        } else {
-            file_type.and_then(|file_type| crate::t_sqlite::AFile::native_capture_date(file_path, file_type, None).ok())
-        };
+    if local_media && !embedded_failed && !probe_failed && (restore_gps || restore_date) {
+        let native = extract_native_capture(
+            file_path,
+            file_type,
+            embedded_gps,
+            embedded.date.as_deref(),
+            video,
+            restore_gps,
+            restore_date,
+        );
+        if restore_gps {
+            gps = native.gps;
+        }
+        if restore_date {
+            date = native.date;
+        }
     }
     if let Some(fresh) = fresh_capture {
-        gps = gps.or(Some((fresh.gps_latitude, fresh.gps_longitude, fresh.gps_altitude)));
-        date = date.or_else(|| Some((fresh.e_date_time.clone(), fresh.taken_date)));
+        let has_sync: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM axmp_sync WHERE file_id=?1)", [file_id], |r| r.get(0))
+            .unwrap_or(false);
+        let cleared_capture: (bool, bool) = if has_sync {
+            conn.query_row(
+                "SELECT gps_latitude IS NULL, e_date_time IS NULL FROM afiles WHERE id=?1",
+                [file_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            ).unwrap_or((false, false))
+        } else {
+            (false, false)
+        };
+        if !cleared_capture.0 {
+            gps = gps.or(Some((fresh.gps_latitude, fresh.gps_longitude, fresh.gps_altitude)));
+        }
+        if !cleared_capture.1 {
+            date = date.or_else(|| Some((fresh.e_date_time.clone(), fresh.taken_date)));
+        }
     }
     let preserve_source = !local_media || embedded_failed;
     if preserve_source || probe_failed {
@@ -1167,10 +1285,45 @@ fn merge_with_favorite(
     merge_with_paths(xml,rating,culling,favorite,tags,None,description,mask,&[],false)
 }
 
+fn format_xmp_date(timestamp: i64) -> Option<String> {
+    chrono::DateTime::from_timestamp(timestamp, 0)
+        .map(|dt| dt.with_timezone(&chrono::Local).to_rfc3339_opts(chrono::SecondsFormat::Secs, false))
+}
+
+fn format_xmp_coordinate(value: f64, positive: char, negative: char) -> String {
+    let dir = if value < 0.0 { negative } else { positive };
+    let abs = value.abs();
+    let mut degrees = abs.floor() as u64;
+    let mut minutes_micro = ((abs - degrees as f64) * 60.0 * 1_000_000.0).round() as u64;
+    if minutes_micro >= 60_000_000 {
+        degrees += 1;
+        minutes_micro = 0;
+    }
+    format!("{degrees},{}.{:06}{dir}", minutes_micro / 1_000_000, minutes_micro % 1_000_000)
+}
+
+fn capture_date_property(uri: &str, name: &str) -> bool {
+    (uri == NS_EXIF && name == "DateTimeOriginal") || (uri == NS_PHOTOSHOP && name == "DateCreated")
+}
+
+fn gps_property(uri: &str, name: &str) -> bool {
+    uri == NS_EXIF && matches!(name, "GPSLatitude" | "GPSLongitude" | "GPSAltitude" | "GPSAltitudeRef")
+}
+
+#[cfg(test)]
 fn merge_with_paths(
     xml: &str, rating: i32, culling: i32, favorite: bool,
     tags: &[String], paths: Option<&[String]>, description: &str, mask: i32,
     text: &[(schema::XmpProperty, &str)], explicit_unflagged: bool,
+) -> Result<String,String> {
+    merge_with_capture(xml, rating, culling, favorite, tags, paths, description, mask, text, explicit_unflagged, None, None)
+}
+
+fn merge_with_capture(
+    xml: &str, rating: i32, culling: i32, favorite: bool,
+    tags: &[String], paths: Option<&[String]>, description: &str, mask: i32,
+    text: &[(schema::XmpProperty, &str)], explicit_unflagged: bool,
+    capture_date: Option<i64>, capture_gps: Option<Gps>,
 ) -> Result<String,String> {
     parse_xmp_str(xml)?; // reuse bounded, DTD-free validation
     // Rating and culling are one export unit: Rating=-1 represents an unrated
@@ -1183,6 +1336,7 @@ fn merge_with_paths(
     let mut tag_writer = keywords::TagWriter::default();
     let mut had_culling = explicit_unflagged;
     let mut had_darktable_rejected = false;
+    let mut had_photoshop_date_created = false;
     let mut digikam_pick = None;
     loop {
         let start = reader.buffer_position() as usize;
@@ -1238,6 +1392,7 @@ fn merge_with_paths(
                         let a = a.map_err(|e| e.to_string())?;
                         let (ns, local) = reader.resolve_attribute(a.key);
                         let uri = namespace(ns)?;
+                        let local_name = String::from_utf8_lossy(local.as_ref());
                         let is_culling = mask & CatalogField::Culling.mask() != 0
                             && culling_property(
                                 &uri,
@@ -1245,20 +1400,28 @@ fn merge_with_paths(
                                 &a.decode_and_unescape_value(reader.decoder())
                                     .map_err(|e| e.to_string())?,
                             );
-                        let own = (schema::FAVORITE.matches(&uri, &String::from_utf8_lossy(local.as_ref()))
+                        let is_date = mask & schema::CAPTURE_DATE_BIT != 0
+                            && capture_date_property(&uri, local_name.as_ref());
+                        let is_gps = mask & schema::GPS_BIT != 0
+                            && gps_property(&uri, local_name.as_ref());
+                        let own = (schema::FAVORITE.matches(&uri, local_name.as_ref())
                             && mask & CatalogField::Favorite.mask() != 0)
-                            || (schema::RATING.matches(&uri, &String::from_utf8_lossy(local.as_ref())) && mask & CatalogField::Rating.mask() != 0)
+                            || (schema::RATING.matches(&uri, local_name.as_ref()) && mask & CatalogField::Rating.mask() != 0)
                             || (keywords::writable_property(&uri, local.as_ref()) && mask & CatalogField::Tags.mask() != 0)
-                            || (schema::DESCRIPTION[0].matches(&uri, &String::from_utf8_lossy(local.as_ref())) && mask & CatalogField::Description.mask() != 0)
-                            || is_culling;
+                            || (schema::DESCRIPTION[0].matches(&uri, local_name.as_ref()) && mask & CatalogField::Description.mask() != 0)
+                            || is_culling
+                            || is_date
+                            || is_gps;
                         let own = own || text.iter().any(|(property, _)|
-                            property.matches(&uri, &String::from_utf8_lossy(local.as_ref())));
+                            property.matches(&uri, local_name.as_ref()));
                         if own {
-                            tag_writer.observe(&uri, &String::from_utf8_lossy(local.as_ref()));
+                            tag_writer.observe(&uri, local_name.as_ref());
                             had_culling |= is_culling;
                             had_darktable_rejected |=
-                                schema::REJECTED.matches(&uri, &String::from_utf8_lossy(local.as_ref()));
-                            if schema::DIGIKAM_PICK.matches(&uri, &String::from_utf8_lossy(local.as_ref())) {
+                                schema::REJECTED.matches(&uri, local_name.as_ref());
+                            had_photoshop_date_created |=
+                                uri == NS_PHOTOSHOP && local_name.as_ref() == "DateCreated";
+                            if schema::DIGIKAM_PICK.matches(&uri, local_name.as_ref()) {
                                 digikam_pick = Some(a.decode_and_unescape_value(reader.decoder()).map_err(|e| e.to_string())?.trim() == "2");
                             }
                             changed = true;
@@ -1351,13 +1514,18 @@ fn merge_with_paths(
         }
         let is_culling = mask & CatalogField::Culling.mask() != 0
             && culling_property(&n.uri, n.name.as_bytes(), &property_text(xml, n)?);
+        let is_date = mask & schema::CAPTURE_DATE_BIT != 0 && capture_date_property(&n.uri, &n.name);
+        let is_gps = mask & schema::GPS_BIT != 0 && gps_property(&n.uri, &n.name);
         if (mask & CatalogField::Favorite.mask() != 0 && schema::FAVORITE.matches(&n.uri, &n.name))
             || (mask & CatalogField::Rating.mask() != 0 && schema::RATING.matches(&n.uri, &n.name))
             || (mask & CatalogField::Tags.mask() != 0 && keywords::writable_property(&n.uri, n.name.as_bytes()))
             || is_culling
+            || is_date
+            || is_gps
         {
             had_culling |= is_culling;
             had_darktable_rejected |= schema::REJECTED.matches(&n.uri, &n.name);
+            had_photoshop_date_created |= n.uri == NS_PHOTOSHOP && n.name == "DateCreated";
             if schema::DIGIKAM_PICK.matches(&n.uri, &n.name) {
                 digikam_pick = Some(property_text(xml, n)?.trim() == "2");
             }
@@ -1461,8 +1629,43 @@ fn merge_with_paths(
             properties += &editable_text_xml(property, value);
         }
     }
+    let mut need_exif_ns = false;
+    let mut need_photoshop_ns = false;
+    if mask & schema::CAPTURE_DATE_BIT != 0
+        && let Some(ts) = capture_date
+        && let Some(iso) = format_xmp_date(ts)
+    {
+        need_exif_ns = true;
+        properties += &format!("<exif:DateTimeOriginal>{}</exif:DateTimeOriginal>", escape(&iso));
+        if had_photoshop_date_created {
+            need_photoshop_ns = true;
+            properties += &format!("<photoshop:DateCreated>{}</photoshop:DateCreated>", escape(&iso));
+        }
+    }
+    if mask & schema::GPS_BIT != 0
+        && let Some((lat, lon, alt)) = capture_gps
+    {
+        need_exif_ns = true;
+        properties += &format!(
+            "<exif:GPSLatitude>{}</exif:GPSLatitude><exif:GPSLongitude>{}</exif:GPSLongitude>",
+            format_xmp_coordinate(lat, 'N', 'S'),
+            format_xmp_coordinate(lon, 'E', 'W'),
+        );
+        if let Some(altitude) = alt.filter(|v| v.is_finite()) {
+            let scaled = (altitude.abs() * 100.0).round() as u64;
+            let alt_ref = if altitude < 0.0 { "1" } else { "0" };
+            properties += &format!(
+                "<exif:GPSAltitude>{scaled}/100</exif:GPSAltitude><exif:GPSAltitudeRef>{alt_ref}</exif:GPSAltitudeRef>"
+            );
+        }
+    }
+    let extra_ns = format!(
+        "{}{}",
+        if need_exif_ns { format!(" xmlns:exif=\"{NS_EXIF}\"") } else { String::new() },
+        if need_photoshop_ns { format!(" xmlns:photoshop=\"{NS_PHOTOSHOP}\"") } else { String::new() },
+    );
     let addition = format!(
-        "<rdf:Description xmlns:rdf=\"{NS_RDF}\" xmlns:xmp=\"{NS_XMP}\" xmlns:dc=\"{NS_DC}\" xmlns:xmpDM=\"{NS_XMP_DM}\" xmlns:darktable=\"{NS_DARKTABLE}\" rdf:about=\"\">{properties}</rdf:Description>"
+        "<rdf:Description xmlns:rdf=\"{NS_RDF}\" xmlns:xmp=\"{NS_XMP}\" xmlns:dc=\"{NS_DC}\" xmlns:xmpDM=\"{NS_XMP_DM}\" xmlns:darktable=\"{NS_DARKTABLE}\"{extra_ns} rdf:about=\"\">{properties}</rdf:Description>"
     );
     if rdf.open_end == rdf.end {
         // empty RDF element
@@ -1677,6 +1880,22 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
          FROM afiles a LEFT JOIN axmp_imports x ON x.file_id=a.id WHERE a.id=?1",
         [file_id], |row| Ok(([row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?, row.get(3)?], row.get::<_, i32>(4)?)),
     ).map_err(|e| e.to_string())?;
+    let has_date_cols = table_has_columns(&tx, "afiles", &["e_date_time", "taken_date"])?;
+    let has_gps_cols = table_has_columns(&tx, "afiles", &["gps_latitude", "gps_longitude", "gps_altitude"])?;
+    let (e_date_time, taken_date): (Option<String>, Option<i64>) = if has_date_cols {
+        tx.query_row("SELECT e_date_time,taken_date FROM afiles WHERE id=?1", [file_id],
+            |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?
+    } else {
+        (None, None)
+    };
+    let (gps_latitude, gps_longitude, gps_altitude): (Option<f64>, Option<f64>, Option<f64>) = if has_gps_cols {
+        tx.query_row("SELECT gps_latitude,gps_longitude,gps_altitude FROM afiles WHERE id=?1", [file_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(|e| e.to_string())?
+    } else {
+        (None, None, None)
+    };
     let (tags, paths) = crate::t_tags::keywords_for_file(&tx,file_id)?;
     tx.commit().map_err(|e| e.to_string())?;
     let mut components = Path::new(&name).components();
@@ -1704,11 +1923,31 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"></rdf:RDF></x:xmpmeta>"
         ),
     };
-    let mask = if before.is_none() {
+    let mut mask = if before.is_none() {
         schema::EDITABLE_XMP_TEXT.iter().fold(ALL, |mask, (_, _, bit)| mask | bit)
     } else { automatic.map_or(ALL, |(_, mask)| mask) };
+    // Persistent capture dirty bits protect local edits against non-destructive imports,
+    // so automatic writeback on an existing sidecar must follow only the queued write mask.
+    let include_dirty_capture = before.is_none() || automatic.is_none();
+    let capture_requested = |mask: i32, bit: i32| {
+        mask & bit != 0
+            || (include_dirty_capture
+                && (dirty & bit != 0 || queued.is_some_and(|(_, m)| m & bit != 0)))
+    };
+    if has_date_cols && capture_requested(mask, schema::CAPTURE_DATE_BIT) {
+        mask |= schema::CAPTURE_DATE_BIT;
+    } else {
+        mask &= !schema::CAPTURE_DATE_BIT;
+    }
+    if has_gps_cols && capture_requested(mask, schema::GPS_BIT) {
+        mask |= schema::GPS_BIT;
+    } else {
+        mask &= !schema::GPS_BIT;
+    }
     // Rating and culling share the legacy rejected-rating representation.
     let mask = if mask & 3 != 0 { mask | 3 } else { mask };
+    let capture_date = e_date_time.as_deref().filter(|s| !s.trim().is_empty()).and(taken_date);
+    let capture_gps = gps_latitude.zip(gps_longitude).map(|(lat, lon)| (lat, lon, gps_altitude));
     let text: Vec<_> = schema::EDITABLE_XMP_TEXT.iter().zip(&values)
         .filter(|((_, _, bit), _)| before.is_none() || automatic.map_or(dirty & bit != 0, |(_, mask)| mask & bit != 0))
         .filter_map(|((_, key, _), value)| {
@@ -1720,7 +1959,20 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     let explicit_unflagged = before.is_none()
         && (dirty & CatalogField::Culling.mask() != 0
             || automatic.is_some_and(|(_, queued_mask)| queued_mask & CatalogField::Culling.mask() != 0));
-    let output = merge_with_paths(&xml, rating, culling, favorite, &tags, Some(&paths), &description, mask, &text, explicit_unflagged)?;
+    let output = merge_with_capture(
+        &xml,
+        rating,
+        culling,
+        favorite,
+        &tags,
+        Some(&paths),
+        &description,
+        mask,
+        &text,
+        explicit_unflagged,
+        capture_date,
+        capture_gps,
+    )?;
     if automatic.is_some() { writeback::check_external(conn, file_id, &dest, before.as_deref(), mask, &output)?; }
     let temp = dest.with_file_name(format!(
         ".lap-xmp-{}-{}.tmp",
@@ -1768,6 +2020,10 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
             rusqlite::params![file_id, bit, value],
         ).map_err(|e| e.to_string())?;
     }
+    // Saving capture date or GPS must not clear their local-edit protection
+    // bits (512 / 1024), so subsequent Refresh File Info / Rescan will not
+    // overwrite catalog edits back to embedded EXIF when XMP import is off or
+    // the sidecar omits cleared fields.
     tx.commit().map_err(|e| e.to_string())
 }
 
@@ -4217,6 +4473,112 @@ mod export_tests {
                 .favorite,
             Some(true)
         );
+    }
+
+    #[test]
+    fn capture_date_and_gps_export_clear_and_rescan_protection() {
+        let folder = std::env::temp_dir().join(format!(
+            "lap-xmp-capture-{}",
+            SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&folder).unwrap();
+        let media = folder.join("photo.jpg");
+        fs::write(&media, b"unchanged-original").unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afolders(id INTEGER PRIMARY KEY,path TEXT);
+             INSERT INTO afolders(id) VALUES(1);
+             CREATE TABLE afiles(
+                 id INTEGER PRIMARY KEY,
+                 folder_id INTEGER DEFAULT 1,
+                 name TEXT DEFAULT 'photo.jpg',
+                 e_title TEXT,e_headline TEXT,e_artist TEXT,e_copyright TEXT,e_software TEXT,
+                 is_favorite INTEGER DEFAULT 0,rating INTEGER DEFAULT 0,culling_flag INTEGER DEFAULT 0,
+                 comments TEXT,has_tags INTEGER DEFAULT 0,
+                 e_date_time TEXT,taken_date INTEGER,
+                 gps_latitude REAL,gps_longitude REAL,gps_altitude REAL,
+                 geo_name TEXT,geo_admin1 TEXT,geo_admin2 TEXT,geo_cc TEXT
+             );
+             CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT,source TEXT,parent_id INTEGER REFERENCES atags(id) ON DELETE CASCADE);
+             CREATE TABLE afile_tags(file_id INTEGER,tag_id INTEGER,UNIQUE(file_id,tag_id));
+             INSERT INTO afiles(id,rating,e_date_time,taken_date,gps_latitude,gps_longitude,gps_altitude)
+             VALUES(1,4,'2024-06-15 12:34:56',1718454896,35.6762,139.6503,40.5);",
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE afolders SET path=?1 WHERE id=1",
+            [folder.to_str().unwrap()],
+        )
+        .unwrap();
+        initialize(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO axmp_imports(file_id, fingerprint, dirty) VALUES(1, 'init', ?1)
+             ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | ?1",
+            [schema::CAPTURE_DATE_BIT | schema::GPS_BIT],
+        )
+        .unwrap();
+
+        assert_eq!(save_batch(&conn, &[1]).saved_ids, vec![1]);
+        let sidecar = folder.join("photo.jpg.xmp");
+        let xml = fs::read_to_string(&sidecar).unwrap();
+        assert!(xml.contains("DateTimeOriginal"));
+        assert!(xml.contains("GPSLatitude"));
+        assert!(xml.contains("GPSLongitude"));
+        assert!(xml.contains("GPSAltitude"));
+        let (_, _, parsed_gps, parsed_date, _) = parse_xmp_with_source_text(&xml).unwrap();
+        assert_eq!(parsed_date, Some(1718454896));
+        let gps = parsed_gps.expect("gps parsed back");
+        assert!((gps.0 - 35.6762).abs() < 1e-4);
+        assert!((gps.1 - 139.6503).abs() < 1e-4);
+        assert!((gps.2.unwrap() - 40.5).abs() < 0.01);
+
+        // Dirty bits protect local capture edits against external sidecar updates during rescan/refresh.
+        let external = packet(&format!(
+            "<r:Rating>4</r:Rating><e:DateTimeOriginal xmlns:e=\"{NS_EXIF}\">2020-01-02T03:04:05Z</e:DateTimeOriginal><e:GPSLatitude xmlns:e=\"{NS_EXIF}\">12,0.0000N</e:GPSLatitude><e:GPSLongitude xmlns:e=\"{NS_EXIF}\">13,0.0000E</e:GPSLongitude>"
+        ));
+        fs::write(&sidecar, &external).unwrap();
+        conn.execute(
+            "UPDATE axmp_imports SET dirty=?1 WHERE file_id=1",
+            [schema::CAPTURE_DATE_BIT | schema::GPS_BIT],
+        )
+        .unwrap();
+        for mode in [
+            XmpImportMode::RescanNonDestructive,
+            XmpImportMode::RefreshNonDestructive,
+        ] {
+            import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, mode).unwrap();
+            let (taken, lat): (Option<i64>, Option<f64>) = conn
+                .query_row(
+                    "SELECT taken_date, gps_latitude FROM afiles WHERE id=1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(taken, Some(1718454896));
+            assert!((lat.unwrap() - 35.6762).abs() < 1e-6);
+        }
+
+        // Clearing local capture date and GPS removes those tags from XMP on export.
+        conn.execute(
+            "UPDATE afiles SET e_date_time=NULL, taken_date=NULL, gps_latitude=NULL, gps_longitude=NULL, gps_altitude=NULL WHERE id=1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE axmp_imports SET dirty = dirty | ?1 WHERE file_id=1",
+            [schema::CAPTURE_DATE_BIT | schema::GPS_BIT],
+        )
+        .unwrap();
+        assert_eq!(save_batch(&conn, &[1]).saved_ids, vec![1]);
+        let cleared_xml = fs::read_to_string(&sidecar).unwrap();
+        assert!(!cleared_xml.contains("DateTimeOriginal"));
+        assert!(!cleared_xml.contains("DateCreated"));
+        assert!(!cleared_xml.contains("GPSLatitude"));
+        assert!(!cleared_xml.contains("GPSLongitude"));
+        assert!(!cleared_xml.contains("GPSAltitude"));
+        assert_eq!(read_xmp_file(&sidecar).unwrap().rating, Some(4));
+
+        fs::remove_dir_all(folder).unwrap();
     }
 }
 

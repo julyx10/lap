@@ -43,7 +43,7 @@
     "on_this_day": "Op deze dag",
     "recently_added": "Onlangs toegevoegd",
     "database_corrupted": "De database van deze bibliotheek is beschadigd",
-    "database_corrupted_hint": "Probeer over te schakelen naar een andere bibliotheek."
+    "database_corrupted_hint": "Probeer over te schakelen naar een andere bibliotheek"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Nieuw slim album",
     "folder_unavailable": {
       "title": "Map niet beschikbaar",
-      "description": "Sluit het opslagapparaat opnieuw aan of controleer de maplocatie."
+      "description": "Sluit het opslagapparaat opnieuw aan of controleer de maplocatie"
     },
     "edit": {
       "title_add": "Nieuw album",
@@ -80,7 +80,7 @@
       "indexed_files": "Geïndexeerd",
       "skipped_files": "Overgeslagen",
       "merged_files": "Gekoppelde bestanden",
-      "merged_files_hint": "Bijbehorende bestanden van RAW-paren en Live Photos, getoond met de hoofdfoto.",
+      "merged_files_hint": "Bijbehorende bestanden van RAW-paren en Live Photos, getoond met de hoofdfoto",
       "failed_files": "Mislukt",
       "files_to_scan": "Te scannen",
       "scanning": "Bezig met scannen",
@@ -101,20 +101,20 @@
       "file_types_required": "Laat minstens één bestandstype meedoen.",
       "pixel_filter": "Kleine afbeeldingen uitsluiten",
       "filter_off": "Uit",
-      "pixel_hint": "Sluit afbeeldingen uit waarvan zowel de breedte als de hoogte kleiner is dan deze waarde.",
+      "pixel_hint": "Sluit afbeeldingen uit waarvan zowel de breedte als de hoogte kleiner is dan deze waarde",
       "excluded_folders": "Mappen uitsluiten",
-      "excluded_hint": "Kies submappen op het eerste niveau om uit te sluiten, inclusief al hun inhoud.",
+      "excluded_hint": "Kies submappen op het eerste niveau om uit te sluiten, inclusief al hun inhoud",
       "search_folders": "Mappen zoeken",
       "loading_folders": "Mappen laden…",
       "folders_unavailable": "Mappen zijn niet beschikbaar. Opgeslagen uitsluitingen blijven behouden.",
       "no_subfolders": "Geen submappen op het eerste niveau.",
       "save_update": "Opslaan en bijwerken",
       "save_failed": "Kan de albuminstellingen niet opslaan. Probeer het opnieuw.",
-      "file_types_hint": "Gekozen bestandstypen worden uitgesloten van dit album.",
+      "file_types_hint": "Gekozen bestandstypen worden uitgesloten van dit album",
       "tab_exclusions": "Uitsluitingen"
     },
     "no_smart_albums": {
-      "description": "Maak slimme albums op basis van eigen zoekregels."
+      "description": "Maak slimme albums op basis van eigen zoekregels"
     },
     "smart_edit": {
       "title_add": "Nieuw slim album",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Begin met een nieuw album",
-    "add_album_description": "Kies een map en laat Lap je foto's en video's ordenen.",
+    "add_album_description": "Kies een map en laat Lap je foto's en video's ordenen",
     "smart_album_title": "Ordenen met slimme albums",
-    "smart_album_description": "Gebruik regels om foto's die aan je criteria voldoen automatisch te groeperen.",
+    "smart_album_description": "Gebruik regels om foto's die aan je criteria voldoen automatisch te groeperen",
     "text_search_title": "Foto's zoeken met woorden",
-    "text_search_description": "Beschrijf een scène, object of moment. De lokale AI van Lap vindt visueel overeenkomende foto's."
+    "text_search_description": "Beschrijf een scène, object of moment. De lokale AI van Lap vindt visueel overeenkomende foto's"
   },
   "search": {
     "in_scope": "Zoeken in ‘{scope}’",
@@ -342,10 +342,11 @@
     "title": "Tags toewijzen"
   },
   "tag": {
-    "multi_filter": "Filter op meerdere tags",
-    "exit_multi_filter": "Filter met meerdere tags sluiten",
+    "multi_filter": "Meerdere selecteren",
+    "exit_multi_filter": "Meervoudige selectie sluiten",
     "selected_files": "{count} geselecteerde bestanden",
     "no_selected_tags": "Geen geselecteerde tags",
+    "no_recent_tags": "Geen recente tags",
     "show_selected_only": "Alleen geselecteerde tags tonen",
     "title": "Tags",
     "delete_tag": "Tag verwijderen",
@@ -360,7 +361,14 @@
     "add_child": "Nieuwe subtag",
     "invalid_name": "Tagnamen mogen geen , ; of {'|'} bevatten.",
     "invalid_move": "Een tag kan niet binnen zijn eigen boom worden verplaatst.",
-    "delete_tree": "Deze tag en de onderliggende tags worden verwijderd. Afbeeldingen blijven behouden."
+    "delete_tree": "Deze tag en de onderliggende tags worden verwijderd. Afbeeldingen blijven behouden.",
+    "selected_count": "{count} geselecteerd",
+    "match_all_hint": "Alle geselecteerde tags moeten overeenkomen (AND)",
+    "match_any_hint": "Een van de geselecteerde tags moet overeenkomen (OR)",
+    "delete_selected": "Geselecteerde tags verwijderen",
+    "delete_selected_title": "{count} geselecteerde tags verwijderen?",
+    "delete_selected_message": "Geselecteerde tags worden verwijderd. Afbeeldingen blijven behouden.",
+    "delete_selected_with_subtags": "In totaal worden {total} tags inclusief subtags verwijderd. Afbeeldingen blijven behouden."
   },
   "subject": {
     "title": "Onderwerpen",
@@ -533,7 +541,7 @@
       "trash_selected": "Geselecteerde naar prullenbak verplaatsen",
       "delete_selected": "Geselecteerde verwijderen",
       "keep_rules": {
-        "description": "Bestanden worden automatisch bewaard volgens de onderstaande prioriteitsvolgorde.",
+        "description": "Bestanden worden automatisch bewaard volgens de onderstaande prioriteitsvolgorde",
         "title": "Bewaarregels",
         "folders": "Voorkeursmappen",
         "subfolders": "Inclusief submappen. Hoger in de lijst krijgt voorrang",
@@ -605,15 +613,15 @@
       "albums": "Geen albums gevonden",
       "files": "Geen items gevonden",
       "image_search_failed": "Zoeken op afbeelding niet beschikbaar",
-      "image_search_failed_hint": "Controleer of het zoekmodel voor afbeeldingen beschikbaar is en probeer het opnieuw.",
+      "image_search_failed_hint": "Controleer of het zoekmodel voor afbeeldingen beschikbaar is en probeer het opnieuw",
       "image_search_language_unsupported": "Het standaard zoekmodel ondersteunt alleen Engels",
-      "image_search_language_unsupported_hint": "Kies het meertalige model in Instellingen om in deze taal te zoeken.",
+      "image_search_language_unsupported_hint": "Kies het meertalige model in Instellingen om in deze taal te zoeken",
       "folder_files": "Deze map bevat geen bestanden",
       "folders": "Geen mappen gevonden",
       "favorite_folders": "Geen favoriete mappen gevonden",
       "favorite_folders_hint": "Markeer een map in Albums als favoriet om de bestanden te zien, inclusief submappen",
       "folder_hidden": "Deze map is uitgesloten van zoeken",
-      "folder_hidden_hint": "Neem deze map op via het contextmenu om de bestanden hier te zien.",
+      "folder_hidden_hint": "Neem deze map op via het contextmenu om de bestanden hier te zien",
       "tag": "Geen tags gevonden",
       "tag_hint": "Voeg tags toe aan je bestanden om ze hier te zien",
       "calendar": "Geen kalenderitems gevonden",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Items",
       "size": "Grootte",
-      "description": "Beheer werk-, privé- en andere foto's en video's in aparte bibliotheken.",
+      "description": "Beheer werk-, privé- en andere foto's en video's in aparte bibliotheken",
       "title": "Bibliotheken beheren",
       "libraries": "Bibliotheken",
       "default": "Standaard",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Magnetische noorden",
     "camera_settings": "Camera-instellingen",
     "show_camera_parameters": "Cameraparameters tonen",
-    "camera_settings_hint": "Toont de cameraparameters die in de foto zijn opgeslagen. De beschikbare velden verschillen per fabrikant.",
-    "all_brands": "Alle"
+    "camera_settings_hint": "Toont de cameraparameters die in de foto zijn opgeslagen. De beschikbare velden verschillen per fabrikant",
+    "all_brands": "Alle",
+    "clear": "Wissen",
+    "edit_taken_at": "Opnamedatum…",
+    "edit_location": "Locatie…",
+    "add_taken_at": "Opnamedatum toevoegen…",
+    "invalid_date": "Voer een geldige datum en tijd in.",
+    "capture_edit": {
+      "mode_set": "Waarde instellen",
+      "mode_shift": "Tijd verschuiven",
+      "shift_forward": "+ Vooruit",
+      "shift_backward": "− Achteruit",
+      "days": "Dagen",
+      "hours": "Uren",
+      "minutes": "Minuten",
+      "seconds": "Seconden",
+      "pick_gps_hint": "Klik op de kaart of sleep de speld"
+    },
+    "edit_location_title": "Locatie bewerken"
   },
   "map": {
     "zoom_in": "Inzoomen",
@@ -1386,7 +1411,7 @@
       "title": "Metagegevens",
       "section_import": "Metagegevens importeren",
       "import": "Uit EXIF, IPTC en XMP",
-      "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen."
+      "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",
@@ -1644,6 +1669,7 @@
       "title": "Geavanceerd",
       "external_app": {
         "manage_external_apps": "Externe apps beheren",
+        "description": "Kies externe apps om afbeeldingen en video's te openen",
         "external_image_editor": "Afbeelding openen in",
         "external_video_app": "Video openen in",
         "no_apps_added": "Nog geen apps toegevoegd",
@@ -1683,7 +1709,7 @@
         "cancelled": "Geannuleerd. De oorspronkelijke cache is behouden.",
         "new_location": "Nieuwe locatie: {path}",
         "migrating": "Miniaturen worden verplaatst…",
-        "migration_hint": "Miniaturen van alle bibliotheken worden verplaatst. De nieuwe locatie wordt pas actief na een geslaagde migratie. Bij annuleren blijft de huidige cachelocatie behouden.",
+        "migration_hint": "Miniaturen van alle bibliotheken worden verplaatst. De nieuwe locatie wordt pas actief na een geslaagde migratie. Bij annuleren blijft de huidige cachelocatie behouden",
         "migration_progress": "Migratievoortgang",
         "ready": "Klaar om te migreren",
         "start": "Starten",
@@ -1714,7 +1740,7 @@
       "change_location": "Wijzigen",
       "change_location_confirm": "Map kiezen",
       "prechange_title": "Gegevenslocatie wijzigen",
-      "prechange_message": "In de bibliotheekgegevens staan metadata, favorieten, beoordelingen, tags en andere ordeningsgegevens. De standaardlocatie van het systeem wordt aanbevolen. Verplaats je de gegevens, gebruik dan een lokale map voor betere prestaties.",
+      "prechange_message": "In de bibliotheekgegevens staan metadata, favorieten, beoordelingen, tags en andere ordeningsgegevens. De standaardlocatie van het systeem wordt aanbevolen. Verplaats je de gegevens, gebruik dan een lokale map voor betere prestaties",
       "restore_default_location": "Standaardlocatie herstellen",
       "restore_default_confirm_title": "Standaardlocatie herstellen",
       "restore_default_confirm_message": "Alle bibliotheekgegevens worden teruggezet naar de standaardlocatie.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Back-up van bibliotheken",
       "backup_hint": "Sla de geselecteerde bibliotheekdatabases op in een ZIP-back-upbestand",
       "backup_dialog_title": "Back-up van bibliotheken",
-      "backup_select_hint": "Kies de bibliotheken voor het back-upbestand:",
+      "backup_select_hint": "Kies de bibliotheken voor het back-upbestand",
       "backup_estimated_size": "Geschatte grootte: {size}",
       "backup_select_all": "Alles selecteren",
       "backup_creating": "Back-up maken...",

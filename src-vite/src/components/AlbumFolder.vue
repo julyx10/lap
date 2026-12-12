@@ -66,7 +66,10 @@
           @blur = "clickRenameFolder(child.name)"
         > 
         <template v-else>
-          <div class="overflow-hidden whitespace-pre text-ellipsis">
+          <div
+            class="overflow-hidden whitespace-pre text-ellipsis"
+            @dblclick.stop="!folderPicker && !unavailable && !isFolderUnavailable(child.path) && startRenameFolder(child)"
+          >
             {{ child.name }}
           </div>
           <span v-if="!folderPicker && child.is_unscanned" class="ml-1.5 size-1.5 shrink-0 rounded-full bg-primary/50"
@@ -74,7 +77,7 @@
           <div class="ml-auto flex flex-row items-center text-base-content/30">
             <IconHeartFilled v-if="child.is_favorite" class="mr-1 w-4 h-4 shrink-0 text-primary/70" />
             <span
-              v-if="!folderPicker && !showFolderActions && getFolderFileCount(child.path) > 0"
+              v-if="!folderPicker && getFolderFileCount(child.path) > 0"
               class="sidebar-item-count shrink-0"
             >
               {{ getFolderFileCount(child.path).toLocaleString() }}
@@ -86,46 +89,6 @@
               :menuItems="() => getMenuItemsForFolder(child)"
               :smallIcon="true"
             />
-            <div
-              v-if="showFolderActions && !isRenamingFolder && !isCreatingFolder"
-              class="grid min-w-14 ml-1 items-center justify-items-end group/actions"
-              @mousedown.stop
-            >
-              <span
-                v-if="getFolderFileCount(child.path) > 0"
-                class="sidebar-item-count col-start-1 row-start-1 group-hover/folder:invisible group-focus-within/actions:invisible"
-                :class="{ invisible: isSelectedFolder(child) }"
-              >{{ getFolderFileCount(child.path).toLocaleString() }}</span>
-              <div
-                class="col-start-1 row-start-1 flex items-center gap-1 transition-opacity group-hover/folder:opacity-100 group-hover/folder:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
-                :class="isSelectedFolder(child) ? 'opacity-100' : 'opacity-0 pointer-events-none'"
-              >
-                <TButton
-                  :icon="IconNewFolder"
-                  buttonSize="small"
-                  buttonClasses="cursor-pointer"
-                  :tooltip="$t('msgbox.new_folder.title')"
-                  :disabled="unavailable || isFolderUnavailable(child.path)"
-                  @click.stop="startNewFolder(child)"
-                />
-                <TButton
-                  :icon="IconRename"
-                  buttonSize="small"
-                  buttonClasses="cursor-pointer"
-                  :tooltip="$t('menu.file.rename')"
-                  :disabled="unavailable || isFolderUnavailable(child.path)"
-                  @click.stop="startRenameFolder(child)"
-                />
-                <TButton
-                  :icon="IconTrash"
-                  buttonSize="small"
-                  buttonClasses="cursor-pointer hover:bg-error/10! hover:text-error!"
-                  :tooltip="$t('menu.file.delete')"
-                  :disabled="unavailable || isFolderUnavailable(child.path) || child.path === rootPath"
-                  @click.stop="startDeleteFolder(child)"
-                />
-              </div>
-            </div>
           </div>
         </template>
       </div>
@@ -135,7 +98,6 @@
         :albumId="albumId"
         :rootPath="rootPath"
         :allowContextMenu="allowContextMenu"
-        :showFolderActions="showFolderActions"
         :folderPicker="folderPicker"
         :unavailable="unavailable"
         :treeRoot="false"
@@ -151,7 +113,8 @@
   <MessageBox
     v-if="showTrashFolderMsgbox"
     position-key="folder-delete"
-    :title="trashFolderDialogTitle"
+    :title="trashFolderDialogHeader.title"
+    :subtitle="trashFolderDialogHeader.subtitle"
     :message="trashFolderDialogMessage"
     :OkText="trashFolderDialogOkText"
     :cancelText="$t('msgbox.cancel')"
@@ -175,7 +138,8 @@
   <!-- move within library -->
   <MoveTo
     v-if="showMoveTo"
-    :title="`${$t('msgbox.move_to.title', { source: shortenFilename(selectedFolder?.name ?? '', 32) })}`"
+    :title="moveToDialogHeader.title"
+    :subtitle="moveToDialogHeader.subtitle"
     :message="$t('msgbox.move_to.content')"
     :OkText="$t('msgbox.move_to.ok')"
     :cancelText="$t('msgbox.cancel')"
@@ -198,7 +162,7 @@ import { ref, nextTick, computed, inject, provide, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { isMac, shortenFilename, isValidFileName, getFolderPath, getFullPath, normalizePathForCompare, isWithinRootPath } from '@/common/utils';
+import { isMac, formatSelectionDialogHeader, isValidFileName, getFolderPath, getFullPath, normalizePathForCompare, isWithinRootPath } from '@/common/utils';
 import {
   createFolder, renameFolder, fetchFolder, getAllAlbums, moveFolder, moveFolderOutsideLibrary,
   copyFolder, checkFileExists, revealPath, prepareFolderDelete, deleteFolder, deleteFolderPermanently, recountAlbum, selectFolder as selectFolderInDb,
@@ -210,7 +174,6 @@ import { getFolderFileCount, useAlbumSelection } from '@/composables/useAlbumSel
 
 import AlbumFolder from '@/components/AlbumFolder.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
-import TButton from '@/components/TButton.vue';
 import MoveTo from '@/components/MoveTo.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import FileConflictDialog from '@/components/FileConflictDialog.vue';
@@ -247,7 +210,6 @@ const props = withDefaults(defineProps<{
   albumId: number;          // album id for this folder tree
   rootPath: string;         // root folder path (album path)
   allowContextMenu?: boolean; // whether to show context menu
-  showFolderActions?: boolean;
   folderPicker?: boolean;
   treeRoot?: boolean;       // only root tree listens to keyboard
   filterVisiblePaths?: ReadonlySet<string>;
@@ -315,7 +277,12 @@ const shouldRenderChildren = (folder: Folder) => {
 
 const folderDeleteLabel = (permanent: boolean) =>
   t(permanent ? 'menu.album.delete_folder' : 'msgbox.move_to_trash.title');
-const trashFolderDialogTitle = computed(() => folderDeleteLabel(deletePermanently.value));
+const trashFolderDialogHeader = computed(() =>
+  formatSelectionDialogHeader(folderDeleteLabel(deletePermanently.value), t, pendingFolderDelete.value ? 1 : 0, pendingFolderDelete.value?.name),
+);
+const moveToDialogHeader = computed(() =>
+  formatSelectionDialogHeader(t('menu.file.move_to'), t, selectedFolder.value ? 1 : 0, selectedFolder.value?.name),
+);
 const trashFolderDialogOkText = computed(() =>
   deletePermanently.value
     ? t('msgbox.permanent_delete.title')
@@ -855,7 +822,7 @@ const clickRenameFolder = async (newFolderName: string) => {
 
       isRenamingFolder.value = false;
       uiStore.removeInputHandler('AlbumFolder-rename');
-      if (props.showFolderActions) {
+      if (!props.allowContextMenu) {
         await tauriEmit('albums-refreshed', {
           albums: await getAllAlbums(),
           renamedFolder: { albumId: props.albumId, oldPath: oldFolderPath, newPath: newFolderPath_ },
@@ -1152,12 +1119,6 @@ const clickTrashFolder = async () => {
           ? t('msgbox.permanent_delete.folder_success', { folder: folderName })
           : t('msgbox.move_to_trash.folder_success', { folder: folderName })
       );
-      if (props.showFolderActions) {
-        await selection.expandAndSelectFolder(props.albumId, parentPath);
-        await tauriEmit('albums-refreshed', { albums: await getAllAlbums() });
-        await tauriEmit('library-total-refreshed', { source: 'album-folder' });
-        await tauriEmit('refresh-content');
-      }
     } else {
       toast.error(
         deletePermanently.value

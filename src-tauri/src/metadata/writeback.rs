@@ -140,6 +140,28 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         ))
         .map_err(|e| e.to_string())?;
     }
+    if super::table_has_columns(conn, "afiles", &["e_date_time", "taken_date"])? {
+        conn.execute_batch(&format!(
+            "DROP TRIGGER IF EXISTS axmp_sync_capture_date; CREATE TRIGGER axmp_sync_capture_date
+            AFTER UPDATE OF e_date_time,taken_date ON afiles
+            WHEN NEW.e_date_time IS NOT OLD.e_date_time OR NEW.taken_date IS NOT OLD.taken_date
+            BEGIN {} END;",
+            enqueue_sql("SELECT NEW.id AS id FROM afiles WHERE id=NEW.id", schema::CAPTURE_DATE_BIT),
+        ))
+        .map_err(|e| e.to_string())?;
+    }
+    if super::table_has_columns(conn, "afiles", &["gps_latitude", "gps_longitude", "gps_altitude"])? {
+        conn.execute_batch(&format!(
+            "DROP TRIGGER IF EXISTS axmp_sync_gps; CREATE TRIGGER axmp_sync_gps
+            AFTER UPDATE OF gps_latitude,gps_longitude,gps_altitude ON afiles
+            WHEN NEW.gps_latitude IS NOT OLD.gps_latitude
+              OR NEW.gps_longitude IS NOT OLD.gps_longitude
+              OR NEW.gps_altitude IS NOT OLD.gps_altitude
+            BEGIN {} END;",
+            enqueue_sql("SELECT NEW.id AS id FROM afiles WHERE id=NEW.id", schema::GPS_BIT),
+        ))
+        .map_err(|e| e.to_string())?;
+    }
     conn.execute_batch(&format!("DROP TRIGGER IF EXISTS axmp_sync_tag_name; CREATE TRIGGER axmp_sync_tag_name
         AFTER UPDATE OF name,parent_id ON atags
         WHEN NEW.name IS NOT OLD.name OR NEW.parent_id IS NOT OLD.parent_id BEGIN {} END;",
@@ -166,23 +188,28 @@ fn enqueue_sql(selection: &str, mask: i32) -> String {
     )
 }
 
+fn round_coord(value: f64, scale: f64) -> f64 {
+    (value * scale).round() / scale
+}
+
+pub(super) type ParsedPacket = (
+    super::super::model::XmpMetadata,
+    super::super::model::SourceText,
+    Option<super::Gps>,
+    Option<i64>,
+    bool,
+);
+
 fn snapshot(path: Option<&Path>, xml: Option<&str>) -> Result<String, String> {
     let parsed = xml.map(parse_xmp_with_source_text).transpose()?;
-    Ok(snapshot_parsed(
-        path,
-        parsed.map(|(meta, text, _, _, rating_rejected)| (meta, text, rating_rejected)),
-    ))
+    Ok(snapshot_parsed(path, parsed))
 }
 
 fn snapshot_parsed(
     path: Option<&Path>,
-    parsed: Option<(
-        super::super::model::XmpMetadata,
-        super::super::model::SourceText,
-        bool,
-    )>,
+    parsed: Option<ParsedPacket>,
 ) -> String {
-    let fields = if let Some((mut meta, text, rating_rejected)) = parsed {
+    let fields = if let Some((mut meta, text, gps, date, rating_rejected)) = parsed {
         // Keyword order has no semantic significance.
         for tags in [&mut meta.tags, &mut meta.hierarchical_tags]
             .into_iter()
@@ -191,9 +218,15 @@ fn snapshot_parsed(
             tags.sort();
             tags.dedup();
         }
+        let normalized_gps = gps.map(|(lat, lon, alt)| (
+            round_coord(lat, 1_000_000.0),
+            round_coord(lon, 1_000_000.0),
+            alt.map(|v| round_coord(v, 100.0)),
+        ));
         serde_json::json!({"1":meta.rating,"2":meta.culling_flag,"4":meta.description,
             "8":[meta.tags,meta.hierarchical_tags],"16":meta.favorite,
             "32":text.title,"64":text.headline,"128":text.creator,"256":text.copyright,
+            "512":date,"1024":normalized_gps,
             "ratingRejected":rating_rejected})
     } else {
         serde_json::Value::Null
@@ -205,11 +238,7 @@ pub(super) fn record_import(
     conn: &Connection,
     id: i64,
     path: Option<&Path>,
-    parsed: Option<(
-        super::super::model::XmpMetadata,
-        super::super::model::SourceText,
-        bool,
-    )>,
+    parsed: Option<ParsedPacket>,
 ) -> Result<(), String> {
     // Leave the default, disabled import path free of XML parsing and baseline
     // storage overhead. Older catalogs can use their existing import fingerprint.
@@ -266,7 +295,7 @@ pub(super) fn check_external(
     let rating_rejected_matches = mask & 3 == 0
         || new["fields"]["ratingRejected"] == desired["fields"]["ratingRejected"];
     let matches_desired = rating_rejected_matches
-        && (0..9)
+        && (0..11)
             .map(|n| 1 << n)
             .filter(|bit| mask & bit != 0)
             .all(|bit| {
@@ -289,7 +318,7 @@ pub(super) fn check_external(
         {
             return Err(CONFLICT.into());
         }
-        for bit in (0..9).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
+        for bit in (0..11).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
             let key = bit.to_string();
             if old["fields"][&key] != new["fields"][&key]
                 && new["fields"][&key] != desired["fields"][&key]
@@ -535,16 +564,42 @@ pub(crate) fn resolve(library_id: &str, id: i64, action: &str) -> Result<(), Str
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     let path: String = tx.query_row("SELECT f.path || ?2 || a.name FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE a.id=?1",
         params![id, std::path::MAIN_SEPARATOR.to_string()], |r| r.get(0)).map_err(|e| e.to_string())?;
-    let sidecar = find_xmp_sidecar(Path::new(&path)).ok_or("XMP sidecar not found")?;
+    apply_sidecar_read(&tx, id, Path::new(&path))?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+fn apply_sidecar_read(tx: &Connection, id: i64, media_path: &Path) -> Result<(), String> {
+    let sidecar = find_xmp_sidecar(media_path).ok_or("XMP sidecar not found")?;
     let xml = read_xmp_content(&sidecar)?;
-    let (meta, text, _, _, _) = parse_xmp_with_source_text(&xml)?;
+    let (meta, text, gps, date, _) = parse_xmp_with_source_text(&xml)?;
+    let dirty: i32 = tx
+        .query_row("SELECT dirty FROM axmp_imports WHERE file_id=?1", [id], |r| r.get(0))
+        .unwrap_or(0);
+    let baseline: Option<String> = tx
+        .query_row("SELECT snapshot FROM axmp_sync WHERE file_id=?1", [id], |r| r.get(0))
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let baseline_fields = baseline
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        .map(|value| value["fields"].clone());
+    let had_baseline_date = baseline_fields
+        .as_ref()
+        .is_some_and(|fields| !fields["512"].is_null());
+    let had_baseline_gps = baseline_fields
+        .as_ref()
+        .is_some_and(|fields| !fields["1024"].is_null());
+    let revert_date = date.is_none() && (dirty & schema::CAPTURE_DATE_BIT != 0 || had_baseline_date);
+    let revert_gps = gps.is_none() && (dirty & schema::GPS_BIT != 0 || had_baseline_gps);
+    let fallback = (revert_date || revert_gps)
+        .then(|| super::read_native_capture(&media_path.to_string_lossy(), revert_gps, revert_date));
     // apply_with_source_text owns a transaction, so use a savepoint-compatible
     // catalog merge through its existing helper below.
-    super::super::merge::replace_from_sidecar(&tx, id, &meta, &text)?;
+    super::super::merge::replace_from_sidecar_with_capture(tx, id, &meta, &text, gps, date, fallback)?;
     tx.execute("DELETE FROM axmp_write_queue WHERE file_id=?1", [id])
         .map_err(|e| e.to_string())?;
-    record_saved(&tx, id, &sidecar, &xml, None)?;
-    tx.commit().map_err(|e| e.to_string())
+    record_saved(tx, id, &sidecar, &xml, None)?;
+    Ok(())
 }
 
 fn visit_libraries(
@@ -845,7 +900,7 @@ mod tests {
             self.enable();
             let xml = packet(1, "original caption");
             fs::write(self.sidecar(), &xml).unwrap();
-            record_import(&self.conn, 1, Some(&self.sidecar()), Some({ let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&xml).unwrap(); (meta, text, rating_rejected) })).unwrap();
+            record_import(&self.conn, 1, Some(&self.sidecar()), Some(parse_xmp_with_source_text(&xml).unwrap())).unwrap();
         }
         fn drain(&self) {
             drain_blocking(&self.conn, true, Instant::now() + Duration::from_secs(5), &mut ExportIndex::default()).unwrap();
@@ -898,11 +953,11 @@ mod tests {
             fs::write(lib.sidecar(), &dt).unwrap();
             lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=2 WHERE id=1", []).unwrap();
             lib.enable();
-            let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&dt).unwrap();
+            let (meta, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&dt).unwrap();
             assert_eq!(meta.rating, Some(0));
             assert_eq!(meta.culling_flag, Some(2));
             assert!(rating_rejected);
-            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, rating_rejected))).unwrap();
+            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected))).unwrap();
             lib.conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [next_rating, next_flag]).unwrap();
             lib.drain();
             assert_eq!(lib.pending(), 0);
@@ -955,8 +1010,8 @@ mod tests {
         let initial = packet(0, "original caption");
         fs::write(lib.sidecar(), &initial).unwrap();
         lib.enable();
-        let (meta, text, _, _, rating_rejected) = parse_xmp_with_source_text(&initial).unwrap();
-        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, rating_rejected))).unwrap();
+        let (meta, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&initial).unwrap();
+        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected))).unwrap();
         fs::write(lib.sidecar(), packet(-1, "original caption")).unwrap();
         lib.conn
             .execute(
@@ -1407,5 +1462,271 @@ mod tests {
         assert_eq!(lib.pending(), 0);
         lib.conn.execute("UPDATE afiles SET rating=3", []).unwrap();
         assert_eq!(lib.pending(), 1);
+    }
+
+    #[test]
+    fn capture_date_and_gps_automatic_writeback_and_conflict_detection() {
+        let lib = Library::new();
+        lib.conn
+            .execute_batch(
+                "ALTER TABLE afiles ADD COLUMN e_date_time TEXT;
+                 ALTER TABLE afiles ADD COLUMN taken_date INTEGER;
+                 ALTER TABLE afiles ADD COLUMN gps_latitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_longitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_altitude REAL;",
+            )
+            .unwrap();
+        initialize(&lib.conn).unwrap();
+        lib.seed();
+        lib.enable();
+
+        lib.conn
+            .execute(
+                "UPDATE afiles SET e_date_time='2024-06-15 12:34:56', taken_date=1718454896, gps_latitude=35.6762, gps_longitude=139.6503, gps_altitude=40.5 WHERE id=1",
+                [],
+            )
+            .unwrap();
+        assert_eq!(lib.pending(), 1);
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+
+        let exported_xml = fs::read_to_string(lib.sidecar()).unwrap();
+        let (_, _, exported_gps, exported_date, _) =
+            super::parse_xmp_with_source_text(&exported_xml).unwrap();
+        assert_eq!(exported_date, Some(1718454896));
+        assert!((exported_gps.as_ref().unwrap().0 - 35.6762).abs() < 1e-4);
+
+        // External sidecar changes on capture date and GPS block automatic overwrite as a conflict.
+        let external = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{}\"><rdf:Description xmlns:xmp=\"{}\" xmlns:exif=\"{}\" xmp:Rating=\"0\" exif:DateTimeOriginal=\"2022-01-01T00:00:00Z\" exif:GPSLatitude=\"10,0.0000N\" exif:GPSLongitude=\"20,0.0000E\"/></rdf:RDF></x:xmpmeta>",
+            super::super::NS_RDF,
+            super::super::NS_XMP,
+            super::super::NS_EXIF
+        );
+        fs::write(lib.sidecar(), &external).unwrap();
+        lib.conn
+            .execute(
+                "UPDATE afiles SET taken_date=1700000000, gps_latitude=48.8566, gps_longitude=2.3522 WHERE id=1",
+                [],
+            )
+            .unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 1);
+        let conflict: bool = lib
+            .conn
+            .query_row("SELECT conflict FROM axmp_write_queue WHERE file_id=1", [], |r| r.get(0))
+            .unwrap();
+        assert!(conflict);
+        assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), external);
+
+        // Manual overwrite clears conflict and writes the new capture date & GPS.
+        assert!(save_batch(&lib.conn, &[1]).failures.is_empty());
+        assert_eq!(lib.pending(), 0);
+        let overwritten_xml = fs::read_to_string(lib.sidecar()).unwrap();
+        let (_, _, overwritten_gps, overwritten_date, _) =
+            super::parse_xmp_with_source_text(&overwritten_xml).unwrap();
+        assert_eq!(overwritten_date, Some(1700000000));
+        assert!((overwritten_gps.as_ref().unwrap().0 - 48.8566).abs() < 1e-4);
+    }
+
+    #[test]
+    fn explicit_read_reverts_or_preserves_capture_fields_when_sidecar_omits_them() {
+        let lib = Library::new();
+        lib.conn
+            .execute_batch(
+                "ALTER TABLE afiles ADD COLUMN created_at INTEGER;
+                 ALTER TABLE afiles ADD COLUMN modified_at INTEGER;
+                 ALTER TABLE afiles ADD COLUMN e_date_time TEXT;
+                 ALTER TABLE afiles ADD COLUMN taken_date INTEGER;
+                 ALTER TABLE afiles ADD COLUMN gps_latitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_longitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_altitude REAL;
+                 ALTER TABLE afiles ADD COLUMN geo_name TEXT;
+                 ALTER TABLE afiles ADD COLUMN geo_admin1 TEXT;
+                 ALTER TABLE afiles ADD COLUMN geo_admin2 TEXT;
+                 ALTER TABLE afiles ADD COLUMN geo_cc TEXT;",
+            )
+            .unwrap();
+        initialize(&lib.conn).unwrap();
+        lib.conn
+            .execute(
+                "UPDATE afiles SET created_at=1700000000, modified_at=1700000000,
+                 e_date_time='2024:06:15 12:34:56', taken_date=1718454896,
+                 gps_latitude=35.6762, gps_longitude=139.6503, gps_altitude=40.5,
+                 geo_name='Tokyo', geo_cc='JP' WHERE id=1",
+                [],
+            )
+            .unwrap();
+        lib.seed();
+        let path = lib.dir.join("photo.jpg").to_string_lossy().into_owned();
+
+        // Case 1: No local capture edit (`dirty & (512|1024) == 0`) and no baseline override:
+        // reading a sidecar without date/GPS must preserve existing DB EXIF capture data.
+        let external_rating_only = packet(4, "external");
+        fs::write(lib.sidecar(), &external_rating_only).unwrap();
+        let tx = lib.conn.unchecked_transaction().unwrap();
+        apply_sidecar_read(&tx, 1, Path::new(&path)).unwrap();
+        tx.commit().unwrap();
+        let preserved: (Option<String>, Option<i64>, Option<f64>) = lib
+            .conn
+            .query_row(
+                "SELECT e_date_time, taken_date, gps_latitude FROM afiles WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(preserved, (Some("2024:06:15 12:34:56".into()), Some(1718454896), Some(35.6762)));
+
+        // Case 2: Local dirty capture edits when sidecar omits date/GPS:
+        // reading external metadata reverts capture fields to native (none on dummy file) and clears dirty bits.
+        lib.conn
+            .execute(
+                "UPDATE axmp_imports SET dirty = dirty | ?1 WHERE file_id=1",
+                [schema::CAPTURE_DATE_BIT | schema::GPS_BIT],
+            )
+            .unwrap();
+        let tx = lib.conn.unchecked_transaction().unwrap();
+        apply_sidecar_read(&tx, 1, Path::new(&path)).unwrap();
+        tx.commit().unwrap();
+        let reverted: (Option<String>, Option<f64>, Option<String>, i32) = lib
+            .conn
+            .query_row(
+                "SELECT a.e_date_time, a.gps_latitude, a.geo_name, x.dirty
+                 FROM afiles a JOIN axmp_imports x ON x.file_id=a.id WHERE a.id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(reverted.0, None);
+        assert_eq!(reverted.1, None);
+        assert_eq!(reverted.2, None);
+        assert_eq!(reverted.3 & (schema::CAPTURE_DATE_BIT | schema::GPS_BIT), 0);
+
+        // Case 3: Baseline previously recorded sidecar date/GPS, then external sidecar deleted them:
+        // reading external metadata reverts capture fields even when dirty bits are clear.
+        let sidecar_with_capture = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{}\" xmlns:xmp=\"{}\" xmlns:exif=\"{}\"><rdf:Description xmp:Rating=\"1\" exif:DateTimeOriginal=\"2024-06-15T12:34:56Z\" exif:GPSLatitude=\"35,40.5720N\" exif:GPSLongitude=\"139,39.0180E\"/></rdf:RDF></x:xmpmeta>",
+            super::super::NS_RDF,
+            super::super::NS_XMP,
+            super::super::NS_EXIF
+        );
+        fs::write(lib.sidecar(), &sidecar_with_capture).unwrap();
+        let tx = lib.conn.unchecked_transaction().unwrap();
+        apply_sidecar_read(&tx, 1, Path::new(&path)).unwrap();
+        tx.commit().unwrap();
+        let dirty_with_capture: i32 = lib
+            .conn
+            .query_row("SELECT dirty FROM axmp_imports WHERE file_id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            dirty_with_capture & (schema::CAPTURE_DATE_BIT | schema::GPS_BIT),
+            schema::CAPTURE_DATE_BIT | schema::GPS_BIT
+        );
+        lib.conn
+            .execute(
+                "UPDATE axmp_imports SET dirty = dirty & ~?1 WHERE file_id=1",
+                [schema::CAPTURE_DATE_BIT | schema::GPS_BIT],
+            )
+            .unwrap();
+        fs::write(lib.sidecar(), &external_rating_only).unwrap();
+        let tx = lib.conn.unchecked_transaction().unwrap();
+        apply_sidecar_read(&tx, 1, Path::new(&path)).unwrap();
+        tx.commit().unwrap();
+        let reverted_from_baseline: (Option<String>, Option<f64>, i32) = lib
+            .conn
+            .query_row(
+                "SELECT a.e_date_time, a.gps_latitude, x.dirty
+                 FROM afiles a JOIN axmp_imports x ON x.file_id=a.id WHERE a.id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(reverted_from_baseline, (None, None, dirty_with_capture & !(schema::CAPTURE_DATE_BIT | schema::GPS_BIT)));
+    }
+
+    #[test]
+    fn persistent_capture_dirty_bits_do_not_widen_auto_writeback_on_existing_sidecar() {
+        let lib = Library::new();
+        lib.conn
+            .execute_batch(
+                "ALTER TABLE afiles ADD COLUMN e_date_time TEXT;
+                 ALTER TABLE afiles ADD COLUMN taken_date INTEGER;
+                 ALTER TABLE afiles ADD COLUMN gps_latitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_longitude REAL;
+                 ALTER TABLE afiles ADD COLUMN gps_altitude REAL;",
+            )
+            .unwrap();
+        initialize(&lib.conn).unwrap();
+        lib.seed();
+        lib.enable();
+
+        // Simulate a local GPS edit + persistent dirty bit (set by capture metadata commands).
+        lib.conn
+            .execute(
+                "UPDATE afiles SET rating=4, gps_latitude=35.6762, gps_longitude=139.6503 WHERE id=1",
+                [],
+            )
+            .unwrap();
+        lib.conn
+            .execute(
+                "INSERT INTO axmp_imports(file_id, fingerprint, dirty) VALUES(1, 'init', ?1)
+                 ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | ?1",
+                [schema::GPS_BIT],
+            )
+            .unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        let (_, _, parsed_gps, _, _) =
+            super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
+                .unwrap();
+        assert!((parsed_gps.expect("initial gps").0 - 35.6762).abs() < 1e-4);
+
+        // External tool edits GPS in the sidecar; Lap keeps persistent GPS dirty bit.
+        let external_sidecar = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{}\" xmlns:xmp=\"{}\" xmlns:dc=\"{}\" xmlns:exif=\"{}\"><rdf:Description xmp:Rating=\"4\" exif:GPSLatitude=\"48,51.4000N\" exif:GPSLongitude=\"2,21.1300E\"><dc:description>original caption</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>",
+            super::super::NS_RDF,
+            super::super::NS_XMP,
+            super::super::NS_DC,
+            super::super::NS_EXIF
+        );
+        fs::write(lib.sidecar(), external_sidecar).unwrap();
+
+        // Now user only changes rating/description in Lap: queued mask must exclude GPS,
+        // so auto-writeback neither conflicts on nor overwrites the external GPS.
+        lib.conn
+            .execute("UPDATE afiles SET rating=5, comments='keep external gps' WHERE id=1", [])
+            .unwrap();
+        lib.drain();
+        let queue_err: Option<(Option<String>, bool)> = lib
+            .conn
+            .query_row("SELECT error, conflict FROM axmp_write_queue WHERE file_id=1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()
+            .unwrap();
+        assert_eq!(queue_err, None, "unexpected queue failure/conflict");
+        assert_eq!(lib.pending(), 0);
+
+        let updated_xml = fs::read_to_string(lib.sidecar()).unwrap();
+        let (meta, _, after_gps, _, _) = super::super::parse_xmp_with_source_text(&updated_xml).unwrap();
+        assert_eq!(meta.rating, Some(5));
+        assert_eq!(meta.description.as_deref(), Some("keep external gps"));
+        let gps = after_gps.expect("external gps preserved");
+        assert!((gps.0 - 48.856666).abs() < 1e-3);
+        assert!((gps.1 - 2.352166).abs() < 1e-3);
+
+        // Persistent GPS dirty bit remains intact for import protection and manual save.
+        let dirty: i32 = lib
+            .conn
+            .query_row("SELECT dirty FROM axmp_imports WHERE file_id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_ne!(dirty & schema::GPS_BIT, 0);
+
+        assert!(save_batch(&lib.conn, &[1]).failures.is_empty());
+        let manual_xml = fs::read_to_string(lib.sidecar()).unwrap();
+        let (_, _, manual_gps, _, _) = super::super::parse_xmp_with_source_text(&manual_xml).unwrap();
+        let manual_gps = manual_gps.expect("manual save exports dirty local gps");
+        assert!((manual_gps.0 - 35.6762).abs() < 1e-4);
+        assert!((manual_gps.1 - 139.6503).abs() < 1e-4);
     }
 }

@@ -43,7 +43,7 @@
     "on_this_day": "Tego dnia",
     "recently_added": "Ostatnio dodane",
     "database_corrupted": "Baza danych tej biblioteki jest uszkodzona",
-    "database_corrupted_hint": "Spróbuj przełączyć się na inną bibliotekę."
+    "database_corrupted_hint": "Spróbuj przełączyć się na inną bibliotekę"
   },
   "album": {
     "drop": {
@@ -62,7 +62,7 @@
     "add_smart_album": "Nowy inteligentny album",
     "folder_unavailable": {
       "title": "Folder niedostępny",
-      "description": "Podłącz ponownie urządzenie pamięci lub sprawdź lokalizację folderu."
+      "description": "Podłącz ponownie urządzenie pamięci lub sprawdź lokalizację folderu"
     },
     "edit": {
       "title_add": "Nowy album",
@@ -80,7 +80,7 @@
       "indexed_files": "Zaindeksowane",
       "skipped_files": "Pominięte",
       "merged_files": "Powiązane pliki",
-      "merged_files_hint": "Pliki towarzyszące parom RAW i Live Photos, wyświetlane ze zdjęciem głównym.",
+      "merged_files_hint": "Pliki towarzyszące parom RAW i Live Photos, wyświetlane ze zdjęciem głównym",
       "failed_files": "Nieudane",
       "files_to_scan": "Do skanowania",
       "scanning": "Skanowanie",
@@ -101,20 +101,20 @@
       "file_types_required": "Co najmniej jeden typ plików musi pozostać włączony.",
       "pixel_filter": "Wyklucz małe zdjęcia",
       "filter_off": "Wyłączone",
-      "pixel_hint": "Wyklucza zdjęcia, których szerokość i wysokość są poniżej tej wartości.",
+      "pixel_hint": "Wyklucza zdjęcia, których szerokość i wysokość są poniżej tej wartości",
       "excluded_folders": "Wyklucz foldery",
-      "excluded_hint": "Wybierz podfoldery pierwszego poziomu do wykluczenia wraz z całą ich zawartością.",
+      "excluded_hint": "Wybierz podfoldery pierwszego poziomu do wykluczenia wraz z całą ich zawartością",
       "search_folders": "Szukaj folderów",
       "loading_folders": "Wczytywanie folderów...",
       "folders_unavailable": "Foldery są niedostępne. Zapisane wykluczenia zostaną zachowane.",
       "no_subfolders": "Brak podfolderów pierwszego poziomu.",
       "save_update": "Zapisz i zaktualizuj",
       "save_failed": "Nie udało się zapisać ustawień albumu. Spróbuj ponownie.",
-      "file_types_hint": "Wybrane typy plików są wykluczone z tego albumu.",
+      "file_types_hint": "Wybrane typy plików są wykluczone z tego albumu",
       "tab_exclusions": "Wykluczenia"
     },
     "no_smart_albums": {
-      "description": "Twórz inteligentne albumy z niestandardowych reguł zapytań."
+      "description": "Twórz inteligentne albumy z niestandardowych reguł zapytań"
     },
     "smart_edit": {
       "title_add": "Nowy inteligentny album",
@@ -266,11 +266,11 @@
   },
   "welcome": {
     "add_album_title": "Zacznij od nowego albumu",
-    "add_album_description": "Wybierz folder i pozwól Lap uporządkować Twoje zdjęcia i filmy.",
+    "add_album_description": "Wybierz folder i pozwól Lap uporządkować Twoje zdjęcia i filmy",
     "smart_album_title": "Porządkuj dzięki inteligentnym albumom",
-    "smart_album_description": "Użyj reguł, aby automatycznie grupować zdjęcia spełniające Twoje kryteria.",
+    "smart_album_description": "Użyj reguł, aby automatycznie grupować zdjęcia spełniające Twoje kryteria",
     "text_search_title": "Szukaj zdjęć słowami",
-    "text_search_description": "Opisz scenę, obiekt lub moment. Lokalna AI Lap znajdzie wizualnie pasujące zdjęcia."
+    "text_search_description": "Opisz scenę, obiekt lub moment. Lokalna AI Lap znajdzie wizualnie pasujące zdjęcia"
   },
   "search": {
     "in_scope": "Szukaj w „{scope}”",
@@ -342,10 +342,11 @@
     "title": "Przypisz tagi"
   },
   "tag": {
-    "multi_filter": "Filtr wielu tagów",
-    "exit_multi_filter": "Zakończ filtrowanie wieloma tagami",
+    "multi_filter": "Wybór wielokrotny",
+    "exit_multi_filter": "Zakończ wybór wielokrotny",
     "selected_files": "Wybrane pliki: {count}",
     "no_selected_tags": "Brak wybranych tagów",
+    "no_recent_tags": "Brak ostatnich tagów",
     "show_selected_only": "Pokaż tylko wybrane tagi",
     "title": "Tagi",
     "delete_tag": "Usuń tag",
@@ -360,7 +361,14 @@
     "add_child": "Nowy tag podrzędny",
     "invalid_name": "Nazwy tagów nie mogą zawierać , ; ani {'|'}.",
     "invalid_move": "Nie można przenieść tagu do jego własnego poddrzewa.",
-    "delete_tree": "Ten tag i jego tagi podrzędne zostaną usunięte. Obrazy zostaną zachowane."
+    "delete_tree": "Ten tag i jego tagi podrzędne zostaną usunięte. Obrazy zostaną zachowane.",
+    "selected_count": "Wybrano: {count}",
+    "match_all_hint": "Dopasuj wszystkie wybrane tagi (AND)",
+    "match_any_hint": "Dopasuj dowolny wybrany tag (OR)",
+    "delete_selected": "Usuń wybrane tagi",
+    "delete_selected_title": "Usunąć {count} wybranych tagów?",
+    "delete_selected_message": "Wybrane tagi zostaną usunięte. Obrazy zostaną zachowane.",
+    "delete_selected_with_subtags": "Łącznie zostanie usuniętych {total} tagów wraz z podtagami. Obrazy zostaną zachowane."
   },
   "subject": {
     "title": "Tematy",
@@ -533,7 +541,7 @@
       "trash_selected": "Przenieś wybrane do kosza",
       "delete_selected": "Usuń wybrane",
       "keep_rules": {
-        "description": "Pliki są automatycznie zachowywane zgodnie z poniższą kolejnością priorytetów.",
+        "description": "Pliki są automatycznie zachowywane zgodnie z poniższą kolejnością priorytetów",
         "title": "Reguły zachowania",
         "folders": "Preferowane foldery",
         "subfolders": "Obejmuje podfoldery. Wyższa pozycja na liście ma pierwszeństwo",
@@ -605,15 +613,15 @@
       "albums": "Nie znaleziono albumów",
       "files": "Nie znaleziono elementów",
       "image_search_failed": "Wyszukiwanie zdjęć niedostępne",
-      "image_search_failed_hint": "Sprawdź, czy model wyszukiwania zdjęć jest dostępny, a następnie spróbuj ponownie.",
+      "image_search_failed_hint": "Sprawdź, czy model wyszukiwania zdjęć jest dostępny, a następnie spróbuj ponownie",
       "image_search_language_unsupported": "Domyślny model wyszukiwania obsługuje tylko angielski",
-      "image_search_language_unsupported_hint": "Wybierz model wielojęzyczny w Ustawieniach, aby szukać w tym języku.",
+      "image_search_language_unsupported_hint": "Wybierz model wielojęzyczny w Ustawieniach, aby szukać w tym języku",
       "folder_files": "Ten folder nie zawiera plików",
       "folders": "Nie znaleziono folderów",
       "favorite_folders": "Nie znaleziono ulubionych folderów",
       "favorite_folders_hint": "Dodaj folder do ulubionych w Albumach, aby zobaczyć jego pliki, w tym podfoldery",
       "folder_hidden": "Ten folder jest wykluczony z wyszukiwania",
-      "folder_hidden_hint": "Uwzględnij ten folder przez menu kontekstowe, aby zobaczyć tutaj jego pliki.",
+      "folder_hidden_hint": "Uwzględnij ten folder przez menu kontekstowe, aby zobaczyć tutaj jego pliki",
       "tag": "Nie znaleziono tagów",
       "tag_hint": "Dodaj tagi do swoich plików, aby zobaczyć je tutaj",
       "calendar": "Nie znaleziono elementów kalendarza",
@@ -812,7 +820,7 @@
     "manage_libraries": {
       "items": "Elementy",
       "size": "Rozmiar",
-      "description": "Zarządzaj zdjęciami i filmami służbowymi, prywatnymi itp. w osobnych bibliotekach.",
+      "description": "Zarządzaj zdjęciami i filmami służbowymi, prywatnymi itp. w osobnych bibliotekach",
       "title": "Zarządzaj bibliotekami",
       "libraries": "Biblioteki",
       "default": "Domyślna",
@@ -1218,8 +1226,25 @@
     "magnetic_north": "Północ magnetyczna",
     "camera_settings": "Ustawienia aparatu",
     "show_camera_parameters": "Pokaż parametry aparatu",
-    "camera_settings_hint": "Pokazuje parametry aparatu zapisane w zdjęciu. Dostępne pola zależą od producenta.",
-    "all_brands": "Wszystkie"
+    "camera_settings_hint": "Pokazuje parametry aparatu zapisane w zdjęciu. Dostępne pola zależą od producenta",
+    "all_brands": "Wszystkie",
+    "clear": "Wyczyść",
+    "edit_taken_at": "Data wykonania…",
+    "edit_location": "Lokalizacja…",
+    "add_taken_at": "Dodaj datę…",
+    "invalid_date": "Wprowadź prawidłową datę i godzinę.",
+    "capture_edit": {
+      "mode_set": "Ustaw wartość",
+      "mode_shift": "Przesuń czas",
+      "shift_forward": "+ Do przodu",
+      "shift_backward": "− Wstecz",
+      "days": "Dni",
+      "hours": "Godz.",
+      "minutes": "Min.",
+      "seconds": "Sek.",
+      "pick_gps_hint": "Kliknij na mapę lub przeciągnij pinezkę"
+    },
+    "edit_location_title": "Edytuj lokalizację"
   },
   "map": {
     "zoom_in": "Powiększ",
@@ -1386,7 +1411,7 @@
       "title": "Metadane",
       "section_import": "Importuj metadane",
       "import": "Z EXIF, IPTC i XMP",
-      "import_hint": "Importuj ulubione, oceny, oznaczenia selekcji, tagi i opisy podczas skanowania i odświeżania, zachowując lokalne zmiany."
+      "import_hint": "Importuj ulubione, oceny, oznaczenia selekcji, tagi i opisy podczas skanowania i odświeżania, zachowując lokalne zmiany"
     },
     "browse": {
       "show_subfolder_files": "Pokaż podfoldery",
@@ -1644,6 +1669,7 @@
       "title": "Zaawansowane",
       "external_app": {
         "manage_external_apps": "Zarządzaj aplikacjami zewnętrznymi",
+        "description": "Wybierz zewnętrzne aplikacje do otwierania obrazów i filmów",
         "external_image_editor": "Otwieraj obrazy w",
         "external_video_app": "Otwieraj filmy w",
         "no_apps_added": "Nie dodano jeszcze aplikacji",
@@ -1683,7 +1709,7 @@
         "cancelled": "Anulowano. Oryginalna pamięć podręczna została zachowana.",
         "new_location": "Nowa lokalizacja: {path}",
         "migrating": "Przenoszenie miniatur…",
-        "migration_hint": "Miniatury wszystkich bibliotek zostaną przeniesione. Nowa lokalizacja zacznie działać dopiero po zakończeniu migracji. Anulowanie zachowa obecną lokalizację pamięci podręcznej.",
+        "migration_hint": "Miniatury wszystkich bibliotek zostaną przeniesione. Nowa lokalizacja zacznie działać dopiero po zakończeniu migracji. Anulowanie zachowa obecną lokalizację pamięci podręcznej",
         "migration_progress": "Postęp migracji",
         "ready": "Gotowe do migracji",
         "start": "Rozpocznij",
@@ -1714,7 +1740,7 @@
       "change_location": "Zmień",
       "change_location_confirm": "Wybierz folder",
       "prechange_title": "Zmień lokalizację danych",
-      "prechange_message": "Dane biblioteki przechowują metadane, ulubione, oceny, tagi i inne dane organizacyjne. Zalecana jest domyślna lokalizacja systemowa. W przypadku przenoszenia użyj folderu lokalnego, aby uzyskać lepszą wydajność.",
+      "prechange_message": "Dane biblioteki przechowują metadane, ulubione, oceny, tagi i inne dane organizacyjne. Zalecana jest domyślna lokalizacja systemowa. W przypadku przenoszenia użyj folderu lokalnego, aby uzyskać lepszą wydajność",
       "restore_default_location": "Przywróć domyślną lokalizację",
       "restore_default_confirm_title": "Przywróć domyślną lokalizację",
       "restore_default_confirm_message": "Wszystkie pliki danych biblioteki zostaną przeniesione z powrotem do domyślnej lokalizacji.",
@@ -1728,7 +1754,7 @@
       "backup_title": "Kopia zapasowa bibliotek",
       "backup_hint": "Zapisz bazy danych wybranych bibliotek do pliku kopii zapasowej ZIP",
       "backup_dialog_title": "Kopia zapasowa bibliotek",
-      "backup_select_hint": "Wybierz biblioteki do uwzględnienia w pliku kopii zapasowej:",
+      "backup_select_hint": "Wybierz biblioteki do uwzględnienia w pliku kopii zapasowej",
       "backup_estimated_size": "Szacowany rozmiar: {size}",
       "backup_select_all": "Zaznacz wszystko",
       "backup_creating": "Tworzenie kopii zapasowej...",

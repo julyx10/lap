@@ -1,7 +1,6 @@
 import { createApp, h, nextTick, watch } from "vue";
 import { createPinia } from "pinia";
 import { createRouter, createMemoryHistory } from "vue-router";
-import "cally";
 import "./theme.css";
 import "./shell.css";
 import { i18n, initializeLanguage, loadLanguage } from "@/common/i18n";

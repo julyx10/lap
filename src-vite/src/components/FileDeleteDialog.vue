@@ -1,7 +1,8 @@
 <template>
   <MessageBox
     position-key="file-delete"
-    :title="permanently ? $t('msgbox.file_delete.title', confirmationCount) : $t('msgbox.move_to_trash.title')"
+    :title="dialogHeader.title"
+    :subtitle="dialogHeader.subtitle"
     :OkText="permanently ? $t('msgbox.file_delete.confirm', confirmationCount) : $t('msgbox.move_to_trash.ok')"
     :cancelText="$t('msgbox.cancel')"
     :warningOk="true"
@@ -47,10 +48,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import MessageBox from '@/components/MessageBox.vue';
 import type { FileDeletePlan, FileDeleteTarget } from '@/common/fileActions';
+import { formatSelectionDialogHeader } from '@/common/utils';
 
-defineProps<{
+const props = defineProps<{
   plan: FileDeletePlan | null;
   permanently: boolean;
   confirmationCount: number;
@@ -72,6 +76,18 @@ defineEmits<{
   cancel: [];
   'update:rawPairScope': ['both' | 'raw' | 'companion'];
 }>();
+
+const { t } = useI18n();
+const dialogHeader = computed(() => {
+  const count = props.plan ? props.plan.files.length : props.previewItemCount;
+  const firstName = props.plan?.files[0]?.name ?? props.previewFiles[0]?.name;
+  return formatSelectionDialogHeader(
+    t(props.permanently ? 'msgbox.permanent_delete.title' : 'msgbox.move_to_trash.title'),
+    t,
+    count,
+    firstName,
+  );
+});
 
 const thumbnailPlaceholder = new URL('@/assets/images/image-file.png', import.meta.url).href;
 </script>

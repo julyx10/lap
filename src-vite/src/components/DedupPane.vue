@@ -4,24 +4,13 @@
     @cancel="showKeepRules = false"
   />
   <div class="w-full h-full rounded-box bg-base-200 flex flex-col overflow-hidden">
-    <div class="my-2 px-2 flex h-8 items-center w-full shrink-0">
-      <div class="flex min-w-0 flex-1 items-center gap-1 p-1 text-sm">
-        <button
-          class="px-1 cursor-pointer"
-          :class="activeTab === 'duplicates' ? 'text-primary/70' : 'hover:text-base-content'"
-          @click="selectDuplicatesTab"
-        >
-          {{ $t('info_panel.dedup.tabs.exact') }}
-        </button>
-        <button
-          class="px-1 cursor-pointer"
-          :class="activeTab === 'similar' ? 'text-primary/70' : 'hover:text-base-content'"
-          @click="openSimilarTab()"
-        >
-          {{ $t('info_panel.dedup.tabs.similar') }}
-        </button>
-      </div>
-      <div class="mr-1 flex items-center gap-1">
+    <PanelHeader
+      card
+      :tabs="dedupTabs"
+      :modelValue="activeTab"
+      @update:modelValue="val => val === 'duplicates' ? selectDuplicatesTab() : openSimilarTab()"
+    >
+      <template #actions>
         <TButton
           v-if="activeTab === 'duplicates'"
           :icon="IconRefresh"
@@ -51,8 +40,8 @@
           :buttonSize="'small'"
           @click.stop="$emit('close')"
         />
-      </div>
-    </div>
+      </template>
+    </PanelHeader>
 
     <div
       class="px-2 flex-1 min-h-0 overflow-hidden flex flex-col"
@@ -495,6 +484,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect, onMounted, onUnmounted, nextTick, PropType } from 'vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import { listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import {
@@ -548,6 +538,10 @@ const dedupPaneGlobalState = ((globalThis as any).__lapDedupPaneState ||= {
 
 const thumbnailPlaceholder = new URL('@/assets/images/image-file.png', import.meta.url).href;
 const { t } = useI18n();
+const dedupTabs = computed(() => [
+  { value: 'duplicates', label: t('info_panel.dedup.tabs.exact') },
+  { value: 'similar', label: t('info_panel.dedup.tabs.similar') },
+]);
 
 const props = defineProps({
   selectedFileId: {

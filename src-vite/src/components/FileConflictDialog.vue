@@ -9,7 +9,7 @@
       <span>{{ $t('msgbox.file_conflict.apply_all') }}</span>
     </label>
 
-    <div class="mt-5 flex justify-end gap-2">
+    <div class="mt-5 flex justify-end gap-4">
       <button class="t-button-default" @click="resolve('skip')">
         {{ $t('msgbox.file_conflict.skip') }}
       </button>

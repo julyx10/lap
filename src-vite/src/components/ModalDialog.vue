@@ -7,18 +7,24 @@
           ref="modalDialogRef"
           role="dialog"
           aria-modal="true"
-          :aria-label="title"
+          :aria-label="subtitle ? `${title} - ${subtitle}` : title"
           tabindex="-1"
-          class="modal-dialog max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] outline-none text-sm ui-popover overflow-hidden flex flex-col"
+          class="modal-dialog max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] outline-none text-sm ui-popover overflow-hidden flex flex-col select-none"
           :style="{ position: 'fixed', top: y + 'px', left: x + 'px' }"
         >
         <!-- title bar -->
         <div
-          class="h-12 px-4 flex items-center justify-between select-none cursor-default shrink-0"
+          :class="[
+            'px-4 flex items-center justify-between gap-2 cursor-default shrink-0',
+            subtitle ? 'min-h-14 py-2.5' : 'h-12',
+          ]"
           @mousedown="dragStart"
         >
-          <span class="min-w-0 flex-1 text-base">{{ title }}</span>
-          <div v-if="$slots['title-actions']" class="mr-2 shrink-0" @mousedown.stop>
+          <div class="min-w-0 flex-1 flex flex-col justify-center">
+            <span class="text-base leading-tight truncate">{{ title }}</span>
+            <span v-if="subtitle" class="mt-0.5 text-xs leading-snug text-base-content/50 line-clamp-2 wrap-break-word">{{ subtitle }}</span>
+          </div>
+          <div v-if="$slots['title-actions']" class="shrink-0" @mousedown.stop>
             <slot name="title-actions"></slot>
           </div>
           <TButton
@@ -54,6 +60,10 @@ const props = defineProps({
   title: { 
     type: String, 
     required: true
+  },
+  subtitle: {
+    type: String,
+    default: ''
   },
   // When provided, dialog position is persisted in localStorage under this key
   // and restored on next mount. Without it, dialog always centers on mount.

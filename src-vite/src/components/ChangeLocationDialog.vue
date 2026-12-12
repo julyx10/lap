@@ -1,5 +1,5 @@
 <template>
-  <ModalDialog class="w-120 select-none" :scrollable="false" :title="title"
+  <ModalDialog class="w-120" :scrollable="false" :title="title"
     @cancel="!cancelDisabled && emit('cancel')">
     <div class="min-h-0 overflow-y-auto no-scrollbar p-1 space-y-4">
       <p class="text-sm text-base-content/50">{{ description }}</p>

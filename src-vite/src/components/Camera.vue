@@ -1,23 +1,16 @@
 <template>
 
   <div class="sidebar-panel">
-    <div class="sidebar-panel-header">
-      <div class="sidebar-header-tabs flex-1" role="tablist" :aria-label="props.titlebar">
-        <button
-          v-for="tab in cameraTabs"
-          :key="tab.value"
-          type="button"
-          role="tab"
-          class="sidebar-header-tab"
-          :class="{ 'tab-active': activeTab === tab.value }"
-          :aria-selected="activeTab === tab.value"
-          @click="setActiveTab(tab.value)"
-        >
-          {{ tab.label }}<template v-if="tab.count > 0"> ({{ tab.count.toLocaleString() }})</template>
-        </button>
-      </div>
-      <SortMenuButton v-model="config.settings.cameraSort" kind="category" />
-    </div>
+    <PanelHeader
+      :tabs="cameraTabs"
+      :modelValue="activeTab"
+      :ariaLabel="props.titlebar"
+      @update:modelValue="val => setActiveTab(val as 'camera' | 'lens')"
+    >
+      <template #actions>
+        <SortMenuButton v-model="config.settings.cameraSort" kind="category" />
+      </template>
+    </PanelHeader>
 
     <!-- search -->
     <div v-if="activeItems.length > 0" class="mx-1 mb-2 px-1 shrink-0">
@@ -74,6 +67,7 @@
 
 <script setup lang="ts">
 import SearchInput from '@/components/SearchInput.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

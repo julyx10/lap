@@ -1,6 +1,6 @@
 <template>
   <ModalDialog class="w-120" :title="$t('file_info.customize_fields')" position-key="file-info-fields" @cancel="emit('cancel')">
-    <div class="overflow-y-auto max-h-[65vh] select-none mb-1">
+    <div class="overflow-y-auto max-h-[65vh] mb-1">
       <section :aria-label="$t('file_info.general')" class="ui-section">
         <div class="ui-section-row">
           <div>{{ $t('file_info.field_preset') }}</div>

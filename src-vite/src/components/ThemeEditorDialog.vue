@@ -10,7 +10,7 @@
         @click="restoreDefaults"
       />
     </template>
-    <div class="space-y-2 select-none">
+    <div class="space-y-2">
       <div v-for="[token, labelKey, fallback] in THEME_COLOR_TOKENS" :key="token" class="flex items-center gap-2 text-sm">
         <input
           type="color"

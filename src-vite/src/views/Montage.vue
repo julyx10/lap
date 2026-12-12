@@ -308,7 +308,7 @@ import { ref, toRefs, computed, onMounted, onUnmounted, watch, nextTick } from '
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
-import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
+import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, formatSelectionTitle, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
 import { getFileInfo, checkFileExists, renderMontage } from '@/common/api';
 import { computeMontageLayout, shuffled, type MontageItem } from '@/common/montageLayout';
 import { getAspectRatio } from '@/common/layout';
@@ -344,7 +344,9 @@ const photoScaling = computed(() => mode.value === 'card' || mode.value === 'gri
 const seed = ref(1);        // pile placement
 const isProcessing = ref(false);
 
-const titleText = computed(() => `${t('msgbox.montage.title')} - ${t('toolbar.filter.select_count', { count: files.value.length })}`);
+const titleText = computed(() =>
+  formatSelectionTitle(t('msgbox.montage.title'), t, files.value.length, files.value[0]?.name),
+);
 
 const modeOptions = computed(() => [
   { value: 'card' as const, icon: IconCard, label: localeMsg.value.settings.grid.style_options[0] },

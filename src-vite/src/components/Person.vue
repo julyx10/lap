@@ -38,17 +38,17 @@
         </div>
     </div>
 
-    <div class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-        {{ titlebar }}<template v-if="allPersonCount > 0"> ({{ allPersonCount.toLocaleString() }})</template>
-      </span>
-      <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
-        BETA
-      </span>
-
-      <SortMenuButton v-model="config.settings.personSort" kind="category" />
-      <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
-    </div>
+    <PanelHeader :title="titlebar" :count="allPersonCount">
+      <template #badge>
+        <span class="px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default shrink-0">
+          BETA
+        </span>
+      </template>
+      <template #actions>
+        <SortMenuButton v-model="config.settings.personSort" kind="category" />
+        <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
+      </template>
+    </PanelHeader>
 
     <div class="mx-1 mb-2 px-1 shrink-0">
       <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
@@ -92,7 +92,7 @@
               @blur="handleRenamePerson"
             />
             <template v-else>
-              <span class="sidebar-item-label">
+              <span class="sidebar-item-label" @dblclick.stop="startRenamePerson(person)">
                 {{ getPersonDisplayName(person) }}
               </span>
               <div class="ml-auto flex flex-row items-center text-base-content/30">
@@ -167,6 +167,7 @@
 
 <script setup lang="ts">
 import SearchInput from '@/components/SearchInput.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
@@ -293,15 +294,7 @@ const getMoreMenuItems = () => [
   {
     label: localeMsg.value.menu?.person?.rename || 'Rename',
     icon: IconRename,
-    action: () => {
-      isRenamingPerson.value = true;
-      originalPersonName.value = selectedPerson.value?.name || '';
-      nextTick(() => {
-        if (personInputRef.value && personInputRef.value[0]) {
-          personInputRef.value[0].focus();
-        }
-      });
-    }
+    action: () => startRenamePerson(selectedPerson.value),
   },
   { label: "-", action: null },
   {
@@ -443,6 +436,18 @@ function selectPerson(person: any) {
   }
   libConfig.person.id = person.id;
   libConfig.person.name = person.name;
+}
+
+function startRenamePerson(person: any) {
+  if (!person || isRenamingPerson.value) return;
+  selectPerson(person);
+  isRenamingPerson.value = true;
+  originalPersonName.value = person.name || '';
+  nextTick(() => {
+    const input = Array.isArray(personInputRef.value) ? personInputRef.value[0] : personInputRef.value;
+    input?.focus();
+    input?.select();
+  });
 }
 
 async function handleRenamePerson() {

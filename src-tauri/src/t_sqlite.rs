@@ -3746,24 +3746,24 @@ impl AFile {
         let result = tx.execute(
             "UPDATE afiles SET
                 name = ?1, name_pinyin = ?2, size = ?3, file_type = ?4, format_label = ?5, created_at = ?6, modified_at = ?7, inode = ?8,
-                taken_date = CASE WHEN ?47 THEN taken_date ELSE ?9 END,
+                taken_date = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 512) != 0 THEN taken_date ELSE ?9 END,
                 width = ?10, height = ?11, duration = ?12, icc_profile = ?13, color_space = ?14, bit_depth = ?15,
                 rating = ?16,
                 e_make = ?17, e_model = ?18, e_lens_make = ?19, e_lens_model = ?20,
-                e_date_time = CASE WHEN ?47 THEN e_date_time ELSE ?21 END,
+                e_date_time = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 512) != 0 THEN e_date_time ELSE ?21 END,
                 e_exposure_bias = ?22, e_exposure_time = ?23, e_f_number = ?24, e_focal_length = ?25, e_iso_speed = ?26, e_flash = ?27, e_orientation = ?28,
                 e_title = COALESCE(e_title, NULLIF(?29, '')),
                 e_headline = COALESCE(e_headline, NULLIF(?30, '')), e_description = ?31,
                 e_artist = COALESCE(e_artist, NULLIF(?32, '')),
                 e_copyright = COALESCE(e_copyright, NULLIF(?33, '')),
                 e_software = ?34,
-                gps_latitude = CASE WHEN ?47 THEN gps_latitude ELSE ?35 END,
-                gps_longitude = CASE WHEN ?47 THEN gps_longitude ELSE ?36 END,
-                gps_altitude = CASE WHEN ?47 THEN gps_altitude ELSE ?37 END,
-                geo_name = CASE WHEN ?47 THEN geo_name ELSE ?38 END,
-                geo_admin1 = CASE WHEN ?47 THEN geo_admin1 ELSE ?39 END,
-                geo_admin2 = CASE WHEN ?47 THEN geo_admin2 ELSE ?40 END,
-                geo_cc = CASE WHEN ?47 THEN geo_cc ELSE ?41 END,
+                gps_latitude = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN gps_latitude ELSE ?35 END,
+                gps_longitude = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN gps_longitude ELSE ?36 END,
+                gps_altitude = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN gps_altitude ELSE ?37 END,
+                geo_name = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_name ELSE ?38 END,
+                geo_admin1 = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_admin1 ELSE ?39 END,
+                geo_admin2 = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_admin2 ELSE ?40 END,
+                geo_cc = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_cc ELSE ?41 END,
                 last_scan_time = ?42, content_identifier = ?43, media_subtype = ?44, motion_photo_offset = ?45, metadata_pending = 0
             WHERE id = ?46",
             params![
@@ -4635,6 +4635,11 @@ impl AFile {
             if file_type == 2
                 && let Some(id) = file.id
                 && file.e_date_time.as_deref().and_then(t_utils::metadata_wallclock_date).is_some()
+                && open_conn()?.query_row(
+                    "SELECT (COALESCE(dirty, 0) & 512) = 0 FROM axmp_imports WHERE file_id = ?1",
+                    [id],
+                    |r| r.get::<_, bool>(0),
+                ).unwrap_or(true)
                 && let Some(date) = t_video::get_video_metadata(file_path).ok().and_then(|meta| meta.e_date_time)
                 && let Some(taken) = t_utils::meta_date_to_timestamp(&date)
             {
@@ -9751,28 +9756,49 @@ impl ATag {
 
     /// Delete a tag from the database. This will also remove all its associations with files.
     pub fn delete(tag_id: i64) -> Result<usize, String> {
-        let mut conn = open_conn()?;
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
-        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM atags WHERE id=?1)", [tag_id], |row| row.get::<_, bool>(0))
-            .map_err(|e| e.to_string())?
-        {
+        Self::delete_batch(&[tag_id])
+    }
+
+    /// Delete multiple tags and their subtrees in a single transaction.
+    pub fn delete_batch(tag_ids: &[i64]) -> Result<usize, String> {
+        if tag_ids.is_empty() {
             return Ok(0);
         }
-        crate::t_tags::remember_deleted_subtree(&tx, tag_id)?;
-        let file_ids = {
-            let mut stmt = tx
-                .prepare(&format!("{} SELECT DISTINCT ft.file_id FROM afile_tags ft JOIN descendants d ON d.id=ft.tag_id", crate::t_tags::DESCENDANTS))
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map(params![tag_id], |row| row.get::<_, i64>(0))
-                .map_err(|e| e.to_string())?;
-            rows.collect::<Result<Vec<_>, _>>()
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut file_ids = std::collections::HashSet::new();
+        let mut deleted = 0usize;
+        for &tag_id in tag_ids {
+            if !tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM atags WHERE id=?1)",
+                    [tag_id],
+                    |row| row.get::<_, bool>(0),
+                )
                 .map_err(|e| e.to_string())?
-        };
-        let result = tx
-            .execute("DELETE FROM atags WHERE id = ?1", params![tag_id])
-            .map_err(|e| e.to_string())?;
-        if result > 0 {
+            {
+                continue;
+            }
+            crate::t_tags::remember_deleted_subtree(&tx, tag_id)?;
+            {
+                let mut stmt = tx
+                    .prepare(&format!(
+                        "{} SELECT DISTINCT ft.file_id FROM afile_tags ft JOIN descendants d ON d.id=ft.tag_id",
+                        crate::t_tags::DESCENDANTS
+                    ))
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(params![tag_id], |row| row.get::<_, i64>(0))
+                    .map_err(|e| e.to_string())?;
+                for row in rows {
+                    file_ids.insert(row.map_err(|e| e.to_string())?);
+                }
+            }
+            deleted += tx
+                .execute("DELETE FROM atags WHERE id = ?1", params![tag_id])
+                .map_err(|e| e.to_string())?;
+        }
+        if deleted > 0 && !file_ids.is_empty() {
             let mut stmt = tx
                 .prepare_cached(
                     "UPDATE afiles
@@ -9787,7 +9813,7 @@ impl ATag {
             }
         }
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(result)
+        Ok(deleted)
     }
 
     /// Rename the node and protect all descendant paths from automatic import.
@@ -13526,6 +13552,60 @@ mod capture_date_tests {
         assert_eq!(refreshed.file.comments.as_deref(), Some("Keep this comment"));
         for table in ["afile_tags", "acollections_files"] {
             assert_eq!(conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE file_id=?1"), [id], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        }
+    }
+
+    #[test]
+    fn edited_capture_date_and_gps_survive_xmp_save_and_explicit_refresh() {
+        struct RestoreImport(bool);
+        impl Drop for RestoreImport {
+            fn drop(&mut self) {
+                crate::metadata::xmp::set_xmp_import_enabled(self.0);
+            }
+        }
+        let _restore = RestoreImport(crate::metadata::xmp::is_xmp_import_enabled());
+
+        for (import_enabled, exif_date) in [(true, None), (false, None), (false, Some("2020:01:02 03:04:05"))] {
+            crate::metadata::xmp::set_xmp_import_enabled(import_enabled);
+            let photo = Photo::new(None, exif_date, None);
+            TEST_DB_PATH.with(|path| path.replace(Some(photo.dir.join("catalog.db").to_str().unwrap().to_owned())));
+            create_db_internal().unwrap();
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO albums(id,name,path) VALUES(910628,'fixture',?1)", [photo.dir.to_str().unwrap()]).unwrap();
+            let folder = AFolder::add_to_db(910628, photo.dir.to_str().unwrap()).unwrap();
+            let file = AFile::new(folder.id.unwrap(), photo.path.to_str().unwrap(), 1).unwrap();
+            file.insert().unwrap();
+            let id = AFile::fetch(folder.id.unwrap(), photo.path.to_str().unwrap()).unwrap().unwrap().id.unwrap();
+
+            let edited = "2026:12:11 23:34:07";
+            let edited_ts = t_utils::meta_date_to_timestamp(edited).unwrap();
+            conn.execute(
+                "UPDATE afiles SET e_date_time=?1, taken_date=?2, gps_latitude=35.6762, gps_longitude=139.6503 WHERE id=?3",
+                params![edited, edited_ts, id],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO axmp_imports(file_id, dirty) VALUES(?1, ?2)
+                 ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | excluded.dirty",
+                params![id, crate::metadata::schema::CAPTURE_DATE_BIT | crate::metadata::schema::GPS_BIT],
+            ).unwrap();
+
+            assert_eq!(crate::metadata::xmp::save_batch(&conn, &[id]).saved_ids, vec![id]);
+
+            let refreshed = AFile::refresh_metadata(id, true).unwrap();
+            assert_eq!(
+                refreshed.file.e_date_time.as_deref(),
+                Some(edited),
+                "import_enabled={import_enabled}: e_date_time lost after save + refresh"
+            );
+            assert_eq!(
+                refreshed.file.taken_date,
+                Some(edited_ts),
+                "import_enabled={import_enabled}: taken_date lost after save + refresh"
+            );
+            assert!(
+                (refreshed.file.gps_latitude.unwrap() - 35.6762).abs() < 1e-4,
+                "import_enabled={import_enabled}: gps_latitude lost after save + refresh"
+            );
         }
     }
 }

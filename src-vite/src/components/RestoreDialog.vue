@@ -9,7 +9,7 @@
       </button>
     </div>
 
-    <div v-else class="flex flex-col flex-1 min-h-0 overflow-hidden select-none">
+    <div v-else class="flex flex-col flex-1 min-h-0 overflow-hidden">
       <!-- Backup file info -->
       <div class="flex justify-between mb-2 px-1 text-sm text-base-content/50">
         <div>{{ $t('settings.database.restore_file_info', { path: backupFileName }) }}</div>
@@ -54,22 +54,22 @@
     </div>
 
     <!-- Buttons -->
-    <div class="flex justify-end items-center gap-2 shrink-0 pt-2 select-none">
+    <div class="flex justify-end items-center gap-4 shrink-0 pt-2">
       <button
-        class="px-4 py-1.5 rounded-box text-base-content/70 hover:bg-base-100/30 cursor-pointer text-sm"
+        type="button"
+        class="t-button-default"
+        :disabled="isProcessing"
         @click="clickCancel"
       >
         {{ $t('msgbox.cancel') }}
       </button>
       <button
-        class="px-4 py-1.5 rounded-box text-sm cursor-pointer"
-        :class="parsed && restoreCount > 0 && !isProcessing
-          ? 'bg-primary text-primary-content hover:opacity-90'
-          : 'bg-base-100/40 text-base-content/30 cursor-default'"
+        type="button"
+        class="t-button-primary"
         :disabled="!parsed || restoreCount === 0 || isProcessing"
         @click="doRestore"
       >
-        {{ isProcessing ? $t('settings.database.restore_restoring') : $t('settings.database.restore') }}
+        {{ isProcessing ? $t('settings.database.restore_restoring') : stripTrailingEllipsis($t('settings.database.restore')) }}
       </button>
     </div>
   </ModalDialog>
@@ -79,7 +79,7 @@
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { parseBackupFile, restoreDatabases } from '@/common/api';
-import { formatFileSize, formatTimestamp } from '@/common/utils';
+import { formatFileSize, formatTimestamp, stripTrailingEllipsis } from '@/common/utils';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useToast } from '@/common/toast';

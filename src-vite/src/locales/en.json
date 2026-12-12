@@ -45,14 +45,14 @@
     "on_this_day": "On this day",
     "recently_added": "Recently added",
     "database_corrupted": "This library's database is corrupted",
-    "database_corrupted_hint": "Please try switching to another library."
+    "database_corrupted_hint": "Please try switching to another library"
   },
   "album": {
     "folder_unscanned": "Not scanned yet. Open this folder to scan it.",
     "relink": {
       "title": "Relink Album",
       "action": "Relink",
-      "unavailable_hint": "The current location is unavailable. If the folder has moved, use Relink to update its location.",
+      "unavailable_hint": "The current location is unavailable. If the folder has moved, use Relink to update its location",
       "current": "Current location",
       "summary": "{files} files · {folders} folders · {size} (catalog records)",
       "new_location": "New location",
@@ -71,7 +71,7 @@
       "comparison": "{matched} files match, {changed} differ in size, {missing} are missing, and {added} are new.",
       "checking": "Checked {checked} files…",
       "zero": "No files match. I understand and want to relink to this location.",
-      "hint": "Relink this album to a new folder while preserving its organization and metadata.",
+      "hint": "Relink this album to a new folder while preserving its organization and metadata",
       "saving": "Relinking…",
       "success": "Album location updated"
     },
@@ -91,11 +91,11 @@
     "add_smart_album": "New smart album",
     "folder_unavailable": {
       "title": "Folder unavailable",
-      "description": "Reconnect the storage device or check the folder location."
+      "description": "Reconnect the storage device or check the folder location"
     },
     "edit": {
       "scan_immediately": "Scan immediately after adding",
-      "scan_immediately_hint": "When checked, all files are scanned immediately after adding the album. Otherwise, opening a folder scans only that folder. You can also scan the entire album later.",
+      "scan_immediately_hint": "When checked, all files are scanned immediately after adding the album. Otherwise, opening a folder scans only that folder. You can also scan the entire album later",
       "title_add": "New album",
       "title": "Edit album",
       "folder": "Folder",
@@ -112,7 +112,7 @@
       "section_scan": "Scan Status",
       "indexed_files": "Indexed",
       "skipped_files": "Skipped",
-      "skipped_files_hint": "Unsupported files, such as text files, PDF documents, and archives.",
+      "skipped_files_hint": "Unsupported files, such as text files, PDF documents, and archives",
       "failed_files": "Failed",
       "pending_files": "Pending",
       "files_to_scan": "To scan",
@@ -136,20 +136,20 @@
       "file_types_required": "Keep at least one file type included.",
       "pixel_filter": "Exclude small images",
       "filter_off": "Off",
-      "pixel_hint": "Exclude images with both width and height below this value.",
+      "pixel_hint": "Exclude images with both width and height below this value",
       "excluded_folders": "Exclude folders",
-      "excluded_hint": "Select first-level subfolders to exclude, including all their contents.",
+      "excluded_hint": "Select first-level subfolders to exclude, including all their contents",
       "search_folders": "Search folders",
       "loading_folders": "Loading folders…",
       "folders_unavailable": "Folders are unavailable. Saved exclusions are retained.",
       "no_subfolders": "No first-level subfolders.",
       "save_update": "Save & Update",
       "save_failed": "Could not save album settings. Please try again.",
-      "file_types_hint": "Selected file types are excluded from this album.",
+      "file_types_hint": "Selected file types are excluded from this album",
       "tab_exclusions": "Exclusions"
     },
     "no_smart_albums": {
-      "description": "Create smart albums from custom query rules."
+      "description": "Create smart albums from custom query rules"
     },
     "smart_edit": {
       "title_add": "New smart album",
@@ -307,11 +307,11 @@
   },
   "welcome": {
     "add_album_title": "Start with a new album",
-    "add_album_description": "Select a folder and let Lap organize your photos and videos.",
+    "add_album_description": "Select a folder and let Lap organize your photos and videos",
     "smart_album_title": "Organize with smart albums",
-    "smart_album_description": "Use rules to automatically group photos that match your criteria.",
+    "smart_album_description": "Use rules to automatically group photos that match your criteria",
     "text_search_title": "Search photos with words",
-    "text_search_description": "Describe a scene, object, or moment. Lap's on-device AI finds visually matching photos."
+    "text_search_description": "Describe a scene, object, or moment. Lap's on-device AI finds visually matching photos"
   },
   "search": {
     "in_scope": "Search in “{scope}”",
@@ -383,10 +383,18 @@
     "title": "Assign tags"
   },
   "tag": {
-    "multi_filter": "Multi-tag filter",
-    "exit_multi_filter": "Exit multi-tag filtering",
+    "multi_filter": "Multi-select",
+    "exit_multi_filter": "Exit multi-select",
+    "selected_count": "{count} selected",
+    "match_all_hint": "Match all selected tags (AND)",
+    "match_any_hint": "Match any selected tag (OR)",
+    "delete_selected": "Remove selected tags",
+    "delete_selected_title": "Remove {count} selected tags?",
+    "delete_selected_message": "Selected tags will be removed. Images will be kept.",
+    "delete_selected_with_subtags": "{total} tags total including subtags will be removed. Images will be kept.",
     "selected_files": "{count} selected items",
     "no_selected_tags": "No selected tags",
+    "no_recent_tags": "No recent tags",
     "show_selected_only": "Show selected tags only",
     "title": "Tags",
     "delete_tag": "Remove tag",
@@ -575,7 +583,7 @@
       "trash_selected": "Move selected to trash",
       "delete_selected": "Delete selected",
       "keep_rules": {
-        "description": "Files are kept automatically according to the priority order below.",
+        "description": "Files are kept automatically according to the priority order below",
         "title": "Keep rules",
         "folders": "Preferred folders",
         "subfolders": "Includes subfolders. Higher in the list wins",
@@ -647,15 +655,15 @@
       "albums": "No albums found",
       "files": "No items found",
       "image_search_failed": "Image search unavailable",
-      "image_search_failed_hint": "Check that the image search model is available, then try again.",
+      "image_search_failed_hint": "Check that the image search model is available, then try again",
       "image_search_language_unsupported": "The default search model supports English only",
-      "image_search_language_unsupported_hint": "Choose the Multilingual model in Settings to search in this language.",
+      "image_search_language_unsupported_hint": "Choose the Multilingual model in Settings to search in this language",
       "folder_files": "This folder has no items",
       "folders": "No folders found",
       "favorite_folders": "No favorite folders found",
       "favorite_folders_hint": "Favorite a folder in Albums to see its items, including subfolders",
       "folder_hidden": "This folder is hidden",
-      "folder_hidden_hint": "Unhide this folder via the context menu to see its items here.",
+      "folder_hidden_hint": "Unhide this folder via the context menu to see its items here",
       "tag": "No tags found",
       "tag_hint": "Add tags to your items to see them here",
       "calendar": "No calendar items found",
@@ -854,7 +862,7 @@
     "manage_libraries": {
       "items": "Items",
       "size": "Size",
-      "description": "Keep work, personal, and other photos and videos in separate libraries.",
+      "description": "Keep work, personal, and other photos and videos in separate libraries",
       "title": "Manage libraries",
       "libraries": "Libraries",
       "default": "Default",
@@ -1261,8 +1269,25 @@
     "magnetic_north": "Magnetic north",
     "camera_settings": "Camera settings",
     "show_camera_parameters": "Show camera parameters",
-    "camera_settings_hint": "Show camera parameters recorded in the photo. Available fields vary by manufacturer.",
-    "all_brands": "All"
+    "camera_settings_hint": "Show camera parameters recorded in the photo. Available fields vary by manufacturer",
+    "all_brands": "All",
+    "clear": "Clear",
+    "edit_taken_at": "Taken Date…",
+    "edit_location": "Location…",
+    "add_taken_at": "Add Taken At…",
+    "invalid_date": "Please enter a valid date and time.",
+    "capture_edit": {
+      "mode_set": "Set value",
+      "mode_shift": "Shift time",
+      "shift_forward": "+ Forward",
+      "shift_backward": "− Backward",
+      "days": "Days",
+      "hours": "Hours",
+      "minutes": "Minutes",
+      "seconds": "Seconds",
+      "pick_gps_hint": "Click on the map to place or drag the pin"
+    },
+    "edit_location_title": "Edit Location"
   },
   "map": {
     "zoom_in": "Zoom in",
@@ -1431,15 +1456,15 @@
       "section_defaults": "Default values",
       "default_creator": "Default creator",
       "default_copyright": "Default copyright",
-      "defaults_hint": "Fill empty Creator and Copyright fields when editing metadata.",
+      "defaults_hint": "Fill empty Creator and Copyright fields when editing metadata",
       "tasks_title": "XMP save tasks",
       "saved": "All changes saved.",
       "more_failures": "Showing the first {count} items. More will appear as these are resolved.",
       "section_write": "Save metadata",
       "auto_write": "Automatically save to XMP",
-      "auto_write_hint": "Save future changes to XMP files beside your originals.",
+      "auto_write_hint": "Save future changes to XMP files beside your originals",
       "write_status": "Current library: {pending} pending, {failed} need attention",
-      "conflict_hint": "Read XMP replaces metadata in Lap. Overwrite XMP saves your changes from Lap.",
+      "conflict_hint": "Read XMP replaces metadata in Lap. Overwrite XMP saves your changes from Lap",
       "retry": "Retry",
       "read_external": "Read XMP",
       "overwrite": "Overwrite XMP",
@@ -1448,7 +1473,7 @@
       "title": "Metadata",
       "section_import": "Import metadata",
       "import": "From EXIF, IPTC and XMP",
-      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits."
+      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits"
     },
     "browse": {
       "show_subfolder_files": "Show subfolders",
@@ -1706,6 +1731,7 @@
       "title": "Advanced",
       "external_app": {
         "manage_external_apps": "Manage external apps",
+        "description": "Choose external apps to open images and videos",
         "external_image_editor": "Open image in",
         "external_video_app": "Open video in",
         "no_apps_added": "No apps added yet",
@@ -1746,7 +1772,7 @@
         "new_location_label": "New location",
         "new_location": "New location: {path}",
         "migrating": "Migrating thumbnails…",
-        "migration_hint": "All libraries’ thumbnails will be moved. The new location takes effect only after migration succeeds. Cancelling keeps the current cache location.",
+        "migration_hint": "All libraries’ thumbnails will be moved. The new location takes effect only after migration succeeds. Cancelling keeps the current cache location",
         "migration_progress": "Migration progress",
         "ready": "Ready to migrate",
         "start": "Start",
@@ -1780,7 +1806,7 @@
       "change_location": "Change...",
       "change_location_confirm": "Choose folder",
       "prechange_title": "Change data location",
-      "prechange_message": "Library data stores metadata, favorites, ratings, tags, and other organization data. The system default location is recommended. If you move it, use a local folder for better performance.",
+      "prechange_message": "Library data stores metadata, favorites, ratings, tags, and other organization data. The system default location is recommended. If you move it, use a local folder for better performance",
       "restore_default_location": "Reset default location",
       "restore_default_confirm_title": "Reset default location",
       "restore_default_confirm_message": "All library data files will be moved back to the default location.",
@@ -1794,7 +1820,7 @@
       "backup_title": "Backup libraries",
       "backup_hint": "Save selected library databases to a ZIP backup file",
       "backup_dialog_title": "Backup libraries",
-      "backup_select_hint": "Select libraries to include in the backup file:",
+      "backup_select_hint": "Select libraries to include in the backup file",
       "backup_estimated_size": "Estimated size: {size}",
       "backup_select_all": "Select all",
       "backup_creating": "Creating backup...",

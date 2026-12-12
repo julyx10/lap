@@ -43,14 +43,14 @@
     "on_this_day": "历史上的今天",
     "recently_added": "最近添加",
     "database_corrupted": "当前图库的数据库已损坏",
-    "database_corrupted_hint": "请尝试切换到其他库。"
+    "database_corrupted_hint": "请尝试切换到其他库"
   },
   "album": {
     "folder_unscanned": "尚未扫描，打开文件夹后扫描。",
     "relink": {
       "title": "重新关联相册",
       "action": "重新关联",
-      "unavailable_hint": "当前位置不可访问。如果文件夹已移动，请使用“重新关联”更新位置。",
+      "unavailable_hint": "当前位置不可访问。如果文件夹已移动，请使用“重新关联”更新位置",
       "current": "当前位置",
       "summary": "{files} 个文件 · {folders} 个文件夹 · {size}（数据库记录）",
       "new_location": "新位置",
@@ -69,7 +69,7 @@
       "comparison": "{matched} 个一致，{changed} 个大小不同，{missing} 个缺失，{added} 个新增。",
       "checking": "已检查 {checked} 个文件…",
       "zero": "没有匹配的文件。我已了解，仍要关联到此位置。",
-      "hint": "将相册重新关联到新文件夹，并保留现有整理信息和元数据。",
+      "hint": "将相册重新关联到新文件夹，并保留现有整理信息和元数据",
       "saving": "正在关联…",
       "success": "相册位置已更新"
     },
@@ -89,11 +89,11 @@
     "add_smart_album": "新建智能相册",
     "folder_unavailable": {
       "title": "文件夹无法访问",
-      "description": "请重新连接存储设备，或检查文件夹位置。"
+      "description": "请重新连接存储设备，或检查文件夹位置"
     },
     "edit": {
       "scan_immediately": "添加后立即扫描",
-      "scan_immediately_hint": "勾选后，添加相册时立即扫描所有文件；取消勾选后，打开文件夹时扫描当前目录，也可稍后扫描整个相册。",
+      "scan_immediately_hint": "勾选后，添加相册时立即扫描所有文件；取消勾选后，打开文件夹时扫描当前目录，也可稍后扫描整个相册",
       "title_add": "新建相册",
       "title": "编辑相册",
       "folder": "文件夹",
@@ -110,7 +110,7 @@
       "section_scan": "扫描状态",
       "indexed_files": "已索引",
       "skipped_files": "已跳过",
-      "skipped_files_hint": "不支持的文件，例如文本文件、PDF 文档和压缩包等。",
+      "skipped_files_hint": "不支持的文件，例如文本文件、PDF 文档和压缩包等",
       "failed_files": "失败",
       "pending_files": "待处理",
       "files_to_scan": "待扫描",
@@ -134,20 +134,20 @@
       "file_types_required": "请至少保留一种文件类型。",
       "pixel_filter": "排除小尺寸图片",
       "filter_off": "关闭",
-      "pixel_hint": "排除宽度和高度都小于所选值的图片。",
+      "pixel_hint": "排除宽度和高度都小于所选值的图片",
       "excluded_folders": "排除文件夹",
-      "excluded_hint": "选择根目录下的一级子文件夹，将排除其中所有层级的内容。",
+      "excluded_hint": "选择根目录下的一级子文件夹，将排除其中所有层级的内容",
       "search_folders": "搜索文件夹",
       "loading_folders": "正在加载文件夹…",
       "folders_unavailable": "暂时无法读取文件夹，已保存的排除项会保留。",
       "no_subfolders": "没有一级子文件夹。",
       "save_update": "保存并更新",
       "save_failed": "无法保存相册设置，请重试。",
-      "file_types_hint": "勾选的文件类型将从此相册中排除。",
+      "file_types_hint": "勾选的文件类型将从此相册中排除",
       "tab_exclusions": "排除项"
     },
     "no_smart_albums": {
-      "description": "通过自定义查询条件创建智能相册。"
+      "description": "通过自定义查询条件创建智能相册"
     },
     "smart_edit": {
       "title_add": "新建智能相册",
@@ -305,11 +305,11 @@
   },
   "welcome": {
     "add_album_title": "从新建相册开始",
-    "add_album_description": "选择一个文件夹，让 Lap 为您整理照片和视频。",
+    "add_album_description": "选择一个文件夹，让 Lap 为您整理照片和视频",
     "smart_album_title": "智能整理照片",
-    "smart_album_description": "使用规则自动归类符合条件的照片。",
+    "smart_album_description": "使用规则自动归类符合条件的照片",
     "text_search_title": "以文搜图",
-    "text_search_description": "描述场景、物体或瞬间，Lap 的本地 AI 会找到视觉上匹配的照片。"
+    "text_search_description": "描述场景、物体或瞬间，Lap 的本地 AI 会找到视觉上匹配的照片"
   },
   "search": {
     "in_scope": "在“{scope}”中搜索",
@@ -381,10 +381,18 @@
     "title": "添加标签"
   },
   "tag": {
-    "multi_filter": "多标签筛选",
-    "exit_multi_filter": "退出多标签筛选",
+    "multi_filter": "多选",
+    "exit_multi_filter": "退出多选",
+    "selected_count": "已选 {count}",
+    "match_all_hint": "匹配所有已选标签 (AND)",
+    "match_any_hint": "匹配任一已选标签 (OR)",
+    "delete_selected": "移除所选标签",
+    "delete_selected_title": "移除所选 {count} 个标签？",
+    "delete_selected_message": "所选标签将被移除，保留照片。",
+    "delete_selected_with_subtags": "含子标签共 {total} 个标签将被移除，保留照片。",
     "selected_files": "已选择 {count} 个文件",
     "no_selected_tags": "没有已选标签",
+    "no_recent_tags": "暂无最近标签",
     "show_selected_only": "仅显示已选标签",
     "title": "标签",
     "delete_tag": "移除标签",
@@ -572,7 +580,7 @@
       "trash_selected": "将选中项移到废纸篓",
       "delete_selected": "删除选中项",
       "keep_rules": {
-        "description": "将按下方优先级自动保留文件。",
+        "description": "将按下方优先级自动保留文件",
         "title": "保留规则",
         "folders": "首选保留文件夹",
         "subfolders": "包含子文件夹。列表中越靠前，优先级越高",
@@ -644,15 +652,15 @@
       "albums": "未找到相册",
       "files": "未找到任何项目",
       "image_search_failed": "图像搜索不可用",
-      "image_search_failed_hint": "请检查图像搜索模型是否可用，然后重试。",
+      "image_search_failed_hint": "请检查图像搜索模型是否可用，然后重试",
       "image_search_language_unsupported": "默认搜索模型仅支持英文",
-      "image_search_language_unsupported_hint": "请在设置中选择多语言模型以搜索此语言。",
+      "image_search_language_unsupported_hint": "请在设置中选择多语言模型以搜索此语言",
       "folder_files": "此文件夹中没有文件",
       "folders": "未找到文件夹",
       "favorite_folders": "未找到收藏的文件夹",
       "favorite_folders_hint": "在相册中收藏一个文件夹，即可在这里查看其文件和子文件夹内容",
       "folder_hidden": "此文件夹已隐藏",
-      "folder_hidden_hint": "通过右键菜单取消隐藏此文件夹，即可在此查看其文件。",
+      "folder_hidden_hint": "通过右键菜单取消隐藏此文件夹，即可在此查看其文件",
       "tag": "未找到标签",
       "tag_hint": "给文件添加标签后，会显示在这里",
       "calendar": "未找到日历项",
@@ -851,7 +859,7 @@
     "manage_libraries": {
       "items": "项目",
       "size": "大小",
-      "description": "使用不同的库，分别管理工作、生活等照片和视频。",
+      "description": "使用不同的库，分别管理工作、生活等照片和视频",
       "title": "管理库",
       "libraries": "媒体库",
       "default": "默认",
@@ -1258,8 +1266,25 @@
     "magnetic_north": "磁北",
     "camera_settings": "相机设置",
     "show_camera_parameters": "显示相机参数",
-    "camera_settings_hint": "显示照片中记录的相机参数，字段因相机厂商而异。",
-    "all_brands": "全部"
+    "camera_settings_hint": "显示照片中记录的相机参数，字段因相机厂商而异",
+    "all_brands": "全部",
+    "clear": "清除",
+    "edit_taken_at": "拍摄日期…",
+    "edit_location": "位置…",
+    "add_taken_at": "添加拍摄时间…",
+    "invalid_date": "请输入有效的日期和时间。",
+    "capture_edit": {
+      "mode_set": "设为指定值",
+      "mode_shift": "整体偏移",
+      "shift_forward": "+ 延后",
+      "shift_backward": "− 提前",
+      "days": "天",
+      "hours": "时",
+      "minutes": "分",
+      "seconds": "秒",
+      "pick_gps_hint": "点击地图放置图钉，或拖动图钉调整位置"
+    },
+    "edit_location_title": "编辑位置"
   },
   "map": {
     "zoom_in": "放大",
@@ -1428,15 +1453,15 @@
       "section_defaults": "默认值",
       "default_creator": "默认作者",
       "default_copyright": "默认版权",
-      "defaults_hint": "编辑元数据时，自动填入空白的作者和版权字段。",
+      "defaults_hint": "编辑元数据时，自动填入空白的作者和版权字段",
       "tasks_title": "XMP 保存任务",
       "saved": "所有修改已保存。",
       "more_failures": "仅显示前 {count} 项，处理后会显示其余任务。",
       "section_write": "保存元数据",
       "auto_write": "自动保存到 XMP",
-      "auto_write_hint": "将后续修改保存到原文件旁的 XMP 文件。",
+      "auto_write_hint": "将后续修改保存到原文件旁的 XMP 文件",
       "write_status": "当前库：{pending} 项待保存，{failed} 项需处理",
-      "conflict_hint": "读取 XMP 会替换 Lap 中的元数据；覆盖 XMP 会保存 Lap 中的修改。",
+      "conflict_hint": "读取 XMP 会替换 Lap 中的元数据；覆盖 XMP 会保存 Lap 中的修改",
       "retry": "重试",
       "read_external": "读取 XMP",
       "overwrite": "覆盖 XMP",
@@ -1445,7 +1470,7 @@
       "title": "元数据",
       "section_import": "导入元数据",
       "import": "从 EXIF、IPTC 和 XMP 导入",
-      "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑。"
+      "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",
@@ -1703,6 +1728,7 @@
       "title": "高级",
       "external_app": {
         "manage_external_apps": "管理外部应用",
+        "description": "选择用于打开图片和视频的外部应用",
         "external_image_editor": "使用以下应用打开图片",
         "external_video_app": "使用以下应用打开视频",
         "no_apps_added": "尚未添加应用",
@@ -1743,7 +1769,7 @@
         "new_location_label": "新位置",
         "new_location": "新位置：{path}",
         "migrating": "正在迁移缩略图…",
-        "migration_hint": "将迁移所有库的缩略图，全部成功后新位置才生效。取消将保留当前缓存位置。",
+        "migration_hint": "将迁移所有库的缩略图，全部成功后新位置才生效。取消将保留当前缓存位置",
         "migration_progress": "迁移进度",
         "ready": "准备迁移",
         "start": "开始",
@@ -1777,7 +1803,7 @@
       "change_location": "更改...",
       "change_location_confirm": "选择目录",
       "prechange_title": "更改数据位置",
-      "prechange_message": "资料库数据包含元数据、收藏、评分、标签等整理信息。建议使用系统默认位置。如需更改，请使用本地文件夹以保证性能。",
+      "prechange_message": "资料库数据包含元数据、收藏、评分、标签等整理信息。建议使用系统默认位置。如需更改，请使用本地文件夹以保证性能",
       "restore_default_location": "恢复默认位置",
       "restore_default_confirm_title": "重置默认位置",
       "restore_default_confirm_message": "所有资料库数据文件将迁回默认位置。",
@@ -1791,7 +1817,7 @@
       "backup_title": "备份资料库",
       "backup_hint": "将选中的资料库数据库保存为ZIP备份文件",
       "backup_dialog_title": "备份资料库",
-      "backup_select_hint": "选择要包含在备份文件中的资料库：",
+      "backup_select_hint": "选择要包含在备份文件中的资料库",
       "backup_estimated_size": "预计大小：{size}",
       "backup_select_all": "全选",
       "backup_creating": "正在创建备份...",
@@ -1826,7 +1852,7 @@
     "about": {
       "title": "关于",
       "package": {
-        "app_description": "一个面向大型本地照片库的离线优先照片管理器。",
+        "app_description": "一个面向大型本地照片库的离线优先照片管理器",
         "version": "版本",
         "build_time": "构建时间",
         "license": "许可证",

@@ -1,12 +1,13 @@
 <template>
   <ModalDialog class="tagging-dialog w-125"
-    :title="dialogTitle"
+    :title="dialogHeader.title"
+    :subtitle="dialogHeader.subtitle"
     :position-key="positionKey"
     @cancel="clickCancel"
   >
     <template #title-actions
       ><button
-        class="t-button-default btn-outline gap-1.5 cursor-pointer"
+        class="t-button-default btn-outline gap-1.5"
         :disabled="!canEditTags"
         @click="edit()"
       >
@@ -14,16 +15,33 @@
       </button></template
     >
     <section class="flex min-h-0 flex-col gap-3">
-      <SearchInput ref="tagSearchInputRef" v-model="tagSearch" :placeholder="$t('menu.tag.search')">
-        <template #actions>
-          <button type="button" class="shrink-0 cursor-pointer"
-            :class="showSelectedOnly ? 'text-primary' : 'text-base-content/70 hover:text-base-content'"
-            :title="$t('tag.show_selected_only')" :aria-label="$t('tag.show_selected_only')"
-            :aria-pressed="showSelectedOnly" @pointerdown.prevent="toggleSelectedFilter" @click="toggleSelectedFilter">
-            <IconFilter class="size-4" />
-          </button>
-        </template>
-      </SearchInput>
+      <div class="flex items-center gap-2 shrink-0">
+        <SearchInput ref="tagSearchInputRef" v-model="tagSearch" :placeholder="$t('menu.tag.search')" class="min-w-0 flex-1">
+          <template #actions>
+            <button type="button" class="shrink-0 cursor-pointer"
+              :class="showSelectedOnly ? 'text-primary' : 'text-base-content/70 hover:text-base-content'"
+              :title="$t('tag.show_selected_only')" :aria-label="$t('tag.show_selected_only')"
+              :aria-pressed="showSelectedOnly" @pointerdown.prevent="toggleFilterFlag('selected', $event)" @click="toggleFilterFlag('selected', $event)">
+              <IconFilter class="size-4" />
+            </button>
+          </template>
+        </SearchInput>
+        <button
+          type="button"
+          class="h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-box border text-xs cursor-pointer transition-colors"
+          :class="showRecentOnly
+            ? 'bg-primary/15 border-primary/40 text-primary font-medium'
+            : 'border-base-content/20 bg-base-100 text-base-content/70 hover:text-base-content hover:border-base-content/30'"
+          :title="$t('assign_tags.recent_link')"
+          :aria-label="$t('assign_tags.recent_link')"
+          :aria-pressed="showRecentOnly"
+          @pointerdown.prevent="toggleFilterFlag('recent', $event)"
+          @click="toggleFilterFlag('recent', $event)"
+        >
+          <IconHistory class="size-3.5 shrink-0" />
+          <span>{{ $t('assign_tags.recent_link') }}</span>
+        </button>
+      </div>
       <div
         ref="tagListContainer"
         class="relative min-h-0 shrink rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
@@ -49,24 +67,41 @@
           }"
           @click="focusedTagIndex = index"
         >
-          <div class="flex items-center flex-1 min-w-0" :style="{ paddingLeft: `${tag.depth * 16}px` }">
-          <button v-if="tag.hasChildren" type="button"
-            class="size-4 mr-1 shrink-0 flex items-center justify-center cursor-pointer text-base-content/70 hover:text-base-content"
-            :aria-label="tag.name" :aria-expanded="!collapsed.includes(tag.id) || !!tagSearch"
-            @keydown.enter.stop @keydown.space.stop @click.stop="toggleBranch(tag.id)">
-            <IconRight class="size-4 transition-transform duration-200"
-              :class="{ 'rotate-90': !collapsed.includes(tag.id) || tagSearch }" />
-          </button>
-          <span v-else class="size-4 mr-1 shrink-0" aria-hidden="true" />
-          <label v-if="!editor || tag.id !== (editor.id ?? -1)" class="dialog-choice-label"
-            :class="{ 'dialog-choice-checked': selectedTags.has(tag.id) }" @click.stop>
+          <div class="flex items-center flex-1 min-w-0" :style="{ paddingLeft: showRecentOnly ? undefined : `${tag.depth * 16}px` }">
+          <template v-if="!showRecentOnly">
+            <button v-if="tag.hasChildren" type="button"
+              class="size-4 mr-1 shrink-0 flex items-center justify-center cursor-pointer text-base-content/70 hover:text-base-content"
+              :aria-label="tag.name" :aria-expanded="!collapsed.includes(tag.id) || !!tagSearch"
+              @keydown.enter.stop @keydown.space.stop @click.stop="toggleBranch(tag.id)">
+              <IconRight class="size-4 transition-transform duration-200"
+                :class="{ 'rotate-90': !collapsed.includes(tag.id) || tagSearch }" />
+            </button>
+            <span v-else class="size-4 mr-1 shrink-0" aria-hidden="true" />
+          </template>
+          <label
+            v-if="!editor || tag.id !== (editor.id ?? -1)"
+            class="dialog-choice-label flex-1"
+            :class="{ 'dialog-choice-checked': selectedTags.has(tag.id) }"
+            :title="formatTagBreadcrumb(tag.path || tag.name)"
+            @click.stop
+          >
             <input type="checkbox" class="checkbox checkbox-xs"
               :class="{ 'checkbox-primary': selectedTags.has(tag.id) || intermediateTags.has(tag.id) }"
               :disabled="!canEditTags || !!editor" :checked="selectedTags.has(tag.id)"
               :indeterminate="intermediateTags.has(tag.id)"
               @change="focusedTagIndex = index; toggleTag(tag.id)" />
             <IconTag class="w-4 h-4 shrink-0" />
-            <span class="truncate">{{ tag.name }}</span>
+            <span v-if="showRecentOnly" class="flex items-center min-w-0 flex-1 overflow-hidden">
+              <template v-for="(part, partIndex) in tagBreadcrumbSegments(tag)" :key="partIndex">
+                <span v-if="partIndex > 0" class="mx-1 shrink-0 text-base-content/30">&gt;</span>
+                <span
+                  :class="partIndex === tagBreadcrumbSegments(tag).length - 1
+                    ? 'min-w-0 truncate'
+                    : 'shrink-0 text-base-content/55'"
+                >{{ part }}</span>
+              </template>
+            </span>
+            <span v-else class="truncate">{{ tag.name }}</span>
           </label>
           <TagNameInput
             v-if="editor && tag.id === (editor.id ?? -1)"
@@ -82,37 +117,6 @@
           />
 
           </div>
-          <div
-            v-if="!editor"
-            class="shrink-0"
-            :class="focusedTagIndex === index ? 'flex' : 'hidden group-hover/tag-row:flex'"
-            @click.stop
-          >
-            <button
-              class="p-1 text-base-content/30 hover:text-primary cursor-pointer"
-              :disabled="!canEditTags"
-              :title="$t('tag.add_child')"
-              @click="edit(undefined, tag.id)"
-            >
-              <IconTagAdd class="size-4" />
-            </button>
-            <button
-              class="p-1 text-base-content/30 hover:text-base-content cursor-pointer"
-              :disabled="!canEditTags"
-              :title="$t('menu.tag.rename')"
-              @click="edit(tag)"
-            >
-              <IconRename class="size-4" />
-            </button>
-            <button
-              class="p-1 text-base-content/30 hover:text-error cursor-pointer"
-              :disabled="!canEditTags"
-              :title="$t('tag.delete_tag')"
-              @click="prepareDelete(tag)"
-            >
-              <IconRemove class="size-4" />
-            </button>
-          </div>
         </div>
         </template>
         </VirtualScroll>
@@ -123,7 +127,7 @@
           v-if="!filteredTags.length && !isLoadingCatalog"
           class="absolute inset-0 flex items-center justify-center text-base-content/50 pointer-events-none"
         >
-          {{ $t(showSelectedOnly ? "tag.no_selected_tags" : "tag.not_found") }}
+          {{ $t(emptyTagMessageKey) }}
         </div>
       </div>
       <p v-if="editor && error" role="alert" class="text-xs text-error">{{ error }}</p>
@@ -148,17 +152,6 @@
       </button>
     </div>
   </ModalDialog>
-  <MessageBox
-    v-if="deleteTarget"
-    :title="$t('msgbox.delete_tag.title', { tag: deleteTarget.name })"
-    :message="$t('tag.delete_tree')"
-    :warningOk="true"
-    :isLoading="isCreatingTag"
-    :OkText="$t('msgbox.delete_tag.ok')"
-    :cancelText="$t('msgbox.cancel')"
-    @ok="confirmDelete"
-    @cancel="deleteTarget = null"
-  />
 </template>
 
 <script setup lang="ts">
@@ -179,31 +172,27 @@ import {
   createTag,
   getTagSelectionCounts,
   applyTagsToFiles,
-  deleteTag,
-  renameTag,
-  getTagSubtreeInfo,
 } from "@/common/api";
 import {
   IconTagAdd,
   IconTag,
-  IconRename,
-  IconRemove,
   IconRight,
-  IconFilter
+  IconFilter,
+  IconHistory,
 } from "@/common/icons";
 import {
   tagRows,
-  ancestorIds,
   subtreeIds,
+  tagBreadcrumbSegments,
+  formatTagBreadcrumb,
   isValidTagName,
   type LibraryTag,
 } from "@/common/tagTree";
 import { libConfig } from "@/common/config";
 import { useUIStore } from "@/stores/uiStore";
-import MessageBox from "./MessageBox.vue";
 import TagNameInput from "./TagNameInput.vue";
 import ModalDialog from "./ModalDialog.vue";
-import { shortenFilename } from "@/common/utils";
+import { formatSelectionDialogHeader } from "@/common/utils";
 import VirtualScroll from "./VirtualScroll.vue";
 
 const props = defineProps({
@@ -216,15 +205,13 @@ const uiStore = useUIStore();
 const toast = useToast();
 const { t } = useI18n();
 const allTags = ref<LibraryTag[]>([]);
-const dialogTitle = computed(() => {
-  const title = t('tag.edit_tag');
-  if (props.fileIds.length === 1) {
-    return props.fileName ? `${title} - ${shortenFilename(props.fileName, 16)}` : title;
-  }
-  return `${title} - ${t('tag.selected_files', { count: props.fileIds.length.toLocaleString() })}`;
-});
+const dialogHeader = computed(() =>
+  formatSelectionDialogHeader(t('tag.edit_tag'), t, props.fileIds.length, props.fileName),
+);
+const MAX_RECENT_TAGS = 12;
 const tagSearch = ref("");
 const showSelectedOnly = ref(false);
+const showRecentOnly = ref(false);
 const tagSearchInputRef = ref<InstanceType<typeof SearchInput> | null>(null);
 const collapsed = ref<number[]>([]);
 const focusedTagIndex = ref(-1);
@@ -251,6 +238,22 @@ const initialSelectedTags = ref<Set<number>>(new Set());
 const initialIntermediateTags = ref<Set<number>>(new Set());
 const tagChanges = ref<Map<number, "add" | "remove">>(new Map());
 const filteredTags = computed(() => {
+  if (showRecentOnly.value) {
+    const byId = new Map(allTags.value.map(tag => [tag.id, tag]));
+    const recentIds = Array.isArray(libConfig.tag.recentIds) ? libConfig.tag.recentIds : [];
+    const assigned = (id: number) => selectedTags.value.has(id) || intermediateTags.value.has(id);
+    const query = tagSearch.value.trim().toLocaleLowerCase();
+    return recentIds
+      .map(id => byId.get(Number(id)))
+      .filter((tag): tag is LibraryTag => {
+        if (!tag) return false;
+        if (showSelectedOnly.value && !assigned(tag.id)) return false;
+        if (!query) return true;
+        return !query || formatTagBreadcrumb(tag.path || tag.name).toLocaleLowerCase().includes(query);
+      })
+      .slice(0, MAX_RECENT_TAGS)
+      .map(tag => ({ ...tag, depth: 0, hasChildren: false }));
+  }
   let tags = editor.value?.id === null
     ? [...allTags.value, { id: -1, name: editor.value.name, parent_id: editor.value.parent, path: editor.value.name }]
     : allTags.value;
@@ -269,6 +272,11 @@ const filteredTags = computed(() => {
     tags = tags.filter(tag => included.has(tag.id));
   }
   return tagRows(tags, tagSearch.value, collapsed.value, 0, -1);
+});
+const emptyTagMessageKey = computed(() => {
+  if (showRecentOnly.value && !tagSearch.value && !showSelectedOnly.value) return "tag.no_recent_tags";
+  if (showSelectedOnly.value && !tagSearch.value) return "tag.no_selected_tags";
+  return "tag.not_found";
 });
 const editor = ref<{
   id: number | null;
@@ -317,9 +325,6 @@ watch(filteredTags, async (rows, previous) => {
   }
 });
 const error = ref("");
-const deleteTarget = ref<
-  (LibraryTag & { tag_count: number; file_count: number }) | null
->(null);
 const tagsChangeSource = crypto.randomUUID();
 let disposed = false;
 let loadRequest = 0;
@@ -333,28 +338,21 @@ function toggleBranch(id: number) {
 function cancelEditor() {
   if (!isCreatingTag.value) editor.value = null;
 }
-function edit(tag?: LibraryTag, parent: number | null = null) {
+function edit() {
   if (!canEditTags.value || editor.value) return;
   error.value = "";
   tagSearch.value = "";
-  const parentId = tag ? tag.parent_id : parent;
+  showRecentOnly.value = false;
   const base = t("msgbox.new_tag.title");
-  let name = tag?.name ?? base;
+  let name = base;
   let index = 0;
   const names = new Set(
     allTags.value
-      .filter((item) => item.parent_id === parentId)
+      .filter((item) => item.parent_id === null)
       .map((item) => item.name.toLocaleLowerCase()),
   );
-  if (!tag)
-    while (names.has(name.toLocaleLowerCase())) name = `${base} ${++index}`;
-  editor.value = { id: tag?.id ?? null, name, parent: parentId };
-  const open = new Set(
-    parentId === null
-      ? []
-      : [parentId, ...ancestorIds(allTags.value, parentId)],
-  );
-  collapsed.value = collapsed.value.filter((id) => !open.has(id));
+  while (names.has(name.toLocaleLowerCase())) name = `${base} ${++index}`;
+  editor.value = { id: null, name, parent: null };
 }
 async function saveEditor(value: string) {
   const target = editor.value;
@@ -365,17 +363,9 @@ async function saveEditor(value: string) {
     return;
   }
   if (
-    target.id !== null &&
-    allTags.value.find((tag) => tag.id === target.id)?.name === name
-  ) {
-    editor.value = null;
-    return;
-  }
-  if (
     allTags.value.some(
       (tag) =>
-        tag.id !== target.id &&
-        tag.parent_id === target.parent &&
+        tag.parent_id === null &&
         tag.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
     )
   ) {
@@ -384,23 +374,16 @@ async function saveEditor(value: string) {
   }
   isCreatingTag.value = true;
   try {
-    const result =
-      target.id === null
-        ? await createTag(name, target.parent)
-        : await renameTag(target.id, name);
+    const result = await createTag(name, null);
     if (!result) throw new Error("save failed");
     editor.value = null;
     tagSearch.value = "";
     await loadAllTags();
-    const id = target.id ?? result.id;
-    const ancestors = new Set(ancestorIds(allTags.value, id));
-    collapsed.value = collapsed.value.filter((value) => !ancestors.has(value));
-    if (target.id === null) {
-      const next = new Map(tagChanges.value);
-      next.set(id, "add");
-      tagChanges.value = next;
-      setTagVisualState(id, "selected");
-    }
+    const id = result.id;
+    const next = new Map(tagChanges.value);
+    next.set(id, "add");
+    tagChanges.value = next;
+    setTagVisualState(id, "selected");
     await tauriEmit("tags-changed", { source: tagsChangeSource });
     await nextTick();
     scrollToTag(filteredTags.value.findIndex(tag => tag.id === id));
@@ -423,6 +406,10 @@ async function loadAllTags() {
     const ids = new Set(tags.map((tag: LibraryTag) => tag.id));
     for (const id of tagChanges.value.keys())
       if (!ids.has(id)) tagChanges.value.delete(id);
+    const validRecent = (libConfig.tag.recentIds || []).filter((id: number) => ids.has(Number(id)));
+    if (validRecent.length !== (libConfig.tag.recentIds || []).length) {
+      libConfig.tag.recentIds = validRecent;
+    }
     catalogLoadFailed.value = false;
   } catch {
     if (request === loadRequest) catalogLoadFailed.value = true;
@@ -517,48 +504,24 @@ function setTagVisualState(
 }
 
 // TAG_SELECTION_TEST_END
-async function prepareDelete(tag: LibraryTag) {
-  if (!canEditTags.value) return;
-  const library = libConfig._libraryId;
-  try {
-    const info = await getTagSubtreeInfo(tag.id);
-    if (!disposed && library === libConfig._libraryId && info.tag_count > 0)
-      deleteTarget.value = { ...tag, ...info };
-  } catch {
-    toast.error(t("tag.load_failed"));
-  }
-}
-async function confirmDelete() {
-  if (!deleteTarget.value || !canEditTags.value) return;
-  const library = libConfig._libraryId;
-  const deletedTagIds = [...subtreeIds(allTags.value, deleteTarget.value.id)];
-  isCreatingTag.value = true;
-  try {
-    if (!(await deleteTag(deleteTarget.value.id)))
-      throw new Error("delete failed");
-    if (disposed || library !== libConfig._libraryId) return;
-    deleteTarget.value = null;
-    emit("deleted", { library, deletedTagIds });
-    await loadAllTags();
-    await loadExistingTagsForFiles(true);
-    const states = await applyTagsToFiles(props.fileIds, [], []);
-    if (states !== null) emit("states-changed", states);
-    await tauriEmit("tags-changed", { source: tagsChangeSource, library, deletedTagIds });
-  } catch {
-    toast.error(t("tag.delete_failed"));
-  } finally {
-    isCreatingTag.value = false;
-  }
+function recordRecentAssignedTags(tagIds: number[]) {
+  if (!tagIds.length) return;
+  const current = Array.isArray(libConfig.tag.recentIds) ? libConfig.tag.recentIds.map(Number) : [];
+  libConfig.tag.recentIds = [...new Set([...tagIds.slice().reverse(), ...current])].slice(0, MAX_RECENT_TAGS);
 }
 async function clickOk() {
   if (!canEditTags.value || editor.value) return;
-  isApplyingTags.value = true;
   const add = Array.from(tagChanges.value)
     .filter(([, action]) => action === "add")
     .map(([id]) => id);
   const remove = Array.from(tagChanges.value)
     .filter(([, action]) => action === "remove")
     .map(([id]) => id);
+  if (!add.length && !remove.length) {
+    emit("cancel");
+    return;
+  }
+  isApplyingTags.value = true;
   const library = libConfig._libraryId;
   const tagId = Number(libConfig.tag.id);
   const filter = libConfig.tag.multi ? {
@@ -571,6 +534,7 @@ async function clickOk() {
     const result = await applyTagsToFiles(props.fileIds, add, remove);
     if (library !== libConfig._libraryId || disposed) return;
     if (result !== null) {
+      recordRecentAssignedTags(add);
       emit("ok", result, add.length === 0 && remove.length > 0 && (filter || branch)
         ? { library, tagId, branch: branch ?? new Set<number>(), filter } : null);
     }
@@ -578,9 +542,10 @@ async function clickOk() {
     isApplyingTags.value = false;
   }
 }
-function toggleSelectedFilter(event: MouseEvent) {
+function toggleFilterFlag(kind: 'selected' | 'recent', event: MouseEvent) {
   if (event.button !== 0 || (event.type === 'click' && event.detail !== 0)) return;
-  showSelectedOnly.value = !showSelectedOnly.value;
+  if (kind === 'selected') showSelectedOnly.value = !showSelectedOnly.value;
+  else showRecentOnly.value = !showRecentOnly.value;
 }
 
 function clickCancel() {
@@ -590,7 +555,6 @@ function handleKeyDown(event: KeyboardEvent) {
   if (
     !uiStore.isInputActive("TaggingDialog") ||
     editor.value ||
-    deleteTarget.value ||
     event.defaultPrevented
   )
     return;
@@ -603,26 +567,45 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
   const target = event.target as HTMLElement | null;
+  const isCheckbox = target?.tagName === "INPUT" && (target as HTMLInputElement).type === "checkbox";
   const fromSearch = target === tagSearchInputRef.value?.input;
-  const navigatingFromSearch = fromSearch && (event.key === "ArrowDown" || event.key === "ArrowUp");
-  if (!navigatingFromSearch && target?.closest("input, textarea, select, button, a[href], [contenteditable]:not([contenteditable=false])")) return;
+  const navigatingFromSearch = fromSearch && (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter");
+  if (!navigatingFromSearch && target?.closest("input:not([type=checkbox]), textarea, select, button, a[href], [contenteditable]:not([contenteditable=false])")) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const last = filteredTags.value.length - 1;
-    focusedTagIndex.value = Math.max(
-      0,
-      Math.min(
-        last,
-        focusedTagIndex.value + (event.key === "ArrowDown" ? 1 : -1),
-      ),
-    );
+    if (last < 0) return;
+    focusedTagIndex.value = focusedTagIndex.value < 0
+      ? (event.key === "ArrowDown" ? 0 : last)
+      : Math.max(0, Math.min(last, focusedTagIndex.value + (event.key === "ArrowDown" ? 1 : -1)));
     tagSearchInputRef.value?.blur();
     scrollToTag(focusedTagIndex.value);
-  } else if (event.key === " " && focusedTagIndex.value >= 0) {
+  } else if (event.key === "Enter" && fromSearch) {
+    event.preventDefault();
+    const query = tagSearch.value.trim().toLocaleLowerCase();
+    if (!query) {
+      void clickOk();
+      return;
+    }
+    const match = filteredTags.value.length === 1
+      ? filteredTags.value[0]
+      : filteredTags.value.find(
+          (tag) =>
+            tag.name.toLocaleLowerCase() === query ||
+            formatTagBreadcrumb(tag.path || tag.name).toLocaleLowerCase() === query,
+        );
+    if (match) {
+      toggleTag(match.id);
+      const index = filteredTags.value.indexOf(match);
+      focusedTagIndex.value = index;
+      scrollToTag(index);
+    }
+  } else if (event.key === " " && focusedTagIndex.value >= 0 && !isCheckbox) {
     event.preventDefault();
     const tag = filteredTags.value[focusedTagIndex.value];
     if (tag) toggleTag(tag.id);
   } else if (
+    !showRecentOnly.value &&
     (event.key === "ArrowRight" || event.key === "ArrowLeft") &&
     focusedTagIndex.value >= 0
   ) {
@@ -655,7 +638,6 @@ onMounted(async () => {
   void Promise.all([loadAllTags(), loadExistingTagsForFiles()]).then(async () => {
     await nextTick();
     if (disposed) return;
-    if (focusedTagIndex.value < 0 && filteredTags.value.length) focusedTagIndex.value = 0;
     tagSearchInputRef.value?.focus();
   });
   const stop = await listen<{ source?: string }>(
@@ -686,7 +668,7 @@ watch(() => libConfig._libraryId, clickCancel);
 watch(showSelectedOnly, enabled => {
   if (enabled) collapsed.value = [];
 });
-watch([tagSearch, showSelectedOnly], () => {
+watch([tagSearch, showSelectedOnly, showRecentOnly], () => {
   focusedTagIndex.value = -1;
   tagScroller.value?.scrollToPosition(0);
 });

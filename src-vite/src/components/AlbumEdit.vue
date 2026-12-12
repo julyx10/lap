@@ -1,6 +1,6 @@
 <template>
   <ModalDialog class="w-115" :scrollable="false" :inert="relinkOpen || undefined" :title="isNewAlbum ? $t('album.edit.title_add') : $t('album.edit.title')" position-key="album-edit" @cancel="clickCancel">
-    <div role="tablist" class="mx-1 mb-2 flex shrink-0 gap-4 border-b border-base-content/10 select-none" :aria-label="$t('album.edit.title')">
+    <div role="tablist" class="mx-1 mb-2 flex shrink-0 gap-4 border-b border-base-content/10" :aria-label="$t('album.edit.title')">
       <button
         v-for="tab in ['general', 'exclusions']"
         :key="tab"
@@ -16,7 +16,7 @@
         {{ $t(`album.edit.tab_${tab}`) }}
       </button>
     </div>
-    <section v-show="activeTab === 'general'" class="min-h-0 overflow-y-auto no-scrollbar space-y-2 select-none">
+    <section v-show="activeTab === 'general'" class="min-h-0 overflow-y-auto no-scrollbar space-y-2">
       <div class="ui-section">
         <div class="ui-section-row gap-4">
           <div class="ui-section-label w-32 shrink-0">{{ $t('album.edit.folder') }}</div>
@@ -122,7 +122,7 @@
       </div>
     </section>
 
-    <section v-show="activeTab === 'exclusions'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-sm select-none">
+    <section v-show="activeTab === 'exclusions'" class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-sm">
       <fieldset :disabled="busy || !selectedFolder" class="flex min-h-0 flex-1 flex-col gap-2">
         <div class="ui-section shrink-0">
           <div class="ui-section-header shrink-0">
@@ -152,34 +152,12 @@
             <span >{{ $t('album.edit.excluded_folders') }}</span>
             <InfoTooltip :hover-delay="500" :label="$t('album.edit.excluded_folders')" :text="$t('album.edit.excluded_hint')" />
           </div>
-          <div
+          <SearchInput
             v-if="folderOptions.length > 8"
-            :class="[
-              'h-8 flex shrink-0 items-center rounded-box transition-colors bg-base-100/40',
-              isFolderSearchFocused ? 'border-2 border-primary' : 'border border-base-content/10 hover:border-base-content/30',
-            ]"
-          >
-            <IconSearch class="ml-2 w-4 h-4 shrink-0" :class="isFolderSearchFocused ? 'text-primary/70' : 'text-base-content/30'" />
-            <input
-              v-model="folderSearch"
-              type="text"
-              :placeholder="$t('album.edit.search_folders')"
-              :aria-label="$t('album.edit.search_folders')"
-              class="w-full min-w-0 bg-transparent border-none focus:ring-0 px-2 text-sm placeholder-base-content/30 focus:outline-none disabled:opacity-50"
-              @focus="isFolderSearchFocused = true"
-              @blur="isFolderSearchFocused = false"
-              @keydown.esc.stop="folderSearch = ''"
-            />
-            <button
-              v-if="folderSearch"
-              type="button"
-              class="cursor-pointer mr-1 p-1 rounded-box text-base-content/30 hover:text-base-content/70 disabled:opacity-30"
-              :aria-label="$t('menu.tag.clear_search')"
-              @click="folderSearch = ''"
-            >
-              <IconClose class="w-4 h-4" />
-            </button>
-          </div>
+            v-model="folderSearch"
+            class="shrink-0"
+            :placeholder="$t('album.edit.search_folders')"
+          />
           <p v-if="foldersLoading" class="text-base-content/50">{{ $t('album.edit.loading_folders') }}</p>
           <p v-else-if="foldersError" class="text-warning">{{ $t('album.edit.folders_unavailable') }}</p>
           <p v-else-if="!folderOptions.length" class="text-base-content/50">{{ $t('album.edit.no_subfolders') }}</p>
@@ -198,7 +176,7 @@
         </div>
       </fieldset>
 
-      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section shrink-0 select-none" role="status" aria-live="polite" :aria-busy="previewLoading">
+      <div v-if="selectedFolder && activeTab === 'exclusions'" class="ui-section shrink-0" role="status" aria-live="polite" :aria-busy="previewLoading">
         <div class="ui-section-header shrink-0">
           <span >{{ $t('album.edit.section_scan_preview') }}</span>
         </div>
@@ -234,7 +212,7 @@
     <p v-if="validationError" class="mt-3 px-1 shrink-0 text-xs text-error" role="alert">{{ $t(validationError) }}</p>
 
     <!-- cancel and OK buttons -->
-    <div class="mt-4 flex shrink-0 justify-end space-x-4 select-none">
+    <div class="mt-4 flex shrink-0 justify-end gap-4">
       <button 
         class="t-button-default"
         :disabled="busy"
@@ -272,7 +250,8 @@ import ModalDialog from '@/components/ModalDialog.vue';
 import AlbumRelinkDialog from '@/components/AlbumRelinkDialog.vue';
 import TButton from '@/components/TButton.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
-import { IconFolder, IconSearch, IconClose, IconEdit } from '@/common/icons';
+import SearchInput from '@/components/SearchInput.vue';
+import { IconFolder, IconEdit } from '@/common/icons';
 
 const props = defineProps({
   busy: { type: Boolean, default: false },
@@ -343,7 +322,6 @@ const smallImageFilter = ref(0);
 const excludedFolders = ref<string[]>([]);
 const subfolders = ref<string[]>([]);
 const folderSearch = ref('');
-const isFolderSearchFocused = ref(false);
 const foldersLoading = ref(false);
 const foldersError = ref(false);
 const fileTypeOptions = [

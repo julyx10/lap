@@ -136,13 +136,7 @@ await build({
           );
       },
     },
-    vue({
-      template: {
-        compilerOptions: {
-          isCustomElement: (tag) => tag.startsWith("calendar-"),
-        },
-      },
-    }),
+    vue(),
     tailwind(),
     svg(),
   ],
@@ -150,15 +144,6 @@ await build({
     alias: [
       { find: /^@tauri-apps\/.*/, replacement: `${root}/tauri.mjs` },
       { find: "@", replacement: app },
-      {
-        find: "cally",
-        replacement: fileURLToPath(
-          new URL(
-            "../../src-vite/node_modules/cally/dist/cally.js",
-            import.meta.url,
-          ),
-        ),
-      },
       ...[
         "vue",
         "pinia",
