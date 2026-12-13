@@ -121,6 +121,9 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
                 .map(|(column, _, bit)| (*column, *bit)),
         )
     {
+        if !super::table_has_columns(conn, "afiles", &[column])? {
+            continue;
+        }
         conn.execute_batch(&format!(
             "DROP TRIGGER IF EXISTS axmp_sync_{column}; CREATE TRIGGER axmp_sync_{column}
             AFTER UPDATE OF {column} ON afiles WHEN NEW.{column} IS NOT OLD.{column}
@@ -227,6 +230,8 @@ fn snapshot_parsed(
             "8":[meta.tags,meta.hierarchical_tags],"16":meta.favorite,
             "32":text.title,"64":text.headline,"128":text.creator,"256":text.copyright,
             "512":date,"1024":normalized_gps,
+            "2048":text.sublocation,"4096":text.city,"8192":text.state,
+            "16384":text.country,"32768":text.country_code,
             "ratingRejected":rating_rejected})
     } else {
         serde_json::Value::Null
@@ -295,7 +300,7 @@ pub(super) fn check_external(
     let rating_rejected_matches = mask & 3 == 0
         || new["fields"]["ratingRejected"] == desired["fields"]["ratingRejected"];
     let matches_desired = rating_rejected_matches
-        && (0..11)
+        && (0..16)
             .map(|n| 1 << n)
             .filter(|bit| mask & bit != 0)
             .all(|bit| {
@@ -305,30 +310,7 @@ pub(super) fn check_external(
     if matches_desired {
         return Ok(());
     }
-    if let Some(baseline) = baseline {
-        let old: serde_json::Value = serde_json::from_str(&baseline).map_err(|e| e.to_string())?;
-        if old["path"].is_null() != new["path"].is_null() {
-            return Err(CONFLICT.into());
-        }
-        if mask & 3 != 0
-            && old["fields"].get("ratingRejected").is_some()
-            && old["fields"]["ratingRejected"] != new["fields"]["ratingRejected"]
-            && (new["fields"]["ratingRejected"] != desired["fields"]["ratingRejected"]
-                || (desired["fields"]["ratingRejected"] == false && desired["fields"]["2"] == 2))
-        {
-            return Err(CONFLICT.into());
-        }
-        for bit in (0..11).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
-            let key = bit.to_string();
-            if old["fields"][&key] != new["fields"][&key]
-                && new["fields"][&key] != desired["fields"][&key]
-            {
-                return Err(CONFLICT.into());
-            }
-        }
-    } else if bytes.is_some() {
-        // Older catalogs have an import fingerprint but no semantic baseline.
-        // Trust it only if the sidecar is still the exact version last imported.
+    let matches_imported_version = |legacy_only: bool| -> Result<bool, String> {
         let imported: Option<String> = conn
             .query_row(
                 "SELECT fingerprint FROM axmp_imports WHERE file_id=?1",
@@ -344,7 +326,40 @@ pub(super) fn check_external(
             Some(path.to_path_buf()),
             Some((meta.modified().ok(), meta.len()))
         );
-        if !imported.is_some_and(|value| value.contains(&version)) {
+        Ok(imported.is_some_and(|value| {
+            (!legacy_only || value.starts_with("embedded-v11:")) && value.contains(&version)
+        }))
+    };
+    if let Some(baseline) = baseline {
+        let old: serde_json::Value = serde_json::from_str(&baseline).map_err(|e| e.to_string())?;
+        if old["path"].is_null() != new["path"].is_null() {
+            return Err(CONFLICT.into());
+        }
+        if mask & 3 != 0
+            && old["fields"].get("ratingRejected").is_some()
+            && old["fields"]["ratingRejected"] != new["fields"]["ratingRejected"]
+            && (new["fields"]["ratingRejected"] != desired["fields"]["ratingRejected"]
+                || (desired["fields"]["ratingRejected"] == false && desired["fields"]["2"] == 2))
+        {
+            return Err(CONFLICT.into());
+        }
+        for bit in (0..16).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
+            let key = bit.to_string();
+            if new["fields"][&key] == desired["fields"][&key] {
+                continue;
+            }
+            if bit >= 2048 && old["fields"].get(&key).is_none() {
+                if bytes.is_some() && !matches_imported_version(true)? {
+                    return Err(CONFLICT.into());
+                }
+            } else if old["fields"][&key] != new["fields"][&key] {
+                return Err(CONFLICT.into());
+            }
+        }
+    } else if bytes.is_some() {
+        // Older catalogs have an import fingerprint but no semantic baseline.
+        // Trust it only if the sidecar is still the exact version last imported.
+        if !matches_imported_version(false)? {
             return Err(CONFLICT.into());
         }
     }
@@ -1728,5 +1743,117 @@ mod tests {
         let manual_gps = manual_gps.expect("manual save exports dirty local gps");
         assert!((manual_gps.0 - 35.6762).abs() < 1e-4);
         assert!((manual_gps.1 - 139.6503).abs() < 1e-4);
+    }
+
+    #[test]
+    fn reading_external_xmp_preserves_missing_iptc_fields_and_applies_explicit_clears() {
+        let lib = Library::new();
+        for column in super::schema::IPTC_LOCATION_COLUMNS {
+            lib.conn.execute(&format!("ALTER TABLE afiles ADD COLUMN {column} TEXT"), []).unwrap();
+        }
+        lib.conn.execute_batch(
+            "UPDATE afiles SET e_city='Paris', e_state='Local state', e_country='France' WHERE id=1;
+             INSERT INTO axmp_imports(file_id, dirty) VALUES(1, 8192);",
+        ).unwrap();
+        initialize(&lib.conn).unwrap();
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=2 WHERE id=1", []).unwrap();
+        assert_eq!(lib.pending(), 1);
+
+        let xml = format!(
+            r#"<rdf:RDF xmlns:rdf="{NS_RDF}"><rdf:Description xmlns:xmp="{NS_XMP}" xmlns:photoshop="{}" xmp:Rating="4" photoshop:Country=""/></rdf:RDF>"#,
+            super::super::NS_PHOTOSHOP,
+        );
+        fs::write(lib.sidecar(), xml).unwrap();
+        let tx = lib.conn.unchecked_transaction().unwrap();
+        apply_sidecar_read(&tx, 1, &lib.dir.join("photo.jpg")).unwrap();
+        tx.commit().unwrap();
+
+        let values: (i64, String, String, String, i32) = lib.conn.query_row(
+            "SELECT rating, e_city, e_state, e_country, dirty
+             FROM afiles JOIN axmp_imports ON file_id=id WHERE id=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        ).unwrap();
+        assert_eq!((values.0, values.1.as_str(), values.2.as_str(), values.3.as_str()),
+            (4, "Paris", "Local state", ""));
+        assert_eq!(values.4 & (2048 | 4096 | 8192 | 16384 | 32768), 8192 | 16384);
+        assert_eq!(lib.pending(), 0);
+    }
+
+    #[test]
+    fn iptc_location_external_edit_triggers_conflict_and_preserves_disk_value() {
+        let lib = Library::new();
+        lib.conn
+            .execute_batch(
+                "ALTER TABLE afiles ADD COLUMN e_sublocation TEXT;
+                 ALTER TABLE afiles ADD COLUMN e_city TEXT;
+                 ALTER TABLE afiles ADD COLUMN e_state TEXT;
+                 ALTER TABLE afiles ADD COLUMN e_country TEXT;
+                 ALTER TABLE afiles ADD COLUMN e_country_code TEXT;",
+            )
+            .unwrap();
+        initialize(&lib.conn).unwrap();
+        lib.enable();
+
+        let sidecar_with_city = |city: &str| {
+            format!(
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{}\" xmlns:xmp=\"{}\" xmlns:dc=\"{}\" xmlns:photoshop=\"{}\"><rdf:Description xmp:Rating=\"4\" photoshop:City=\"{city}\"><dc:description>original caption</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>",
+                super::super::NS_RDF,
+                super::super::NS_XMP,
+                super::super::NS_DC,
+                super::super::NS_PHOTOSHOP
+            )
+        };
+        fs::write(lib.sidecar(), sidecar_with_city("Paris")).unwrap();
+        super::super::import_xmp_for_file_with_conn(
+            1,
+            lib.dir.join("photo.jpg").to_str().unwrap(),
+            &lib.conn,
+            super::super::XmpImportMode::InitialScan,
+        )
+        .unwrap();
+        assert_eq!(lib.pending(), 0);
+
+        // Simulate a pre-v28 baseline that never recorded the City field.
+        lib.conn.execute_batch(
+            "UPDATE axmp_sync SET snapshot=json_remove(snapshot, '$.fields.4096') WHERE file_id=1;
+             UPDATE axmp_imports SET fingerprint=REPLACE(fingerprint, 'embedded-v12:', 'embedded-v11:') WHERE file_id=1;",
+        ).unwrap();
+        lib.conn
+            .execute("UPDATE afiles SET e_city='Bordeaux' WHERE id=1", [])
+            .unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        let (_, disk_text, _, _, _) =
+            super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
+                .unwrap();
+        assert_eq!(disk_text.city.as_deref(), Some("Bordeaux"));
+
+        // Local edit queues only e_city (bit 4096).
+        lib.conn
+            .execute("UPDATE afiles SET e_city='Lyon' WHERE id=1", [])
+            .unwrap();
+        assert_eq!(lib.pending(), 1);
+
+        // Before the queue flushes, an external tool edits City on disk to Nice.
+        fs::write(lib.sidecar(), sidecar_with_city("Nice")).unwrap();
+        lib.drain();
+
+        let conflict: bool = lib
+            .conn
+            .query_row(
+                "SELECT conflict FROM axmp_write_queue WHERE file_id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(conflict, "expected writeback conflict when external tool edited queued e_city");
+
+        // Disk value must remain Nice (not overwritten with Lyon).
+        let (_, disk_text, _, _, _) =
+            super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
+                .unwrap();
+        assert_eq!(disk_text.city.as_deref(), Some("Nice"));
     }
 }

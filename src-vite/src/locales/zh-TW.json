@@ -1160,7 +1160,12 @@
       "comments": "描述內容或補充背景",
       "e_artist": "姓名",
       "e_artist_hint": "每行一位",
-      "e_copyright": "© {year} 姓名"
+      "e_copyright": "© {year} 姓名",
+      "e_sublocation": "場所、地標或街區",
+      "e_city": "城市",
+      "e_state": "省、州或行政區",
+      "e_country": "國家或地區",
+      "e_country_code": "ISO 代碼（如 TW、JP）"
     },
     "edit_metadata_no_fields": "請先在「自訂欄位」中勾選至少一個「整理」欄位，再編輯中繼資料。",
     "edit_metadata": "編輯中繼資料",
@@ -1259,7 +1264,12 @@
       "dynamicRangeExpansion": "高光校正",
       "shadowCorrection": "陰影校正",
       "contrast": "對比度",
-      "shutterCount": "快門次數"
+      "shutterCount": "快門次數",
+      "sublocation": "子位置",
+      "city": "城市",
+      "state": "省/州",
+      "country": "國家/地區",
+      "countryCode": "國家代碼"
     },
     "metadata_details_retry": "中繼資料讀取失敗，點擊重試",
     "true_north": "真北",
@@ -1282,9 +1292,17 @@
       "hours": "時",
       "minutes": "分",
       "seconds": "秒",
-      "pick_gps_hint": "點擊地圖放置圖釘，或拖動圖釘調整位置"
+      "pick_gps_hint": "點擊地圖放置圖釘，或拖動圖釘調整位置",
+      "search_location_placeholder": "搜尋城市或地區…",
+      "latitude": "緯度",
+      "longitude": "經度",
+      "no_location_results": "找不到相符的地點"
     },
-    "edit_location_title": "編輯位置"
+    "edit_location_title": "編輯位置",
+    "add_gps": "新增 GPS…",
+    "add_location": "新增位置…",
+    "reset": "還原預設",
+    "reset_to_original_hint": "從原檔案還原預設值"
   },
   "map": {
     "zoom_in": "放大",

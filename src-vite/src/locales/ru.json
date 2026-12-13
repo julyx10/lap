@@ -1120,7 +1120,12 @@
       "comments": "Опишите содержимое или добавьте контекст",
       "e_artist": "Имя",
       "e_artist_hint": "По одному в строке",
-      "e_copyright": "© {year} Имя"
+      "e_copyright": "© {year} Имя",
+      "e_sublocation": "Место, ориентир или район",
+      "e_city": "Город",
+      "e_state": "Область, регион или штат",
+      "e_country": "Страна или регион",
+      "e_country_code": "Код ISO (напр. RU, US)"
     },
     "edit_metadata_no_fields": "Перед редактированием метаданных выберите хотя бы одно поле раздела «Организация» в настройках полей.",
     "edit_metadata": "Редактировать метаданные",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Коррекция светов",
       "shadowCorrection": "Коррекция теней",
       "contrast": "Контрастность",
-      "shutterCount": "Счётчик затвора"
+      "shutterCount": "Счётчик затвора",
+      "sublocation": "Место / район",
+      "city": "Город",
+      "state": "Область / штат",
+      "country": "Страна",
+      "countryCode": "Код страны"
     },
     "metadata_details_retry": "Не удалось прочитать метаданные. Нажмите, чтобы повторить.",
     "true_north": "Истинный север",
@@ -1242,9 +1252,17 @@
       "hours": "Часы",
       "minutes": "Минуты",
       "seconds": "Секунды",
-      "pick_gps_hint": "Нажмите на карту или перетащите метку"
+      "pick_gps_hint": "Нажмите на карту или перетащите метку",
+      "search_location_placeholder": "Поиск города или региона…",
+      "latitude": "Широта",
+      "longitude": "Долгота",
+      "no_location_results": "Подходящих мест не найдено"
     },
-    "edit_location_title": "Изменить местоположение"
+    "edit_location_title": "Изменить местоположение",
+    "add_gps": "Добавить GPS…",
+    "add_location": "Добавить местоположение…",
+    "reset": "Сбросить",
+    "reset_to_original_hint": "Восстановить исходное значение из файла"
   },
   "map": {
     "zoom_in": "Увеличить",

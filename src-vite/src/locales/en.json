@@ -1163,7 +1163,12 @@
       "comments": "Describe the content or add context",
       "e_artist": "Name",
       "e_artist_hint": "One per line",
-      "e_copyright": "© {year} Name"
+      "e_copyright": "© {year} Name",
+      "e_sublocation": "Venue, landmark, or neighborhood",
+      "e_city": "City",
+      "e_state": "State or province",
+      "e_country": "Country or region",
+      "e_country_code": "ISO code (e.g. US, JP)"
     },
     "edit_metadata_no_fields": "Select at least one Organization field in Customize Fields before editing metadata.",
     "edit_metadata": "Edit metadata",
@@ -1262,7 +1267,12 @@
       "dynamicRangeExpansion": "Highlight correction",
       "shadowCorrection": "Shadow correction",
       "contrast": "Contrast",
-      "shutterCount": "Shutter count"
+      "shutterCount": "Shutter count",
+      "sublocation": "Sublocation",
+      "city": "City",
+      "state": "State / Province",
+      "country": "Country",
+      "countryCode": "Country code"
     },
     "metadata_details_retry": "Could not read metadata. Click to retry.",
     "true_north": "True north",
@@ -1285,9 +1295,17 @@
       "hours": "Hours",
       "minutes": "Minutes",
       "seconds": "Seconds",
-      "pick_gps_hint": "Click on the map to place or drag the pin"
+      "pick_gps_hint": "Click on the map to place or drag the pin",
+      "search_location_placeholder": "Search city or region…",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "no_location_results": "No matching locations"
     },
-    "edit_location_title": "Edit Location"
+    "edit_location_title": "Edit Location",
+    "add_gps": "Add GPS…",
+    "add_location": "Add location…",
+    "reset": "Reset",
+    "reset_to_original_hint": "Restore original value from file"
   },
   "map": {
     "zoom_in": "Zoom in",

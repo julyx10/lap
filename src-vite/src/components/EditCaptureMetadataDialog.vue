@@ -83,31 +83,109 @@
       </div>
 
       <div v-else class="flex flex-col gap-3 min-h-0">
-        <div class="file-info-grid px-1">
-          <div class="file-info-label">{{ $t('file_info.geo_location') }}</div>
-          <div v-if="!pickedCoords" class="flex items-center min-w-0 min-h-6 text-xs text-base-content/50">
-            <span class="truncate">{{ $t('file_info.capture_edit.pick_gps_hint') }}</span>
+        <!-- Place search -->
+        <div class="relative">
+          <div class="px-2 flex h-8 items-center rounded-box border border-base-content/20 bg-base-100 focus-within:border-primary transition-colors">
+            <IconSearch class="size-4 shrink-0 text-base-content/50" @click="locationSearchInput?.focus()" />
+            <input
+              ref="locationSearchInput"
+              v-model="searchQuery"
+              type="text"
+              class="w-full min-w-0 px-2 py-1 bg-transparent text-sm text-base-content border-none focus:ring-0 focus:outline-none"
+              :placeholder="$t('file_info.capture_edit.search_location_placeholder')"
+              :disabled="saving"
+              @focus="searchOpen = searchQuery.trim().length > 0"
+              @blur="searchOpen = false"
+              @keydown="onSearchKeyDown"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="shrink-0 text-base-content/50 hover:text-base-content cursor-pointer"
+              @click="clearSearch"
+            >
+              <IconClose class="size-4" />
+            </button>
           </div>
+          <div
+            v-if="searchOpen && (searchResults.length > 0 || (searchDone && searchQuery.trim().length >= 2))"
+            class="absolute left-0 right-0 top-full mt-1 z-20 max-h-52 overflow-y-auto rounded-box border border-base-content/10 bg-base-100 shadow-lg py-1"
+          >
+            <button
+              v-for="(item, idx) in searchResults"
+              :key="`${item.geo_cc}-${item.geo_admin1}-${item.geo_name}-${item.latitude}-${item.longitude}`"
+              type="button"
+              class="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors cursor-pointer"
+              :class="idx === activeSearchIndex ? 'bg-primary/15 text-base-content' : 'text-base-content/80 hover:bg-base-content/5'"
+              @mousedown.prevent="selectSearchResult(item)"
+            >
+              <span class="flex items-center gap-1.5 min-w-0">
+                <IconLocation class="w-3.5 h-3.5 shrink-0 text-base-content/45" />
+                <span class="font-medium truncate">{{ item.geo_name }}</span>
+                <span v-if="formatSearchSubtext(item)" class="text-base-content/50 truncate">
+                  {{ formatSearchSubtext(item) }}
+                </span>
+              </span>
+              <span class="shrink-0 text-[11px] tabular-nums text-base-content/40">
+                {{ item.latitude.toFixed(2) }}, {{ item.longitude.toFixed(2) }}
+              </span>
+            </button>
+            <div
+              v-if="!searchResults.length && searchDone"
+              class="px-3 py-2 text-xs text-base-content/50"
+            >
+              {{ $t('file_info.capture_edit.no_location_results') }}
+            </div>
+          </div>
+        </div>
+
+        <!-- Latitude & Longitude inputs -->
+        <div class="grid grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">{{ $t('file_info.capture_edit.latitude') }}</span>
+            <input
+              v-model="latInput"
+              type="text"
+              inputmode="decimal"
+              placeholder="-90 ~ 90"
+              class="input input-sm input-bordered w-full text-sm tabular-nums text-base-content"
+              :disabled="saving"
+              @input="onCoordInput"
+              @paste="onCoordPaste"
+              @keydown="$event.key !== 'Escape' && $event.stopPropagation()"
+            />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-base-content/60">{{ $t('file_info.capture_edit.longitude') }}</span>
+            <input
+              v-model="lonInput"
+              type="text"
+              inputmode="decimal"
+              placeholder="-180 ~ 180"
+              class="input input-sm input-bordered w-full text-sm tabular-nums text-base-content"
+              :disabled="saving"
+              @input="onCoordInput"
+              @paste="onCoordPaste"
+              @keydown="$event.key !== 'Escape' && $event.stopPropagation()"
+            />
+          </label>
+        </div>
+
+        <!-- Resolved location preview / hint -->
+        <div class="flex items-center min-w-0 min-h-5 px-0.5">
           <Breadcrumb
-            v-else
+            v-if="pickedCoords && locationBreadcrumbs.length"
             :icon="IconLocation"
             :items="locationBreadcrumbs"
             size="small"
             disabled
           />
-
-          <div class="file-info-label">GPS</div>
-          <div
-            class="flex items-center min-w-0 text-xs tabular-nums"
-            :class="formattedPickedGps ? 'text-base-content/70' : 'text-base-content/30'"
-          >
-            <span class="truncate" :title="formattedPickedGps || undefined">
-              {{ formattedPickedGps }}
-            </span>
-          </div>
+          <span v-else class="text-xs text-base-content/45 truncate">
+            {{ $t('file_info.capture_edit.pick_gps_hint') }}
+          </span>
         </div>
 
-        <div class="relative h-80 rounded-box overflow-hidden border border-base-content/5">
+        <div class="relative h-72 rounded-box overflow-hidden border border-base-content/5">
           <MapView
             :lat="pickedCoords?.latitude ?? null"
             :lon="pickedCoords?.longitude ?? null"
@@ -125,18 +203,29 @@
       <p v-if="errorMessage" class="px-1 text-xs text-error">{{ errorMessage }}</p>
 
       <div class="flex items-center justify-end gap-4 shrink-0">
-        <button
-          type="button"
-          class="t-button-default"
-          :disabled="saving || (mode === 'gps' ? !pickedCoords : !dateInput)"
-          @click="clearValue"
-        >
-          {{ $t('file_info.clear') }}
-        </button>
+        <div class="mr-auto flex items-center gap-2">
+          <button
+            type="button"
+            class="t-button-default"
+            :disabled="saving || resetting"
+            :title="$t('file_info.reset_to_original_hint')"
+            @click="resetToOriginal"
+          >
+            {{ $t('file_info.reset') }}
+          </button>
+          <button
+            type="button"
+            class="t-button-default"
+            :disabled="saving || resetting || (mode === 'gps' ? (!pickedCoords && !latInput.trim() && !lonInput.trim()) : !dateInput)"
+            @click="clearValue"
+          >
+            {{ $t('file_info.clear') }}
+          </button>
+        </div>
         <button type="button" class="t-button-default" :disabled="saving" @click="close">
           {{ $t('msgbox.cancel') }}
         </button>
-        <button type="submit" class="t-button-primary" :disabled="saving || !canSave">
+        <button type="submit" class="t-button-primary" :disabled="saving || resetting || !canSave">
           {{ $t('msgbox.save') }}
         </button>
       </div>
@@ -145,15 +234,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Breadcrumb from '@/components/Breadcrumb.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import MapView from '@/components/MapView.vue';
-import { IconLocation } from '@/common/icons';
+import { IconClose, IconLocation, IconSearch } from '@/common/icons';
 import { libConfig } from '@/common/config';
-import { editCaptureMetadata, previewGeoLocation } from '@/common/api';
+import { editCaptureMetadata, previewGeoLocation, previewNativeCapture, searchGeoLocations } from '@/common/api';
 import {
   computeShiftOffsetSeconds,
   loadLastPickedLocation,
@@ -161,7 +250,7 @@ import {
   saveLastPickedLocation,
   timestampToLocalInputValue,
 } from '@/common/captureMetadata';
-import { buildLocationBreadcrumbs, formatGpsCoordinates, formatSelectionDialogHeader, formatTimestamp } from '@/common/utils';
+import { buildLocationBreadcrumbs, formatSelectionDialogHeader, formatTimestamp, getCountryName } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{
@@ -179,8 +268,28 @@ const fileIds = files.map(file => Number(file.id));
 
 const action = ref<'set' | 'shift'>('set');
 const saving = ref(false);
+const resetting = ref(false);
+const pendingReset = ref(false);
 const errorMessage = ref('');
 const primaryInput = ref<InstanceType<typeof DatePicker> | null>(null);
+const locationSearchInput = ref<HTMLInputElement | null>(null);
+
+interface GeoSearchItem {
+  latitude: number;
+  longitude: number;
+  geo_name: string;
+  geo_admin1: string;
+  geo_admin2: string;
+  geo_cc: string;
+}
+
+const searchQuery = ref('');
+const searchResults = ref<GeoSearchItem[]>([]);
+const searchOpen = ref(false);
+const searchDone = ref(false);
+const activeSearchIndex = ref(0);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let searchSeq = 0;
 
 const firstDatedFile = files.find(file => file.taken_date != null && Number.isFinite(Number(file.taken_date)));
 const dateInput = ref(
@@ -208,6 +317,8 @@ const pickedCoords = ref<{ latitude: number; longitude: number } | null>(
       }
     : null,
 );
+const latInput = ref(pickedCoords.value ? pickedCoords.value.latitude.toFixed(6) : '');
+const lonInput = ref(pickedCoords.value ? pickedCoords.value.longitude.toFixed(6) : '');
 const geoPreview = ref<{
   geo_name?: string | null;
   geo_admin1?: string | null;
@@ -267,20 +378,154 @@ const locationBreadcrumbs = computed(() => {
   return buildLocationBreadcrumbs(geoPreview.value, locale.value);
 });
 
-const formattedPickedGps = computed(() => {
-  const coords = pickedCoords.value;
-  if (!coords) return '';
-  return formatGpsCoordinates(coords.latitude, coords.longitude);
+const coordsInputInvalid = computed(() => {
+  if (props.mode !== 'gps') return false;
+  const latStr = latInput.value.trim();
+  const lonStr = lonInput.value.trim();
+  if (!latStr && !lonStr) return false;
+  const lat = Number(latStr);
+  const lon = Number(lonStr);
+  return !latStr || !lonStr || !Number.isFinite(lat) || !Number.isFinite(lon)
+    || lat < -90 || lat > 90 || lon < -180 || lon > 180;
 });
 
 const canSave = computed(() => {
+  if (pendingReset.value) return true;
   if (props.mode === 'date') {
     if (action.value === 'shift') return shiftOffsetSeconds.value !== 0;
     if (!dateInput.value) return Boolean(firstDatedFile);
     return localInputValueToTimestamp(dateInput.value) != null;
   }
+  if (coordsInputInvalid.value) return false;
   return Boolean(pickedCoords.value || firstGpsFile);
 });
+
+watch([dateInput, action], () => {
+  if (!resetting.value) pendingReset.value = false;
+}, { flush: 'sync' });
+
+function formatSearchSubtext(item: GeoSearchItem): string {
+  const parts: string[] = [];
+  if (item.geo_admin1 && item.geo_admin1 !== item.geo_name) parts.push(item.geo_admin1);
+  const country = item.geo_cc ? getCountryName(item.geo_cc, locale.value) : '';
+  if (country) parts.push(country);
+  return parts.join(', ');
+}
+
+function clearSearch() {
+  searchQuery.value = '';
+  searchResults.value = [];
+  searchOpen.value = false;
+  searchDone.value = false;
+  activeSearchIndex.value = 0;
+}
+
+function selectSearchResult(item: GeoSearchItem) {
+  pendingReset.value = false;
+  geoRequestSeq++;
+  queuedCoords = null;
+  pickedCoords.value = { latitude: item.latitude, longitude: item.longitude };
+  latInput.value = item.latitude.toFixed(6);
+  lonInput.value = item.longitude.toFixed(6);
+  geoPreview.value = {
+    geo_name: item.geo_name || null,
+    geo_admin1: item.geo_admin1 || null,
+    geo_admin2: item.geo_admin2 || null,
+    geo_cc: item.geo_cc || null,
+  };
+  clearSearch();
+}
+
+function onSearchKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (searchOpen.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      searchOpen.value = false;
+    }
+    return;
+  }
+  event.stopPropagation();
+  if (event.key === 'Enter' && searchQuery.value.trim()) event.preventDefault();
+  if (!searchOpen.value || !searchResults.value.length) return;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    activeSearchIndex.value = (activeSearchIndex.value + 1) % searchResults.value.length;
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    activeSearchIndex.value = (activeSearchIndex.value - 1 + searchResults.value.length) % searchResults.value.length;
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const chosen = searchResults.value[activeSearchIndex.value];
+    if (chosen) selectSearchResult(chosen);
+  }
+}
+
+watch(searchQuery, (raw) => {
+  if (searchTimer) clearTimeout(searchTimer);
+  const seq = ++searchSeq;
+  searchResults.value = [];
+  activeSearchIndex.value = 0;
+  searchDone.value = false;
+  const query = raw.trim();
+  searchOpen.value = Boolean(query);
+  if (!query) return;
+  searchTimer = setTimeout(async () => {
+    try {
+      const results = await searchGeoLocations(query, 12);
+      if (seq !== searchSeq) return;
+      searchResults.value = Array.isArray(results) ? results : [];
+      activeSearchIndex.value = 0;
+      searchDone.value = true;
+    } catch (error) {
+      if (seq !== searchSeq) return;
+      console.error('Geo search failed:', error);
+      searchResults.value = [];
+      searchDone.value = true;
+    }
+  }, 150);
+}, { flush: 'sync' });
+
+function onCoordInput() {
+  pendingReset.value = false;
+  const latStr = latInput.value.trim();
+  const lonStr = lonInput.value.trim();
+  if (!latStr && !lonStr) {
+    pickedCoords.value = null;
+    void refreshGeoPreview(null);
+    return;
+  }
+  const lat = Number(latStr);
+  const lon = Number(lonStr);
+  if (
+    latStr && lonStr
+    && Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+  ) {
+    pickedCoords.value = { latitude: lat, longitude: lon };
+    void refreshGeoPreview(pickedCoords.value);
+  }
+}
+
+function onCoordPaste(event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text')?.trim();
+  if (!text) return;
+  const parts = text.split(/[,\s，]+/).filter(Boolean);
+  if (parts.length !== 2) return;
+  const lat = Number(parts[0]);
+  const lon = Number(parts[1]);
+  if (
+    Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+  ) {
+    event.preventDefault();
+    pendingReset.value = false;
+    latInput.value = lat.toFixed(6);
+    lonInput.value = lon.toFixed(6);
+    pickedCoords.value = { latitude: lat, longitude: lon };
+    void refreshGeoPreview(pickedCoords.value);
+  }
+}
 
 let geoRequestSeq = 0;
 let geoPending = false;
@@ -313,21 +558,79 @@ async function refreshGeoPreview(coords: { latitude: number; longitude: number }
 }
 
 function onMapPick({ lat, lon }: { lat: number; lon: number }) {
+  pendingReset.value = false;
   pickedCoords.value = { latitude: lat, longitude: lon };
+  latInput.value = lat.toFixed(6);
+  lonInput.value = lon.toFixed(6);
+  searchOpen.value = false;
   void refreshGeoPreview(pickedCoords.value);
 }
 
 function clearPickedGps() {
   pickedCoords.value = null;
+  latInput.value = '';
+  lonInput.value = '';
+  clearSearch();
   void refreshGeoPreview(null);
 }
 
 function clearValue() {
+  pendingReset.value = false;
   if (props.mode === 'gps') {
     clearPickedGps();
   } else {
     action.value = 'set';
     dateInput.value = '';
+  }
+}
+
+async function resetToOriginal() {
+  if (saving.value || resetting.value) return;
+  resetting.value = true;
+  errorMessage.value = '';
+  try {
+    const firstId = fileIds[0];
+    const native = firstId ? await previewNativeCapture(libraryId, firstId) : null;
+    if (props.mode === 'gps') {
+      geoRequestSeq++;
+      queuedCoords = null;
+      if (native && native.gps_latitude != null && native.gps_longitude != null) {
+        pickedCoords.value = {
+          latitude: Number(native.gps_latitude),
+          longitude: Number(native.gps_longitude),
+        };
+        latInput.value = pickedCoords.value.latitude.toFixed(6);
+        lonInput.value = pickedCoords.value.longitude.toFixed(6);
+        geoPreview.value = {
+          geo_name: native.geo_name ?? null,
+          geo_admin1: native.geo_admin1 ?? null,
+          geo_admin2: native.geo_admin2 ?? null,
+          geo_cc: native.geo_cc ?? null,
+        };
+      } else {
+        pickedCoords.value = null;
+        latInput.value = '';
+        lonInput.value = '';
+        geoPreview.value = null;
+      }
+      clearSearch();
+    } else {
+      action.value = 'set';
+      dateInput.value = native?.taken_date != null
+        ? timestampToLocalInputValue(native.taken_date)
+        : '';
+    }
+    pendingReset.value = true;
+  } catch (error) {
+    console.error('Capture metadata reset preview failed', {
+      libraryId,
+      mode: props.mode,
+      count: fileIds.length,
+      error,
+    });
+    errorMessage.value = String(error);
+  } finally {
+    resetting.value = false;
   }
 }
 
@@ -345,11 +648,14 @@ onMounted(async () => {
     void refreshGeoPreview(pickedCoords.value);
   }
   await nextTick();
-  primaryInput.value?.focus();
+  if (props.mode === 'date') primaryInput.value?.focus();
+  else locationSearchInput.value?.focus();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeyDown);
+  if (searchTimer) clearTimeout(searchTimer);
+  searchSeq++;
   geoRequestSeq++;
   queuedCoords = null;
   uiStore.removeInputHandler('EditCaptureMetadataDialog');
@@ -360,10 +666,12 @@ function close() {
 }
 
 async function save() {
-  if (saving.value || !canSave.value) return;
+  if (saving.value || resetting.value || !canSave.value) return;
   let payload: Record<string, any>;
   if (props.mode === 'date') {
-    if (action.value === 'shift') {
+    if (pendingReset.value) {
+      payload = { dateMode: 'reset' };
+    } else if (action.value === 'shift') {
       payload = { dateMode: 'shift', dateOffsetSecs: shiftOffsetSeconds.value };
     } else if (!dateInput.value) {
       payload = { dateMode: 'clear' };
@@ -377,7 +685,9 @@ async function save() {
     }
   } else {
     const coords = pickedCoords.value;
-    if (!coords) {
+    if (pendingReset.value) {
+      payload = { gpsMode: 'reset' };
+    } else if (!coords) {
       payload = { gpsMode: 'clear' };
     } else {
       payload = {

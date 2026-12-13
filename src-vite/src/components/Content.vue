@@ -510,7 +510,6 @@
             @tag-states-changed="handleInlineTagsChanged"
             @edit-tags="clickTag(true)"
             @quick-edit-collection="clickAddToCollection(true)"
-            @edit-metadata="field => openCommentEditor(true, field)"
             @edit-location="openCaptureMetadataEditor('gps', true)"
             @metadata-saved="onMetadataSaved"
             @navigate-folder="handleInfoNavigateFolder"

@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Default)]
-pub(super) struct SourceCapture {
+pub(crate) struct SourceCapture {
     pub gps: Option<crate::t_sqlite::FileGps>,
     pub date: Option<(Option<String>, Option<i64>)>,
 }
@@ -65,4 +65,9 @@ pub(crate) struct SourceText {
     pub creator: Option<String>,
     pub copyright: Option<String>,
     pub software: Option<String>,
+    pub sublocation: Option<String>,
+    pub city: Option<String>,
+    pub state: Option<String>,
+    pub country: Option<String>,
+    pub country_code: Option<String>,
 }

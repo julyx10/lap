@@ -1120,7 +1120,12 @@
       "comments": "Describe el contenido o añade contexto",
       "e_artist": "Nombre",
       "e_artist_hint": "Uno por línea",
-      "e_copyright": "© {year} Nombre"
+      "e_copyright": "© {year} Nombre",
+      "e_sublocation": "Lugar, monumento o barrio",
+      "e_city": "Ciudad",
+      "e_state": "Estado o provincia",
+      "e_country": "País o región",
+      "e_country_code": "Código ISO (p. ej., ES, US)"
     },
     "edit_metadata_no_fields": "Antes de editar los metadatos, selecciona al menos un campo de Organización en Personalizar campos.",
     "edit_metadata": "Editar metadatos",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Corrección de luces",
       "shadowCorrection": "Corrección de sombras",
       "contrast": "Contraste",
-      "shutterCount": "Disparos"
+      "shutterCount": "Disparos",
+      "sublocation": "Sububicación",
+      "city": "Ciudad",
+      "state": "Estado / Provincia",
+      "country": "País",
+      "countryCode": "Código de país"
     },
     "metadata_details_retry": "No se pudieron leer los metadatos. Haga clic para reintentar.",
     "true_north": "Norte verdadero",
@@ -1242,9 +1252,17 @@
       "hours": "Horas",
       "minutes": "Minutos",
       "seconds": "Segundos",
-      "pick_gps_hint": "Haz clic en el mapa o arrastra el marcador"
+      "pick_gps_hint": "Haz clic en el mapa o arrastra el marcador",
+      "search_location_placeholder": "Buscar ciudad o región…",
+      "latitude": "Latitud",
+      "longitude": "Longitud",
+      "no_location_results": "No se encontraron ubicaciones"
     },
-    "edit_location_title": "Editar ubicación"
+    "edit_location_title": "Editar ubicación",
+    "add_gps": "Añadir GPS…",
+    "add_location": "Añadir ubicación…",
+    "reset": "Restablecer",
+    "reset_to_original_hint": "Restaurar el valor original desde el archivo"
   },
   "map": {
     "zoom_in": "Acercar",

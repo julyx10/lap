@@ -352,6 +352,8 @@ async fn main() {
             t_cmds::batch_delete_files,
             // file metadata
             t_cmds::preview_geo_location,
+            t_cmds::search_geo_locations,
+            t_cmds::preview_native_capture,
             t_cmds::edit_capture_metadata,
             t_cmds::edit_file_metadata,
             t_cmds::clean_unused_thumbnail_cache,

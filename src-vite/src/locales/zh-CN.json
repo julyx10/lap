@@ -1160,7 +1160,12 @@
       "comments": "描述内容或补充背景",
       "e_artist": "姓名",
       "e_artist_hint": "每行一位",
-      "e_copyright": "© {year} 姓名"
+      "e_copyright": "© {year} 姓名",
+      "e_sublocation": "场所、地标或街区",
+      "e_city": "城市",
+      "e_state": "省、州或行政区",
+      "e_country": "国家或地区",
+      "e_country_code": "ISO 代码（如 CN、JP）"
     },
     "edit_metadata_no_fields": "请先在「自定义字段」中勾选至少一个「整理」字段，再编辑元数据。",
     "edit_metadata": "编辑元数据",
@@ -1259,7 +1264,12 @@
       "dynamicRangeExpansion": "高光校正",
       "shadowCorrection": "阴影校正",
       "contrast": "对比度",
-      "shutterCount": "快门次数"
+      "shutterCount": "快门次数",
+      "sublocation": "子位置",
+      "city": "城市",
+      "state": "省/州",
+      "country": "国家/地区",
+      "countryCode": "国家代码"
     },
     "metadata_details_retry": "元数据读取失败，点击重试",
     "true_north": "真北",
@@ -1282,9 +1292,17 @@
       "hours": "时",
       "minutes": "分",
       "seconds": "秒",
-      "pick_gps_hint": "点击地图放置图钉，或拖动图钉调整位置"
+      "pick_gps_hint": "点击地图放置图钉，或拖动图钉调整位置",
+      "search_location_placeholder": "搜索城市或地区…",
+      "latitude": "纬度",
+      "longitude": "经度",
+      "no_location_results": "未找到匹配地点"
     },
-    "edit_location_title": "编辑位置"
+    "edit_location_title": "编辑位置",
+    "add_gps": "添加 GPS…",
+    "add_location": "添加位置…",
+    "reset": "恢复默认",
+    "reset_to_original_hint": "从原文件恢复默认值"
   },
   "map": {
     "zoom_in": "放大",

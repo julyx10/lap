@@ -1120,7 +1120,12 @@
       "comments": "Décrivez le contenu ou ajoutez du contexte",
       "e_artist": "Nom",
       "e_artist_hint": "Un par ligne",
-      "e_copyright": "© {year} Nom"
+      "e_copyright": "© {year} Nom",
+      "e_sublocation": "Lieu, monument ou quartier",
+      "e_city": "Ville",
+      "e_state": "État, région ou province",
+      "e_country": "Pays ou région",
+      "e_country_code": "Code ISO (ex. FR, US)"
     },
     "edit_metadata_no_fields": "Sélectionnez au moins un champ de la section Organisation dans Personnaliser les champs avant de modifier les métadonnées.",
     "edit_metadata": "Modifier les métadonnées",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Correction hautes lumières",
       "shadowCorrection": "Correction des ombres",
       "contrast": "Contraste",
-      "shutterCount": "Nombre de déclenchements"
+      "shutterCount": "Nombre de déclenchements",
+      "sublocation": "Lieu précis",
+      "city": "Ville",
+      "state": "État / Province",
+      "country": "Pays",
+      "countryCode": "Code pays"
     },
     "metadata_details_retry": "Lecture des métadonnées impossible. Cliquez pour réessayer.",
     "true_north": "Nord géographique",
@@ -1242,9 +1252,17 @@
       "hours": "Heures",
       "minutes": "Minutes",
       "seconds": "Secondes",
-      "pick_gps_hint": "Cliquez sur la carte ou faites glisser le repère"
+      "pick_gps_hint": "Cliquez sur la carte ou faites glisser le repère",
+      "search_location_placeholder": "Rechercher une ville ou une région…",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "no_location_results": "Aucun lieu correspondant"
     },
-    "edit_location_title": "Modifier l’emplacement"
+    "edit_location_title": "Modifier l’emplacement",
+    "add_gps": "Ajouter GPS…",
+    "add_location": "Ajouter un emplacement…",
+    "reset": "Réinitialiser",
+    "reset_to_original_hint": "Restaurer la valeur d’origine depuis le fichier"
   },
   "map": {
     "zoom_in": "Zoom av.",

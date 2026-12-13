@@ -290,7 +290,7 @@ test('auto-hide removes empty sections while retaining sections with selected co
     displayField: (key, value) => selected.has(key) && value != null && String(value).trim() !== '',
     fieldVisible: key => selected.has(key), hasVisibleFields: () => true,
     cameraText: ref(''), captureTimeText: ref(''), exposureText: ref(''), props: { fileInfo: {} },
-    captureDetailRows: ref([]), locationDetailRows: ref([]), sourceDetailRows: ref([]),
+    captureDetailRows: ref([]), locationMetadata: ref([]), locationDetailRows: ref([]), sourceDetailRows: ref([]),
     hasCoordinates: ref(false), hasAltitude: ref(false), formatGeoLocation: () => '', locale: ref('en'),
   };
   const sections = new Function(...Object.keys(deps), `${source.slice(start, end)}; return [hasCaptureInfo, hasLocationInfo, hasSourceMetadata];`)(...Object.values(deps));
@@ -299,6 +299,36 @@ test('auto-hide removes empty sections while retaining sections with selected co
   deps.hasAltitude.value = true;
   deps.sourceDetailRows.value = [{ key: 'title', value: 'Title' }];
   assert.deepEqual(sections.map(section => section.value), [true, true, true]);
+  deps.hasAltitude.value = false;
+  assert.equal(sections[1].value, false);
+  deps.locationMetadata.value = [{ key: 'e_city', value: 'Kyoto' }];
+  assert.equal(sections[1].value, true);
+});
+
+test('IPTC Core location fields stay hidden in default preset and appear when enabled', async () => {
+  const registry = await readFile(new URL('../src/common/fileInfoFields.ts', import.meta.url), 'utf8');
+  const module = await import(`data:text/javascript;base64,${Buffer.from(ts.transpile(registry, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext })).toString('base64')}`);
+  const iptcKeys = ['location.e_sublocation', 'location.e_city', 'location.e_state', 'location.e_country', 'location.e_country_code'];
+  for (const key of iptcKeys) {
+    assert.equal(module.defaultFileInfoFields.includes(key), false, `${key} should not be in defaultFileInfoFields`);
+    assert.equal(module.allFileInfoFields.includes(key), true, `${key} should be in allFileInfoFields`);
+  }
+  assert.deepEqual(
+    module.getVisibleEditableMetadataFields(module.defaultFileInfoFields).map(field => field.key),
+    ['e_title', 'comments'],
+  );
+  assert.deepEqual(
+    module.getVisibleEditableMetadataFields([...module.defaultFileInfoFields, 'location.e_city', 'location.e_country_code']).map(field => field.key),
+    ['e_title', 'comments', 'e_city', 'e_country_code'],
+  );
+});
+
+test('EditCaptureMetadataDialog blocks save during reset preview and keeps sync pendingReset', async () => {
+  const dialog = await readFile(new URL('../src/components/EditCaptureMetadataDialog.vue', import.meta.url), 'utf8');
+  assert.match(dialog, /type="submit"[^>]*:disabled="saving \|\| resetting \|\| !canSave"/);
+  assert.match(dialog, /if \(saving\.value \|\| resetting\.value \|\| !canSave\.value\) return;/);
+  assert.match(dialog, /watch\(\[dateInput, action\],[\s\S]*?\{\s*flush:\s*'sync'\s*\}\)/);
+  assert.match(dialog, /@blur="searchOpen = false"/);
 });
 
 

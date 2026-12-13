@@ -1120,7 +1120,12 @@
       "comments": "Beschrijf de inhoud of voeg context toe",
       "e_artist": "Naam",
       "e_artist_hint": "Eén per regel",
-      "e_copyright": "© {year} Naam"
+      "e_copyright": "© {year} Naam",
+      "e_sublocation": "Locatie, herkenningspunt of wijk",
+      "e_city": "Stad",
+      "e_state": "Provincie of staat",
+      "e_country": "Land of regio",
+      "e_country_code": "ISO-code (bijv. NL, US)"
     },
     "edit_metadata_no_fields": "Selecteer minstens één veld onder Organisatie bij Velden aanpassen voordat je metadata bewerkt.",
     "edit_metadata": "Metadata bewerken",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Hooglichtcorrectie",
       "shadowCorrection": "Schaduwcorrectie",
       "contrast": "Contrast",
-      "shutterCount": "Aantal sluitercycli"
+      "shutterCount": "Aantal sluitercycli",
+      "sublocation": "Sublocatie",
+      "city": "Stad",
+      "state": "Provincie / Staat",
+      "country": "Land",
+      "countryCode": "Landcode"
     },
     "metadata_details_retry": "Metagegevens konden niet worden gelezen. Klik om opnieuw te proberen.",
     "true_north": "Ware noorden",
@@ -1242,9 +1252,17 @@
       "hours": "Uren",
       "minutes": "Minuten",
       "seconds": "Seconden",
-      "pick_gps_hint": "Klik op de kaart of sleep de speld"
+      "pick_gps_hint": "Klik op de kaart of sleep de speld",
+      "search_location_placeholder": "Zoek stad of regio…",
+      "latitude": "Breedtegraad",
+      "longitude": "Lengtegraad",
+      "no_location_results": "Geen overeenkomende locaties"
     },
-    "edit_location_title": "Locatie bewerken"
+    "edit_location_title": "Locatie bewerken",
+    "add_gps": "GPS toevoegen…",
+    "add_location": "Locatie toevoegen…",
+    "reset": "Herstellen",
+    "reset_to_original_hint": "Oorspronkelijke waarde uit bestand herstellen"
   },
   "map": {
     "zoom_in": "Inzoomen",

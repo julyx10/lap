@@ -1120,7 +1120,12 @@
       "comments": "Опишіть вміст або додайте контекст",
       "e_artist": "Ім'я",
       "e_artist_hint": "По одному в рядку",
-      "e_copyright": "© {year} Ім'я"
+      "e_copyright": "© {year} Ім'я",
+      "e_sublocation": "Місце, орієнтир або район",
+      "e_city": "Місто",
+      "e_state": "Область, регіон або штат",
+      "e_country": "Країна або регіон",
+      "e_country_code": "Код ISO (напр. UA, US)"
     },
     "edit_metadata_no_fields": "Перед редагуванням метаданих виберіть принаймні одне поле розділу «Організація» в налаштуваннях полів.",
     "edit_metadata": "Редагувати метадані",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Корекція світлих ділянок",
       "shadowCorrection": "Корекція тіней",
       "contrast": "Контрастність",
-      "shutterCount": "Лічильник затвора"
+      "shutterCount": "Лічильник затвора",
+      "sublocation": "Місце / район",
+      "city": "Місто",
+      "state": "Область / штат",
+      "country": "Країна",
+      "countryCode": "Код країни"
     },
     "metadata_details_retry": "Не вдалося прочитати метадані. Натисніть, щоб повторити.",
     "true_north": "Істинна північ",
@@ -1242,9 +1252,17 @@
       "hours": "Години",
       "minutes": "Хвилини",
       "seconds": "Секунди",
-      "pick_gps_hint": "Натисніть на карту або перетягніть позначку"
+      "pick_gps_hint": "Натисніть на карту або перетягніть позначку",
+      "search_location_placeholder": "Пошук міста або регіону…",
+      "latitude": "Широта",
+      "longitude": "Довгота",
+      "no_location_results": "Відповідних місць не знайдено"
     },
-    "edit_location_title": "Редагувати розташування"
+    "edit_location_title": "Редагувати розташування",
+    "add_gps": "Додати GPS…",
+    "add_location": "Додати розташування…",
+    "reset": "Скинути",
+    "reset_to_original_hint": "Відновити початкове значення з файлу"
   },
   "map": {
     "zoom_in": "Збільшити",

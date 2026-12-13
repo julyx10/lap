@@ -1120,7 +1120,12 @@
       "comments": "Írja le a tartalmat vagy adjon kontextust",
       "e_artist": "Név",
       "e_artist_hint": "Soronként egy",
-      "e_copyright": "© {year} Név"
+      "e_copyright": "© {year} Név",
+      "e_sublocation": "Helyszín, nevezetesség vagy városrész",
+      "e_city": "Város",
+      "e_state": "Megye vagy állam",
+      "e_country": "Ország vagy régió",
+      "e_country_code": "ISO-kód (pl. HU, US)"
     },
     "edit_metadata_no_fields": "A metaadatok szerkesztése előtt jelöljön ki legalább egy mezőt a Rendezés szakaszban, a mezők testreszabásánál.",
     "edit_metadata": "Metaadatok szerkesztése",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Csúcsfény-korrekció",
       "shadowCorrection": "Árnyékkorrekció",
       "contrast": "Kontraszt",
-      "shutterCount": "Expozíciók száma"
+      "shutterCount": "Expozíciók száma",
+      "sublocation": "Pontos helyszín",
+      "city": "Város",
+      "state": "Megye / Állam",
+      "country": "Ország",
+      "countryCode": "Országkód"
     },
     "metadata_details_retry": "A metaadatok nem olvashatók. Kattintson az újrapróbáláshoz.",
     "true_north": "Földrajzi észak",
@@ -1242,9 +1252,17 @@
       "hours": "Óra",
       "minutes": "Perc",
       "seconds": "Másodperc",
-      "pick_gps_hint": "Kattintson a térképre, vagy húzza a jelölőt"
+      "pick_gps_hint": "Kattintson a térképre, vagy húzza a jelölőt",
+      "search_location_placeholder": "Város vagy régió keresése…",
+      "latitude": "Szélesség",
+      "longitude": "Hosszúság",
+      "no_location_results": "Nincs találat"
     },
-    "edit_location_title": "Hely szerkesztése"
+    "edit_location_title": "Hely szerkesztése",
+    "add_gps": "GPS hozzáadása…",
+    "add_location": "Hely hozzáadása…",
+    "reset": "Visszaállítás",
+    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból"
   },
   "map": {
     "zoom_in": "Nagyítás",

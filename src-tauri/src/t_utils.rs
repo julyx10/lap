@@ -318,6 +318,80 @@ impl ReverseGeocoder {
             }
         }
     }
+
+    pub fn search_by_name(&self, query: &str, limit: usize) -> Vec<&GeoRecord> {
+        let trimmed = query.trim().to_lowercase();
+        if trimmed.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let tokens: Vec<&str> = trimmed
+            .split(|c: char| c.is_whitespace() || c == ',' || c == '，')
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tokens.is_empty() {
+            return Vec::new();
+        }
+        let eq_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.eq_ignore_ascii_case(needle_lower)
+            } else {
+                haystack.to_lowercase() == needle_lower
+            }
+        };
+        let starts_with_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.len() >= needle_lower.len()
+                    && haystack.as_bytes()[..needle_lower.len()]
+                        .eq_ignore_ascii_case(needle_lower.as_bytes())
+            } else {
+                haystack.to_lowercase().starts_with(needle_lower)
+            }
+        };
+        let contains_ci = |haystack: &str, needle_lower: &str| {
+            if needle_lower.is_empty() {
+                return true;
+            }
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                let nb = needle_lower.as_bytes();
+                haystack
+                    .as_bytes()
+                    .windows(nb.len())
+                    .any(|w| w.eq_ignore_ascii_case(nb))
+            } else {
+                haystack.to_lowercase().contains(needle_lower)
+            }
+        };
+        let mut matches: Vec<(u8, usize, &GeoRecord)> = Vec::new();
+        for record in &self.records {
+            let all_match = tokens.iter().all(|tok| {
+                contains_ci(&record.name, tok)
+                    || contains_ci(&record.admin1, tok)
+                    || contains_ci(&record.admin2, tok)
+                    || eq_ci(&record.cc, tok)
+            });
+            if !all_match {
+                continue;
+            }
+            let rank = if eq_ci(&record.name, &trimmed) {
+                0
+            } else if starts_with_ci(&record.name, tokens[0]) {
+                1
+            } else if contains_ci(&record.name, tokens[0]) {
+                2
+            } else {
+                3
+            };
+            matches.push((rank, record.name.len(), record));
+        }
+        matches.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.name.cmp(&b.2.name))
+                .then_with(|| a.2.cc.cmp(&b.2.cc))
+        });
+        matches.truncate(limit);
+        matches.into_iter().map(|(_, _, r)| r).collect()
+    }
 }
 
 pub static GEOCODER: Lazy<ReverseGeocoder> = Lazy::new(|| {
@@ -6011,5 +6085,30 @@ mod relink_comparison_tests {
         .unwrap();
         assert_eq!(result.missing, 100_002);
         assert_eq!(result.added, 2);
+    }
+
+    #[test]
+    fn geocoder_search_by_name_ranks_exact_and_multi_token_matches() {
+        let geocoder = ReverseGeocoder {
+            records: vec![
+                GeoRecord { lat: 35.68, lon: 139.77, name: "Tokyo".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 35.01, lon: 135.76, name: "Kyoto".into(), admin1: "Kyoto".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 35.70, lon: 139.80, name: "Tokyo Bay".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 48.85, lon: 2.35, name: "Paris".into(), admin1: "Île-de-France".into(), admin2: "".into(), cc: "FR".into() },
+                GeoRecord { lat: 33.66, lon: -95.55, name: "Paris".into(), admin1: "Texas".into(), admin2: "".into(), cc: "US".into() },
+            ],
+            tree: RTree::new(),
+        };
+        assert!(geocoder.search_by_name("   ", 5).is_empty());
+        let tokyo = geocoder.search_by_name("tokyo", 5);
+        assert_eq!(tokyo.len(), 2);
+        assert_eq!(tokyo[0].name, "Tokyo");
+        assert_eq!(tokyo[1].name, "Tokyo Bay");
+        let paris_fr = geocoder.search_by_name("Paris, FR", 5);
+        assert_eq!(paris_fr.len(), 1);
+        assert_eq!(paris_fr[0].cc, "FR");
+        let paris_tx = geocoder.search_by_name("paris texas", 5);
+        assert_eq!(paris_tx.len(), 1);
+        assert_eq!(paris_tx[0].cc, "US");
     }
 }

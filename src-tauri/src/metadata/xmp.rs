@@ -391,6 +391,11 @@ fn source_text_from_properties(properties: &[&XmlNode]) -> super::model::SourceT
         creator: descriptive("creator"),
         copyright: scalar("copyright"),
         software: descriptive("software"),
+        sublocation: scalar("sublocation"),
+        city: scalar("city"),
+        state: scalar("state"),
+        country: scalar("country"),
+        country_code: scalar("countryCode"),
     }
 }
 
@@ -652,38 +657,68 @@ fn extract_native_capture(
     capture
 }
 
+pub(crate) fn try_read_native_capture(
+    file_path: &str,
+    restore_gps: bool,
+    restore_date: bool,
+) -> Result<super::model::SourceCapture, String> {
+    if !restore_gps && !restore_date {
+        return Ok(super::model::SourceCapture::default());
+    }
+    let info = fs::metadata(file_path)
+        .map_err(|e| format!("Failed to read original file: {e}"))?;
+    if !info.is_file() || crate::t_utils::is_cloud_only(&info) {
+        return Err("Original file is not available locally".into());
+    }
+    let file_type = crate::t_utils::get_file_type(file_path);
+    let embedded = super::embedded::try_read(Path::new(file_path))
+        .map_err(|e| format!("Failed to read embedded metadata: {e}"))?;
+    let video = if file_type == Some(2) {
+        Some(
+            crate::t_video::get_video_metadata(file_path)
+                .map_err(|e| format!("Failed to probe video metadata: {e}"))?,
+        )
+    } else {
+        None
+    };
+    let mut capture = extract_native_capture(
+        file_path,
+        file_type,
+        (embedded.latitude, embedded.longitude, embedded.altitude),
+        embedded.date.as_deref(),
+        video.as_ref(),
+        restore_gps,
+        false,
+    );
+    if restore_date {
+        capture.date = if let Some(video) = video.as_ref() {
+            let value = video.e_date_time.as_deref().or(embedded.date.as_deref());
+            let taken = value
+                .and_then(crate::t_utils::meta_date_to_timestamp)
+                .or_else(|| {
+                    crate::t_utils::systemtime_to_timestamp(
+                        fs::metadata(file_path).ok().and_then(|info| info.modified().ok()),
+                    )
+                });
+            Some((value.map(str::to_owned), taken))
+        } else if let Some(file_type) = file_type {
+            Some(
+                crate::t_sqlite::AFile::native_capture_date(file_path, file_type, None)
+                    .map_err(|e| format!("Failed to read native capture date: {e}"))?,
+            )
+        } else {
+            None
+        };
+    }
+    Ok(capture)
+}
+
 pub(super) fn read_native_capture(
     file_path: &str,
     restore_gps: bool,
     restore_date: bool,
 ) -> super::model::SourceCapture {
-    if !restore_gps && !restore_date {
-        return super::model::SourceCapture::default();
-    }
-    let Ok(info) = fs::metadata(file_path) else {
-        return super::model::SourceCapture::default();
-    };
-    if !info.is_file() || crate::t_utils::is_cloud_only(&info) {
-        return super::model::SourceCapture::default();
-    }
-    let file_type = crate::t_utils::get_file_type(file_path);
-    let Ok(embedded) = super::embedded::try_read(Path::new(file_path)) else {
-        return super::model::SourceCapture::default();
-    };
-    let probe = (file_type == Some(2)).then(|| crate::t_video::get_video_metadata(file_path));
-    if probe.as_ref().is_some_and(Result::is_err) {
-        return super::model::SourceCapture::default();
-    }
-    let video = probe.as_ref().and_then(|result| result.as_ref().ok());
-    extract_native_capture(
-        file_path,
-        file_type,
-        (embedded.latitude, embedded.longitude, embedded.altitude),
-        embedded.date.as_deref(),
-        video,
-        restore_gps,
-        restore_date,
-    )
+    try_read_native_capture(file_path, restore_gps, restore_date).unwrap_or_default()
 }
 
 fn import_sources(
@@ -786,6 +821,11 @@ fn import_sources(
         creator: embedded.artist,
         copyright: embedded.copyright,
         software: embedded.software,
+        sublocation: embedded.sublocation,
+        city: embedded.city,
+        state: embedded.state,
+        country: embedded.country,
+        country_code: embedded.country_code,
     };
     let mut meta = embedded.organization;
     if let Some(description) = embedded_description.filter(|value| !value.trim().is_empty()) {
@@ -808,6 +848,11 @@ fn import_sources(
         source.creator = text.creator.or(source.creator);
         source.copyright = text.copyright.or(source.copyright);
         source.software = text.software.or(source.software);
+        source.sublocation = text.sublocation.or(source.sublocation);
+        source.city = text.city.or(source.city);
+        source.state = text.state.or(source.state);
+        source.country = text.country.or(source.country);
+        source.country_code = text.country_code.or(source.country_code);
         if sidecar.tags.is_some() {
             tag_source = "xmp_sidecar";
         }
@@ -876,19 +921,37 @@ fn import_sources(
     }
     let preserve_source = !local_media || embedded_failed;
     if preserve_source || probe_failed {
-        let previous = conn.query_row(
+        let mut previous = conn.query_row(
             "SELECT e_title,e_headline,e_artist,e_copyright,e_software FROM afiles WHERE id=?1",
             [file_id],
             |row| Ok(super::model::SourceText {
                 title: row.get(0)?, headline: row.get(1)?, creator: row.get(2)?,
                 copyright: row.get(3)?, software: row.get(4)?,
+                ..Default::default()
             }),
         ).map_err(|e| e.to_string())?;
+        if table_has_columns(conn, "afiles", &schema::IPTC_LOCATION_COLUMNS)? {
+            let (sublocation, city, state, country, country_code) = conn.query_row(
+                "SELECT e_sublocation,e_city,e_state,e_country,e_country_code FROM afiles WHERE id=?1",
+                [file_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            ).map_err(|e| e.to_string())?;
+            previous.sublocation = sublocation;
+            previous.city = city;
+            previous.state = state;
+            previous.country = country;
+            previous.country_code = country_code;
+        }
         if preserve_source {
             source.title = source.title.or(previous.title);
             source.headline = source.headline.or(previous.headline);
             source.creator = source.creator.or(previous.creator);
             source.copyright = source.copyright.or(previous.copyright);
+            source.sublocation = source.sublocation.or(previous.sublocation);
+            source.city = source.city.or(previous.city);
+            source.state = source.state.or(previous.state);
+            source.country = source.country.or(previous.country);
+            source.country_code = source.country_code.or(previous.country_code);
         }
         source.software = source.software.or(previous.software);
     }
@@ -1875,11 +1938,32 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         .query_row("SELECT f.path,a.name,COALESCE(a.rating,0),COALESCE(a.culling_flag,0),COALESCE(a.comments,''),COALESCE(a.is_favorite,0) FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE a.id=?1",
             [file_id], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))
         .map_err(|e|e.to_string())?;
-    let (values, dirty) = tx.query_row(
+    let (base_values, dirty) = tx.query_row(
         "SELECT a.e_title,a.e_headline,a.e_artist,a.e_copyright,COALESCE(x.dirty,0)
          FROM afiles a LEFT JOIN axmp_imports x ON x.file_id=a.id WHERE a.id=?1",
         [file_id], |row| Ok(([row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?, row.get(3)?], row.get::<_, i32>(4)?)),
     ).map_err(|e| e.to_string())?;
+    let has_location_cols = table_has_columns(&tx, "afiles", &schema::IPTC_LOCATION_COLUMNS)?;
+    let location_values: [Option<String>; 5] = if has_location_cols {
+        tx.query_row(
+            "SELECT e_sublocation,e_city,e_state,e_country,e_country_code FROM afiles WHERE id=?1",
+            [file_id],
+            |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?]),
+        ).map_err(|e| e.to_string())?
+    } else {
+        Default::default()
+    };
+    let values = [
+        base_values[0].clone(),
+        base_values[1].clone(),
+        base_values[2].clone(),
+        base_values[3].clone(),
+        location_values[0].clone(),
+        location_values[1].clone(),
+        location_values[2].clone(),
+        location_values[3].clone(),
+        location_values[4].clone(),
+    ];
     let has_date_cols = table_has_columns(&tx, "afiles", &["e_date_time", "taken_date"])?;
     let has_gps_cols = table_has_columns(&tx, "afiles", &["gps_latitude", "gps_longitude", "gps_altitude"])?;
     let (e_date_time, taken_date): (Option<String>, Option<i64>) = if has_date_cols {
@@ -2011,6 +2095,12 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     writeback::record_saved(&tx, file_id, &dest, &output, queued.map(|(revision, _)| revision))?;
     for ((column, _, bit), value) in schema::EDITABLE_XMP_TEXT.iter().zip(&values) {
         if dirty & bit == 0 || value.is_none() || (automatic.is_some() && mask & bit == 0) {
+            continue;
+        }
+        // Keep IPTC location local-edit protection bits (2048..32768) persistent so
+        // refreshing with XMP import disabled never overwrites local edits/clears back
+        // to embedded file values, while unedited fields still refresh from the file.
+        if schema::IPTC_LOCATION_COLUMNS.contains(column) {
             continue;
         }
         // A newer edit remains pending if it differs from the published snapshot.
@@ -3015,6 +3105,121 @@ mod export_tests {
             assert_eq!(description.as_deref(), expected);
             fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    #[test]
+    fn iptc_core_location_fields_parse_writeback_and_clear() {
+        let (conn, dir, media) = fixture();
+        conn.execute_batch(
+            "ALTER TABLE afiles ADD COLUMN e_sublocation TEXT;
+             ALTER TABLE afiles ADD COLUMN e_city TEXT;
+             ALTER TABLE afiles ADD COLUMN e_state TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country_code TEXT;",
+        ).unwrap();
+        let sidecar = media.with_extension("xmp");
+        let existing = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\">\
+             <rdf:Description xmlns:Iptc4xmpCore=\"{}\" xmlns:photoshop=\"{NS_PHOTOSHOP}\" xmlns:other=\"urn:keep\" other:Tag=\"keep\" photoshop:City=\"OldCity\" Iptc4xmpCore:CountryCode=\"US\">\
+             <Iptc4xmpCore:Location>OldVenue</Iptc4xmpCore:Location>\
+             </rdf:Description></rdf:RDF></x:xmpmeta>",
+            schema::NS_IPTC_CORE,
+        );
+        fs::write(&sidecar, &existing).unwrap();
+
+        let (_, parsed_text, _, _, _) = parse_xmp_with_source_text(&existing).unwrap();
+        assert_eq!(parsed_text.sublocation.as_deref(), Some("OldVenue"));
+        assert_eq!(parsed_text.city.as_deref(), Some("OldCity"));
+        assert_eq!(parsed_text.country_code.as_deref(), Some("US"));
+
+        conn.execute(
+            "UPDATE afiles SET e_sublocation='Shibuya Crossing', e_city='Tokyo', e_state='Tokyo-to', e_country='Japan', e_country_code='JP' WHERE id=1",
+            [],
+        ).unwrap();
+        let loc_dirty = 2048 | 4096 | 8192 | 16384 | 32768;
+        conn.execute(
+            "INSERT INTO axmp_imports(file_id, dirty) VALUES(1, ?1) ON CONFLICT(file_id) DO UPDATE SET dirty=dirty | excluded.dirty",
+            [loc_dirty],
+        ).unwrap();
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let written = fs::read_to_string(&sidecar).unwrap();
+        assert!(written.contains("other:Tag=\"keep\""), "{written}");
+        let (_, roundtrip, _, _, _) = parse_xmp_with_source_text(&written).unwrap();
+        assert_eq!(roundtrip.sublocation.as_deref(), Some("Shibuya Crossing"));
+        assert_eq!(roundtrip.city.as_deref(), Some("Tokyo"));
+        assert_eq!(roundtrip.state.as_deref(), Some("Tokyo-to"));
+        assert_eq!(roundtrip.country.as_deref(), Some("Japan"));
+        assert_eq!(roundtrip.country_code.as_deref(), Some("JP"));
+
+        // Explicit clear writes empty property and keeps local-edit protection bit set.
+        conn.execute("UPDATE afiles SET e_sublocation='' WHERE id=1", []).unwrap();
+        conn.execute("UPDATE axmp_imports SET dirty=dirty | 2048 WHERE file_id=1", []).unwrap();
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let written = fs::read_to_string(&sidecar).unwrap();
+        let (_, cleared, _, _, _) = parse_xmp_with_source_text(&written).unwrap();
+        assert_eq!(cleared.sublocation.as_deref(), Some(""));
+        assert_eq!(cleared.city.as_deref(), Some("Tokyo"));
+        let dirty: i32 = conn.query_row("SELECT dirty FROM axmp_imports WHERE file_id=1", [], |r| r.get(0)).unwrap();
+        assert_ne!(dirty & 2048, 0, "IPTC location protection bit must persist after writeback");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn iptc_core_location_refresh_updates_unedited_fields_and_protects_local_edits() {
+        let (conn, dir, media) = fixture();
+        conn.execute_batch(
+            "ALTER TABLE afiles ADD COLUMN e_sublocation TEXT;
+             ALTER TABLE afiles ADD COLUMN e_city TEXT;
+             ALTER TABLE afiles ADD COLUMN e_state TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country_code TEXT;",
+        ).unwrap();
+        let sidecar = media.with_extension("xmp");
+        let loc_packet = |city: Option<&str>, country: Option<&str>| {
+            let mut body = String::new();
+            if let Some(c) = city {
+                body.push_str(&format!("<photoshop:City xmlns:photoshop=\"{NS_PHOTOSHOP}\">{c}</photoshop:City>"));
+            }
+            if let Some(c) = country {
+                body.push_str(&format!("<photoshop:Country xmlns:photoshop=\"{NS_PHOTOSHOP}\">{c}</photoshop:Country>"));
+            }
+            packet(&body)
+        };
+
+        // Initial import sets City=Paris, Country=France.
+        fs::write(&sidecar, loc_packet(Some("Paris"), Some("France"))).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::InitialScan).unwrap();
+        let read_loc = || {
+            conn.query_row("SELECT e_city, e_country FROM afiles WHERE id=1", [], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?))
+            }).unwrap()
+        };
+        assert_eq!(read_loc(), (Some("Paris".into()), Some("France".into())));
+
+        // External edit Paris -> Lyon updates unedited e_city on refresh.
+        fs::write(&sidecar, loc_packet(Some("Lyon"), Some("France"))).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::RefreshNonDestructive).unwrap();
+        assert_eq!(read_loc(), (Some("Lyon".into()), Some("France".into())));
+
+        // External deletion removes unedited e_city on refresh.
+        fs::write(&sidecar, loc_packet(None, Some("France"))).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::RefreshNonDestructive).unwrap();
+        assert_eq!(read_loc(), (None, Some("France".into())));
+
+        // Local edit on e_city (bit 4096) is protected, while unedited e_country still refreshes.
+        conn.execute("UPDATE afiles SET e_city='Marseille' WHERE id=1", []).unwrap();
+        conn.execute("UPDATE axmp_imports SET dirty=dirty | 4096 WHERE file_id=1", []).unwrap();
+        fs::write(&sidecar, loc_packet(Some("Nice"), Some("République française"))).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::RefreshNonDestructive).unwrap();
+        assert_eq!(read_loc(), (Some("Marseille".into()), Some("République française".into())));
+
+        // Missing/unreadable media preserves previous unedited values when sidecar omits them.
+        fs::remove_file(&media).unwrap();
+        fs::write(&sidecar, loc_packet(None, None)).unwrap();
+        import_xmp_for_file_with_conn(1, media.to_str().unwrap(), &conn, XmpImportMode::RefreshNonDestructive).unwrap();
+        assert_eq!(read_loc(), (Some("Marseille".into()), Some("République française".into())));
+
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

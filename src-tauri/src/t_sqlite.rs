@@ -2089,6 +2089,13 @@ pub struct AFile {
     pub geo_admin2: Option<String>, // Administrative district 2
     pub geo_cc: Option<String>,     // Country code
 
+    // IPTC Core structured location metadata
+    pub e_sublocation: Option<String>,
+    pub e_city: Option<String>,
+    pub e_state: Option<String>,
+    pub e_country: Option<String>,
+    pub e_country_code: Option<String>,
+
     // output only
     pub file_path: Option<String>,          // file path (for webview)
     pub album_id: Option<i64>,              // album id (for webview)
@@ -2939,6 +2946,10 @@ impl AFile {
     }
 
     fn new_with_raw_info(folder_id: i64, file_path: &str, file_type: i64, raw_info: Option<t_libraw::RawInfo>) -> Result<Self, String> {
+        Self::new_with_raw_info_and_status(folder_id, file_path, file_type, raw_info).map(|(file, _)| file)
+    }
+
+    fn new_with_raw_info_and_status(folder_id: i64, file_path: &str, file_type: i64, raw_info: Option<t_libraw::RawInfo>) -> Result<(Self, bool), String> {
         let raw_info = if file_type == 3 {
             raw_info.or_else(|| t_libraw::get_raw_info(file_path).ok())
         } else { None };
@@ -2971,6 +2982,11 @@ impl AFile {
         let mut e_orientation: Option<u32> = None;
         let mut e_title = None;
         let mut e_headline = None;
+        let mut e_sublocation = None;
+        let mut e_city = None;
+        let mut e_state = None;
+        let mut e_country = None;
+        let mut e_country_code = None;
         let mut gps_latitude: Option<f64> = None;
         let mut gps_longitude: Option<f64> = None;
         let mut gps_altitude: Option<f64> = None;
@@ -3062,9 +3078,14 @@ impl AFile {
             t_utils::detect_file_format_label(file_path, file_type)
         };
 
-        let deep = if matches!(file_type, 1 | 2 | 3) {
-            crate::metadata::embedded::read(Path::new(file_path))
-        } else { Default::default() };
+        let (deep, embedded_read_ok) = if matches!(file_type, 1 | 2 | 3) {
+            match crate::metadata::embedded::try_read(Path::new(file_path)) {
+                Ok(meta) => (meta, true),
+                Err(_) => (Default::default(), false),
+            }
+        } else {
+            (Default::default(), true)
+        };
 
         if file_type == 1 || file_type == 3 {
             // Image file — reuse the pre-read header when it contains EXIF.
@@ -3277,6 +3298,11 @@ impl AFile {
             e_software = e_software.or(deep.software);
             e_title = deep.title;
             e_headline = deep.headline;
+            e_sublocation = deep.sublocation;
+            e_city = deep.city;
+            e_state = deep.state;
+            e_country = deep.country;
+            e_country_code = deep.country_code;
             e_lens_make = e_lens_make.or(deep.lens_make);
             e_lens_model = e_lens_model.or(deep.lens_model);
             if e_lens_make.is_none() {
@@ -3376,6 +3402,12 @@ impl AFile {
             geo_admin2,
             geo_cc,
 
+            e_sublocation,
+            e_city,
+            e_state,
+            e_country,
+            e_country_code,
+
             file_path: None,
             album_id: None,
             album_name: None,
@@ -3394,7 +3426,7 @@ impl AFile {
             metadata_pending: false,
         };
 
-        Ok(file)
+        Ok((file, embedded_read_ok))
     }
 
     // A display date and its timestamp always come from the same valid candidate.
@@ -3715,9 +3747,10 @@ impl AFile {
                 e_software,
                 gps_latitude, gps_longitude, gps_altitude,
                 geo_name, geo_admin1, geo_admin2, geo_cc,
+                e_sublocation, e_city, e_state, e_country, e_country_code,
                 last_scan_time, content_identifier, media_subtype, motion_photo_offset, cloud_only, metadata_pending
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46, ?47, ?48, ?49, ?50, ?51, ?52)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46, ?47, ?48, ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56, ?57)
             ON CONFLICT(folder_id, name) DO NOTHING",
             params![
                 self.folder_id,
@@ -3776,6 +3809,12 @@ impl AFile {
                 self.geo_admin2,
                 self.geo_cc,
 
+                self.e_sublocation,
+                self.e_city,
+                self.e_state,
+                self.e_country,
+                self.e_country_code,
+
                 self.last_scan_time,
                 self.content_identifier,
                 self.media_subtype,
@@ -3788,10 +3827,15 @@ impl AFile {
     }
 
     /// update a file into db
-    fn update(file_id: i64, file: &Self, import_xmp: bool) -> Result<usize, String> {
+    fn update(file_id: i64, file: &Self, import_xmp: bool, embedded_read_ok: bool) -> Result<usize, String> {
         let mut conn = open_conn()?;
+        Self::update_with_conn(&mut conn, file_id, file, import_xmp, embedded_read_ok)
+    }
+
+    fn update_with_conn(conn: &mut Connection, file_id: i64, file: &Self, import_xmp: bool, embedded_read_ok: bool) -> Result<usize, String> {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         tx.execute("UPDATE axmp_sync_control SET paused=paused+1", []).map_err(|e| e.to_string())?;
+        let preserve_iptc_location = import_xmp || !embedded_read_ok;
         let result = tx.execute(
             "UPDATE afiles SET
                 name = ?1, name_pinyin = ?2, size = ?3, file_type = ?4, format_label = ?5, created_at = ?6, modified_at = ?7, inode = ?8,
@@ -3813,6 +3857,11 @@ impl AFile {
                 geo_admin1 = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_admin1 ELSE ?39 END,
                 geo_admin2 = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_admin2 ELSE ?40 END,
                 geo_cc = CASE WHEN ?47 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 1024) != 0 THEN geo_cc ELSE ?41 END,
+                e_sublocation = CASE WHEN ?53 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 2048) != 0 THEN e_sublocation ELSE NULLIF(?48, '') END,
+                e_city = CASE WHEN ?53 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 4096) != 0 THEN e_city ELSE NULLIF(?49, '') END,
+                e_state = CASE WHEN ?53 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 8192) != 0 THEN e_state ELSE NULLIF(?50, '') END,
+                e_country = CASE WHEN ?53 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 16384) != 0 THEN e_country ELSE NULLIF(?51, '') END,
+                e_country_code = CASE WHEN ?53 OR (COALESCE((SELECT dirty FROM axmp_imports WHERE file_id=?46), 0) & 32768) != 0 THEN e_country_code ELSE NULLIF(?52, '') END,
                 last_scan_time = ?42, content_identifier = ?43, media_subtype = ?44, motion_photo_offset = ?45, metadata_pending = 0
             WHERE id = ?46",
             params![
@@ -3872,6 +3921,12 @@ impl AFile {
                 file.motion_photo_offset,
                 file_id,
                 import_xmp,
+                file.e_sublocation,
+                file.e_city,
+                file.e_state,
+                file.e_country,
+                file.e_country_code,
+                preserve_iptc_location,
             ]
         ).map_err(|e| e.to_string())?;
         if !import_xmp {
@@ -4060,7 +4115,12 @@ impl AFile {
                 a.cloud_only,
                 a.metadata_pending,
                 COALESCE(lpv.size, 0),
-                lpv.name AS live_photo_video_name
+                lpv.name AS live_photo_video_name,
+                a.e_sublocation,
+                a.e_city,
+                a.e_state,
+                a.e_country,
+                a.e_country_code
             FROM afiles a
             LEFT JOIN afolders b ON a.folder_id = b.id
             LEFT JOIN albums c ON b.album_id = c.id
@@ -4132,6 +4192,12 @@ impl AFile {
             geo_admin1: row.get(46)?,
             geo_admin2: row.get(47)?,
             geo_cc: row.get(48)?,
+
+            e_sublocation: row.get(66)?,
+            e_city: row.get(67)?,
+            e_state: row.get(68)?,
+            e_country: row.get(69)?,
+            e_country_code: row.get(70)?,
 
             file_path: Some(t_utils::get_file_path(
                 row.get::<_, String>(49)?.as_str(),
@@ -4765,6 +4831,11 @@ impl AFile {
             new_file_struct.e_artist.take(),
             new_file_struct.e_copyright.take(),
             new_file_struct.comments.take(),
+            new_file_struct.e_sublocation.take(),
+            new_file_struct.e_city.take(),
+            new_file_struct.e_state.take(),
+            new_file_struct.e_country.take(),
+            new_file_struct.e_country_code.take(),
         ]);
         let inserted = new_file_struct.insert()?;
 
@@ -4892,18 +4963,23 @@ impl AFile {
     fn mark_metadata_import_failed(
         conn: &Connection,
         file_id: i64,
-        embedded_text: [Option<String>; 5],
+        embedded_text: [Option<String>; 10],
     ) -> Result<(), String> {
-        let [title, headline, artist, copyright, description] = embedded_text;
+        let [title, headline, artist, copyright, description, sublocation, city, state, country, country_code] = embedded_text;
         conn.execute(
             "UPDATE afiles SET metadata_pending=1,
                 e_title=COALESCE(e_title, NULLIF(?2, '')),
                 e_headline=COALESCE(e_headline, NULLIF(?3, '')),
                 e_artist=COALESCE(e_artist, NULLIF(?4, '')),
                 e_copyright=COALESCE(e_copyright, NULLIF(?5, '')),
-                comments=COALESCE(comments, NULLIF(?6, ''))
+                comments=COALESCE(comments, NULLIF(?6, '')),
+                e_sublocation=COALESCE(e_sublocation, NULLIF(?7, '')),
+                e_city=COALESCE(e_city, NULLIF(?8, '')),
+                e_state=COALESCE(e_state, NULLIF(?9, '')),
+                e_country=COALESCE(e_country, NULLIF(?10, '')),
+                e_country_code=COALESCE(e_country_code, NULLIF(?11, ''))
              WHERE id=?1",
-            params![file_id, title, headline, artist, copyright, description],
+            params![file_id, title, headline, artist, copyright, description, sublocation, city, state, country, country_code],
         ).map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -4913,7 +4989,7 @@ impl AFile {
         file_path: &str,
         mode: crate::metadata::xmp::XmpImportMode,
         extracted_software: Option<Option<&str>>,
-        embedded_text: Option<&[Option<String>; 5]>,
+        embedded_text: Option<&[Option<String>; 10]>,
     ) -> Result<bool, String> {
         if !crate::metadata::xmp::is_xmp_import_enabled() { return Ok(false); }
         let conn = open_conn()?;
@@ -5178,9 +5254,9 @@ impl AFile {
 
         // Retry briefly when file attributes revalidate during extraction (e.g. SMB stat caches
         // refreshing on open/read) or an external editor finishes writing an update.
-        let mut new_file_info = Self::extract_with_stability(
+        let (mut new_file_info, embedded_read_ok) = Self::extract_with_stability(
             || source_version(file_path),
-            || Self::new(old_file_info.folder_id, file_path, file_type),
+            || Self::new_with_raw_info_and_status(old_file_info.folder_id, file_path, file_type, None),
             Duration::from_millis(120),
         )?;
         new_file_info.id = Some(file_id);
@@ -5220,12 +5296,17 @@ impl AFile {
                 new_file_info.e_artist.take(),
                 new_file_info.e_copyright.take(),
                 None,
+                new_file_info.e_sublocation.take(),
+                new_file_info.e_city.take(),
+                new_file_info.e_state.take(),
+                new_file_info.e_country.take(),
+                new_file_info.e_country_code.take(),
             ];
             extracted_software = std::mem::replace(&mut new_file_info.e_software, old_file_info.e_software.clone());
         }
 
         // update the file info
-        Self::update(file_id, &new_file_info, import_xmp)?;
+        Self::update(file_id, &new_file_info, import_xmp, embedded_read_ok)?;
         Self::update_column(file_id, "cloud_only", &false)?;
 
         let mut import_error = None;
@@ -6095,6 +6176,11 @@ impl AFile {
                 "a.e_artist",
                 "a.e_copyright",
                 "a.e_software",
+                "a.e_sublocation",
+                "a.e_city",
+                "a.e_state",
+                "a.e_country",
+                "a.e_country_code",
             ];
             let matches = columns.map(|column| format!("{column} LIKE ? COLLATE NOCASE"));
             conditions.push(format!("({})", matches.join(" OR ")));
@@ -11397,6 +11483,11 @@ fn create_db_internal() -> Result<(), String> {
             geo_admin1 TEXT,
             geo_admin2 TEXT,
             geo_cc TEXT,
+            e_sublocation TEXT,
+            e_city TEXT,
+            e_state TEXT,
+            e_country TEXT,
+            e_country_code TEXT,
             embeds BLOB,
             last_scan_time INTEGER DEFAULT 0,
             content_identifier TEXT,
@@ -11959,10 +12050,16 @@ mod album_filter_tests {
              ALTER TABLE afiles ADD COLUMN e_artist TEXT;
              ALTER TABLE afiles ADD COLUMN e_copyright TEXT;
              ALTER TABLE afiles ADD COLUMN e_software TEXT;
+             ALTER TABLE afiles ADD COLUMN e_sublocation TEXT;
+             ALTER TABLE afiles ADD COLUMN e_city TEXT;
+             ALTER TABLE afiles ADD COLUMN e_state TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country TEXT;
+             ALTER TABLE afiles ADD COLUMN e_country_code TEXT;
              UPDATE afiles SET e_artist = 'Morgan Rivera' WHERE id IN (6, 7);
              UPDATE afiles SET e_copyright = 'Copyright Night Studio' WHERE id = 8;
              UPDATE afiles SET e_software = 'Photo Editor 5' WHERE id = 10;
-             UPDATE afiles SET e_headline = 'Summer headline' WHERE id = 12;",
+             UPDATE afiles SET e_headline = 'Summer headline' WHERE id = 12;
+             UPDATE afiles SET e_sublocation = 'Fushimi Inari', e_city = 'Kyoto', e_state = 'Kansai', e_country = 'Japan', e_country_code = 'JPN' WHERE id = 2;",
         ).unwrap();
         let mut params: QueryParams = serde_json::from_value(serde_json::json!({
             "searchFileName":"","searchFileType":0,"sortType":0,"sortOrder":0,
@@ -11977,6 +12074,11 @@ mod album_filter_tests {
             ("night studio", vec![8]),
             ("editor 5", vec![10]),
             ("headline", vec![12]),
+            ("fushimi", vec![2]),
+            ("KYOTO", vec![2]),
+            ("kansai", vec![2]),
+            ("japan", vec![2]),
+            ("jpn", vec![2]),
             ("unmatched", vec![]),
         ] {
             params.search_file_name = term.into();
@@ -11988,6 +12090,134 @@ mod album_filter_tests {
                 .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
             assert_eq!(ids, expected, "search term {term}");
         }
+    }
+
+    #[test]
+    fn iptc_location_update_refreshes_unedited_fields_and_preserves_local_edits_and_failures() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afiles(
+                id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, name_pinyin TEXT, size INTEGER,
+                file_type INTEGER, format_label TEXT, created_at INTEGER, modified_at INTEGER, inode INTEGER,
+                taken_date INTEGER, width INTEGER, height INTEGER, duration INTEGER,
+                icc_profile TEXT, color_space TEXT, bit_depth INTEGER,
+                rating INTEGER, e_make TEXT, e_model TEXT, e_lens_make TEXT, e_lens_model TEXT,
+                e_date_time TEXT, e_exposure_bias TEXT, e_exposure_time TEXT, e_f_number TEXT,
+                e_focal_length TEXT, e_iso_speed TEXT, e_flash TEXT, e_orientation INTEGER,
+                e_title TEXT, e_headline TEXT, e_description TEXT, e_artist TEXT, e_copyright TEXT,
+                e_software TEXT, gps_latitude REAL, gps_longitude REAL, gps_altitude REAL,
+                geo_name TEXT, geo_admin1 TEXT, geo_admin2 TEXT, geo_cc TEXT,
+                e_sublocation TEXT, e_city TEXT, e_state TEXT, e_country TEXT, e_country_code TEXT,
+                last_scan_time INTEGER, content_identifier TEXT, media_subtype TEXT,
+                motion_photo_offset INTEGER, metadata_pending INTEGER DEFAULT 0,
+                is_favorite INTEGER DEFAULT 0, culling_flag INTEGER DEFAULT 0, comments TEXT, has_tags INTEGER DEFAULT 0
+             );
+             CREATE TABLE atags(id INTEGER PRIMARY KEY, name TEXT, source TEXT, parent_id INTEGER);
+             CREATE TABLE afile_tags(file_id INTEGER, tag_id INTEGER);
+             INSERT INTO afiles(id, folder_id, name, file_type, e_city, e_country) VALUES(1, 1, 'a.jpg', 1, 'Paris', 'France');",
+        ).unwrap();
+        crate::metadata::xmp::initialize(&conn).unwrap();
+
+        let make_file = |city: Option<&str>, country: Option<&str>| AFile {
+            id: Some(1),
+            folder_id: 1,
+            name: "a.jpg".into(),
+            name_pinyin: Some("a.jpg".into()),
+            size: 100,
+            companion_size: 0,
+            file_type: Some(1),
+            format_label: Some("JPG".into()),
+            created_at: Some(1),
+            modified_at: Some(1),
+            inode: Some(1),
+            taken_date: Some(1),
+            width: Some(100),
+            height: Some(100),
+            duration: Some(0),
+            icc_profile: None,
+            color_space: None,
+            bit_depth: None,
+            is_favorite: None,
+            rating: Some(0),
+            culling_flag: Some(0),
+            rotate: None,
+            comments: None,
+            has_tags: Some(false),
+            has_faces: Some(0),
+            e_make: None,
+            e_model: None,
+            e_lens_make: None,
+            e_lens_model: None,
+            e_date_time: None,
+            e_exposure_bias: None,
+            e_exposure_time: None,
+            e_f_number: None,
+            e_focal_length: None,
+            e_iso_speed: None,
+            e_flash: None,
+            e_orientation: None,
+            e_title: None,
+            e_headline: None,
+            e_description: None,
+            e_artist: None,
+            e_copyright: None,
+            e_software: None,
+            gps_latitude: None,
+            gps_longitude: None,
+            gps_altitude: None,
+            geo_name: None,
+            geo_admin1: None,
+            geo_admin2: None,
+            geo_cc: None,
+            e_sublocation: None,
+            e_city: city.map(str::to_owned),
+            e_state: None,
+            e_country: country.map(str::to_owned),
+            e_country_code: None,
+            file_path: None,
+            album_id: None,
+            album_name: None,
+            has_thumbnail: None,
+            has_collections: None,
+            has_embedding: None,
+            last_scan_time: Some(2),
+            content_identifier: None,
+            media_subtype: None,
+            live_photo_video_id: None,
+            live_photo_video_path: None,
+            album_accessible: true,
+            album_visible: true,
+            motion_photo_offset: None,
+            cloud_only: false,
+            metadata_pending: false,
+        };
+        let read_loc = |conn: &Connection| {
+            conn.query_row("SELECT e_city, e_country FROM afiles WHERE id=1", [], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?))
+            }).unwrap()
+        };
+
+        // 1. External edit (Paris -> Lyon) with XMP import off updates unedited field.
+        AFile::update_with_conn(&mut conn, 1, &make_file(Some("Lyon"), Some("France")), false, true).unwrap();
+        assert_eq!(read_loc(&conn), (Some("Lyon".into()), Some("France".into())));
+
+        // 2. Extraction failure preserves last successful values.
+        AFile::update_with_conn(&mut conn, 1, &make_file(None, None), false, false).unwrap();
+        assert_eq!(read_loc(&conn), (Some("Lyon".into()), Some("France".into())));
+
+        // 3. External deletion clears unedited field when extraction succeeds.
+        AFile::update_with_conn(&mut conn, 1, &make_file(None, Some("France")), false, true).unwrap();
+        assert_eq!(read_loc(&conn), (None, Some("France".into())));
+
+        // 4. Local edit and explicit local clear (with dirty bits 4096 / 16384) are preserved.
+        conn.execute("UPDATE afiles SET e_city='Marseille', e_country='' WHERE id=1", []).unwrap();
+        conn.execute(
+            "INSERT INTO axmp_imports(file_id, dirty) VALUES(1, 4096 | 16384)
+             ON CONFLICT(file_id) DO UPDATE SET dirty = excluded.dirty",
+            [],
+        ).unwrap();
+        AFile::update_with_conn(&mut conn, 1, &make_file(Some("Nice"), Some("Italy")), false, true).unwrap();
+        assert_eq!(read_loc(&conn), (Some("Marseille".into()), Some("".into())));
     }
 
     #[test]
@@ -13855,7 +14085,7 @@ mod directory_scan_tests {
         conn.execute_batch("PRAGMA user_version=25;").unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 27);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 28);
         let history = FolderScanCounts { skipped_count: 95, skipped_size: 950, failed_count: 2, failed_size: 20 };
         assert_eq!(FolderScanState::album_counts(id).unwrap(), history);
         assert_eq!(FolderScanState::directory_scan_failed(root.id.unwrap()).unwrap(), Some(false));

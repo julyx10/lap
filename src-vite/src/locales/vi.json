@@ -1120,7 +1120,12 @@
       "comments": "Mô tả nội dung hoặc thêm ngữ cảnh",
       "e_artist": "Tên",
       "e_artist_hint": "Mỗi dòng một",
-      "e_copyright": "© {year} Tên"
+      "e_copyright": "© {year} Tên",
+      "e_sublocation": "Địa điểm, địa danh hoặc khu vực",
+      "e_city": "Thành phố",
+      "e_state": "Tỉnh hoặc bang",
+      "e_country": "Quốc gia hoặc khu vực",
+      "e_country_code": "Mã ISO (vd: VN, US)"
     },
     "edit_metadata_no_fields": "Trước khi chỉnh sửa siêu dữ liệu, hãy chọn ít nhất một trường trong mục Tổ chức ở phần Tùy chỉnh trường.",
     "edit_metadata": "Chỉnh sửa siêu dữ liệu",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Hiệu chỉnh vùng sáng",
       "shadowCorrection": "Hiệu chỉnh vùng tối",
       "contrast": "Độ tương phản",
-      "shutterCount": "Số lần chụp"
+      "shutterCount": "Số lần chụp",
+      "sublocation": "Địa điểm phụ",
+      "city": "Thành phố",
+      "state": "Tỉnh / Bang",
+      "country": "Quốc gia",
+      "countryCode": "Mã quốc gia"
     },
     "metadata_details_retry": "Không thể đọc siêu dữ liệu. Nhấp để thử lại.",
     "true_north": "Bắc thực",
@@ -1242,9 +1252,17 @@
       "hours": "Giờ",
       "minutes": "Phút",
       "seconds": "Giây",
-      "pick_gps_hint": "Nhấp vào bản đồ để đặt hoặc kéo ghim"
+      "pick_gps_hint": "Nhấp vào bản đồ để đặt hoặc kéo ghim",
+      "search_location_placeholder": "Tìm thành phố hoặc khu vực…",
+      "latitude": "Vĩ độ",
+      "longitude": "Kinh độ",
+      "no_location_results": "Không tìm thấy địa điểm phù hợp"
     },
-    "edit_location_title": "Chỉnh sửa vị trí"
+    "edit_location_title": "Chỉnh sửa vị trí",
+    "add_gps": "Thêm GPS…",
+    "add_location": "Thêm vị trí…",
+    "reset": "Đặt lại",
+    "reset_to_original_hint": "Khôi phục giá trị gốc từ tệp"
   },
   "map": {
     "zoom_in": "Phóng to",

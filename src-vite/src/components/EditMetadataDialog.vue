@@ -10,7 +10,7 @@
             v-for="field in visibleFields"
             :key="field.key"
             class="min-w-0 flex flex-col gap-1"
-            :class="{ 'col-span-2': !showTitleAndHeadline || !['e_title', 'e_headline'].includes(field.key) }"
+            :class="{ 'col-span-2': !isPairedField(field.key) }"
           >
             <span class="flex items-center justify-between gap-2 text-sm text-base-content/70">
               <label :for="'metadata-' + field.key">{{ $t(field.label) }}</label>
@@ -74,6 +74,16 @@ const visibleFields = computed(() => getVisibleEditableMetadataFields(config.inf
 const showTitleAndHeadline = computed(() => ['e_title', 'e_headline'].every(key =>
   visibleFields.value.some(field => field.key === key),
 ));
+const showCityAndState = computed(() => ['e_city', 'e_state'].every(key =>
+  visibleFields.value.some(field => field.key === key),
+));
+const showCountryAndCode = computed(() => ['e_country', 'e_country_code'].every(key =>
+  visibleFields.value.some(field => field.key === key),
+));
+const isPairedField = (key: string) =>
+  (showTitleAndHeadline.value && ['e_title', 'e_headline'].includes(key))
+  || (showCityAndState.value && ['e_city', 'e_state'].includes(key))
+  || (showCountryAndCode.value && ['e_country', 'e_country_code'].includes(key));
 const inputs: Record<string, HTMLElement> = {};
 const saving = ref(false);
 const failed = ref('');

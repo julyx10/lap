@@ -2,7 +2,7 @@
 //! Parsers and catalog merging consume these definitions without duplicating aliases.
 
 /// Bump when changed mappings must backfill unchanged catalog entries.
-pub(crate) const IMPORT_PREFIX: &str = "embedded-v11:";
+pub(crate) const IMPORT_PREFIX: &str = "embedded-v12:";
 
 pub const NS_LR: &str = "http://ns.adobe.com/lightroom/1.0/";
 pub const NS_DIGIKAM: &str = "http://www.digikam.org/ns/1.0/";
@@ -367,6 +367,71 @@ pub(super) const DETAIL_FIELDS: &[DetailField] = &[
         stored: false,
         descriptive: false,
         section: Some(DetailSection::Capture),
+        maker_sources: None,
+    },
+    DetailField {
+        key: "sublocation",
+        backend_names: &["Location", "Sub-location"],
+        xmp: Some(XmpProperty {
+            uri: NS_IPTC_CORE,
+            prefix: "Iptc4xmpCore",
+            name: "Location",
+        }),
+        stored: true,
+        descriptive: true,
+        section: Some(DetailSection::Location),
+        maker_sources: None,
+    },
+    DetailField {
+        key: "city",
+        backend_names: &["City"],
+        xmp: Some(XmpProperty {
+            uri: NS_PHOTOSHOP,
+            prefix: "photoshop",
+            name: "City",
+        }),
+        stored: true,
+        descriptive: true,
+        section: Some(DetailSection::Location),
+        maker_sources: None,
+    },
+    DetailField {
+        key: "state",
+        backend_names: &["State", "Province-State"],
+        xmp: Some(XmpProperty {
+            uri: NS_PHOTOSHOP,
+            prefix: "photoshop",
+            name: "State",
+        }),
+        stored: true,
+        descriptive: true,
+        section: Some(DetailSection::Location),
+        maker_sources: None,
+    },
+    DetailField {
+        key: "country",
+        backend_names: &["Country", "Country-PrimaryLocationName"],
+        xmp: Some(XmpProperty {
+            uri: NS_PHOTOSHOP,
+            prefix: "photoshop",
+            name: "Country",
+        }),
+        stored: true,
+        descriptive: true,
+        section: Some(DetailSection::Location),
+        maker_sources: None,
+    },
+    DetailField {
+        key: "countryCode",
+        backend_names: &["CountryCode", "Country-PrimaryLocationCode"],
+        xmp: Some(XmpProperty {
+            uri: NS_IPTC_CORE,
+            prefix: "Iptc4xmpCore",
+            name: "CountryCode",
+        }),
+        stored: true,
+        descriptive: true,
+        section: Some(DetailSection::Location),
         maker_sources: None,
     },
     DetailField {
@@ -825,6 +890,7 @@ pub const NS_DARKTABLE: &str = "http://darktable.sf.net/";
 pub const NS_DC: &str = "http://purl.org/dc/elements/1.1/";
 pub const NS_EXIF: &str = "http://ns.adobe.com/exif/1.0/";
 pub const NS_PHOTOSHOP: &str = "http://ns.adobe.com/photoshop/1.0/";
+pub const NS_IPTC_CORE: &str = "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/";
 pub const NS_RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 
 /// Catalog fields have stable dirty bits shared by imports, edit tracking and export.
@@ -860,11 +926,23 @@ impl CatalogField {
 }
 
 // Explicit edits are tracked separately from fields populated by import.
-pub(crate) const EDITABLE_XMP_TEXT: [(&str, &str, i32); 4] = [
+pub(crate) const EDITABLE_XMP_TEXT: [(&str, &str, i32); 9] = [
     ("e_title", "title", 32),
     ("e_headline", "headline", 64),
     ("e_artist", "creator", 128),
     ("e_copyright", "copyright", 256),
+    ("e_sublocation", "sublocation", 2048),
+    ("e_city", "city", 4096),
+    ("e_state", "state", 8192),
+    ("e_country", "country", 16384),
+    ("e_country_code", "countryCode", 32768),
+];
+pub(crate) const IPTC_LOCATION_COLUMNS: [&str; 5] = [
+    "e_sublocation",
+    "e_city",
+    "e_state",
+    "e_country",
+    "e_country_code",
 ];
 pub(crate) const CAPTURE_DATE_BIT: i32 = 512;
 pub(crate) const GPS_BIT: i32 = 1024;

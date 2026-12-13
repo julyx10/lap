@@ -1283,6 +1283,14 @@ export function previewGeoLocation(latitude, longitude) {
   return invoke('preview_geo_location', { latitude, longitude });
 }
 
+export function searchGeoLocations(query, limit = 12) {
+  return invoke('search_geo_locations', { query, limit });
+}
+
+export function previewNativeCapture(libraryId, fileId) {
+  return invoke('preview_native_capture', { libraryId, fileId });
+}
+
 export function editCaptureMetadata(libraryId, fileIds, changes) {
   return invoke('edit_capture_metadata', { libraryId, fileIds, changes });
 }

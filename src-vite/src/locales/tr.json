@@ -1112,7 +1112,12 @@
       "comments": "İçeriği açıklayın veya bağlam ekleyin",
       "e_artist": "Ad",
       "e_artist_hint": "Her satıra bir tane",
-      "e_copyright": "© {year} Ad"
+      "e_copyright": "© {year} Ad",
+      "e_sublocation": "Mekan, simge yapı veya mahalle",
+      "e_city": "Şehir",
+      "e_state": "Eyalet veya il",
+      "e_country": "Ülke veya bölge",
+      "e_country_code": "ISO kodu (örn. TR, US)"
     },
     "edit_metadata_no_fields": "Meta verileri düzenlemeden önce Alanları Özelleştir bölümünde en az bir Organizasyon alanı seçin.",
     "edit_metadata": "Meta verileri düzenle",
@@ -1210,7 +1215,12 @@
       "dynamicRangeExpansion": "Parlak alan düzeltmesi",
       "shadowCorrection": "Gölge düzeltmesi",
       "contrast": "Kontrast",
-      "shutterCount": "Deklanşör sayısı"
+      "shutterCount": "Deklanşör sayısı",
+      "sublocation": "Alt konum",
+      "city": "Şehir",
+      "state": "Eyalet / İl",
+      "country": "Ülke",
+      "countryCode": "Ülke kodu"
     },
     "metadata_details_retry": "Meta veriler okunamadı. Tekrar denemek için tıklayın.",
     "true_north": "Gerçek kuzey",
@@ -1231,9 +1241,17 @@
       "hours": "Saat",
       "minutes": "Dakika",
       "seconds": "Saniye",
-      "pick_gps_hint": "Haritaya tıklayın veya pini sürükleyin"
+      "pick_gps_hint": "Haritaya tıklayın veya pini sürükleyin",
+      "search_location_placeholder": "Şehir veya bölge ara…",
+      "latitude": "Enlem",
+      "longitude": "Boylam",
+      "no_location_results": "Eşleşen konum bulunamadı"
     },
-    "edit_location_title": "Konumu Düzenle"
+    "edit_location_title": "Konumu Düzenle",
+    "add_gps": "GPS ekle…",
+    "add_location": "Konum ekle…",
+    "reset": "Sıfırla",
+    "reset_to_original_hint": "Dosyadaki orijinal değeri geri yükle"
   },
   "map": {
     "zoom_in": "Yakınlaştır",

@@ -29,7 +29,7 @@
             v-if="!disabled"
             type="button"
             :class="[
-              'cursor-pointer transition-colors hover:text-base-content',
+              'cursor-pointer transition-colors hover:text-primary hover:underline underline-offset-2',
               shouldTruncateVisibleItem ? 'min-w-0 truncate' : 'shrink-0'
             ]"
             @click.stop="$emit('navigate', item.path)"

@@ -44,8 +44,14 @@ pub(super) fn apply_with_source_text(
         )
         .unwrap_or(0);
     let result = apply_fields(file_id, meta, &tx, mode, dirty, tag_source)?;
+    // A queued write against a v27 snapshot uses the old fingerprint to check
+    // IPTC fields that the snapshot did not track. Refresh must preserve it.
     tx.execute("INSERT INTO axmp_imports(file_id, fingerprint, dirty) VALUES(?1, ?2, ?3)
-        ON CONFLICT(file_id) DO UPDATE SET fingerprint = COALESCE(excluded.fingerprint, fingerprint), dirty = excluded.dirty",
+        ON CONFLICT(file_id) DO UPDATE SET fingerprint = CASE
+            WHEN fingerprint LIKE 'embedded-v11:%'
+                AND EXISTS(SELECT 1 FROM axmp_write_queue WHERE file_id=excluded.file_id)
+            THEN fingerprint ELSE COALESCE(excluded.fingerprint, fingerprint) END,
+            dirty = excluded.dirty",
         params![file_id, fingerprint, dirty]).map_err(|e| e.to_string())?;
     if let Some(source) = source {
         tx.execute(
@@ -54,6 +60,47 @@ pub(super) fn apply_with_source_text(
                               OR (e_copyright IS NULL AND ?4 IS NOT NULL) OR e_software IS NOT ?5)",
             params![source.title, source.headline, source.creator, source.copyright, source.software, file_id],
         ).map_err(|e| e.to_string())?;
+        if super::xmp::table_has_columns(&tx, "afiles", &schema::IPTC_LOCATION_COLUMNS)? {
+            let protect_loc = |bit: i32| {
+                matches!(
+                    mode,
+                    XmpImportMode::RescanNonDestructive | XmpImportMode::RefreshNonDestructive
+                ) && dirty & bit != 0
+            };
+            let p_sub = protect_loc(2048);
+            let p_city = protect_loc(4096);
+            let p_state = protect_loc(8192);
+            let p_country = protect_loc(16384);
+            let p_cc = protect_loc(32768);
+            tx.execute(
+                "UPDATE afiles SET
+                    e_sublocation = CASE WHEN ?6 THEN e_sublocation ELSE NULLIF(?1, '') END,
+                    e_city = CASE WHEN ?7 THEN e_city ELSE NULLIF(?2, '') END,
+                    e_state = CASE WHEN ?8 THEN e_state ELSE NULLIF(?3, '') END,
+                    e_country = CASE WHEN ?9 THEN e_country ELSE NULLIF(?4, '') END,
+                    e_country_code = CASE WHEN ?10 THEN e_country_code ELSE NULLIF(?5, '') END
+                 WHERE id = ?11 AND (
+                    (NOT ?6 AND e_sublocation IS NOT NULLIF(?1, '')) OR
+                    (NOT ?7 AND e_city IS NOT NULLIF(?2, '')) OR
+                    (NOT ?8 AND e_state IS NOT NULLIF(?3, '')) OR
+                    (NOT ?9 AND e_country IS NOT NULLIF(?4, '')) OR
+                    (NOT ?10 AND e_country_code IS NOT NULLIF(?5, ''))
+                 )",
+                params![
+                    source.sublocation,
+                    source.city,
+                    source.state,
+                    source.country,
+                    source.country_code,
+                    p_sub,
+                    p_city,
+                    p_state,
+                    p_country,
+                    p_cc,
+                    file_id
+                ],
+            ).map_err(|e| e.to_string())?;
+        }
     }
     let protect_date = matches!(
         mode,
@@ -111,6 +158,26 @@ pub(super) fn replace_from_sidecar_with_capture(
     conn.execute("UPDATE afiles SET comments=?2,e_title=COALESCE(?3,''),e_headline=COALESCE(?4,''),
         e_artist=COALESCE(?5,''),e_copyright=COALESCE(?6,'') WHERE id=?1",
         params![id,replacement.description,text.title,text.headline,text.creator,text.copyright]).map_err(|e| e.to_string())?;
+    let mut applied_location_mask = 0;
+    if super::xmp::table_has_columns(conn, "afiles", &schema::IPTC_LOCATION_COLUMNS)? {
+        conn.execute(
+            "UPDATE afiles SET e_sublocation=COALESCE(?2,e_sublocation),
+                e_city=COALESCE(?3,e_city), e_state=COALESCE(?4,e_state),
+                e_country=COALESCE(?5,e_country), e_country_code=COALESCE(?6,e_country_code) WHERE id=?1",
+            params![id, text.sublocation, text.city, text.state, text.country, text.country_code],
+        ).map_err(|e| e.to_string())?;
+        for (value, bit) in [
+            (&text.sublocation, 2048),
+            (&text.city, 4096),
+            (&text.state, 8192),
+            (&text.country, 16384),
+            (&text.country_code, 32768),
+        ] {
+            if value.is_some() {
+                applied_location_mask |= bit;
+            }
+        }
+    }
     let resolved_date = date
         .and_then(|taken| {
             let local = chrono::DateTime::from_timestamp(taken, 0)?.with_timezone(&chrono::Local);
@@ -152,10 +219,22 @@ pub(super) fn replace_from_sidecar_with_capture(
     }
     // Choosing the external version is an explicit catalog edit, including clears.
     let dirty = schema::CATALOG_FIELDS.iter().fold(0, |mask, field| mask | field.mask());
-    let dirty = schema::EDITABLE_XMP_TEXT.iter().fold(dirty, |mask, (_, _, bit)| mask | bit);
+    let (dirty, location_mask) = schema::EDITABLE_XMP_TEXT.iter().fold(
+        (dirty, 0),
+        |(dirty, location_mask), (column, _, bit)| {
+            if schema::IPTC_LOCATION_COLUMNS.contains(column) {
+                (dirty, location_mask | bit)
+            } else {
+                (dirty | bit, location_mask)
+            }
+        },
+    );
     let dirty = if date.is_some() { dirty | schema::CAPTURE_DATE_BIT } else { dirty };
     let dirty = if gps.is_some() { dirty | schema::GPS_BIT } else { dirty };
-    conn.execute("UPDATE axmp_imports SET dirty=?2 WHERE file_id=?1", params![id, dirty]).map_err(|e| e.to_string())?;
+    conn.execute(
+        "UPDATE axmp_imports SET dirty=?2 | (dirty & ?3) WHERE file_id=?1",
+        params![id, dirty | applied_location_mask, location_mask],
+    ).map_err(|e| e.to_string())?;
     conn.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;
     Ok(())
 }

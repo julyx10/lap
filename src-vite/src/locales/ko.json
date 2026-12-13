@@ -1120,7 +1120,12 @@
       "comments": "내용을 설명하거나 맥락 추가",
       "e_artist": "이름",
       "e_artist_hint": "한 줄에 한 명",
-      "e_copyright": "© {year} 이름"
+      "e_copyright": "© {year} 이름",
+      "e_sublocation": "장소, 랜드마크 또는 지역",
+      "e_city": "도시",
+      "e_state": "주 또는 도",
+      "e_country": "국가 또는 지역",
+      "e_country_code": "ISO 코드 (예: KR, US)"
     },
     "edit_metadata_no_fields": "메타데이터를 편집하려면 표시 항목 설정에서 정리 항목을 하나 이상 선택하세요.",
     "edit_metadata": "메타데이터 편집",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "하이라이트 보정",
       "shadowCorrection": "그림자 보정",
       "contrast": "대비",
-      "shutterCount": "셔터 횟수"
+      "shutterCount": "셔터 횟수",
+      "sublocation": "세부 위치",
+      "city": "도시",
+      "state": "주 / 도",
+      "country": "국가",
+      "countryCode": "국가 코드"
     },
     "metadata_details_retry": "메타데이터를 읽을 수 없습니다. 클릭하여 다시 시도하세요.",
     "true_north": "진북",
@@ -1242,9 +1252,17 @@
       "hours": "시",
       "minutes": "분",
       "seconds": "초",
-      "pick_gps_hint": "지도를 클릭해 핀을 놓거나 드래그하여 조정하세요"
+      "pick_gps_hint": "지도를 클릭해 핀을 놓거나 드래그하여 조정하세요",
+      "search_location_placeholder": "도시 또는 지역 검색…",
+      "latitude": "위도",
+      "longitude": "경도",
+      "no_location_results": "일치하는 위치가 없습니다"
     },
-    "edit_location_title": "위치 편집"
+    "edit_location_title": "위치 편집",
+    "add_gps": "GPS 추가…",
+    "add_location": "위치 추가…",
+    "reset": "초기화",
+    "reset_to_original_hint": "원본 파일에서 기본값 복원"
   },
   "map": {
     "zoom_in": "확대",

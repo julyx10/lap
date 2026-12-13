@@ -1120,7 +1120,12 @@
       "comments": "Popište obsah nebo přidejte kontext",
       "e_artist": "Jméno",
       "e_artist_hint": "Jeden na řádek",
-      "e_copyright": "© {year} Jméno"
+      "e_copyright": "© {year} Jméno",
+      "e_sublocation": "Místo, památka nebo čtvrť",
+      "e_city": "Město",
+      "e_state": "Kraj nebo stát",
+      "e_country": "Země nebo oblast",
+      "e_country_code": "Kód ISO (např. CZ, US)"
     },
     "edit_metadata_no_fields": "Nejprve v nastavení polí vyberte alespoň jedno pole ze sekce Organizace.",
     "edit_metadata": "Upravit metadata",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Korekce světel",
       "shadowCorrection": "Korekce stínů",
       "contrast": "Kontrast",
-      "shutterCount": "Počet expozic"
+      "shutterCount": "Počet expozic",
+      "sublocation": "Místo / čtvrť",
+      "city": "Město",
+      "state": "Kraj / Stát",
+      "country": "Země",
+      "countryCode": "Kód země"
     },
     "metadata_details_retry": "Metadata se nepodařilo načíst. Klikněte pro nový pokus.",
     "true_north": "Zeměpisný sever",
@@ -1242,9 +1252,17 @@
       "hours": "Hodiny",
       "minutes": "Minuty",
       "seconds": "Sekundy",
-      "pick_gps_hint": "Klikněte na mapu nebo přetáhněte špendlík"
+      "pick_gps_hint": "Klikněte na mapu nebo přetáhněte špendlík",
+      "search_location_placeholder": "Hledat město nebo oblast…",
+      "latitude": "Zeměpisná šířka",
+      "longitude": "Zeměpisná délka",
+      "no_location_results": "Nenalezena žádná místa"
     },
-    "edit_location_title": "Upravit polohu"
+    "edit_location_title": "Upravit polohu",
+    "add_gps": "Přidat GPS…",
+    "add_location": "Přidat polohu…",
+    "reset": "Obnovit",
+    "reset_to_original_hint": "Obnovit původní hodnotu ze souboru"
   },
   "map": {
     "zoom_in": "Přiblížit",

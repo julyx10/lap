@@ -340,7 +340,8 @@ fn get_files_by_sizes(conn: &Connection) -> Result<Vec<AFile>, String> {
                 a.e_software,
                 a.gps_latitude, a.gps_longitude, a.gps_altitude,
                 a.geo_name, a.geo_admin1, a.geo_admin2, a.geo_cc,
-                f.path || '/' || a.name as file_path
+                f.path || '/' || a.name as file_path,
+                a.e_sublocation, a.e_city, a.e_state, a.e_country, a.e_country_code
          FROM afiles a
          JOIN afolders f ON a.folder_id = f.id
          WHERE a.size IN (
@@ -413,6 +414,12 @@ fn get_files_by_sizes(conn: &Connection) -> Result<Vec<AFile>, String> {
                 geo_admin1: row.get(45)?,
                 geo_admin2: row.get(46)?,
                 geo_cc: row.get(47)?,
+
+                e_sublocation: row.get(49)?,
+                e_city: row.get(50)?,
+                e_state: row.get(51)?,
+                e_country: row.get(52)?,
+                e_country_code: row.get(53)?,
 
                 file_path: row.get(48)?,
                 album_id: None,

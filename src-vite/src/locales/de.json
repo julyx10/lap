@@ -1120,7 +1120,12 @@
       "comments": "Inhalt beschreiben oder Kontext ergänzen",
       "e_artist": "Name",
       "e_artist_hint": "Einer pro Zeile",
-      "e_copyright": "© {year} Name"
+      "e_copyright": "© {year} Name",
+      "e_sublocation": "Veranstaltungsort, Wahrzeichen oder Viertel",
+      "e_city": "Stadt",
+      "e_state": "Bundesland oder Provinz",
+      "e_country": "Land oder Region",
+      "e_country_code": "ISO-Code (z. B. DE, US)"
     },
     "edit_metadata_no_fields": "Wählen Sie vor dem Bearbeiten mindestens ein Feld im Bereich Organisation unter „Felder anpassen“ aus.",
     "edit_metadata": "Metadaten bearbeiten",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "Lichterkorrektur",
       "shadowCorrection": "Schattenkorrektur",
       "contrast": "Kontrast",
-      "shutterCount": "Auslösungen"
+      "shutterCount": "Auslösungen",
+      "sublocation": "Ortsteil / Schauplatz",
+      "city": "Stadt",
+      "state": "Bundesland / Provinz",
+      "country": "Land",
+      "countryCode": "Ländercode"
     },
     "metadata_details_retry": "Metadaten konnten nicht gelesen werden. Zum Wiederholen klicken.",
     "true_north": "Geografischer Norden",
@@ -1242,9 +1252,17 @@
       "hours": "Std.",
       "minutes": "Min.",
       "seconds": "Sek.",
-      "pick_gps_hint": "Auf die Karte klicken oder die Stecknadel ziehen"
+      "pick_gps_hint": "Auf die Karte klicken oder die Stecknadel ziehen",
+      "search_location_placeholder": "Stadt oder Region suchen…",
+      "latitude": "Breitengrad",
+      "longitude": "Längengrad",
+      "no_location_results": "Keine passenden Orte gefunden"
     },
-    "edit_location_title": "Standort bearbeiten"
+    "edit_location_title": "Standort bearbeiten",
+    "add_gps": "GPS hinzufügen…",
+    "add_location": "Standort hinzufügen…",
+    "reset": "Zurücksetzen",
+    "reset_to_original_hint": "Ursprünglichen Wert aus der Datei wiederherstellen"
   },
   "map": {
     "zoom_in": "Zoom +",

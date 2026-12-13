@@ -1120,7 +1120,12 @@
       "comments": "内容を説明するか背景を追加",
       "e_artist": "名前",
       "e_artist_hint": "1行に1人",
-      "e_copyright": "© {year} 名前"
+      "e_copyright": "© {year} 名前",
+      "e_sublocation": "施設・ランドマーク・地区",
+      "e_city": "市区町村",
+      "e_state": "都道府県または州",
+      "e_country": "国または地域",
+      "e_country_code": "ISO コード（例: JP, US）"
     },
     "edit_metadata_no_fields": "メタデータを編集する前に、表示項目の設定で整理の項目を少なくとも1つ選択してください。",
     "edit_metadata": "メタデータを編集",
@@ -1219,7 +1224,12 @@
       "dynamicRangeExpansion": "ハイライト補正",
       "shadowCorrection": "シャドー補正",
       "contrast": "コントラスト",
-      "shutterCount": "シャッター回数"
+      "shutterCount": "シャッター回数",
+      "sublocation": "詳細場所",
+      "city": "市区町村",
+      "state": "都道府県 / 州",
+      "country": "国 / 地域",
+      "countryCode": "国コード"
     },
     "metadata_details_retry": "メタデータを読み込めません。クリックして再試行。",
     "true_north": "真北",
@@ -1242,9 +1252,17 @@
       "hours": "時",
       "minutes": "分",
       "seconds": "秒",
-      "pick_gps_hint": "地図をクリックしてピンを配置・ドラッグして調整"
+      "pick_gps_hint": "地図をクリックしてピンを配置・ドラッグして調整",
+      "search_location_placeholder": "都市または地域を検索…",
+      "latitude": "緯度",
+      "longitude": "経度",
+      "no_location_results": "一致する場所が見つかりません"
     },
-    "edit_location_title": "位置情報を編集"
+    "edit_location_title": "位置情報を編集",
+    "add_gps": "GPS を追加…",
+    "add_location": "位置情報を追加…",
+    "reset": "リセット",
+    "reset_to_original_hint": "元のファイルから初期値を復元"
   },
   "map": {
     "zoom_in": "拡大",

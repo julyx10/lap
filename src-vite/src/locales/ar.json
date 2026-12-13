@@ -1151,7 +1151,12 @@
       "comments": "صِف المحتوى أو أضف سياقًا",
       "e_artist": "الاسم",
       "e_artist_hint": "واحد في كل سطر",
-      "e_copyright": "© {year} الاسم"
+      "e_copyright": "© {year} الاسم",
+      "e_sublocation": "مكان أو معلم أو حي",
+      "e_city": "المدينة",
+      "e_state": "الولاية أو المحافظة",
+      "e_country": "الدولة أو المنطقة",
+      "e_country_code": "رمز ISO (مثل US، JP)"
     },
     "edit_metadata_no_fields": "اختر حقلًا واحدًا على الأقل من حقول التنظيم في تخصيص الحقول قبل تحرير البيانات الوصفية.",
     "edit_metadata": "تحرير البيانات الوصفية",
@@ -1250,7 +1255,12 @@
       "dynamicRangeExpansion": "تصحيح الإضاءة العالية",
       "shadowCorrection": "تصحيح الظلال",
       "contrast": "التباين",
-      "shutterCount": "عدد مرات الغالق"
+      "shutterCount": "عدد مرات الغالق",
+      "sublocation": "الموقع الفرعي",
+      "city": "المدينة",
+      "state": "الولاية / المحافظة",
+      "country": "الدولة",
+      "countryCode": "رمز الدولة"
     },
     "metadata_details_retry": "تعذّر قراءة البيانات الوصفية. انقر لإعادة المحاولة.",
     "true_north": "الشمال الحقيقي",
@@ -1273,9 +1283,17 @@
       "hours": "ساعات",
       "minutes": "دقائق",
       "seconds": "ثوانٍ",
-      "pick_gps_hint": "انقر على الخريطة لوضع الدبوس أو اسحبه"
+      "pick_gps_hint": "انقر على الخريطة لوضع الدبوس أو اسحبه",
+      "search_location_placeholder": "ابحث عن مدينة أو منطقة…",
+      "latitude": "خط العرض",
+      "longitude": "خط الطول",
+      "no_location_results": "لم يتم العثور على مواقع مطابقة"
     },
-    "edit_location_title": "تعديل الموقع"
+    "edit_location_title": "تعديل الموقع",
+    "add_gps": "إضافة GPS…",
+    "add_location": "إضافة موقع…",
+    "reset": "إعادة تعيين",
+    "reset_to_original_hint": "استعادة القيمة الأصلية من الملف"
   },
   "map": {
     "zoom_in": "تكبير",
