@@ -95,6 +95,7 @@ export const useConfigStore = defineStore('configStore', {
     },
 
     video: {
+      seekStepSeconds: 5,     // Video.js supports skip steps of 5, 10, or 30 seconds.
       muted: false,           // video muted
       volume: 1.0,            // video volume (0.0-1.0)
     },

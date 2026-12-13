@@ -1343,6 +1343,17 @@
     }
   },
   "video": {
+    "controls": {
+      "play": "Play",
+      "pause": "Pause",
+      "replay": "Replay",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "volume": "Volume level",
+      "progress": "Playback progress",
+      "seek_backward": "Video rewind",
+      "seek_forward": "Video fast-forward"
+    },
     "loading": "Loading video...",
     "loading_compatible": "Preparing compatible playback...",
     "errors": {

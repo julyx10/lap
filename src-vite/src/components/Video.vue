@@ -245,6 +245,7 @@ const playerOptions = computed(() => ({
   disablePictureInPicture: true,
   errorDisplay: false,
   controlBar: {
+    skipButtons: { backward: seekStepSeconds.value, forward: seekStepSeconds.value },
     pictureInPictureToggle: false,
     playbackRateMenuButton: false,
     fullscreenToggle: false,
@@ -252,6 +253,12 @@ const playerOptions = computed(() => ({
     volumePanel: { inline: true },
   },
 }));
+
+// Video.js only renders native skip buttons for these step sizes.
+const seekStepSeconds = computed(() => {
+  const step = config.video.seekStepSeconds;
+  return [5, 10, 30].includes(step) ? step : 5;
+});
 
 const getActivePlayer = () => players.value[activeVideo.value];
 
@@ -400,6 +407,17 @@ const setupPlayer = (index: number) => {
   const el = videoElements.value[index];
   if (!el) return;
   if (!players.value[index]) {
+    videojs.addLanguage(videoJsLang.value, {
+      'Play': $t('video.controls.play'),
+      'Pause': $t('video.controls.pause'),
+      'Replay': $t('video.controls.replay'),
+      'Mute': $t('video.controls.mute'),
+      'Unmute': $t('video.controls.unmute'),
+      'Volume Level': $t('video.controls.volume'),
+      'Progress Bar': $t('video.controls.progress'),
+      'Skip backward {1} seconds': $t('video.controls.seek_backward'),
+      'Skip forward {1} seconds': $t('video.controls.seek_forward'),
+    });
     players.value[index] = videojs(el, playerOptions.value);
     const player = players.value[index]!;
     player.volume(config.video.volume);
@@ -1082,6 +1100,15 @@ const togglePlay = () => {
   else player.play();
 };
 
+function seekByStep(direction: -1 | 1) {
+  const player = getActivePlayer();
+  if (!player) return;
+  const current = player.currentTime();
+  const duration = player.duration();
+  if (current == null || duration == null || !Number.isFinite(current) || !Number.isFinite(duration) || duration <= 0) return;
+  player.currentTime(Math.min(duration, Math.max(0, current + direction * seekStepSeconds.value)));
+}
+
 function getViewportState() {
   return { scale: scale.value, isZoomFit: isFit.value, fileType: 2 };
 }
@@ -1174,6 +1201,7 @@ defineExpose({
   zoomToFit,
   rotateView,
   togglePlay,
+  seekByStep,
   getViewportState,
   applyViewportState,
   pause: () => {
@@ -1277,6 +1305,20 @@ function handleWheel(event: WheelEvent) {
 }
 .video-js .vjs-control-bar {
   background-color: hsl(var(--b2)) !important;
+}
+/* Use the standard transport symbols for the skip controls. */
+.video-js [class*="vjs-skip-backward-"] .vjs-icon-placeholder::before,
+.video-js [class*="vjs-skip-forward-"] .vjs-icon-placeholder::before {
+  content: '';
+  inset: 50% auto auto 50%;
+  width: 14px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%);
+  transform: translate(-50%, -50%);
+}
+.video-js [class*="vjs-skip-backward-"] .vjs-icon-placeholder::before {
+  transform: translate(-50%, -50%) scaleX(-1);
 }
 .video-js .vjs-big-play-button {
   display: none !important;

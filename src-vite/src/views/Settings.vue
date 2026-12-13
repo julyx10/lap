@@ -1487,6 +1487,8 @@ const shortcutDisplaySections: Array<{ key: string; items: ShortcutDisplayItem[]
       { actionId: 'meta.rotateCounterclockwise', labelKey: 'rotate_counterclockwise' },
       { actionId: 'view.toggleAfAreas', labelKey: 'toggle_af_areas' },
       { actionId: 'view.togglePlayback', labelKey: 'toggle_playback' },
+      { actionId: 'view.seekBackward', labelKey: 'seek_backward' },
+      { actionId: 'view.seekForward', labelKey: 'seek_forward' },
       { actionId: 'view.cycleBackground', labelKey: 'cycle_background' },
       { actionId: 'view.cycleRawPreview', labelKey: 'cycle_raw_preview' },
       { actionId: 'view.toggleFullscreen', labelKey: 'fullscreen' },
@@ -1534,6 +1536,8 @@ const shortcutSections = computed(() => {
   const shortcutMessages = localeMsg.value.settings.shortcuts;
   const translatedActionLabels: Partial<Record<ShortcutActionId, string>> = {
     'meta.edit': localeMsg.value.file_info.edit_metadata,
+    'view.seekForward': t('video.controls.seek_forward'),
+    'view.seekBackward': t('video.controls.seek_backward'),
     'view.toggleFullscreen': localeMsg.value.image_viewer.toolbar.fullscreen,
   };
   return shortcutDisplaySections.map((section) => {

@@ -1369,6 +1369,7 @@ const zoomIn = () => mediaRef.value?.zoomIn();
 const zoomOut = () => mediaRef.value?.zoomOut();
 const zoomActual = () => mediaRef.value?.zoomActual();
 const rotateView = (delta = 90) => mediaRef.value?.rotateView(delta);
+const seekByStep = (direction: -1 | 1) => mediaRef.value?.seekByStep?.(direction);
 const togglePlay = () => mediaRef.value?.togglePlay?.();
 const getViewportState = () => mediaRef.value?.getViewportState?.();
 const applyViewportState = (viewport: any, silent = false) => {
@@ -1511,6 +1512,7 @@ defineExpose({
   zoomActual,
   rotateView,
   togglePlay,
+  seekByStep,
   toggleAfAreas,
   cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,

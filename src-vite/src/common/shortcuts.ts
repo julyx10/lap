@@ -52,6 +52,8 @@ export type ShortcutActionId =
   | 'meta.info'
   | 'view.quickPreview'
   | 'view.togglePlayback'
+  | 'view.seekBackward'
+  | 'view.seekForward'
   | 'view.close'
   | 'view.next'
   | 'view.previous'
@@ -401,6 +403,16 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'view.togglePlayback',
     contexts: ['content', 'media-viewer', 'image-viewer'],
     defaultBindings: [{ key: ' ', label: 'Space' }, { key: 'Space', label: 'Space' }],
+  },
+  {
+    id: 'view.seekBackward',
+    contexts: ['content', 'image-viewer'],
+    defaultBindings: [{ key: 'ArrowLeft', modifiers: ['shift'], label: { mac: '⇧←', windows: 'Shift+←', linux: 'Shift+←' } }],
+  },
+  {
+    id: 'view.seekForward',
+    contexts: ['content', 'image-viewer'],
+    defaultBindings: [{ key: 'ArrowRight', modifiers: ['shift'], label: { mac: '⇧→', windows: 'Shift+→', linux: 'Shift+→' } }],
   },
   {
     id: 'view.next',

@@ -1340,6 +1340,17 @@
     }
   },
   "video": {
+    "controls": {
+      "play": "播放",
+      "pause": "暂停",
+      "replay": "重播",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "volume": "音量",
+      "progress": "播放进度",
+      "seek_backward": "视频快退",
+      "seek_forward": "视频快进"
+    },
     "loading": "正在加载视频...",
     "loading_compatible": "正在准备兼容播放...",
     "errors": {
