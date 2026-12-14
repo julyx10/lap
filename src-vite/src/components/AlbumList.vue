@@ -232,7 +232,10 @@
           <span class="text-center">{{ $t('album.no_folders_found') }}</span>
         </li>
         <li v-else-if="!isLoading && albums.length === 0" class="sidebar-empty text-sm">
-          <span class="text-center">{{ $t('tooltip.not_found.albums') }}</span>
+          <button v-if="isMainPane" type="button" class="btn btn-primary btn-sm" @click="clickNewAlbum">
+            <IconAdd class="size-4" />{{ $t('menu.album.add') }}
+          </button>
+          <span v-else class="text-center">{{ $t('tooltip.not_found.albums') }}</span>
         </li>
       </ul>
     </div>
