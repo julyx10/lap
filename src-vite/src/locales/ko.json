@@ -566,7 +566,7 @@
       },
       "title": "중복",
       "tabs": {
-        "exact": "중복 항목",
+        "exact": "정확히 일치",
         "similar": "유사 이미지"
       },
       "scanning": "중복 항목 스캔 중...",
@@ -601,7 +601,15 @@
       "delete_all": "모두 삭제",
       "no_removable_files": "휴지통으로 이동할 삭제 가능한 항목이 없습니다",
       "removable_items_summary": "삭제 가능한 항목 {count}개 · {size}",
-      "similar_items_summary": "유사 항목 {count}개 · {size}"
+      "similar_items_summary": "유사 항목 {count}개 · {size}",
+      "settings": {
+        "matching": "일치 기준",
+        "ignore_jpeg_metadata": "JPEG 메타데이터 무시",
+        "ignore_jpeg_metadata_hint": "EXIF 또는 XMP 메타데이터가 다르더라도 이미지 데이터가 완전히 동일한 JPEG를 중복으로 일치시킵니다",
+        "exact_title": "정확히 일치 설정",
+        "similar_title": "유사 이미지 설정"
+      },
+      "metadata_differs": "메타데이터 다름"
     }
   },
   "tooltip": {

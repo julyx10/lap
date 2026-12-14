@@ -5606,8 +5606,18 @@ pub fn dedup_start_scan(
     file_ids: Option<Vec<i64>>,
     keep_rules: Option<crate::t_dedup::KeepRules>,
     group_raw_pairs: Option<bool>,
+    ignore_jpeg_metadata: Option<bool>,
 ) -> Result<(), String> {
-    crate::t_dedup::start_scan(app_handle, state, params, collection_id, file_ids, keep_rules, group_raw_pairs.unwrap_or(false))
+    crate::t_dedup::start_scan(
+        app_handle,
+        state,
+        params,
+        collection_id,
+        file_ids,
+        keep_rules,
+        group_raw_pairs.unwrap_or(false),
+        ignore_jpeg_metadata.unwrap_or(false),
+    )
 }
 
 #[tauri::command]

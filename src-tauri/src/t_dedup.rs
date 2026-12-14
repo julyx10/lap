@@ -3,7 +3,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -119,6 +119,7 @@ pub fn start_scan(
     file_ids: Option<Vec<i64>>,
     keep_rules: Option<KeepRules>,
     group_raw_pairs: bool,
+    ignore_jpeg_metadata: bool,
 ) -> Result<(), String> {
     if file_ids.is_some() && (collection_id.is_some() || query_params.is_some()) {
         return Err("File ID scope cannot be combined with query or collection scope.".into());
@@ -158,6 +159,7 @@ pub fn start_scan(
             file_ids,
             keep_rules,
             group_raw_pairs,
+            ignore_jpeg_metadata,
         );
 
         let mut final_status = status_clone.lock().unwrap();
@@ -192,8 +194,10 @@ fn scan_and_hash_files(
     file_ids: Option<Vec<i64>>,
     keep_rules: Option<KeepRules>,
     group_raw_pairs: bool,
+    ignore_jpeg_metadata: bool,
 ) -> Result<(), String> {
     let mut conn = get_db_conn()?;
+    ensure_content_hash_column(&conn)?;
     let has_scope = collection_id.is_some() || file_ids.is_some() || query_params.is_some();
 
     let mut files_to_check = if let Some(file_ids) = file_ids {
@@ -203,7 +207,7 @@ fn scan_and_hash_files(
     } else if let Some(params) = query_params.as_ref() {
         get_files_by_query(params)?
     } else {
-        get_files_by_sizes(&conn)?
+        get_files_for_dedup_scan(&conn, ignore_jpeg_metadata)?
     };
 
     if has_scope {
@@ -216,7 +220,7 @@ fn scan_and_hash_files(
         files_to_check.extend(AFile::get_files_by_ids(&companion_ids)?
             .into_iter().filter(|file| file.id.is_some_and(|id| seen_ids.insert(id))));
     }
-    let files_to_check = filter_suspicious_files(files_to_check);
+    let files_to_check = filter_suspicious_files(files_to_check, ignore_jpeg_metadata);
     let scoped_file_ids = if has_scope {
         Some(
             files_to_check
@@ -228,7 +232,13 @@ fn scan_and_hash_files(
         None
     };
     if files_to_check.is_empty() {
-        rebuild_duplicate_groups(&mut conn, scoped_file_ids.as_deref(), None, group_raw_pairs)?;
+        rebuild_duplicate_groups(
+            &mut conn,
+            scoped_file_ids.as_deref(),
+            None,
+            group_raw_pairs,
+            ignore_jpeg_metadata,
+        )?;
         return Ok(());
     }
 
@@ -240,51 +250,60 @@ fn scan_and_hash_files(
     }
     let _ = app_handle.emit("dedup-scan-progress", status_mutex.lock().unwrap().clone());
 
-    // Step 3: Hash them
+    // Step 3: Hash them outside of write transactions so concurrent DB writes
+    // (e.g. ratings/tags) do not block on SQLite's write lock during disk I/O.
     let mut processed = 0;
     let mut skipped = 0u64;
-
-    // We do batch inserts to speed up DB operations
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut pending_writes: Vec<HashWrite> = Vec::with_capacity(HASH_WRITE_BATCH_SIZE);
 
     for file in files_to_check {
         if cancel_flag.load(Ordering::SeqCst) {
             break;
         }
 
-        // Only hash if mtime changed or hash is missing
-        let needs_hash = check_if_needs_hash(&tx, &file)?;
+        // Only hash if mtime/size changed, hash is missing, or JPEG content_hash is needed
+        let needs_hash = check_if_needs_hash(&conn, &file, ignore_jpeg_metadata)?;
 
         if needs_hash {
             if let Some(path) = &file.file_path {
                 if crate::t_utils::is_cloud_only_path(path) {
                     // Hashing reads the whole file; Lap must not trigger a download.
                     // A hash from before a remote change would still group the file as a duplicate.
-                    tx.execute("DELETE FROM file_hashes WHERE file_id = ?1", params![file.id.unwrap()])
-                        .map_err(|e| e.to_string())?;
+                    pending_writes.push(HashWrite::Delete(file.id.unwrap()));
                     skipped += 1;
                 } else {
-                match compute_blake3_hash(path) {
-                    Ok(hash) => {
-                        let now = SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .unwrap()
-                            .as_secs() as i64;
-                        let mtime = file.modified_at.unwrap_or(0);
+                    let hash_result = if ignore_jpeg_metadata && is_jpeg_file(&file) {
+                        compute_jpeg_hashes(path)
+                    } else {
+                        compute_blake3_hash(path).map(|hash| (hash, None))
+                    };
+                    match hash_result {
+                        Ok((hash, content_hash)) => {
+                            let now = SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .unwrap()
+                                .as_secs() as i64;
+                            let mtime = file.modified_at.unwrap_or(0);
 
-                        tx.execute(
-                            "INSERT OR REPLACE INTO file_hashes (file_id, hash, file_size, mtime, computed_at)
-                             VALUES (?1, ?2, ?3, ?4, ?5)",
-                            params![file.id.unwrap(), hash, file.size, mtime, now],
-                        ).map_err(|e| e.to_string())?;
-                    }
-                    Err(e) => {
-                        tx.execute("DELETE FROM file_hashes WHERE file_id = ?1", params![file.id.unwrap()])
-                            .map_err(|e| e.to_string())?;
-                        skipped += 1;
-                        eprintln!("Failed to hash file {}: {}", path, e);
+                            pending_writes.push(HashWrite::Upsert {
+                                file_id: file.id.unwrap(),
+                                hash,
+                                content_hash,
+                                file_size: file.size,
+                                mtime,
+                                computed_at: now,
+                            });
+                        }
+                        Err(e) => {
+                            pending_writes.push(HashWrite::Delete(file.id.unwrap()));
+                            skipped += 1;
+                            eprintln!("Failed to hash file {}: {}", path, e);
+                        }
                     }
                 }
+
+                if pending_writes.len() >= HASH_WRITE_BATCH_SIZE {
+                    flush_hash_writes(&mut conn, &mut pending_writes)?;
                 }
             }
         }
@@ -299,12 +318,18 @@ fn scan_and_hash_files(
         }
     }
 
-    tx.commit().map_err(|e| e.to_string())?;
+    flush_hash_writes(&mut conn, &mut pending_writes)?;
     status_mutex.lock().unwrap().skipped = skipped;
 
     // Step 4: Rebuild duplicate groups
     if !cancel_flag.load(Ordering::SeqCst) {
-        rebuild_duplicate_groups(&mut conn, scoped_file_ids.as_deref(), keep_rules, group_raw_pairs)?;
+        rebuild_duplicate_groups(
+            &mut conn,
+            scoped_file_ids.as_deref(),
+            keep_rules,
+            group_raw_pairs,
+            ignore_jpeg_metadata,
+        )?;
 
         // Count total groups
         let groups_count: i64 = conn
@@ -328,8 +353,104 @@ fn get_db_conn() -> Result<crate::t_sqlite::PooledConn, String> {
     crate::t_sqlite::open_conn()
 }
 
-fn get_files_by_sizes(conn: &Connection) -> Result<Vec<AFile>, String> {
-    let mut stmt = conn.prepare(
+fn ensure_content_hash_column(conn: &Connection) -> Result<(), String> {
+    let has_content_hash: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('file_hashes') WHERE name = 'content_hash')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+    if !has_content_hash {
+        conn.execute("ALTER TABLE file_hashes ADD COLUMN content_hash TEXT", [])
+            .map_err(|e| e.to_string())?;
+    }
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_file_hashes_content_hash ON file_hashes(content_hash) WHERE content_hash IS NOT NULL",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn is_jpeg_file(file: &AFile) -> bool {
+    if file.file_type != Some(1) {
+        return false;
+    }
+    if let Some(label) = file.format_label.as_deref().filter(|s| !s.is_empty()) {
+        return ["JPG", "JPEG", "JPE", "JFIF"]
+            .iter()
+            .any(|fmt| label.eq_ignore_ascii_case(fmt));
+    }
+    crate::t_image::is_jpeg_path(&file.name)
+}
+
+const JPEG_SQL_PREDICATE: &str = "(
+    file_type = 1
+    AND (
+        UPPER(COALESCE(format_label, '')) IN ('JPG', 'JPEG', 'JPE', 'JFIF')
+        OR (
+            COALESCE(format_label, '') = ''
+            AND (
+                LOWER(name) LIKE '%.jpg'
+                OR LOWER(name) LIKE '%.jpeg'
+                OR LOWER(name) LIKE '%.jpe'
+                OR LOWER(name) LIKE '%.jfif'
+            )
+        )
+    )
+)";
+
+fn get_files_for_dedup_scan(conn: &Connection, ignore_jpeg_metadata: bool) -> Result<Vec<AFile>, String> {
+    let where_clause = if ignore_jpeg_metadata {
+        format!(
+            "WITH dup_sizes AS (
+                 SELECT size FROM afiles
+                 WHERE size > 0
+                 GROUP BY size
+                 HAVING COUNT(size) > 1
+             ),
+             dup_jpeg_dims AS (
+                 SELECT width, height FROM afiles
+                 WHERE size > 0 AND COALESCE(width, 0) > 0 AND COALESCE(height, 0) > 0 AND {JPEG_SQL_PREDICATE}
+                 GROUP BY width, height
+                 HAVING COUNT(*) > 1
+             )
+             SELECT a.id, a.folder_id,
+                    a.name, a.name_pinyin, a.size, a.file_type, a.format_label, a.created_at, a.modified_at, a.inode, a.taken_date,
+                    a.width, a.height, a.duration, a.icc_profile, a.color_space, a.bit_depth,
+                    a.is_favorite, a.rating, a.rotate, a.comments, a.has_tags, a.has_faces,
+                    a.e_make, a.e_model, a.e_lens_make, a.e_lens_model,
+                    a.e_date_time, a.e_exposure_bias, a.e_exposure_time, a.e_f_number, a.e_focal_length, a.e_iso_speed, a.e_flash, a.e_orientation,
+                    a.e_title, a.e_headline, a.e_description, a.e_artist, a.e_copyright,
+                    a.e_software,
+                    a.gps_latitude, a.gps_longitude, a.gps_altitude,
+                    a.geo_name, a.geo_admin1, a.geo_admin2, a.geo_cc,
+                    f.path || '/' || a.name as file_path,
+                    a.e_sublocation, a.e_city, a.e_state, a.e_country, a.e_country_code
+             FROM afiles a
+             JOIN afolders f ON a.folder_id = f.id
+             WHERE a.size IN (SELECT size FROM dup_sizes)
+                OR (
+                    a.size > 0
+                    AND a.file_type = 1
+                    AND (
+                        UPPER(COALESCE(a.format_label, '')) IN ('JPG', 'JPEG', 'JPE', 'JFIF')
+                        OR (
+                            COALESCE(a.format_label, '') = ''
+                            AND (
+                                LOWER(a.name) LIKE '%.jpg'
+                                OR LOWER(a.name) LIKE '%.jpeg'
+                                OR LOWER(a.name) LIKE '%.jpe'
+                                OR LOWER(a.name) LIKE '%.jfif'
+                            )
+                        )
+                    )
+                    AND (a.width, a.height) IN (SELECT width, height FROM dup_jpeg_dims)
+                )
+             ORDER BY a.size DESC"
+        )
+    } else {
         "SELECT a.id, a.folder_id,
                 a.name, a.name_pinyin, a.size, a.file_type, a.format_label, a.created_at, a.modified_at, a.inode, a.taken_date,
                 a.width, a.height, a.duration, a.icc_profile, a.color_space, a.bit_depth,
@@ -350,7 +471,9 @@ fn get_files_by_sizes(conn: &Connection) -> Result<Vec<AFile>, String> {
              HAVING COUNT(size) > 1 AND size > 0
          )
          ORDER BY a.size DESC"
-    ).map_err(|e| e.to_string())?;
+            .to_string()
+    };
+    let mut stmt = conn.prepare(&where_clause).map_err(|e| e.to_string())?;
 
     let iter = stmt
         .query_map([], |row| {
@@ -498,37 +621,140 @@ pub fn get_files_by_collection(
     Ok(all_files)
 }
 
-fn filter_suspicious_files(files: Vec<AFile>) -> Vec<AFile> {
+fn filter_suspicious_files(files: Vec<AFile>, ignore_jpeg_metadata: bool) -> Vec<AFile> {
     let mut size_count: HashMap<i64, usize> = HashMap::new();
+    let mut jpeg_dim_count: HashMap<(u32, u32), usize> = HashMap::new();
+    let mut total_jpegs = 0usize;
     for file in &files {
         if file.size > 0 {
             *size_count.entry(file.size).or_insert(0) += 1;
+            if ignore_jpeg_metadata && is_jpeg_file(file) {
+                total_jpegs += 1;
+                let (w, h) = (file.width.unwrap_or(0), file.height.unwrap_or(0));
+                if w > 0 && h > 0 {
+                    *jpeg_dim_count.entry((w, h)).or_insert(0) += 1;
+                }
+            }
         }
     }
 
     files
         .into_iter()
-        .filter(|file| file.size > 0 && size_count.get(&file.size).copied().unwrap_or(0) > 1)
+        .filter(|file| {
+            if file.size <= 0 {
+                return false;
+            }
+            if size_count.get(&file.size).copied().unwrap_or(0) > 1 {
+                return true;
+            }
+            if ignore_jpeg_metadata && is_jpeg_file(file) {
+                let (w, h) = (file.width.unwrap_or(0), file.height.unwrap_or(0));
+                if w > 0 && h > 0 {
+                    return jpeg_dim_count.get(&(w, h)).copied().unwrap_or(0) > 1;
+                }
+                return total_jpegs > 1;
+            }
+            false
+        })
         .collect()
 }
 
-fn check_if_needs_hash(conn: &Connection, file: &AFile) -> Result<bool, String> {
+fn check_if_needs_hash(
+    conn: &Connection,
+    file: &AFile,
+    ignore_jpeg_metadata: bool,
+) -> Result<bool, String> {
     let mtime = file.modified_at.unwrap_or(0);
     let id = file.id.unwrap();
 
-    let db_mtime: Option<i64> = conn
+    let stored: Option<(i64, i64, Option<String>)> = conn
         .query_row(
-            "SELECT mtime FROM file_hashes WHERE file_id = ?1",
+            "SELECT mtime, file_size, content_hash FROM file_hashes WHERE file_id = ?1",
             params![id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(|e| e.to_string())?;
 
-    match db_mtime {
-        Some(stored_mtime) => Ok(stored_mtime != mtime),
+    match stored {
+        Some((stored_mtime, stored_size, stored_content_hash)) => {
+            if stored_mtime != mtime || stored_size != file.size {
+                return Ok(true);
+            }
+            if ignore_jpeg_metadata && is_jpeg_file(file) && stored_content_hash.is_none() {
+                return Ok(true);
+            }
+            Ok(false)
+        }
         None => Ok(true),
     }
+}
+
+const HASH_WRITE_BATCH_SIZE: usize = 32;
+
+const VALID_FILE_HASH_CONDITION: &str =
+    "fh.file_size = a.size AND fh.mtime = COALESCE(a.modified_at, 0)";
+
+enum HashWrite {
+    Upsert {
+        file_id: i64,
+        hash: String,
+        content_hash: Option<String>,
+        file_size: i64,
+        mtime: i64,
+        computed_at: i64,
+    },
+    Delete(i64),
+}
+
+fn flush_hash_writes(conn: &mut Connection, writes: &mut Vec<HashWrite>) -> Result<(), String> {
+    if writes.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    {
+        let mut upsert_stmt = tx
+            .prepare_cached(
+                "INSERT OR REPLACE INTO file_hashes (file_id, hash, content_hash, file_size, mtime, computed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .map_err(|e| e.to_string())?;
+        let mut delete_stmt = tx
+            .prepare_cached("DELETE FROM file_hashes WHERE file_id = ?1")
+            .map_err(|e| e.to_string())?;
+
+        for write in writes.iter() {
+            match write {
+                HashWrite::Upsert {
+                    file_id,
+                    hash,
+                    content_hash,
+                    file_size,
+                    mtime,
+                    computed_at,
+                } => {
+                    upsert_stmt
+                        .execute(params![
+                            file_id,
+                            hash,
+                            content_hash,
+                            file_size,
+                            mtime,
+                            computed_at
+                        ])
+                        .map_err(|e| e.to_string())?;
+                }
+                HashWrite::Delete(file_id) => {
+                    delete_stmt
+                        .execute(params![file_id])
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    writes.clear();
+    Ok(())
 }
 
 fn compute_blake3_hash(path: &str) -> Result<String, io::Error> {
@@ -548,12 +774,214 @@ fn compute_blake3_hash(path: &str) -> Result<String, io::Error> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
+fn extract_exif_orientation(exif_payload: &[u8]) -> Option<u8> {
+    if !exif_payload.starts_with(b"Exif\0\0") {
+        return None;
+    }
+    let tiff = &exif_payload[6..];
+    if tiff.len() < 8 {
+        return None;
+    }
+    let le = match &tiff[0..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    let read_u16 = |off: usize| -> Option<u16> {
+        let slice = tiff.get(off..off + 2)?;
+        Some(if le {
+            u16::from_le_bytes([slice[0], slice[1]])
+        } else {
+            u16::from_be_bytes([slice[0], slice[1]])
+        })
+    };
+    let read_u32 = |off: usize| -> Option<u32> {
+        let slice = tiff.get(off..off + 4)?;
+        Some(if le {
+            u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]])
+        } else {
+            u32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]])
+        })
+    };
+    if read_u16(2)? != 42 {
+        return None;
+    }
+    let ifd_off = read_u32(4)? as usize;
+    let count = read_u16(ifd_off)? as usize;
+    for i in 0..count {
+        let entry_off = ifd_off.checked_add(2)?.checked_add(i.checked_mul(12)?)?;
+        if entry_off + 12 > tiff.len() {
+            break;
+        }
+        let tag = read_u16(entry_off)?;
+        if tag == 0x0112 {
+            let field_type = read_u16(entry_off + 2)?;
+            let field_count = read_u32(entry_off + 4)?;
+            if field_type == 3 && field_count == 1 {
+                let val = read_u16(entry_off + 8)?;
+                if (1..=8).contains(&val) {
+                    return Some(val as u8);
+                }
+            }
+            return None;
+        }
+    }
+    None
+}
+
+fn read_exact_hashed<R: Read>(
+    reader: &mut R,
+    buf: &mut [u8],
+    full_hasher: &mut blake3::Hasher,
+) -> Result<bool, io::Error> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        let n = reader.read(&mut buf[filled..])?;
+        if n == 0 {
+            if filled > 0 {
+                full_hasher.update(&buf[..filled]);
+            }
+            return Ok(false);
+        }
+        filled += n;
+    }
+    full_hasher.update(buf);
+    Ok(true)
+}
+
+fn drain_to_hasher<R: Read>(
+    reader: &mut R,
+    full_hasher: &mut blake3::Hasher,
+) -> Result<(), io::Error> {
+    let mut buf = [0u8; 65536];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        full_hasher.update(&buf[..n]);
+    }
+    Ok(())
+}
+
+/// Computes both the full-file BLAKE3 hash and (for valid JPEGs) a metadata-agnostic
+/// BLAKE3 content hash in a single streaming pass.
+///
+/// Metadata segments (EXIF, XMP, IPTC, JFIF, COM) are skipped while preserving:
+/// - EXIF Orientation (tag 0x0112, defaulting to 1 when absent)
+/// - ICC_PROFILE (APP2) and Adobe color transform (APP14)
+/// - All JPEG encoding tables (DQT, DHT, DAC, DRI, SOF*) and SOS..EOF image bitstream.
+fn compute_jpeg_hashes(path: &str) -> Result<(String, Option<String>), io::Error> {
+    let mut reader = BufReader::with_capacity(65536, File::open(path)?);
+    let mut full_hasher = blake3::Hasher::new();
+
+    let mut soi = [0u8; 2];
+    if !read_exact_hashed(&mut reader, &mut soi, &mut full_hasher)? || soi != [0xFF, 0xD8] {
+        drain_to_hasher(&mut reader, &mut full_hasher)?;
+        return Ok((full_hasher.finalize().to_hex().to_string(), None));
+    }
+
+    let mut kept_segments: Vec<u8> = Vec::with_capacity(4096);
+    kept_segments.extend_from_slice(&soi);
+    let mut orientation: Option<u8> = None;
+
+    loop {
+        let mut byte = [0u8; 1];
+        if !read_exact_hashed(&mut reader, &mut byte, &mut full_hasher)? {
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+        if byte[0] != 0xFF {
+            drain_to_hasher(&mut reader, &mut full_hasher)?;
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+        let marker = loop {
+            if !read_exact_hashed(&mut reader, &mut byte, &mut full_hasher)? {
+                return Ok((full_hasher.finalize().to_hex().to_string(), None));
+            }
+            if byte[0] != 0xFF {
+                break byte[0];
+            }
+        };
+
+        if marker == 0x00 || marker == 0xD9 {
+            drain_to_hasher(&mut reader, &mut full_hasher)?;
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+
+        // Standalone markers without length
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            kept_segments.push(0xFF);
+            kept_segments.push(marker);
+            continue;
+        }
+
+        let mut len_bytes = [0u8; 2];
+        if !read_exact_hashed(&mut reader, &mut len_bytes, &mut full_hasher)? {
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+        let seg_len = u16::from_be_bytes(len_bytes) as usize;
+        if seg_len < 2 {
+            drain_to_hasher(&mut reader, &mut full_hasher)?;
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+        let payload_len = seg_len - 2;
+        let mut payload = vec![0u8; payload_len];
+        if !read_exact_hashed(&mut reader, &mut payload, &mut full_hasher)? {
+            return Ok((full_hasher.finalize().to_hex().to_string(), None));
+        }
+
+        if marker == 0xDA {
+            // Start of Scan: hash normalized header + SOS + remaining bitstream
+            let mut content_hasher = blake3::Hasher::new();
+            content_hasher.update(b"lap-jpeg-content-v1:");
+            content_hasher.update(&[orientation.unwrap_or(1)]);
+            content_hasher.update(&kept_segments);
+            content_hasher.update(&[0xFF, marker, len_bytes[0], len_bytes[1]]);
+            content_hasher.update(&payload);
+
+            let mut buf = [0u8; 65536];
+            loop {
+                let n = reader.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                full_hasher.update(&buf[..n]);
+                content_hasher.update(&buf[..n]);
+            }
+
+            return Ok((
+                full_hasher.finalize().to_hex().to_string(),
+                Some(content_hasher.finalize().to_hex().to_string()),
+            ));
+        }
+
+        let keep = match marker {
+            0xE1 => {
+                if orientation.is_none() && payload.starts_with(b"Exif\0\0") {
+                    orientation = extract_exif_orientation(&payload);
+                }
+                false
+            }
+            0xE2 => payload.starts_with(b"ICC_PROFILE\0"),
+            0xEE => payload.starts_with(b"Adobe"),
+            0xE0 | 0xE3..=0xED | 0xEF | 0xFE => false,
+            _ => true,
+        };
+        if keep {
+            kept_segments.extend_from_slice(&[0xFF, marker, len_bytes[0], len_bytes[1]]);
+            kept_segments.extend_from_slice(&payload);
+        }
+    }
+}
+
 fn rebuild_duplicate_groups(
     conn: &mut Connection,
     scope_file_ids: Option<&[i64]>,
     keep_rules: Option<KeepRules>,
     group_raw_pairs: bool,
+    ignore_jpeg_metadata: bool,
 ) -> Result<(), String> {
+    ensure_content_hash_column(conn)?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
 
     // Remove existing items and groups to rebuild clean
@@ -598,76 +1026,149 @@ fn rebuild_duplicate_groups(
         drop(insert_stmt);
     }
 
-    // Find dups
-    let group_query = if scope_file_ids.is_some() {
-        "SELECT fh.hash, fh.file_size, COUNT(fh.file_id) as cnt
-         FROM file_hashes fh
-         JOIN temp_scope_ids ts ON ts.file_id = fh.file_id
-         GROUP BY fh.hash, fh.file_size
-         HAVING cnt > 1"
-    } else {
-        "SELECT hash, file_size, COUNT(file_id) as cnt
-         FROM file_hashes
-         GROUP BY hash, file_size
-         HAVING cnt > 1"
-    };
-
-    let mut stmt = tx.prepare(group_query).map_err(|e| e.to_string())?;
-
-    let rows: Vec<(String, i64, i64)> = stmt
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
+    // Find dups using indexed columns so rebuild stays O(G * log N) on large libraries.
+    enum GroupLookup {
+        Full(String, i64),
+        JpegContent(String),
+    }
 
     let scope_join = if scope_file_ids.is_some() {
+        "JOIN temp_scope_ids ts ON ts.file_id = fh.file_id"
+    } else {
+        ""
+    };
+    let mut groups_to_insert: Vec<(GroupLookup, String, i64, i64, i64)> = Vec::new();
+    if ignore_jpeg_metadata {
+        let jpeg_group_query = format!(
+            "SELECT fh.content_hash, MAX(a.size), COUNT(a.id) AS cnt, SUM(a.size)
+             FROM file_hashes fh
+             JOIN afiles a ON a.id = fh.file_id
+             {scope_join}
+             WHERE fh.content_hash IS NOT NULL AND {VALID_FILE_HASH_CONDITION}
+             GROUP BY fh.content_hash
+             HAVING cnt > 1"
+        );
+        let mut stmt = tx.prepare(&jpeg_group_query).map_err(|e| e.to_string())?;
+        let jpeg_rows = stmt
+            .query_map([], |row| {
+                let content_hash: String = row.get(0)?;
+                let max_size: i64 = row.get(1)?;
+                let count: i64 = row.get(2)?;
+                let total_size: i64 = row.get(3)?;
+                let key = format!("jpeg:{content_hash}");
+                Ok((GroupLookup::JpegContent(content_hash), key, max_size, count, total_size))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        groups_to_insert.extend(jpeg_rows);
+
+        let full_group_query = format!(
+            "SELECT fh.hash, fh.file_size, COUNT(a.id) AS cnt, SUM(a.size)
+             FROM file_hashes fh
+             JOIN afiles a ON a.id = fh.file_id
+             {scope_join}
+             WHERE fh.content_hash IS NULL AND {VALID_FILE_HASH_CONDITION}
+             GROUP BY fh.hash, fh.file_size
+             HAVING cnt > 1"
+        );
+        let mut stmt = tx.prepare(&full_group_query).map_err(|e| e.to_string())?;
+        let full_rows = stmt
+            .query_map([], |row| {
+                let hash: String = row.get(0)?;
+                let size: i64 = row.get(1)?;
+                let count: i64 = row.get(2)?;
+                let total_size: i64 = row.get(3)?;
+                let key = format!("file:{hash}:{size}");
+                Ok((GroupLookup::Full(hash, size), key, size, count, total_size))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        groups_to_insert.extend(full_rows);
+    } else {
+        let full_group_query = format!(
+            "SELECT fh.hash, fh.file_size, COUNT(a.id) AS cnt, SUM(a.size)
+             FROM file_hashes fh
+             JOIN afiles a ON a.id = fh.file_id
+             {scope_join}
+             WHERE {VALID_FILE_HASH_CONDITION}
+             GROUP BY fh.hash, fh.file_size
+             HAVING cnt > 1"
+        );
+        let mut stmt = tx.prepare(&full_group_query).map_err(|e| e.to_string())?;
+        let full_rows = stmt
+            .query_map([], |row| {
+                let hash: String = row.get(0)?;
+                let size: i64 = row.get(1)?;
+                let count: i64 = row.get(2)?;
+                let total_size: i64 = row.get(3)?;
+                let key = hash.clone();
+                Ok((GroupLookup::Full(hash, size), key, size, count, total_size))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        groups_to_insert.extend(full_rows);
+    }
+
+    let item_scope_join = if scope_file_ids.is_some() {
         "JOIN temp_scope_ids ts ON ts.file_id = a.id"
     } else {
         ""
     };
     let pair_sql = pair_member_sql(group_raw_pairs);
-    let item_query = format!(
+    let full_item_extra = if ignore_jpeg_metadata {
+        " AND fh.content_hash IS NULL"
+    } else {
+        ""
+    };
+    let full_item_query = format!(
         "SELECT a.id, a.taken_date, a.created_at, {pair_sql}
          FROM file_hashes fh
          JOIN afiles a ON fh.file_id = a.id
-         {scope_join}
-         WHERE fh.hash = ?1 AND fh.file_size = ?2"
+         {item_scope_join}
+         WHERE fh.hash = ?1 AND fh.file_size = ?2 AND {VALID_FILE_HASH_CONDITION}{full_item_extra}"
     );
-    let mut f_stmt = tx.prepare(&item_query).map_err(|e| e.to_string())?;
+    let jpeg_item_query = format!(
+        "SELECT a.id, a.taken_date, a.created_at, {pair_sql}
+         FROM file_hashes fh
+         JOIN afiles a ON fh.file_id = a.id
+         {item_scope_join}
+         WHERE fh.content_hash = ?1 AND {VALID_FILE_HASH_CONDITION}"
+    );
+    let mut full_stmt = tx.prepare(&full_item_query).map_err(|e| e.to_string())?;
+    let mut jpeg_stmt = tx.prepare(&jpeg_item_query).map_err(|e| e.to_string())?;
 
-    for (hash, size, count) in rows {
-        let total_size = size * count;
-
+    for (lookup, group_key, max_size, count, total_size) in groups_to_insert {
         // Insert group
         tx.execute(
             "INSERT INTO duplicate_groups (hash, file_size, file_count, total_size, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![hash, size, count, total_size, now],
+            params![group_key, max_size, count, total_size, now],
         )
         .map_err(|e| e.to_string())?;
 
-        // target_group_id computation is replaced by retrieving it exactly via last_insert_rowid if it works
-        // or re-query. We just use last_insert_rowid as an SQLite function on connection, but for tx we do:
         let target_group_id = tx.last_insert_rowid();
 
         let mut keep_candidates: Vec<KeepCandidate> = Vec::new();
-        let iter = f_stmt
-            .query_map(params![hash, size], |row| {
-                let id: i64 = row.get(0)?;
-                let tk: i64 = row.get(1).unwrap_or(0);
-                let ca: i64 = row.get(2).unwrap_or(0);
-                Ok((id, tk, ca, row.get(3)?))
-            })
-            .map_err(|e| e.to_string())?;
-
-        for r in iter {
-            let (id, tk, ca, is_raw_pair) = r.map_err(|e| e.to_string())?;
+        let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<(i64, i64, i64, bool)> {
+            let id: i64 = row.get(0)?;
+            let tk: i64 = row.get(1).unwrap_or(0);
+            let ca: i64 = row.get(2).unwrap_or(0);
+            Ok((id, tk, ca, row.get(3)?))
+        };
+        let rows_res: Result<Vec<_>, _> = match &lookup {
+            GroupLookup::Full(hash, size) => full_stmt
+                .query_map(params![hash, size], map_row)
+                .map_err(|e| e.to_string())?
+                .collect(),
+            GroupLookup::JpegContent(content_hash) => jpeg_stmt
+                .query_map(params![content_hash], map_row)
+                .map_err(|e| e.to_string())?
+                .collect(),
+        };
+        for (id, tk, ca, is_raw_pair) in rows_res.map_err(|e| e.to_string())? {
             keep_candidates.push(KeepCandidate {
                 id,
                 is_raw_pair,
@@ -691,8 +1192,8 @@ fn rebuild_duplicate_groups(
             .map_err(|e| e.to_string())?;
         }
     }
-    drop(f_stmt);
-    drop(stmt);
+    drop(full_stmt);
+    drop(jpeg_stmt);
 
     // Keep the component match visible after splitting groups into safe deletion sets.
     tx.execute(&format!(
@@ -836,6 +1337,7 @@ pub struct DedupGroup {
     pub total_size: i64,
     pub reviewed: i32,
     pub updated_at: i64,
+    pub has_different_metadata: bool,
     pub items: Vec<DedupGroupItem>,
 }
 
@@ -936,6 +1438,17 @@ pub fn list_groups(
     group_raw_pairs: bool,
 ) -> Result<Vec<DedupGroup>, String> {
     let conn = get_db_conn()?;
+    list_groups_with_conn(&conn, page, page_size, sort_by, filter, group_raw_pairs)
+}
+
+fn list_groups_with_conn(
+    conn: &Connection,
+    page: u32,
+    page_size: u32,
+    sort_by: &str,
+    filter: &str,
+    group_raw_pairs: bool,
+) -> Result<Vec<DedupGroup>, String> {
     let offset = (page.saturating_sub(1)) * page_size;
 
     let order_clause = match sort_by {
@@ -961,8 +1474,17 @@ pub fn list_groups(
     let query = format!(
         "SELECT id, hash, file_size, 
                 (SELECT COUNT(*) FROM duplicate_group_items WHERE group_id = duplicate_groups.id) as cur_count,
-                ((SELECT COUNT(*) FROM duplicate_group_items WHERE group_id = duplicate_groups.id) * file_size) as cur_size,
-                reviewed, updated_at
+                COALESCE((SELECT SUM(a.size) FROM duplicate_group_items dgi JOIN afiles a ON a.id = dgi.file_id WHERE dgi.group_id = duplicate_groups.id), 0) as cur_size,
+                reviewed, updated_at,
+                COALESCE((
+                    SELECT MIN(a.size) != MAX(a.size) OR COUNT(DISTINCT fh.hash) > 1
+                    FROM duplicate_group_items dgi
+                    JOIN afiles a ON a.id = dgi.file_id
+                    LEFT JOIN file_hashes fh
+                      ON fh.file_id = a.id
+                     AND {VALID_FILE_HASH_CONDITION}
+                    WHERE dgi.group_id = duplicate_groups.id
+                ), 0) as diff_meta
          FROM duplicate_groups
          {}
          ORDER BY {}
@@ -988,6 +1510,7 @@ pub fn list_groups(
                 total_size: row.get(4)?,
                 reviewed: row.get(5)?,
                 updated_at: row.get(6)?,
+                has_different_metadata: row.get::<_, i64>(7).unwrap_or(0) != 0,
                 items: Vec::new(),
             })
         })
@@ -1292,7 +1815,12 @@ pub(crate) fn apply_keep_rules(
         let similar = similar_scope.is_some();
         let rank = |candidate: &RuleCandidate| {
             let preferred_format = similar && candidate.matches_format(&rules.prefer_format);
-            let size_rank = if similar {
+            let size_rank = if similar
+                || matches!(
+                    rules.preferred_size,
+                    PreferredSize::LargestFileSize | PreferredSize::SmallestFileSize
+                )
+            {
                 rules.preferred_size.sort_key(candidate)
             } else {
                 (false, 0)
@@ -1905,7 +2433,7 @@ mod keep_rules_tests {
             preferred_date: PreferredDate::ModifiedEarliest,
             preferred_size: PreferredSize::LargestDimensions,
         };
-        rebuild_duplicate_groups(&mut conn, None, Some(rules), true).unwrap();
+        rebuild_duplicate_groups(&mut conn, None, Some(rules), true, false).unwrap();
         let mut stmt = conn.prepare("SELECT file_id, is_keep FROM duplicate_group_items ORDER BY file_id").unwrap();
         let results = stmt.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
             .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
@@ -1951,9 +2479,9 @@ mod keep_rules_tests {
         let winner = |conn: &Connection| {
             conn.query_row("SELECT file_id FROM duplicate_group_items WHERE is_keep=1", [], |row| row.get::<_, i64>(0)).unwrap()
         };
-        rebuild_duplicate_groups(&mut conn, None, None, true).unwrap();
+        rebuild_duplicate_groups(&mut conn, None, None, true, false).unwrap();
         assert_eq!(winner(&conn), 2);
-        rebuild_duplicate_groups(&mut conn, Some(&[1, 2, 3]), None, true).unwrap();
+        rebuild_duplicate_groups(&mut conn, Some(&[1, 2, 3]), None, true, false).unwrap();
         assert_eq!(winner(&conn), 2);
 
         let rules = |folder_ids| KeepRules {
@@ -1963,7 +2491,7 @@ mod keep_rules_tests {
             preferred_size: PreferredSize::LargestDimensions,
         };
         conn.execute("UPDATE afolders SET path = '/renamed' WHERE id = 1", []).unwrap();
-        rebuild_duplicate_groups(&mut conn, None, Some(rules(vec![999, 1])), true).unwrap();
+        rebuild_duplicate_groups(&mut conn, None, Some(rules(vec![999, 1])), true, false).unwrap();
         assert_eq!(winner(&conn), 2);
         apply_keep_rules_on(&conn, None, rules(vec![])).unwrap();
         assert_eq!(winner(&conn), 2);
@@ -2384,6 +2912,7 @@ mod keep_rules_tests {
                     Some(&scope),
                     Some(case.rules),
                     case.group_raw_pairs,
+                    false,
                 )
                 .unwrap();
                 "duplicate_group_items"
@@ -2482,5 +3011,266 @@ mod keep_rules_tests {
             }
             println!("PASS {}", case.name);
         }
+    }
+
+    fn build_minimal_jpeg(extra_segments: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&[0xFF, 0xD8]); // SOI
+        out.extend_from_slice(extra_segments);
+        // Minimal DQT segment (length = 4, 2 payload bytes)
+        out.extend_from_slice(&[0xFF, 0xDB, 0x00, 0x04, 0x00, 0x10]);
+        // Minimal SOF0 segment
+        out.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x04, 0x08, 0x01]);
+        // SOS + entropy-coded scan bytes + EOI
+        out.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x04, 0x01, 0x00, 0xAA, 0xBB, 0xCC, 0xFF, 0xD9]);
+        out
+    }
+
+    fn build_exif_app1(orientation: u16) -> Vec<u8> {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(b"Exif\0\0");
+        payload.extend_from_slice(b"II"); // little-endian
+        payload.extend_from_slice(&42u16.to_le_bytes());
+        payload.extend_from_slice(&8u32.to_le_bytes()); // IFD0 offset
+        payload.extend_from_slice(&1u16.to_le_bytes()); // 1 entry
+        payload.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
+        payload.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+        payload.extend_from_slice(&1u32.to_le_bytes()); // count = 1
+        payload.extend_from_slice(&orientation.to_le_bytes());
+        payload.extend_from_slice(&0u16.to_le_bytes());
+        let len = (payload.len() + 2) as u16;
+        let mut seg = vec![0xFF, 0xE1, (len >> 8) as u8, (len & 0xFF) as u8];
+        seg.extend_from_slice(&payload);
+        seg
+    }
+
+    #[test]
+    fn jpeg_content_hash_ignores_exif_xmp_and_preserves_orientation_and_icc() {
+        let dir = std::env::temp_dir().join(format!("lap_jpeg_hash_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let p_plain = dir.join("plain.jpg");
+        let p_meta = dir.join("with_meta.jpg");
+        let p_rot = dir.join("rotated.jpg");
+        let p_icc = dir.join("with_icc.jpg");
+        let p_non = dir.join("not_jpeg.jpg");
+
+        // 1. Plain JPEG (no EXIF -> default orientation 1)
+        std::fs::write(&p_plain, build_minimal_jpeg(&[])).unwrap();
+
+        // 2. Same JPEG with EXIF (orientation 1) + XMP + COM
+        let mut meta_segs = build_exif_app1(1);
+        let xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>gps</x:xmpmeta>";
+        let xmp_len = (xmp.len() + 2) as u16;
+        meta_segs.extend_from_slice(&[0xFF, 0xE1, (xmp_len >> 8) as u8, (xmp_len & 0xFF) as u8]);
+        meta_segs.extend_from_slice(xmp);
+        meta_segs.extend_from_slice(&[0xFF, 0xFE, 0x00, 0x06, b't', b'e', b's', b't']);
+        std::fs::write(&p_meta, build_minimal_jpeg(&meta_segs)).unwrap();
+
+        // 3. Same JPEG with EXIF orientation 6 (rotated)
+        std::fs::write(&p_rot, build_minimal_jpeg(&build_exif_app1(6))).unwrap();
+
+        // 4. Same JPEG with APP2 ICC_PROFILE
+        let icc = b"ICC_PROFILE\0\x01\x01P3DATA";
+        let icc_len = (icc.len() + 2) as u16;
+        let mut icc_seg = vec![0xFF, 0xE2, (icc_len >> 8) as u8, (icc_len & 0xFF) as u8];
+        icc_seg.extend_from_slice(icc);
+        std::fs::write(&p_icc, build_minimal_jpeg(&icc_seg)).unwrap();
+
+        // 5. Non-JPEG bytes
+        std::fs::write(&p_non, b"not a jpeg").unwrap();
+
+        let (full_plain, content_plain) = compute_jpeg_hashes(p_plain.to_str().unwrap()).unwrap();
+        let (full_meta, content_meta) = compute_jpeg_hashes(p_meta.to_str().unwrap()).unwrap();
+        let (_, content_rot) = compute_jpeg_hashes(p_rot.to_str().unwrap()).unwrap();
+        let (_, content_icc) = compute_jpeg_hashes(p_icc.to_str().unwrap()).unwrap();
+        let (full_non, content_non) = compute_jpeg_hashes(p_non.to_str().unwrap()).unwrap();
+
+        assert_ne!(full_plain, full_meta);
+        assert!(content_plain.is_some());
+        assert_eq!(content_plain, content_meta);
+        assert_ne!(content_plain, content_rot);
+        assert_ne!(content_plain, content_icc);
+        assert!(!full_non.is_empty());
+        assert!(content_non.is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ignore_jpeg_metadata_groups_different_sizes_and_respects_largest_file_size_keep_rule() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afolders(id INTEGER PRIMARY KEY, path TEXT);
+             INSERT INTO afolders VALUES (1, '/photos');
+             CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, file_type INTEGER, width INTEGER, height INTEGER, created_at INTEGER, taken_date INTEGER, media_subtype TEXT, live_photo_video_id INTEGER, format_label TEXT, modified_at INTEGER, size INTEGER);
+             INSERT INTO afiles VALUES
+                 (1, 1, 'Scan_085 2.jpg', 1, 1726, 1158, 100, 0, NULL, NULL, 'JPEG', 100, 249654),
+                 (2, 1, 'Scan_085.jpg',   1, 1726, 1158, 200, 900000, NULL, NULL, 'JPEG', 200, 253114);
+             CREATE TABLE file_hashes(file_id INTEGER PRIMARY KEY, hash TEXT, content_hash TEXT, file_size INTEGER, mtime INTEGER, computed_at INTEGER);
+             INSERT INTO file_hashes VALUES
+                 (1, 'full-a', 'jpeg-content-same', 249654, 100, 1),
+                 (2, 'full-b', 'jpeg-content-same', 253114, 200, 1);
+             CREATE TABLE duplicate_groups(id INTEGER PRIMARY KEY, hash TEXT, file_size INTEGER, file_count INTEGER, total_size INTEGER, reviewed INTEGER DEFAULT 0, updated_at INTEGER);
+             CREATE TABLE duplicate_group_items(group_id INTEGER, file_id INTEGER, is_keep INTEGER, is_selected INTEGER, score REAL);",
+        )
+        .unwrap();
+
+        let rules = || KeepRules {
+            folder_ids: vec![],
+            prefer_format: PreferredFormat::Ignore,
+            preferred_date: PreferredDate::ModifiedEarliest,
+            preferred_size: PreferredSize::LargestFileSize,
+        };
+
+        // Disabled: different sizes & full hashes -> no duplicate group
+        rebuild_duplicate_groups(&mut conn, None, Some(rules()), false, false).unwrap();
+        let count_off: i64 = conn
+            .query_row("SELECT COUNT(*) FROM duplicate_groups", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count_off, 0);
+
+        // Enabled: grouped by content_hash, and LargestFileSize keeps file 2 (253114 bytes)
+        rebuild_duplicate_groups(&mut conn, None, Some(rules()), false, true).unwrap();
+        let count_on: i64 = conn
+            .query_row("SELECT COUNT(*) FROM duplicate_groups", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count_on, 1);
+        let kept_id: i64 = conn
+            .query_row(
+                "SELECT file_id FROM duplicate_group_items WHERE is_keep = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept_id, 2);
+    }
+
+    #[test]
+    fn stale_jpeg_content_hash_is_ignored_after_file_replacement() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afolders(id INTEGER PRIMARY KEY, path TEXT);
+             INSERT INTO afolders VALUES (1, '/photos');
+             CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, file_type INTEGER, width INTEGER, height INTEGER, created_at INTEGER, taken_date INTEGER, media_subtype TEXT, live_photo_video_id INTEGER, format_label TEXT, modified_at INTEGER, size INTEGER);
+             INSERT INTO afiles VALUES
+                 (1, 1, 'a.jpg', 1, 1600, 1200, 100, 100, NULL, NULL, 'JPEG', 100, 200000),
+                 (2, 1, 'b.jpg', 1, 1600, 1200, 200, 200, NULL, NULL, 'JPEG', 200, 205000);
+             CREATE TABLE file_hashes(file_id INTEGER PRIMARY KEY, hash TEXT, content_hash TEXT, file_size INTEGER, mtime INTEGER, computed_at INTEGER);
+             INSERT INTO file_hashes VALUES
+                 (1, 'full-a', 'jpeg-content-same', 200000, 100, 1),
+                 (2, 'full-b', 'jpeg-content-same', 205000, 200, 1);
+             CREATE TABLE duplicate_groups(id INTEGER PRIMARY KEY, hash TEXT, file_size INTEGER, file_count INTEGER, total_size INTEGER, reviewed INTEGER DEFAULT 0, updated_at INTEGER);
+             CREATE TABLE duplicate_group_items(group_id INTEGER, file_id INTEGER, is_keep INTEGER, is_selected INTEGER, score REAL);",
+        )
+        .unwrap();
+
+        // Initially grouped as duplicates by JPEG content hash
+        rebuild_duplicate_groups(&mut conn, None, None, false, true).unwrap();
+        let initial_groups: i64 = conn
+            .query_row("SELECT COUNT(*) FROM duplicate_groups", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(initial_groups, 1);
+
+        // Replace file 2 with a unique photo (new dimensions, size, mtime) and refresh catalog
+        // without re-hashing it (it is no longer a candidate in an unscoped rescan).
+        conn.execute(
+            "UPDATE afiles SET width = 4000, height = 3000, size = 999999, modified_at = 300 WHERE id = 2",
+            [],
+        )
+        .unwrap();
+
+        // Unscoped rebuild must ignore the stale file_hashes row for file 2
+        rebuild_duplicate_groups(&mut conn, None, None, false, true).unwrap();
+        let groups_after: i64 = conn
+            .query_row("SELECT COUNT(*) FROM duplicate_groups", [], |r| r.get(0))
+            .unwrap();
+        let items_after: i64 = conn
+            .query_row("SELECT COUNT(*) FROM duplicate_group_items", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(groups_after, 0);
+        assert_eq!(items_after, 0);
+    }
+
+    #[test]
+    fn flush_hash_writes_persists_partial_batch_and_supports_cache_reuse() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE file_hashes(file_id INTEGER PRIMARY KEY, hash TEXT, content_hash TEXT, file_size INTEGER, mtime INTEGER, computed_at INTEGER);",
+        )
+        .unwrap();
+
+        let mut writes = vec![
+            HashWrite::Upsert {
+                file_id: 1,
+                hash: "full-1".to_string(),
+                content_hash: Some("content-1".to_string()),
+                file_size: 1234,
+                mtime: 500,
+                computed_at: 1000,
+            },
+            HashWrite::Upsert {
+                file_id: 2,
+                hash: "full-2".to_string(),
+                content_hash: None,
+                file_size: 5678,
+                mtime: 600,
+                computed_at: 1000,
+            },
+        ];
+        flush_hash_writes(&mut conn, &mut writes).unwrap();
+        assert!(writes.is_empty());
+
+        let mut file1 = AFile::default();
+        file1.id = Some(1);
+        file1.name = "a.jpg".to_string();
+        file1.size = 1234;
+        file1.modified_at = Some(500);
+        assert!(!check_if_needs_hash(&conn, &file1, true).unwrap());
+
+        // Subsequent delete removes stale cache entry
+        writes.push(HashWrite::Delete(1));
+        flush_hash_writes(&mut conn, &mut writes).unwrap();
+        assert!(check_if_needs_hash(&conn, &file1, true).unwrap());
+    }
+
+    #[test]
+    fn equal_length_jpeg_metadata_difference_sets_has_different_metadata() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afolders(id INTEGER PRIMARY KEY, path TEXT);
+             INSERT INTO afolders VALUES (1, '/photos');
+             CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, file_type INTEGER, width INTEGER, height INTEGER, created_at INTEGER, taken_date INTEGER, media_subtype TEXT, live_photo_video_id INTEGER, format_label TEXT, modified_at INTEGER, size INTEGER);
+             INSERT INTO afiles VALUES
+                 (1, 1, 'same_len_1.jpg', 1, 1600, 1200, 100, 100, NULL, NULL, 'JPEG', 100, 250000),
+                 (2, 1, 'same_len_2.jpg', 1, 1600, 1200, 200, 200, NULL, NULL, 'JPEG', 200, 250000),
+                 (3, 1, 'byte_eq_1.jpg',  1, 1600, 1200, 100, 100, NULL, NULL, 'JPEG', 100, 300000),
+                 (4, 1, 'byte_eq_2.jpg',  1, 1600, 1200, 200, 200, NULL, NULL, 'JPEG', 200, 300000);
+             CREATE TABLE file_hashes(file_id INTEGER PRIMARY KEY, hash TEXT, content_hash TEXT, file_size INTEGER, mtime INTEGER, computed_at INTEGER);
+             INSERT INTO file_hashes VALUES
+                 (1, 'full-hash-1', 'content-same-len', 250000, 100, 1),
+                 (2, 'full-hash-2', 'content-same-len', 250000, 200, 1),
+                 (3, 'full-hash-eq', 'content-byte-eq', 300000, 100, 1),
+                 (4, 'full-hash-eq', 'content-byte-eq', 300000, 200, 1);
+             CREATE TABLE duplicate_groups(id INTEGER PRIMARY KEY, hash TEXT, file_size INTEGER, file_count INTEGER, total_size INTEGER, reviewed INTEGER DEFAULT 0, updated_at INTEGER);
+             CREATE TABLE duplicate_group_items(group_id INTEGER, file_id INTEGER, is_keep INTEGER, is_selected INTEGER, score REAL);",
+        )
+        .unwrap();
+
+        rebuild_duplicate_groups(&mut conn, None, None, false, true).unwrap();
+        let groups = list_groups_with_conn(&conn, 1, 0, "size_desc", "all", false).unwrap();
+        assert_eq!(groups.len(), 2);
+
+        let same_len_group = groups
+            .iter()
+            .find(|g| g.hash == "jpeg:content-same-len")
+            .expect("same-length metadata diff group");
+        assert!(same_len_group.has_different_metadata);
+
+        let byte_eq_group = groups
+            .iter()
+            .find(|g| g.hash == "jpeg:content-byte-eq")
+            .expect("byte-identical group");
+        assert!(!byte_eq_group.has_different_metadata);
     }
 }

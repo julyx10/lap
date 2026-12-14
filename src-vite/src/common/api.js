@@ -2034,8 +2034,21 @@ export async function listenIndexProgress(callback) {
 // deduplication
 
 // start deduplication scan
-export async function dedupStartScan(params = null, collectionId = null, fileIds = null, keepRules = null) {
-  return await invoke('dedup_start_scan', { params, collectionId, fileIds, keepRules, groupRawPairs: Boolean(config.settings.groupRawJpegPairs) });
+export async function dedupStartScan(
+  params = null,
+  collectionId = null,
+  fileIds = null,
+  keepRules = null,
+  ignoreJpegMetadata = Boolean(config.dedup?.ignoreJpegMetadata),
+) {
+  return await invoke('dedup_start_scan', {
+    params,
+    collectionId,
+    fileIds,
+    keepRules,
+    groupRawPairs: Boolean(config.settings.groupRawJpegPairs),
+    ignoreJpegMetadata: Boolean(ignoreJpegMetadata),
+  });
 }
 
 // get deduplication scan status

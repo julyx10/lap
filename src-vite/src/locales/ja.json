@@ -566,7 +566,7 @@
       },
       "title": "重複",
       "tabs": {
-        "exact": "重複",
+        "exact": "完全一致",
         "similar": "類似画像"
       },
       "scanning": "重複をスキャン中...",
@@ -601,7 +601,15 @@
       "delete_all": "すべて削除",
       "no_removable_files": "ゴミ箱に移動できる削除可能な項目はありません",
       "removable_items_summary": "削除可能な項目 {count} 件・{size}",
-      "similar_items_summary": "{count} 件の類似項目・{size}"
+      "similar_items_summary": "{count} 件の類似項目・{size}",
+      "settings": {
+        "matching": "照合",
+        "ignore_jpeg_metadata": "JPEG のメタデータを無視",
+        "ignore_jpeg_metadata_hint": "EXIF や XMP メタデータが異なっていても、画像データが完全一致する JPEG を重複として検出します",
+        "exact_title": "完全一致の設定",
+        "similar_title": "類似画像の設定"
+      },
+      "metadata_differs": "メタデータが異なります"
     }
   },
   "tooltip": {

@@ -379,7 +379,7 @@ const assert = require("node:assert/strict");
     );
     await shot("dedup-native");
     await dedup
-      .getByRole("tab", { name: "Similar Images", exact: true })
+      .getByRole("tab", { name: "Similar", exact: true })
       .click();
     await dedup
       .getByRole("button", { name: "Analyze similar images", exact: true })
@@ -387,7 +387,7 @@ const assert = require("node:assert/strict");
     await dedup.getByText("Similar Sets", { exact: true }).waitFor();
     await shot("similar-native");
     await dedup
-      .getByRole("tab", { name: "Duplicates", exact: true })
+      .getByRole("tab", { name: "Exact", exact: true })
       .click();
     const keep = dedup.getByRole("button", { name: "Keep", exact: true }).last();
     await keep.locator("../..").hover();

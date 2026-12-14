@@ -608,8 +608,8 @@
       },
       "title": "Duplicates",
       "tabs": {
-        "exact": "Duplicates",
-        "similar": "Similar Images"
+        "exact": "Exact",
+        "similar": "Similar"
       },
       "scanning": "Scanning duplicates...",
       "error_title": "Unable to scan duplicates",
@@ -643,7 +643,15 @@
       "delete_all": "Delete all",
       "no_removable_files": "No removable items to move to trash",
       "removable_items_summary": "{count} removable items · {size}",
-      "similar_items_summary": "{count} similar items · {size}"
+      "similar_items_summary": "{count} similar items · {size}",
+      "settings": {
+        "matching": "Matching",
+        "ignore_jpeg_metadata": "Ignore JPEG metadata",
+        "ignore_jpeg_metadata_hint": "Match JPEGs with identical image data even if EXIF or XMP metadata differs",
+        "exact_title": "Exact settings",
+        "similar_title": "Similar settings"
+      },
+      "metadata_differs": "Metadata differs"
     }
   },
   "tooltip": {

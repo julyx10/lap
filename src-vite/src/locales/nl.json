@@ -566,8 +566,8 @@
       },
       "title": "Duplicaten",
       "tabs": {
-        "exact": "Duplicaten",
-        "similar": "Vergelijkbare afbeeldingen"
+        "exact": "Exact",
+        "similar": "Vergelijkbaar"
       },
       "scanning": "Zoeken naar duplicaten...",
       "error_title": "Kan niet naar duplicaten zoeken",
@@ -601,7 +601,15 @@
       "delete_all": "Alles verwijderen",
       "no_removable_files": "Geen verwijderbare items om naar de prullenbak te verplaatsen",
       "removable_items_summary": "{count} verwijderbare items · {size}",
-      "similar_items_summary": "{count} vergelijkbare items · {size}"
+      "similar_items_summary": "{count} vergelijkbare items · {size}",
+      "settings": {
+        "matching": "Vergelijking",
+        "ignore_jpeg_metadata": "JPEG-metagegevens negeren",
+        "ignore_jpeg_metadata_hint": "Match JPEG-bestanden met identieke afbeeldingsgegevens, zelfs als EXIF- of XMP-metagegevens verschillen",
+        "exact_title": "Instellingen voor exact",
+        "similar_title": "Instellingen voor vergelijkbaar"
+      },
+      "metadata_differs": "Metagegevens verschillen"
     }
   },
   "tooltip": {

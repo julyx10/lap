@@ -566,8 +566,8 @@
       },
       "title": "Duplicity",
       "tabs": {
-        "exact": "Duplicity",
-        "similar": "Podobné obrázky"
+        "exact": "Přesné",
+        "similar": "Podobné"
       },
       "scanning": "Vyhledávají se duplicity…",
       "error_title": "Duplicity nelze vyhledat",
@@ -601,7 +601,15 @@
       "delete_all": "Odstranit vše",
       "no_removable_files": "Nejsou zde žádné odstranitelné položky k přesunutí do koše",
       "removable_items_summary": "K odstranění {count} položek · {size}",
-      "similar_items_summary": "Podobných {count} · {size} položek"
+      "similar_items_summary": "Podobných {count} · {size} položek",
+      "settings": {
+        "matching": "Porovnávání",
+        "ignore_jpeg_metadata": "Ignorovat metadata JPEG",
+        "ignore_jpeg_metadata_hint": "Považovat soubory JPEG se shodnými obrazovými daty za duplicity, i když se liší EXIF nebo XMP",
+        "exact_title": "Nastavení přesných duplicit",
+        "similar_title": "Nastavení podobných obrázků"
+      },
+      "metadata_differs": "Liší se metadata"
     }
   },
   "tooltip": {

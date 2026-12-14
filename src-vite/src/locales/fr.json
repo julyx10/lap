@@ -566,8 +566,8 @@
       },
       "title": "Doublons",
       "tabs": {
-        "exact": "Doublons",
-        "similar": "Images similaires"
+        "exact": "Exacts",
+        "similar": "Similaires"
       },
       "scanning": "Analyse des doublons en cours...",
       "error_title": "Impossible d’analyser les doublons",
@@ -601,7 +601,15 @@
       "delete_all": "Tout supprimer",
       "no_removable_files": "Aucun élément supprimable à mettre à la corbeille",
       "removable_items_summary": "{count} éléments supprimables · {size}",
-      "similar_items_summary": "{count} éléments similaires · {size}"
+      "similar_items_summary": "{count} éléments similaires · {size}",
+      "settings": {
+        "matching": "Correspondance",
+        "ignore_jpeg_metadata": "Ignorer les métadonnées JPEG",
+        "ignore_jpeg_metadata_hint": "Associer les JPEG aux données image identiques même si les métadonnées EXIF ou XMP diffèrent",
+        "exact_title": "Paramètres des exacts",
+        "similar_title": "Paramètres des similaires"
+      },
+      "metadata_differs": "Métadonnées différentes"
     }
   },
   "tooltip": {

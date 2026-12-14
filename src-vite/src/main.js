@@ -76,7 +76,7 @@ if (isMainWindow) {
   config.$subscribe((_mutation, state) => {
     void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
   })
-  watch(() => config.dedup.keepRules, () => {
+  watch(() => [config.dedup.keepRules, config.dedup.ignoreJpegMetadata], () => {
     void emit('dedup-config-changed', JSON.parse(JSON.stringify(config.dedup)))
   }, { deep: true })
 } else {

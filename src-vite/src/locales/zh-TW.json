@@ -605,7 +605,7 @@
       },
       "title": "重複項",
       "tabs": {
-        "exact": "重複項",
+        "exact": "精確重複",
         "similar": "相似圖片"
       },
       "scanning": "正在掃描重複項...",
@@ -640,7 +640,15 @@
       "delete_all": "全部刪除",
       "no_removable_files": "沒有可移到垃圾桶的可移除項目",
       "removable_items_summary": "{count} 個可移除項目 · {size}",
-      "similar_items_summary": "{count} 個相似項目 · {size}"
+      "similar_items_summary": "{count} 個相似項目 · {size}",
+      "settings": {
+        "matching": "比對方式",
+        "ignore_jpeg_metadata": "忽略 JPEG 中繼資料",
+        "ignore_jpeg_metadata_hint": "影像資料完全一致時視為重複，即使 EXIF 或 XMP 中繼資料不同",
+        "exact_title": "精確重複設定",
+        "similar_title": "相似圖片設定"
+      },
+      "metadata_differs": "中繼資料不同"
     }
   },
   "tooltip": {

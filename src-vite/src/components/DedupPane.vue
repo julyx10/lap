@@ -1,7 +1,8 @@
 <template>
   <DedupSettings
     v-if="showKeepRules"
-    @cancel="showKeepRules = false"
+    :mode="activeTab === 'similar' ? 'similar' : 'exact'"
+    @cancel="closeDedupSettings"
   />
   <div class="w-full h-full rounded-box bg-base-200 flex flex-col overflow-hidden">
     <PanelHeader
@@ -29,10 +30,10 @@
         />
         <TButton
           :icon="IconAdjustments"
-          :tooltip="$t('info_panel.dedup.keep_rules.title')"
+          :tooltip="$t(activeTab === 'similar' ? 'info_panel.dedup.settings.similar_title' : 'info_panel.dedup.settings.exact_title')"
           :buttonSize="'small'"
           :disabled="isDedupLoading || similarLoading"
-          @click="showKeepRules = true"
+          @click="openDedupSettings"
         />
         <TButton
           :icon="IconClose"
@@ -47,13 +48,18 @@
       class="px-2 flex-1 min-h-0 overflow-hidden flex flex-col"
     >
       <template v-if="activeTab === 'similar'">
-        <p v-if="similarEligibleCountLoading" class="px-3 py-1 text-xs" role="status">{{ $t('tooltip.loading') }}</p>
         <div v-if="similarLoading" class="p-4 flex-1 flex items-center justify-center">
-          <div class="text-center text-base-content/50 space-y-3 max-w-65">
-            <span class="loading loading-spinner text-primary w-8 h-8 mx-auto"></span>
-            <p class="text-xs font-medium">{{ similarProgressLabel }}</p>
-            <progress class="progress progress-primary w-full" :value="similarStatus.current" :max="Math.max(1, similarStatus.total)"></progress>
-            <button class="btn btn-sm" @click="cancelSimilar">{{ $t('info_panel.dedup.similar.cancel') }}</button>
+          <div class="text-center text-base-content/50 space-y-3 w-full max-w-65">
+            <p class="text-xs font-medium" role="status">{{ similarProgressLabel }}</p>
+            <template v-if="showSimilarProgress">
+              <progress class="progress progress-primary w-full" :value="similarStatus.current" :max="Math.max(1, similarStatus.total)"></progress>
+              <button class="btn btn-sm" @click="cancelSimilar">{{ $t('info_panel.dedup.similar.cancel') }}</button>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="viewLoading || similarEligibleCountLoading || similarRestoring" class="p-4 flex-1 flex items-center justify-center">
+          <div class="text-center text-base-content/50 max-w-65">
+            <p class="text-xs font-medium" role="status">{{ $t('tooltip.loading') }}</p>
           </div>
         </div>
         <div v-else-if="similarError" class="p-4 flex-1 flex items-center justify-center">
@@ -263,10 +269,17 @@
         </div>
       </template>
       <template v-else>
-      <div v-if="isDedupLoading" class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/50 space-y-3 max-w-65">
-          <span class="loading loading-spinner text-primary w-8 h-8 mx-auto"></span>
-          <p class="text-xs font-medium">{{ $t('info_panel.dedup.scanning') }}</p>
+      <div v-if="isDedupLoading || viewLoading || !dedupScanKey" class="p-4 flex-1 flex items-center justify-center">
+        <div class="text-center text-base-content/50 space-y-3 w-full max-w-65">
+          <p class="text-xs font-medium" role="status">{{ dedupProgressLabel }}</p>
+          <template v-if="showDedupProgress">
+            <progress
+              class="progress progress-primary w-full"
+              :value="dedupStatus.processed"
+              :max="Math.max(1, dedupStatus.total)"
+            ></progress>
+            <button class="btn btn-sm" @click="cancelDedupScan">{{ $t('msgbox.cancel') }}</button>
+          </template>
         </div>
       </div>
 
@@ -287,8 +300,16 @@
 
       <div v-else-if="duplicateGroups.length === 0" class="p-4 flex-1 flex items-center justify-center">
         <div class="text-center text-base-content/50 space-y-3 max-w-65">
-          <p class="text-sm">{{ $t('info_panel.dedup.empty_title') }}</p>
-          <!-- <p class="text-xs">{{ $t('info_panel.dedup.empty_desc') }}</p> -->
+          <p v-if="!dedupScanCancelled" class="text-sm">{{ $t('info_panel.dedup.empty_title') }}</p>
+          <PanelActionButton
+            v-if="dedupScanCancelled"
+            class="mx-auto"
+            :icon="IconRefresh"
+            primary
+            @click="refreshDuplicates"
+          >
+            {{ $t('info_panel.dedup.rescan') }}
+          </PanelActionButton>
         </div>
       </div>
 
@@ -358,6 +379,12 @@
         <div v-if="activeGroup" class="mt-2 ui-section min-h-0 flex-1 overflow-y-auto">
           <div class="ui-section-header">
             <span >{{ $t('info_panel.dedup.actions_title') }}</span>
+            <span
+              v-if="activeGroup.has_different_metadata"
+              class="ml-2 rounded-box border border-warning/30 bg-warning/10 px-1.5 text-xs font-medium text-warning"
+            >
+              {{ $t('info_panel.dedup.metadata_differs') }}
+            </span>
             <span v-if="selectedDeleteCount > 0" class="ml-auto text-xs text-base-content/70">
               {{ $t('toolbar.filter.select_count', { count: selectedDeleteCount.toLocaleString() }) }} · {{ formatFileSize(selectedDeleteBytes) }}
             </span>
@@ -443,8 +470,13 @@
                   >
                     {{ formatDedupFolderPath(item.file) }}
                   </div>
-                  <div v-if="item.file?.[preferredDateField] > 0" class="text-xs text-base-content/50">
-                    {{ $t(`file_info.${preferredDateField}`) }}: {{ formatTimestamp(item.file[preferredDateField], 'date_time') }}
+                  <div v-if="item.file?.[preferredDateField] > 0 || (activeGroup.has_different_metadata && item.file?.size)" class="text-xs text-base-content/50">
+                    <template v-if="item.file?.[preferredDateField] > 0">
+                      {{ $t(`file_info.${preferredDateField}`) }}: {{ formatTimestamp(item.file[preferredDateField], 'date_time') }}
+                    </template>
+                    <template v-if="activeGroup.has_different_metadata && item.file?.size">
+                      <span v-if="item.file?.[preferredDateField] > 0"> · </span>{{ formatFileSize(item.file.size) }}
+                    </template>
                   </div>
                 </div>
                 <div class="shrink-0 w-16 min-h-10 flex items-center justify-center">
@@ -557,6 +589,7 @@ const props = defineProps({
     default: '',
   },
   panelOpen: Boolean,
+  viewLoading: Boolean,
   viewHasFiles: Boolean,
   sourceVersion: { type: Number, default: 0 },
   similarityThreshold: {
@@ -598,6 +631,17 @@ const activeTab = ref<'duplicates' | 'similar'>(
 const similarLoading = ref(false);
 const similarRestoring = ref(false);
 const showKeepRules = ref(false);
+let ignoreJpegMetadataOnOpen = false;
+function openDedupSettings() {
+  ignoreJpegMetadataOnOpen = Boolean(config.dedup.ignoreJpegMetadata);
+  showKeepRules.value = true;
+}
+function closeDedupSettings() {
+  showKeepRules.value = false;
+  if (Boolean(config.dedup.ignoreJpegMetadata) !== ignoreJpegMetadataOnOpen) {
+    void triggerBackendDedup(true);
+  }
+}
 const keepRules = computed(() => ({
   preferFormat: config.dedup.keepRules?.preferFormat ?? 'raw',
   preferredDate: config.dedup.keepRules?.preferredDate ?? 'modifiedEarliest',
@@ -631,6 +675,46 @@ const canRequestSimilarAnalysis = computed(() =>
 const unlistenSimilarProgress = ref<null | (() => void)>(null);
 const unlistenCullingStatus = ref<null | (() => void)>(null);
 const dedupScanError = ref(false);
+const dedupScanCancelled = ref(false);
+const dedupStatus = ref<{ processed: number; total: number }>({ processed: 0, total: 0 });
+const PROGRESS_SHOW_DELAY_MS = 300;
+const showDedupProgress = ref(false);
+const showSimilarProgress = ref(false);
+const dedupProgressLabel = computed(() => {
+  const base = t('info_panel.dedup.scanning');
+  if (showDedupProgress.value && dedupStatus.value.total > 0) {
+    return `${base} (${dedupStatus.value.processed.toLocaleString()} / ${dedupStatus.value.total.toLocaleString()})`;
+  }
+  return base;
+});
+watch(
+  () => isDedupLoading.value && !props.viewLoading && dedupStatus.value.total > 0,
+  (active, _, onCleanup) => {
+    if (!active) {
+      showDedupProgress.value = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showDedupProgress.value = true;
+    }, PROGRESS_SHOW_DELAY_MS);
+    onCleanup(() => clearTimeout(timer));
+  },
+  { immediate: true },
+);
+watch(
+  () => similarLoading.value && Number(similarStatus.value?.total || 0) > 0,
+  (active, _, onCleanup) => {
+    if (!active) {
+      showSimilarProgress.value = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      showSimilarProgress.value = true;
+    }, PROGRESS_SHOW_DELAY_MS);
+    onCleanup(() => clearTimeout(timer));
+  },
+  { immediate: true },
+);
 const unlistenDedupProgress = ref<null | (() => void)>(null);
 const queuedDedupScan = ref(false);
 const scanGeneration = ref(0);
@@ -1612,6 +1696,17 @@ async function handleDedupScanSettled(allowWhileStarting = false) {
     showDedupScanError();
     return;
   }
+  if (status.state === 'idle' && dedupScanCancelled.value) {
+    rawGroups.value = [];
+    emitDedupStatuses();
+    selectedGroupId.value = null;
+    totalGroupCount.value = 0;
+    totalDuplicateFileCount.value = 0;
+    totalReclaimableBytes.value = 0;
+    isDedupLoading.value = false;
+    return;
+  }
+  dedupScanCancelled.value = false;
   skippedCloudOnlyCount.value = Number(status.skipped || 0);
   await fetchGroups();
   if (gen !== scanGeneration.value) return;
@@ -1630,6 +1725,12 @@ function ensureDedupStatusPolling() {
     isPollingDedupStatus.value = true;
     try {
       const status = await dedupGetScanStatus();
+      if (status) {
+        dedupStatus.value = {
+          processed: Number(status.processed || 0),
+          total: Number(status.total || 0),
+        };
+      }
       totalGroupCount.value = Math.max(Number(status?.groups || 0), rawGroups.value.length);
       if (status?.state && status.state !== 'running' && !status?.isScanning) {
         await handleDedupScanSettled();
@@ -1646,10 +1747,31 @@ function refreshDuplicates() {
   void triggerBackendDedup(true);
 }
 
+async function cancelDedupScan() {
+  scanGeneration.value++;
+  queuedDedupScan.value = false;
+  dedupScanCancelled.value = true;
+  dedupPaneGlobalState.lastScanKey = '';
+  stopDedupStatusPolling();
+  try {
+    await dedupCancelScan();
+  } catch (error) {
+    console.error('cancelDedupScan error:', error);
+  }
+  rawGroups.value = [];
+  emitDedupStatuses();
+  selectedGroupId.value = null;
+  totalGroupCount.value = 0;
+  totalDuplicateFileCount.value = 0;
+  totalReclaimableBytes.value = 0;
+  isDedupLoading.value = false;
+}
+
 async function triggerBackendDedup(force = false) {
   if (!props.dedupScanKey) {
     stopDedupStatusPolling();
-    isDedupLoading.value = false;
+    isDedupLoading.value = true;
+    dedupStatus.value = { processed: 0, total: 0 };
     return;
   }
 
@@ -1657,30 +1779,33 @@ async function triggerBackendDedup(force = false) {
   isStartingDedupScan.value = true;
   isDedupLoading.value = true;
   dedupScanError.value = false;
+  dedupScanCancelled.value = false;
+  dedupStatus.value = { processed: 0, total: 0 };
 
   try {
     const status = await dedupGetScanStatus();
     totalGroupCount.value = Math.max(Number(status?.groups || 0), rawGroups.value.length);
 
+    const scanKey = `${props.dedupScanKey}|ignore-jpeg-meta:${Boolean(config.dedup.ignoreJpegMetadata)}`;
     if (status?.state === 'running' || status?.isScanning) {
       queuedDedupScan.value = true;
       await dedupCancelScan();
       ensureDedupStatusPolling();
       return;
-    } else if (!force && dedupPaneGlobalState.lastScanKey === props.dedupScanKey) {
+    } else if (!force && dedupPaneGlobalState.lastScanKey === scanKey) {
       await fetchGroups();
       isDedupLoading.value = false;
       if (activeTab.value === 'similar') await openSimilarTab();
       return;
     }
 
-    const scanKey = props.dedupScanKey;
     const hasFileIdScope = props.dedupFileIds !== null;
     await dedupStartScan(
       hasFileIdScope ? null : (props.dedupQueryParams || null),
       hasFileIdScope ? null : props.dedupCollectionId,
       props.dedupFileIds,
       keepRules.value,
+      Boolean(config.dedup.ignoreJpegMetadata),
     );
     selectedDupIdsByGroup.value.clear();
     dedupPaneGlobalState.lastScanKey = scanKey;
@@ -1800,8 +1925,15 @@ onMounted(async () => {
   await nextTick();
 
   unlistenDedupProgress.value = await listenDedupScanProgress(async (event: any) => {
-    const state = event?.payload?.state;
-    totalGroupCount.value = Math.max(Number(event?.payload?.groups || 0), totalGroupCount.value);
+    const payload = event?.payload;
+    const state = payload?.state;
+    if (payload) {
+      dedupStatus.value = {
+        processed: Number(payload.processed || 0),
+        total: Number(payload.total || 0),
+      };
+    }
+    totalGroupCount.value = Math.max(Number(payload?.groups || 0), totalGroupCount.value);
     if (state === 'running') {
       ensureDedupStatusPolling();
       return;
@@ -1842,7 +1974,8 @@ onMounted(async () => {
   });
 
   if (!props.dedupScanKey) {
-    isDedupLoading.value = false;
+    dedupScanReady = true;
+    isDedupLoading.value = true;
     return;
   }
 

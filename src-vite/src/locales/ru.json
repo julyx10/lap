@@ -566,8 +566,8 @@
       },
       "title": "Дубликаты",
       "tabs": {
-        "exact": "Дубликаты",
-        "similar": "Похожие изображения"
+        "exact": "Точные",
+        "similar": "Похожие"
       },
       "scanning": "Сканирование дубликатов...",
       "error_title": "Не удалось проверить дубликаты",
@@ -601,7 +601,15 @@
       "delete_all": "Удалить все",
       "no_removable_files": "Нет удаляемых элементов для перемещения в Корзину",
       "removable_items_summary": "Удаляемых элементов: {count} · {size}",
-      "similar_items_summary": "Похожих элементов: {count} · {size}"
+      "similar_items_summary": "Похожих элементов: {count} · {size}",
+      "settings": {
+        "matching": "Сопоставление",
+        "ignore_jpeg_metadata": "Игнорировать метаданные JPEG",
+        "ignore_jpeg_metadata_hint": "Считать дубликатами JPEG с идентичными данными изображения, даже если метаданные EXIF или XMP отличаются",
+        "exact_title": "Настройки точных",
+        "similar_title": "Настройки похожих"
+      },
+      "metadata_differs": "Метаданные отличаются"
     }
   },
   "tooltip": {

@@ -597,8 +597,8 @@
       },
       "title": "المكرّرات",
       "tabs": {
-        "exact": "المكرّرات",
-        "similar": "الصور المتشابهة"
+        "exact": "مطابق تمامًا",
+        "similar": "متشابهة"
       },
       "scanning": "جارٍ فحص المكرّرات…",
       "error_title": "تعذّر فحص المكرّرات",
@@ -632,7 +632,15 @@
       "delete_all": "حذف الكل",
       "no_removable_files": "لا توجد عناصر يمكن نقلها إلى سلة المهملات",
       "removable_items_summary": "عناصر قابلة للإزالة: {count} · {size}",
-      "similar_items_summary": "عناصر متشابهة: {count} · {size}"
+      "similar_items_summary": "عناصر متشابهة: {count} · {size}",
+      "settings": {
+        "matching": "المطابقة",
+        "ignore_jpeg_metadata": "تجاهل البيانات الوصفية لملفات JPEG",
+        "ignore_jpeg_metadata_hint": "مطابقة صور JPEG ذات بيانات الصورة المتطابقة حتى لو اختلفت بيانات EXIF أو XMP",
+        "exact_title": "إعدادات المطابقة التامة",
+        "similar_title": "إعدادات الصور المتشابهة"
+      },
+      "metadata_differs": "تختلف البيانات الوصفية"
     }
   },
   "tooltip": {

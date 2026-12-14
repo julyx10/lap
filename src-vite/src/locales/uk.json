@@ -566,8 +566,8 @@
       },
       "title": "Дублікати",
       "tabs": {
-        "exact": "Дублікати",
-        "similar": "Схожі зображення"
+        "exact": "Точні",
+        "similar": "Схожі"
       },
       "scanning": "Сканування дублікатів...",
       "error_title": "Не вдалося просканувати дублікати",
@@ -601,7 +601,15 @@
       "delete_all": "Видалити всі",
       "no_removable_files": "Немає елементів, які можна перемістити до кошика",
       "removable_items_summary": "Елементів, які можна вилучити: {count} · {size}",
-      "similar_items_summary": "Схожих елементів: {count} · {size}"
+      "similar_items_summary": "Схожих елементів: {count} · {size}",
+      "settings": {
+        "matching": "Зіставлення",
+        "ignore_jpeg_metadata": "Ігнорувати метадані JPEG",
+        "ignore_jpeg_metadata_hint": "Вважати дублікатами JPEG з ідентичними даними зображення, навіть якщо метадані EXIF або XMP відрізняються",
+        "exact_title": "Налаштування точних",
+        "similar_title": "Налаштування схожих"
+      },
+      "metadata_differs": "Метадані відрізняються"
     }
   },
   "tooltip": {

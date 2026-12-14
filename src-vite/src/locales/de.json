@@ -566,8 +566,8 @@
       },
       "title": "Duplikate",
       "tabs": {
-        "exact": "Duplikate",
-        "similar": "Ähnliche Bilder"
+        "exact": "Exakt",
+        "similar": "Ähnlich"
       },
       "scanning": "Duplikate werden gescannt...",
       "error_title": "Duplikate konnten nicht gescannt werden",
@@ -601,7 +601,15 @@
       "delete_all": "Alle löschen",
       "no_removable_files": "Keine entfernbaren Elemente zum Verschieben in den Papierkorb",
       "removable_items_summary": "{count} entfernbare Elemente · {size}",
-      "similar_items_summary": "{count} ähnliche Elemente · {size}"
+      "similar_items_summary": "{count} ähnliche Elemente · {size}",
+      "settings": {
+        "matching": "Abgleich",
+        "ignore_jpeg_metadata": "JPEG-Metadaten ignorieren",
+        "ignore_jpeg_metadata_hint": "JPEGs mit identischen Bilddaten abgleichen, auch wenn EXIF- oder XMP-Metadaten abweichen",
+        "exact_title": "Exakte Duplikate – Einstellungen",
+        "similar_title": "Ähnliche Bilder – Einstellungen"
+      },
+      "metadata_differs": "Metadaten weichen ab"
     }
   },
   "tooltip": {

@@ -11774,6 +11774,7 @@ fn create_db_internal() -> Result<(), String> {
         "CREATE TABLE IF NOT EXISTS file_hashes (
             file_id INTEGER PRIMARY KEY,
             hash TEXT NOT NULL,
+            content_hash TEXT,
             file_size INTEGER NOT NULL,
             mtime INTEGER NOT NULL,
             computed_at INTEGER NOT NULL,
@@ -11782,8 +11783,24 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
+    let has_content_hash: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('file_hashes') WHERE name = 'content_hash')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+    if !has_content_hash {
+        conn.execute("ALTER TABLE file_hashes ADD COLUMN content_hash TEXT", [])
+            .map_err(|e| e.to_string())?;
+    }
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_file_hashes_hash_size ON file_hashes(hash, file_size)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_file_hashes_content_hash ON file_hashes(content_hash) WHERE content_hash IS NOT NULL",
         [],
     )
     .map_err(|e| e.to_string())?;

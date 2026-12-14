@@ -562,8 +562,8 @@
       },
       "title": "Yinelenenler",
       "tabs": {
-        "exact": "Yinelenenler",
-        "similar": "Benzer fotoğraflar"
+        "exact": "Tam",
+        "similar": "Benzer"
       },
       "scanning": "Yinelenenler taranıyor...",
       "error_title": "Yinelenenler taranamıyor",
@@ -597,7 +597,15 @@
       "delete_all": "Tümünü sil",
       "no_removable_files": "Çöp kutusuna taşınacak kaldırılabilir öğe yok",
       "removable_copies_summary": "{count} kaldırılabilir kopya · {size}",
-      "similar_items_summary": "{count} benzer öğe · {size}"
+      "similar_items_summary": "{count} benzer öğe · {size}",
+      "settings": {
+        "matching": "Eşleştirme",
+        "ignore_jpeg_metadata": "JPEG meta verilerini yoksay",
+        "ignore_jpeg_metadata_hint": "EXIF veya XMP meta verileri farklı olsa bile görüntü verileri aynı olan JPEG dosyalarını eşleştir",
+        "exact_title": "Tam eşleşme ayarları",
+        "similar_title": "Benzer görsel ayarları"
+      },
+      "metadata_differs": "Meta veriler farklı"
     }
   },
   "tooltip": {

@@ -446,6 +446,7 @@
             :dedup-scan-key="dedupScanKey"
             :similar-scan-key="similarScanKey"
             :panel-open="rightPanelContent === 'dedup'"
+            :view-loading="isLoading"
             :view-has-files="totalFileCount > 0"
             :source-version="dedupSourceVersion"
             :similarity-threshold="similarPhotoGroupingThreshold"
@@ -4262,7 +4263,7 @@ function showLoadingContent(requestId: number) {
 const tempViewMode = ref<'none' | 'similar' | 'album' | 'person' | 'camera' | 'lens' | 'location' | 'tag' | 'map'>('none');
 let suppressPersonContextRefresh = false;
 const dedupQueryParams = computed(() => {
-  return { ...currentQueryParams.value };
+  return browserQuery(currentQueryParams.value);
 });
 const dedupCollectionId = computed(() =>
   currentQuerySource.value === 'collection' ? currentCollectionId.value : null

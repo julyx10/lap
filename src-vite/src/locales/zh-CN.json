@@ -605,7 +605,7 @@
       },
       "title": "重复项",
       "tabs": {
-        "exact": "重复项",
+        "exact": "精确重复",
         "similar": "相似图片"
       },
       "scanning": "扫描重复项中...",
@@ -640,7 +640,15 @@
       "delete_all": "删除全部",
       "no_removable_files": "没有可移至废纸篓的可删除项目",
       "removable_items_summary": "{count} 个可删除项目 · {size}",
-      "similar_items_summary": "{count} 个相似项 · {size}"
+      "similar_items_summary": "{count} 个相似项 · {size}",
+      "settings": {
+        "matching": "匹配方式",
+        "ignore_jpeg_metadata": "忽略 JPEG 元数据",
+        "ignore_jpeg_metadata_hint": "图像数据完全一致时视为重复，即使 EXIF 或 XMP 元数据不同",
+        "exact_title": "精确重复设置",
+        "similar_title": "相似图片设置"
+      },
+      "metadata_differs": "元数据不同"
     }
   },
   "tooltip": {

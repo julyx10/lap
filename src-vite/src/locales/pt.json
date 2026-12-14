@@ -566,8 +566,8 @@
       },
       "title": "Duplicados",
       "tabs": {
-        "exact": "Duplicados",
-        "similar": "Imagens semelhantes"
+        "exact": "Exatos",
+        "similar": "Semelhantes"
       },
       "scanning": "Escaneando duplicados...",
       "error_title": "Não foi possível escanear os duplicados",
@@ -601,7 +601,15 @@
       "delete_all": "Excluir tudo",
       "no_removable_files": "Não há itens removíveis para mover para a lixeira",
       "removable_items_summary": "{count} itens removíveis · {size}",
-      "similar_items_summary": "{count} itens semelhantes · {size}"
+      "similar_items_summary": "{count} itens semelhantes · {size}",
+      "settings": {
+        "matching": "Correspondência",
+        "ignore_jpeg_metadata": "Ignorar metadados JPEG",
+        "ignore_jpeg_metadata_hint": "Corresponder JPEGs com dados de imagem idênticos mesmo se os metadados EXIF ou XMP diferirem",
+        "exact_title": "Configurações de exatos",
+        "similar_title": "Configurações de semelhantes"
+      },
+      "metadata_differs": "Metadados diferentes"
     }
   },
   "tooltip": {

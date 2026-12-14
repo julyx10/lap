@@ -117,7 +117,6 @@ test('dialogs use action title + target subtitle while standalone windows keep s
 
   for (const rel of [
     '../src/components/ManageLibraries.vue',
-    '../src/components/DedupSettings.vue',
     '../src/components/AlbumRelinkDialog.vue',
     '../src/components/BackupDialog.vue',
     '../src/components/ExternalAppsDialog.vue',
