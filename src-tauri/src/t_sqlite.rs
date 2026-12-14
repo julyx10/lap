@@ -8352,7 +8352,7 @@ impl AFile {
         Ok(results)
     }
 
-    fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
+    pub(crate) fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
         if query_norm == 0.0 || blob.len() % 4 != 0 {
             return 0.0;
         }

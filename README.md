@@ -44,6 +44,12 @@ brew install --cask lap
 
 Previously installed via the `julyx10/lap` tap? See the [migration instructions](https://github.com/julyx10/lap/discussions/567).
 
+## Generate photo keywords in this build
+
+Select one or more photos, open the tag assignment dialog, and expand **Generate photo keywords**. The default **LAP built-in** option compares photos with a fixed vocabulary of subject prompts using the bundled CLIP model and LAP’s subject-search threshold. It works offline and can return zero matches. For open-ended keyword suggestions, choose an external provider and enter its vision model ID. **Generate and add keywords** analyzes each photo separately and adds its suggestions to that photo’s LAP tags. Use LAP’s **Save Metadata to XMP** command to export them.
+
+Ollama and Osaurus use localhost ports 11434 and 1337 respectively and support SSH port forwarding. OpenAI and Anthropic send resized photo previews over HTTPS when you start generation. Enter your own API key for cloud providers. The key stays in memory until the dialog closes. Cloud usage is billed by the provider.
+
 ## Screenshots
 
 <p align="center">

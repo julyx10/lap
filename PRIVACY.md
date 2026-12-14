@@ -34,6 +34,7 @@ By default:
 
 Lap may access the network in limited cases where the feature requires it. Based on the current implementation, this may include:
 
+- Sending resized previews to a keyword provider when you explicitly start keyword generation
 - Checking for application updates
 - Downloading application updates from GitHub releases when you choose to install an update
 - Opening external links such as the project website or GitHub repository in your browser
@@ -54,7 +55,7 @@ Each event carries only the Lap version, device platform, and operating system. 
 
 These events are strictly anonymous. They contain no user identifiers, session IDs, or device fingerprints. Aptabase does not use cookies or tracking pixels, and events are not correlated across sessions.
 
-**Lap does not and will never send** your photos, videos, folder paths, filenames, search queries, tags, ratings, comments, EXIF data, embeddings, face clusters, thumbnails, previews, database contents, or any other library data.
+**Usage statistics exclude** your photos, videos, folder paths, filenames, search queries, tags, ratings, comments, EXIF data, embeddings, face clusters, thumbnails, previews, database contents, or any other library data.
 
 ## Data Storage
 
@@ -82,3 +83,7 @@ This document may be updated as the app evolves. Privacy-related changes should 
 For privacy-related questions or concerns, please open an issue in the project repository:
 
 [https://github.com/julyx10/lap](https://github.com/julyx10/lap)
+
+## Optional keyword generation in this build
+
+Choosing OpenAI or Anthropic and starting keyword generation sends selected photo previews and keyword instructions to that provider. API keys are used in memory. Ollama and Osaurus use loopback endpoints.
