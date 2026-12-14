@@ -2250,12 +2250,11 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "heifer"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ea8b014256f147b4536dc849f0df15203940feef182bd878e8477e4d05f8b6e"
+checksum = "d115690bac1eb384de967ccc4e5f443ceaa726f7b27c588160768af394f2302e"
 dependencies = [
  "brotli-decompressor",
- "heifer-av1-dec",
  "heifer-hevc-dec",
  "heifer-isobmff",
  "miniz_oxide",
@@ -2263,28 +2262,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "heifer-av1-dec"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "258a631336bfbbddfc181471e1d7e3ed3d3ba42f4c7fc317ad3d135f9fe5c117"
-dependencies = [
- "thiserror 2.0.18",
-]
-
-[[package]]
 name = "heifer-hevc-dec"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9c77e3bc18dadfdead37e79b006451700a90dfdc688290bb77af6461f5f4cae"
+checksum = "b3e330a63f79f3c6e45c44308940e66c5ee0cf374b3d40d4c4f471417ee56bba"
 dependencies = [
  "thiserror 2.0.18",
 ]
 
 [[package]]
 name = "heifer-isobmff"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "437a329ca2b4509b1f4575153e74f1ea6bbd6da54bd22a74a7b81cc2ca3e5fd0"
+checksum = "8f82595c815ae914b120df6be4ab777e04c2a281ba305e54d1f0f09927436736"
 dependencies = [
  "thiserror 2.0.18",
 ]
