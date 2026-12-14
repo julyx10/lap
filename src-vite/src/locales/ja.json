@@ -1262,7 +1262,8 @@
     "add_gps": "GPS を追加…",
     "add_location": "位置情報を追加…",
     "reset": "リセット",
-    "reset_to_original_hint": "元のファイルから初期値を復元"
+    "reset_to_original_hint": "元のファイルから初期値を復元",
+    "reveal_selection": "現在の表示で選択したファイルを表示"
   },
   "map": {
     "zoom_in": "拡大",
@@ -1429,7 +1430,8 @@
       "title": "メタデータ",
       "section_import": "メタデータを取り込む",
       "import": "EXIF・IPTC・XMP から取り込む",
-      "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します"
+      "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します",
+      "section_xmp": "XMP サイドカー"
     },
     "browse": {
       "show_subfolder_files": "サブフォルダーを表示",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "レイアウト",
-      "section_grid": "グリッド",
+      "title": "ブラウザー",
+      "section_grid": "サムネイル",
       "style": "スタイル",
       "style_options": [
         "カード表示",
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "ファイルの削除",
+      "file_delete_section": "動作",
       "file_delete_behavior": "ファイル削除時の動作",
       "file_delete_trash_hint": "ファイル 1 個は確認なしでゴミ箱に移動します",
       "file_delete_permanent_hint": "完全に削除する前に毎回確認します",

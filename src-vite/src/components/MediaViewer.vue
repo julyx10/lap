@@ -1273,7 +1273,7 @@ function handleContextMenu(e: MouseEvent) {
     emit('context-menu', e);
     return;
   }
-  contextMenuRef.value?.open(e.clientX, e.clientY);
+  contextMenuRef.value?.open(e.clientX, e.clientY, e);
 }
 
 function handleBackgroundContextMenu(e: MouseEvent) {
@@ -1284,7 +1284,7 @@ function handleBackgroundContextMenu(e: MouseEvent) {
     emit('context-menu', e);
     return;
   }
-  backgroundContextMenuRef.value?.open(e.clientX, e.clientY);
+  backgroundContextMenuRef.value?.open(e.clientX, e.clientY, e);
 }
 
 function cycleViewBackground() {

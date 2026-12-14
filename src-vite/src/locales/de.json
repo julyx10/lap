@@ -1262,7 +1262,8 @@
     "add_gps": "GPS hinzufügen…",
     "add_location": "Standort hinzufügen…",
     "reset": "Zurücksetzen",
-    "reset_to_original_hint": "Ursprünglichen Wert aus der Datei wiederherstellen"
+    "reset_to_original_hint": "Ursprünglichen Wert aus der Datei wiederherstellen",
+    "reveal_selection": "Ausgewählte Datei in der aktuellen Ansicht anzeigen"
   },
   "map": {
     "zoom_in": "Zoom +",
@@ -1429,7 +1430,8 @@
       "title": "Metadaten",
       "section_import": "Metadaten importieren",
       "import": "Aus EXIF, IPTC und XMP",
-      "import_hint": "Beim Scannen und Aktualisieren Favoriten, Bewertungen, Auswahlmarkierungen, Tags und Beschreibungen importieren. Lokale Änderungen bleiben erhalten"
+      "import_hint": "Beim Scannen und Aktualisieren Favoriten, Bewertungen, Auswahlmarkierungen, Tags und Beschreibungen importieren. Lokale Änderungen bleiben erhalten",
+      "section_xmp": "XMP-Sidecars"
     },
     "browse": {
       "show_subfolder_files": "Unterordner anzeigen",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Layout",
-      "section_grid": "Raster",
+      "title": "Browser",
+      "section_grid": "Miniaturen",
       "style": "Stil",
       "style_options": [
         "Kartenansicht",
@@ -1544,7 +1546,7 @@
         "Groß (320 px)",
         "Extra groß (400 px)"
       ],
-      "section_view": "Ansicht",
+      "section_view": "Anzeige",
       "view_background": "Hintergrund",
       "view_background_hint": "Hintergrundfarbe für die Ansicht wählen",
       "view_background_options": [
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Dateien löschen",
+      "file_delete_section": "Verhalten",
       "file_delete_behavior": "Verhalten beim Löschen",
       "file_delete_trash_hint": "Einzelne Dateien ohne Rückfrage in den Papierkorb verschieben",
       "file_delete_permanent_hint": "Dauerhaftes Löschen immer bestätigen",

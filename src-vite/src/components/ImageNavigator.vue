@@ -4,7 +4,8 @@
     :style="{ touchAction: viewport?.pannable ? 'none' : 'auto' }"
     @pointerdown.stop="startDrag" @pointermove.stop="moveDrag"
     @pointerup.stop="endDrag" @pointercancel.stop="cancelDrag" @lostpointercapture="cancelDrag"
-    @click.stop @dblclick.stop.prevent="emit('toggle-fit')" @wheel.stop.prevent="zoom">
+    @click.stop="!viewport?.pannable && emit('activate')"
+    @dblclick.stop.prevent="emit('toggle-fit')" @wheel.stop.prevent="zoom">
     <div class="absolute" :style="contentStyle">
       <img :src="source" :style="imageStyle" draggable="false" class="absolute max-w-none pointer-events-none" />
       <SharpnessGrid :source="source" :enabled="sharpness" :width="layout.width" :height="layout.height" :rotate="rotation" />
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   navigate: [point: { normX: number; normY: number }];
   zoom: [factor: number];
   'toggle-fit': [];
+  activate: [];
   dragging: [value: boolean];
 }>();
 const container = ref<HTMLElement | null>(null);

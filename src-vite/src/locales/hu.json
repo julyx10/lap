@@ -1262,7 +1262,8 @@
     "add_gps": "GPS hozzáadása…",
     "add_location": "Hely hozzáadása…",
     "reset": "Visszaállítás",
-    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból"
+    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból",
+    "reveal_selection": "Kijelölt fájl megjelenítése az aktuális nézetben"
   },
   "map": {
     "zoom_in": "Nagyítás",
@@ -1429,7 +1430,8 @@
       "title": "Metaadatok",
       "section_import": "Metaadatok importálása",
       "import": "EXIF-, IPTC- és XMP-adatokból",
-      "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével"
+      "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével",
+      "section_xmp": "XMP kísérőfájlok"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Elrendezés",
-      "section_grid": "Rács",
+      "title": "Böngésző",
+      "section_grid": "Bélyegképek",
       "style": "Stílus",
       "style_options": [
         "Kártyanézet",
@@ -1544,7 +1546,7 @@
         "Nagy (320 px)",
         "Nagyon nagy (400 px)"
       ],
-      "section_view": "Nézet",
+      "section_view": "Megjelenítés",
       "view_background": "Háttér",
       "view_background_hint": "A néző háttérszínének kiválasztása",
       "view_background_options": [
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Fájlok törlése",
+      "file_delete_section": "Viselkedés",
       "file_delete_behavior": "Fájlok törlésekor",
       "file_delete_trash_hint": "Egyetlen fájl megerősítés nélkül a kukába kerül",
       "file_delete_permanent_hint": "A végleges törléshez mindig megerősítés szükséges",

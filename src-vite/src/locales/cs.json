@@ -1262,7 +1262,8 @@
     "add_gps": "Přidat GPS…",
     "add_location": "Přidat polohu…",
     "reset": "Obnovit",
-    "reset_to_original_hint": "Obnovit původní hodnotu ze souboru"
+    "reset_to_original_hint": "Obnovit původní hodnotu ze souboru",
+    "reveal_selection": "Zobrazit vybraný soubor v aktuálním zobrazení"
   },
   "map": {
     "zoom_in": "Přiblížit",
@@ -1429,7 +1430,8 @@
       "title": "Metadata",
       "section_import": "Import metadat",
       "import": "Z EXIF, IPTC a XMP",
-      "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány"
+      "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány",
+      "section_xmp": "Soubory XMP"
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Rozvržení",
-      "section_grid": "Mřížka",
+      "title": "Prohlížeč",
+      "section_grid": "Náhledy",
       "style": "Styl",
       "style_options": [
         "Zobrazení karet",
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Odstraňování souborů",
+      "file_delete_section": "Chování",
       "file_delete_behavior": "Chování při odstraňování",
       "file_delete_trash_hint": "Jeden soubor se přesune do koše bez potvrzení",
       "file_delete_permanent_hint": "Trvalé odstranění vždy vyžaduje potvrzení",

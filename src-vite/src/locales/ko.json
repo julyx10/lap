@@ -1262,7 +1262,8 @@
     "add_gps": "GPS 추가…",
     "add_location": "위치 추가…",
     "reset": "초기화",
-    "reset_to_original_hint": "원본 파일에서 기본값 복원"
+    "reset_to_original_hint": "원본 파일에서 기본값 복원",
+    "reveal_selection": "현재 보기에서 선택한 파일 표시"
   },
   "map": {
     "zoom_in": "확대",
@@ -1429,7 +1430,8 @@
       "title": "메타데이터",
       "section_import": "메타데이터 가져오기",
       "import": "EXIF, IPTC 및 XMP에서 가져오기",
-      "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다"
+      "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다",
+      "section_xmp": "XMP 사이드카"
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "레이아웃",
-      "section_grid": "그리드",
+      "title": "브라우저",
+      "section_grid": "썸네일",
       "style": "스타일",
       "style_options": [
         "카드 보기",
@@ -1544,7 +1546,7 @@
         "크게 (320 px)",
         "아주 크게 (400 px)"
       ],
-      "section_view": "보기",
+      "section_view": "표시",
       "view_background": "배경",
       "view_background_hint": "뷰어 배경색을 선택하세요",
       "view_background_options": [
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "파일 삭제",
+      "file_delete_section": "동작",
       "file_delete_behavior": "파일 삭제 시 동작",
       "file_delete_trash_hint": "파일 1개는 확인 없이 휴지통으로 이동합니다",
       "file_delete_permanent_hint": "영구 삭제는 항상 확인이 필요합니다",

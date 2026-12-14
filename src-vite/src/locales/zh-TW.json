@@ -1302,7 +1302,8 @@
     "add_gps": "新增 GPS…",
     "add_location": "新增位置…",
     "reset": "還原預設",
-    "reset_to_original_hint": "從原檔案還原預設值"
+    "reset_to_original_hint": "從原檔案還原預設值",
+    "reveal_selection": "在目前檢視中定位選取檔案"
   },
   "map": {
     "zoom_in": "放大",
@@ -1499,7 +1500,8 @@
       "title": "中繼資料",
       "section_import": "匯入中繼資料",
       "import": "從 EXIF、IPTC 和 XMP 匯入",
-      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯"
+      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯",
+      "section_xmp": "XMP 附屬檔案"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -1523,8 +1525,8 @@
       ]
     },
     "grid": {
-      "title": "版面配置",
-      "section_grid": "格狀",
+      "title": "瀏覽",
+      "section_grid": "縮圖",
       "style": "樣式",
       "style_options": [
         "卡片檢視",
@@ -1614,7 +1616,7 @@
         "大（320 px）",
         "特大（400 px）"
       ],
-      "section_view": "檢視",
+      "section_view": "顯示",
       "view_background": "背景",
       "view_background_hint": "選擇檢視器背景顏色",
       "view_background_options": [
@@ -1750,7 +1752,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "檔案刪除",
+      "file_delete_section": "行為",
       "file_delete_behavior": "刪除時的行為",
       "file_delete_trash_hint": "單一檔案直接移到垃圾桶",
       "file_delete_permanent_hint": "永久刪除前一律需要確認",

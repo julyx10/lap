@@ -1302,7 +1302,8 @@
     "add_gps": "添加 GPS…",
     "add_location": "添加位置…",
     "reset": "恢复默认",
-    "reset_to_original_hint": "从原文件恢复默认值"
+    "reset_to_original_hint": "从原文件恢复默认值",
+    "reveal_selection": "在当前视图中定位选中文件"
   },
   "map": {
     "zoom_in": "放大",
@@ -1499,7 +1500,8 @@
       "title": "元数据",
       "section_import": "导入元数据",
       "import": "从 EXIF、IPTC 和 XMP 导入",
-      "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑"
+      "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑",
+      "section_xmp": "XMP 附属文件"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",
@@ -1523,8 +1525,8 @@
       ]
     },
     "grid": {
-      "title": "布局",
-      "section_grid": "网格",
+      "title": "浏览",
+      "section_grid": "缩略图",
       "style": "样式",
       "style_options": [
         "卡片视图",
@@ -1614,7 +1616,7 @@
         "大 (320 px)",
         "特大 (400 px)"
       ],
-      "section_view": "查看",
+      "section_view": "显示",
       "view_background": "背景",
       "view_background_hint": "选择查看器背景颜色",
       "view_background_options": [
@@ -1750,7 +1752,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "文件删除",
+      "file_delete_section": "行为",
       "file_delete_behavior": "删除时的行为",
       "file_delete_trash_hint": "单个文件直接移到废纸篓",
       "file_delete_permanent_hint": "永久删除前始终需要确认",

@@ -79,30 +79,40 @@
             </TButton>
           </div>
 
-          <!-- grid styles cycle -->
-          <TButton
-            :icon="[IconCard, IconTile, IconJustified, IconJustified][config.settings.grid.style]"
-            :iconStyle="{
-              transform: `rotate(${config.settings.grid.style === 3 ? 90 : 0}deg)`,
-            }"
-            :tooltip="localeMsg.settings.grid.style_options[config.settings.grid.style]"
-            :selected="isGridLayoutView"
-            :disabled="tempViewMode === 'map'"
-            @click="cycleGridStyle"
-          />
+          <!-- grid layout view & style selector -->
+          <ContextMenu :menuItems="gridStyleMenuItems" :disabled="tempViewMode === 'map'">
+            <template #trigger="{ toggle }">
+              <TButton
+                :icon="[IconCard, IconTile, IconJustified, IconJustified][config.settings.grid.style]"
+                :iconStyle="{
+                  transform: `rotate(${config.settings.grid.style === 3 ? 90 : 0}deg)`,
+                }"
+                :tooltip="localeMsg.settings.grid.style_options[config.settings.grid.style]"
+                :selected="isGridLayoutView"
+                :hasDropdown="true"
+                :disabled="tempViewMode === 'map'"
+                @click="handleGridButtonClick(toggle, $event)"
+              />
+            </template>
+          </ContextMenu>
 
-          <!-- toggle filmstrip -->
-          <TButton
-            :icon="IconFilmstrip"
-            :iconStyle="{ 
-              transform: `rotate(${config.settings.grid.previewPosition === 0 ? 180 : (config.settings.grid.previewPosition === 2 ? 90 : (config.settings.grid.previewPosition === 3 ? 270 : 0))}deg)`, 
-              transition: 'transform 0.3s ease-in-out' 
-            }" 
-            :tooltip="localeMsg.settings.grid.filmstrip_view.title"
-            :selected="isFilmstripView"
-            :disabled="tempViewMode === 'map'"
-            @click="toggleFilmstripView"
-          />
+          <!-- filmstrip view & placement selector -->
+          <ContextMenu :menuItems="filmstripPositionMenuItems" :disabled="tempViewMode === 'map'">
+            <template #trigger="{ toggle }">
+              <TButton
+                :icon="IconFilmstrip"
+                :iconStyle="{
+                  transform: `rotate(${config.settings.grid.previewPosition === 0 ? 180 : (config.settings.grid.previewPosition === 2 ? 90 : (config.settings.grid.previewPosition === 3 ? 270 : 0))}deg)`,
+                  transition: 'transform 0.3s ease-in-out'
+                }"
+                :tooltip="localeMsg.settings.grid.filmstrip_view.title"
+                :selected="isFilmstripView"
+                :hasDropdown="true"
+                :disabled="tempViewMode === 'map'"
+                @click="handleFilmstripButtonClick(toggle, $event)"
+              />
+            </template>
+          </ContextMenu>
 
           <TButton
             :icon="IconMapDefault"
@@ -496,10 +506,12 @@
             :refresh-file="refreshFileInfoFromPanel"
             :change-thumbnail="changeVideoThumbnailFromPanel"
             :navigator-viewport="infoNavigatorViewport"
+            :can-reveal-selection="!isMapContentVisible && !showQuickView"
             @navigator-visible="infoNavigatorVisible = $event"
             @navigator-navigate="navigateInfoPreview"
             @navigator-zoom="getActivePreviewMediaRef()?.zoomNavigator?.($event)"
             @navigator-toggle-fit="getActivePreviewMediaRef()?.toggleZoomFit?.()"
+            @reveal-selection="revealInfoSelection"
             @close="checkUnsavedChanges(() => config.rightPanel.show = false)" 
             @success="onFileSaved(true, $event)"
             @failed="onFileSaved(false)"
@@ -1381,7 +1393,7 @@ function handleSelectionContextMenu(index: number, event: MouseEvent) {
         ? { ...item, disabled: item.disabled || clipboardUnavailable }
         : item);
     };
-    void nextTick(() => moreActionMenuRef.value?.open?.(event.clientX, event.clientY));
+    void nextTick(() => moreActionMenuRef.value?.open?.(event.clientX, event.clientY, event));
   };
   if (index === selectedItemIndex.value) openMenu();
   else checkUnsavedChanges(openMenu);
@@ -2227,6 +2239,16 @@ const infoNavigatorViewport = computed(() => {
 });
 function navigateInfoPreview(point: { normX: number; normY: number }) {
   getActivePreviewMediaRef()?.navigateImage?.(point);
+}
+
+function revealInfoSelection() {
+  const index = selectedItemIndex.value;
+  if (!isRealFileItem(fileList.value[index]) || !gridViewRef.value) return;
+  if (groupedModeActive.value) {
+    void scrollToGroupedFile(index);
+  } else {
+    gridViewRef.value.scrollToItem(index);
+  }
 }
 
 const quickViewZoomFit = ref(true);
@@ -4962,6 +4984,7 @@ function handleItemAction(payload: { action: string, index: number }) {
     'move-to-folder': () => void onMoveToFolder(),
     'copy-to-folder': () => void onCopyToFolder(),
     'trash': () => openFileDeletion(),
+    'delete-permanently': () => openFileDeletion('permanent'),
     'remove-from-collection': () => {
       if (currentCollectionId.value) {
         void removeFileFromCurrentCollection(selectedItemIndex.value);
@@ -7285,11 +7308,44 @@ watch(gridSize, (newSize, oldSize) => {
   }
 });
 
-function toggleFilmstripView() {
+const gridStyleMenuItems = computed(() =>
+  (localeMsg.value.settings.grid.style_options || []).map((label: string, index: number) => ({
+    label,
+    icon: config.settings.grid.style === index ? markRaw(IconDot) : undefined,
+    action: () => selectGridStyle(index),
+  }))
+);
+
+const filmstripPositionMenuItems = computed(() =>
+  (localeMsg.value.settings.grid.filmstrip_view?.preview_position_options || []).map((label: string, index: number) => ({
+    label,
+    icon: config.settings.grid.previewPosition === index ? markRaw(IconDot) : undefined,
+    action: () => selectFilmstripPosition(index),
+  }))
+);
+
+function handleFilmstripButtonClick(toggle: (event?: Event) => void, event?: Event) {
+  if (showQuickView.value) {
+    showQuickView.value = false;
+    config.settings.grid.viewMode = 'filmstrip';
+    filmStripZoomFit.value = true;
+    return;
+  }
+  if (!isFilmstripView.value) {
+    config.settings.grid.viewMode = 'filmstrip';
+    filmStripZoomFit.value = true;
+    return;
+  }
+  toggle(event);
+}
+
+function selectFilmstripPosition(position: number) {
   showQuickView.value = false;
-  // Filmstrip is a select-only view: clicking it when already active is a no-op.
-  if (isFilmstripView.value) return;
   config.settings.grid.viewMode = 'filmstrip';
+  if (config.settings.grid.previewPosition !== position) {
+    config.settings.grid.previewPosition = position;
+    void tauriEmit('settings-filmStripViewPreviewPosition-changed', position);
+  }
   filmStripZoomFit.value = true;
 }
 
@@ -7387,17 +7443,25 @@ async function openMapPreviewFile(fileId: number) {
   handleItemDblClicked(index);
 }
 
-function cycleGridStyle() {
-  showQuickView.value = false;
-  // When grid layout isn't the active view (map or filmstrip), just switch to
-  // grid layout; only cycle the style when grid layout is already active.
+function handleGridButtonClick(toggle: (event?: Event) => void, event?: Event) {
+  if (showQuickView.value) {
+    showQuickView.value = false;
+    config.settings.grid.viewMode = 'grid';
+    return;
+  }
   if (config.settings.grid.viewMode !== 'grid') {
     config.settings.grid.viewMode = 'grid';
     return;
   }
-  // Cycle between card, tile, justified, and masonry.
-  config.settings.grid.style = (config.settings.grid.style + 1) % 4;
-  void tauriEmit('settings-gridStyle-changed', config.settings.grid.style);
+  toggle(event);
+}
+
+function selectGridStyle(style: number) {
+  showQuickView.value = false;
+  config.settings.grid.viewMode = 'grid';
+  if (config.settings.grid.style === style) return;
+  config.settings.grid.style = style;
+  void tauriEmit('settings-gridStyle-changed', style);
 }
 
 // Track pending requests to avoid duplicates

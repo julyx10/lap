@@ -123,29 +123,37 @@
             </div>
           </div>
 
+          <section class="ui-section" aria-labelledby="file-delete-settings">
+            <div class="ui-section-header">
+              <h2 id="file-delete-settings" >{{ $t('settings.advanced.file_delete_section') }}</h2>
+            </div>
+            <label class="ui-section-row gap-4">
+              <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.advanced.file_delete_behavior') }}</span>
+                <span class="ui-section-label-desp">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
+              </span>
+              <select v-model="config.settings.fileDeleteBehavior" class="select select-bordered select-sm w-auto min-w-36 shrink-0">
+                <option value="trash">{{ $t('msgbox.move_to_trash.title') }}</option>
+                <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
+              </select>
+            </label>
+          </section>
+
         </div>
 
         <!-- Grid Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.GRID" class="flex flex-col space-y-2">
 
-          <!-- grid view -->
+          <!-- thumbnails -->
           <div class="ui-section">
             <div class="ui-section-header">
               <span >{{ $t('settings.grid.section_grid') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.grid.style') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.style">
-                <option v-for="(option, index) in gridStyleOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.scaling') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling" :disabled="config.settings.grid.style !== 0 && config.settings.grid.style !== 1">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling">
                 <option v-for="(option, index) in gridScalingOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -177,7 +185,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.label_primary') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelPrimary" :disabled="config.settings.grid.style !== 0">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelPrimary">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -185,7 +193,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.label_secondary') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelSecondary" :disabled="config.settings.grid.style !== 0">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelSecondary">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -194,28 +202,6 @@
                 <div>{{ $t('settings.grid.hover_info_tooltip') }}</div>
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverInfoTooltip" />
-            </div>
-          </div>
-
-          <!-- filmstrip -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.filmstrip_view.title') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.grid.filmstrip_view.preview_position') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.previewPosition">
-                <option v-for="(option, index) in filmStripViewPreviewPositionOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- map -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.section_map') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -255,7 +241,7 @@
                   <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
+            <div v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
               </div>
@@ -263,7 +249,7 @@
                   <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <label class="ui-section-row">
+            <label v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
               <span class="flex flex-col gap-0.5 ui-section-label">
                 <span>{{ $t('image_viewer.sharpness_grid') }}</span>
                 <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
@@ -361,9 +347,9 @@
 
         <!-- Metadata Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.METADATA" class="flex flex-col space-y-2">
-          <section aria-labelledby="metadata-import-heading" class="ui-section">
+          <section aria-labelledby="metadata-xmp-heading" class="ui-section">
             <div class="ui-section-header">
-              <span id="metadata-import-heading" role="heading" aria-level="2" >{{ $t('settings.metadata.section_import') }}</span>
+              <span id="metadata-xmp-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_xmp') }}</span>
             </div>
             <div class="ui-section-row gap-4">
               <label for="metadata-import" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
@@ -371,11 +357,6 @@
                 <span id="metadata-import-hint" class="ui-section-label-desp">{{ $t('settings.metadata.import_hint') }}</span>
               </label>
               <input id="metadata-import" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.importXmpSidecars" aria-describedby="metadata-import-hint" />
-            </div>
-          </section>
-          <section aria-labelledby="metadata-write-heading" class="ui-section">
-            <div class="ui-section-header">
-              <span id="metadata-write-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_write') }}</span>
             </div>
             <div class="ui-section-row gap-4">
               <label for="metadata-auto-write" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
@@ -521,23 +502,6 @@
 
         <!-- Advanced Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.ADVANCED" class="flex flex-col space-y-2">
-          <section class="ui-section" aria-labelledby="file-delete-settings">
-            <div class="ui-section-header">
-              <h2 id="file-delete-settings" >{{ $t('settings.advanced.file_delete_section') }}</h2>
-            </div>
-            <label class="ui-section-row gap-4">
-              <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <span>{{ $t('settings.advanced.file_delete_behavior') }}</span>
-                <span class="ui-section-label-desp">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
-              </span>
-              <select v-model="config.settings.fileDeleteBehavior" class="select select-bordered select-sm w-auto min-w-36 shrink-0">
-                <option value="trash">{{ $t('msgbox.move_to_trash.title') }}</option>
-                <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
-              </select>
-            </label>
-          </section>
-
-
           <!-- thumbnail cache -->
           <div class="ui-section">
             <div class="ui-section-header">
@@ -1280,18 +1244,6 @@ const thumbnailCornerOptions = computed(() => {
   return options.map((label: string, index: number) => ({ label, value: index }));
 });
 
-// Define the grid style options
-const gridStyleOptions = computed(() => {
-  const options = localeMsg.value.settings.grid.style_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
-});
-
 const mapMarkerSizeOptions = computed(() => {
   const labels = localeMsg.value.settings.grid.map_marker_size_options;
   return MAP_MARKER_SIZES.map((size, index) => ({ label: labels[index], value: size }));
@@ -1363,11 +1315,6 @@ const slideShowTransitionOptions = computed(() => {
   }
 
   return result;
-});
-
-const filmStripViewPreviewPositionOptions = computed(() => {
-  const options = localeMsg.value.settings.grid.filmstrip_view.preview_position_options;
-  return options.map((label, i) => ({ label, value: i }));
 });
 
 // Define the similarity options
@@ -1888,9 +1835,6 @@ watch(() => config.settings.mapProvider, (newValue) => {
 watch(() => config.settings.tiandituToken, (newValue) => {
   emit('settings-tiandituToken-changed', newValue);
 });
-watch(() => config.settings.grid.style, (newValue) => {
-  emit('settings-gridStyle-changed', newValue);
-});
 watch(() => config.settings.grid.scaling, (newValue) => {
   emit('settings-gridScaling-changed', newValue);
 });
@@ -1911,9 +1855,6 @@ watch(() => config.settings.grid.thumbnailBadge, (newValue) => {
 });
 watch(() => config.settings.grid.hoverInfoTooltip, (newValue) => {
   emit('settings-gridHoverInfoTooltip-changed', newValue);
-});
-watch(() => config.settings.grid.previewPosition, (newValue) => {
-  emit('settings-filmStripViewPreviewPosition-changed', newValue);
 });
 watch(() => config.settings.mapMarkerSize, (newValue) => {
   emit('settings-mapMarkerSize-changed', newValue);

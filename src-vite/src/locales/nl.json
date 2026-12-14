@@ -1262,7 +1262,8 @@
     "add_gps": "GPS toevoegen…",
     "add_location": "Locatie toevoegen…",
     "reset": "Herstellen",
-    "reset_to_original_hint": "Oorspronkelijke waarde uit bestand herstellen"
+    "reset_to_original_hint": "Oorspronkelijke waarde uit bestand herstellen",
+    "reveal_selection": "Geselecteerd bestand in huidige weergave tonen"
   },
   "map": {
     "zoom_in": "Inzoomen",
@@ -1429,7 +1430,8 @@
       "title": "Metagegevens",
       "section_import": "Metagegevens importeren",
       "import": "Uit EXIF, IPTC en XMP",
-      "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen"
+      "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen",
+      "section_xmp": "XMP-sidecars"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Indeling",
-      "section_grid": "Raster",
+      "title": "Browser",
+      "section_grid": "Miniaturen",
       "style": "Stijl",
       "style_options": [
         "Kaartweergave",
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Bestanden verwijderen",
+      "file_delete_section": "Gedrag",
       "file_delete_behavior": "Bij het verwijderen van bestanden",
       "file_delete_trash_hint": "Verplaats één bestand zonder bevestiging naar de prullenmand",
       "file_delete_permanent_hint": "Permanent verwijderen vereist altijd bevestiging",

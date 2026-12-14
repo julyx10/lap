@@ -229,10 +229,10 @@ const assert = require("node:assert/strict");
     assert.equal(await tabs.count(), 9);
     const expected = [
       "LANGUAGE & REGION",
-      "GRID",
+      "THUMBNAILS",
       "NAVIGATION",
       "PAIRED FILES",
-      "IMPORT METADATA",
+      "XMP SIDECARS",
       "PHOTO SEARCH",
       "THUMBNAIL CACHE",
       "GLOBAL",
@@ -255,14 +255,6 @@ const assert = require("node:assert/strict");
       () => document.documentElement.dataset.theme === "light",
     );
     await mode.selectOption("1");
-    await tabs.nth(1).click();
-    const placement = () =>
-      page
-        .locator(".demo-window.settings")
-        .getByText("Filmstrip placement", { exact: true })
-        .locator("../..")
-        .locator("select");
-    await placement().selectOption("1");
     await page
       .getByRole("button", { name: "Close dialog", exact: true })
       .click();
@@ -272,7 +264,8 @@ const assert = require("node:assert/strict");
     await chooseSection(0);
     await comp("Library").getByText("All items", { exact: true }).click();
     await waitCount(20);
-    await page.getByRole("button", { name: "Filmstrip", exact: true }).click();
+    const filmstrip = page.getByRole("button", { name: "Filmstrip", exact: true });
+    await filmstrip.click();
     const previewReady = () =>
       page.waitForFunction(() =>
         [
@@ -281,19 +274,15 @@ const assert = require("node:assert/strict");
       );
     await previewReady();
     await shot("filmstrip-native");
-    for (const position of ["0", "2", "3", "1"]) {
-      await rail.last().click();
-      await tabs.nth(1).click();
-      await placement().selectOption(position);
-      await page
-        .getByRole("button", { name: "Close dialog", exact: true })
-        .click();
+    for (const [position, label] of [[0, "Top"], [2, "Left"], [3, "Right"], [1, "Bottom"]]) {
+      await filmstrip.click();
+      await page.getByRole("button", { name: label, exact: true }).click();
       await previewReady();
       assert.equal(
         await page.evaluate(
           () => window.__lapDemoUI.config.settings.grid.previewPosition,
         ),
-        Number(position),
+        position,
       );
     }
     await page

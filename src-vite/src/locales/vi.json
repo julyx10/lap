@@ -1262,7 +1262,8 @@
     "add_gps": "Thêm GPS…",
     "add_location": "Thêm vị trí…",
     "reset": "Đặt lại",
-    "reset_to_original_hint": "Khôi phục giá trị gốc từ tệp"
+    "reset_to_original_hint": "Khôi phục giá trị gốc từ tệp",
+    "reveal_selection": "Hiển thị tệp đã chọn trong chế độ xem hiện tại"
   },
   "map": {
     "zoom_in": "Phóng to",
@@ -1429,7 +1430,8 @@
       "title": "Siêu dữ liệu",
       "section_import": "Nhập siêu dữ liệu",
       "import": "Từ EXIF, IPTC và XMP",
-      "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ"
+      "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ",
+      "section_xmp": "Tệp XMP"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Bố cục",
-      "section_grid": "Lưới",
+      "title": "Trình duyệt",
+      "section_grid": "Hình thu nhỏ",
       "style": "Kiểu",
       "style_options": [
         "Dạng thẻ",
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Xóa tệp",
+      "file_delete_section": "Hành vi",
       "file_delete_behavior": "Khi xóa tệp",
       "file_delete_trash_hint": "Chuyển một tệp vào thùng rác mà không cần xác nhận",
       "file_delete_permanent_hint": "Luôn xác nhận trước khi xóa vĩnh viễn",

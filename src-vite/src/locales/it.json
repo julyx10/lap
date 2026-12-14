@@ -1262,7 +1262,8 @@
     "add_gps": "Aggiungi GPS…",
     "add_location": "Aggiungi posizione…",
     "reset": "Ripristina",
-    "reset_to_original_hint": "Ripristina il valore originale dal file"
+    "reset_to_original_hint": "Ripristina il valore originale dal file",
+    "reveal_selection": "Mostra il file selezionato nella vista corrente"
   },
   "map": {
     "zoom_in": "Ingrandisci",
@@ -1429,7 +1430,8 @@
       "title": "Metadati",
       "section_import": "Importa metadati",
       "import": "Da EXIF, IPTC e XMP",
-      "import_hint": "Importa preferiti, valutazioni, contrassegni di selezione, tag e descrizioni durante scansioni e aggiornamenti, mantenendo le modifiche locali"
+      "import_hint": "Importa preferiti, valutazioni, contrassegni di selezione, tag e descrizioni durante scansioni e aggiornamenti, mantenendo le modifiche locali",
+      "section_xmp": "File XMP"
     },
     "browse": {
       "show_subfolder_files": "Mostra sottocartelle",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Layout",
-      "section_grid": "Griglia",
+      "title": "Browser",
+      "section_grid": "Miniature",
       "style": "Stile",
       "style_options": [
         "Vista a schede",
@@ -1544,7 +1546,7 @@
         "Grande (320 px)",
         "Molto grande (400 px)"
       ],
-      "section_view": "Vista",
+      "section_view": "Visualizzazione",
       "view_background": "Sfondo",
       "view_background_hint": "Scegli il colore di sfondo del visualizzatore",
       "view_background_options": [
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Eliminazione dei file",
+      "file_delete_section": "Comportamento",
       "file_delete_behavior": "Quando elimini i file",
       "file_delete_trash_hint": "Sposta un singolo file nel cestino senza conferma",
       "file_delete_permanent_hint": "L’eliminazione definitiva richiede sempre conferma",

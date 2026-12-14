@@ -1262,7 +1262,8 @@
     "add_gps": "Ajouter GPS…",
     "add_location": "Ajouter un emplacement…",
     "reset": "Réinitialiser",
-    "reset_to_original_hint": "Restaurer la valeur d’origine depuis le fichier"
+    "reset_to_original_hint": "Restaurer la valeur d’origine depuis le fichier",
+    "reveal_selection": "Afficher le fichier sélectionné dans la vue actuelle"
   },
   "map": {
     "zoom_in": "Zoom av.",
@@ -1429,7 +1430,8 @@
       "title": "Métadonnées",
       "section_import": "Importer les métadonnées",
       "import": "Depuis EXIF, IPTC et XMP",
-      "import_hint": "Importer les favoris, notes, marqueurs de sélection, étiquettes et descriptions lors des analyses et actualisations, en conservant les modifications locales"
+      "import_hint": "Importer les favoris, notes, marqueurs de sélection, étiquettes et descriptions lors des analyses et actualisations, en conservant les modifications locales",
+      "section_xmp": "Fichiers XMP"
     },
     "browse": {
       "show_subfolder_files": "Afficher les sous-dossiers",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Disposition",
-      "section_grid": "Grille",
+      "title": "Navigateur",
+      "section_grid": "Vignettes",
       "style": "Style",
       "style_options": [
         "Vue carte",
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Suppression de fichiers",
+      "file_delete_section": "Comportement",
       "file_delete_behavior": "Lors de la suppression",
       "file_delete_trash_hint": "Place un seul fichier dans la corbeille sans confirmation",
       "file_delete_permanent_hint": "La suppression définitive exige toujours une confirmation",

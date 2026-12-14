@@ -296,7 +296,12 @@ export const useFileMenuItems = (
         label: translate(config.settings.fileDeleteBehavior === 'permanent' ? 'menu.file.delete' : 'msgbox.move_to_trash.title'),
         icon: markRaw(IconTrash),
         shortcut: shortcut(config.settings.fileDeleteBehavior === 'permanent' ? 'file.deletePermanently' : 'file.trash'),
-        action: createAction('trash')
+        action: createAction('trash'),
+        alternate: config.settings.fileDeleteBehavior === 'permanent' ? undefined : {
+          label: translate('menu.file.delete'),
+          shortcut: shortcut('file.deletePermanently'),
+          action: createAction('delete-permanently'),
+        },
       },
     ];
     const applyAvailability = (item: any): any => {

@@ -1156,6 +1156,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Show selected file in current view",
     "add_metadata": "Add {field}…",
     "metadata_placeholders": {
       "e_title": "Short title",
@@ -1502,7 +1503,8 @@
       "title": "Metadata",
       "section_import": "Import metadata",
       "import": "From EXIF, IPTC and XMP",
-      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits"
+      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits",
+      "section_xmp": "XMP sidecars"
     },
     "browse": {
       "show_subfolder_files": "Show subfolders",
@@ -1526,8 +1528,8 @@
       ]
     },
     "grid": {
-      "title": "Layout",
-      "section_grid": "Grid",
+      "title": "Browser",
+      "section_grid": "Thumbnails",
       "style": "Style",
       "style_options": [
         "Card view",
@@ -1617,7 +1619,7 @@
         "Large (320 px)",
         "Extra Large (400 px)"
       ],
-      "section_view": "View",
+      "section_view": "Display",
       "view_background": "Background",
       "view_background_hint": "Choose the viewer background color",
       "view_background_options": [
@@ -1753,7 +1755,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "File deletion",
+      "file_delete_section": "Behavior",
       "file_delete_behavior": "When deleting files",
       "file_delete_trash_hint": "Move a single file to trash without confirmation",
       "file_delete_permanent_hint": "Always confirm before permanent deletion",

@@ -1262,7 +1262,8 @@
     "add_gps": "Dodaj GPS…",
     "add_location": "Dodaj lokalizację…",
     "reset": "Resetuj",
-    "reset_to_original_hint": "Przywróć oryginalną wartość z pliku"
+    "reset_to_original_hint": "Przywróć oryginalną wartość z pliku",
+    "reveal_selection": "Pokaż zaznaczony plik w bieżącym widoku"
   },
   "map": {
     "zoom_in": "Powiększ",
@@ -1429,7 +1430,8 @@
       "title": "Metadane",
       "section_import": "Importuj metadane",
       "import": "Z EXIF, IPTC i XMP",
-      "import_hint": "Importuj ulubione, oceny, oznaczenia selekcji, tagi i opisy podczas skanowania i odświeżania, zachowując lokalne zmiany"
+      "import_hint": "Importuj ulubione, oceny, oznaczenia selekcji, tagi i opisy podczas skanowania i odświeżania, zachowując lokalne zmiany",
+      "section_xmp": "Pliki XMP"
     },
     "browse": {
       "show_subfolder_files": "Pokaż podfoldery",
@@ -1453,8 +1455,8 @@
       ]
     },
     "grid": {
-      "title": "Układ",
-      "section_grid": "Siatka",
+      "title": "Przeglądarka",
+      "section_grid": "Miniatury",
       "style": "Styl",
       "style_options": [
         "Widok kart",
@@ -1544,7 +1546,7 @@
         "Duży (320 px)",
         "Bardzo duży (400 px)"
       ],
-      "section_view": "Widok",
+      "section_view": "Wyświetlanie",
       "view_background": "Tło",
       "view_background_hint": "Wybierz kolor tła przeglądarki",
       "view_background_options": [
@@ -1680,7 +1682,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Usuwanie plików",
+      "file_delete_section": "Zachowanie",
       "file_delete_behavior": "Podczas usuwania plików",
       "file_delete_trash_hint": "Przenosi pojedynczy plik do kosza bez potwierdzenia",
       "file_delete_permanent_hint": "Trwałe usunięcie zawsze wymaga potwierdzenia",
