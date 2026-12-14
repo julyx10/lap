@@ -32,6 +32,9 @@ writeFileSync(`${root}/fixtures.generated.json`, JSON.stringify(seed));
 const sourceFiles = [
   "views/Home.vue",
   "views/Settings.vue",
+  "views/ImageViewer.vue",
+  "views/ImageEditor.vue",
+  "views/Montage.vue",
   "components/TaggingDialog.vue",
   "components/FavoriteRatingControl.vue",
   "components/Library.vue",
@@ -63,6 +66,8 @@ const sourceFiles = [
   "components/ExternalAppsDialog.vue",
   "components/AlbumEdit.vue",
   "components/BatchRenameDialog.vue",
+  "components/EditCaptureMetadataDialog.vue",
+  "components/EditMetadataDialog.vue",
   "components/TButton.vue",
   "components/InfoTooltip.vue",
   "stores/configStore.js",
@@ -133,8 +138,9 @@ await build({
         if (windowView) {
           const label = windowView.toLowerCase();
           code = code.replace("const appWindow = getCurrentWebviewWindow()", `const appWindow = getCurrentWebviewWindow('${label}')`);
-          if (code.includes("window.location.search")) {
+          if (code.includes("window.location.search") || code.includes("router.currentRoute.value.query")) {
             code = code.replaceAll("window.location.search", "demoWindowSearch.value")
+              .replaceAll("router.currentRoute.value.query", "Object.fromEntries(new URLSearchParams(demoWindowSearch.value))")
               .replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { demoWindowSearch } from "${root}/tauri.mjs";`);
           }
           return code;

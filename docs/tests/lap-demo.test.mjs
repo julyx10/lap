@@ -9,6 +9,7 @@ async function adapter(storage = new Map()) {
   const seed = addDuplicateFixtures(createState());
   const context = createContext({
     URL, console, queueMicrotask, setTimeout: () => 0, clearTimeout: () => {},
+    innerWidth: 1200, innerHeight: 800,
     window: {}, location: { href: 'https://example.com/lap/demos/lap/index.html' },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
@@ -174,7 +175,10 @@ async function startDemo(hash = "", saved = null) {
     '@/stores/libraryStore': { useLibraryStore: () => ({ init: async () => events.push('library'), smartAlbums: [1] }) },
     '@/stores/uiStore': { useUIStore: () => ui },
     '@/composables/useAppearance': { useAppTheme() {} },
-    './tauri.mjs': { overlay, overlayBounds, notice: { value: null }, resetDemo() {}, invoke() {} },
+    './tauri.mjs': { overlay, overlayBounds, notice: { value: null }, resetDemo() {}, invoke() {},
+      closeDemoWindow() {}, WebviewWindow: class {
+        constructor(label, bounds) { overlay.value = label; overlayBounds.value = bounds; }
+      } },
   };
   const constantNames = ['SIDEBAR', 'SETTINGS_TAB', 'SETTINGS_BASE_WIDTH', 'SETTINGS_BASE_HEIGHT'];
   const actualConstants = new Function(`${constantSource.replaceAll('export const', 'const')} return { ${constantNames.join(',')} };`)();
@@ -253,6 +257,21 @@ test('album subfolders expose tree entries rather than path strings', async () =
   assert(children.every(child => !child.name.includes('/')));
 });
 
+test('capture demo searches sample locations and restores original date and GPS', async () => {
+  const a = await adapter();
+  const original = await a.invoke('preview_native_capture', { fileId: 1 });
+  assert(Number.isFinite(original.taken_date));
+  const found = await a.invoke('search_geo_locations', { query: original.geo_name, limit: 1 });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].geo_name, original.geo_name);
+  await a.invoke('edit_capture_metadata', { fileIds: [1], changes: { dateMode: 'clear', gpsMode: 'clear' } });
+  const [restored] = await a.invoke('edit_capture_metadata', {
+    fileIds: [1], changes: { dateMode: 'reset', gpsMode: 'reset' },
+  });
+  assert.equal(restored.taken_date, original.taken_date);
+  assert.equal(restored.gps_latitude, original.gps_latitude);
+});
+
 test('simulated viewer windows retain startup parameters and their own identity', async () => {
   const a = await adapter();
   const viewer = new a.WebviewWindow('imageviewer', { url: '/image-viewer?fileId=8&compareMode=1&forceSplitCount=2' });
@@ -260,6 +279,16 @@ test('simulated viewer windows retain startup parameters and their own identity'
   assert.equal(a.getCurrentWebviewWindow('imageviewer').label, 'imageviewer');
   assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '8');
   assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('compareMode'), '1');
-  await viewer.close();
+  const editor = new a.WebviewWindow('imageeditor', { url: '/image-editor?fileId=9' });
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '9');
+  await editor.close();
+  assert.equal(a.overlay.value, 'imageviewer');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '8');
+  await a.closeDemoWindow();
   assert.equal(a.overlay.value, null);
+  assert.equal(await a.WebviewWindow.getByLabel('imageviewer'), null);
+  const size = (await a.getCurrentWebviewWindow().innerSize()).toLogical(1);
+  const position = (await a.getCurrentWebviewWindow().outerPosition()).toLogical(1);
+  assert.equal(size.width, 1200);
+  assert.equal(position.x, 0);
 });

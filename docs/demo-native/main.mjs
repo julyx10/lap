@@ -15,7 +15,7 @@ import ImageViewer from "@/views/ImageViewer.vue";
 import ImageEditor from "@/views/ImageEditor.vue";
 import Montage from "@/views/Montage.vue";
 import ToastContainer from "@/components/ToastContainer.vue";
-import { overlay, overlayBounds, notice, resetDemo, invoke } from "./tauri.mjs";
+import { overlay, overlayBounds, notice, resetDemo, invoke, closeDemoWindow, WebviewWindow } from "./tauri.mjs";
 
 const pinia = createPinia();
 const app = createApp({
@@ -73,7 +73,7 @@ const app = createApp({
                     h(
                       "button",
                       {
-                        onClick: () => (overlay.value = null),
+                        onClick: closeDemoWindow,
                         "aria-label": "Close dialog",
                       },
                       "×",
@@ -219,11 +219,10 @@ watch(overlay, async () => {
 app.mount("#native-demo");
 if (settingsTab !== undefined) {
   await nextTick();
-  overlayBounds.value = { width: SETTINGS_BASE_WIDTH, height: SETTINGS_BASE_HEIGHT };
-  overlay.value = "settings";
+  new WebviewWindow("settings", { width: SETTINGS_BASE_WIDTH, height: SETTINGS_BASE_HEIGHT });
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && overlay.value) {
-    overlay.value = null;
+  if (e.key === "Escape" && !e.defaultPrevented && overlay.value) {
+    void closeDemoWindow();
   }
 });
