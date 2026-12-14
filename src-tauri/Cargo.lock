@@ -18,6 +18,7 @@ dependencies = [
  "exiftool-rs",
  "fast_image_resize",
  "flate2",
+ "heifer",
  "hnsw_rs",
  "http",
  "image",
@@ -2246,6 +2247,47 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "heifer"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ea8b014256f147b4536dc849f0df15203940feef182bd878e8477e4d05f8b6e"
+dependencies = [
+ "brotli-decompressor",
+ "heifer-av1-dec",
+ "heifer-hevc-dec",
+ "heifer-isobmff",
+ "miniz_oxide",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "heifer-av1-dec"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "258a631336bfbbddfc181471e1d7e3ed3d3ba42f4c7fc317ad3d135f9fe5c117"
+dependencies = [
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "heifer-hevc-dec"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9c77e3bc18dadfdead37e79b006451700a90dfdc688290bb77af6461f5f4cae"
+dependencies = [
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "heifer-isobmff"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "437a329ca2b4509b1f4575153e74f1ea6bbd6da54bd22a74a7b81cc2ca3e5fd0"
+dependencies = [
+ "thiserror 2.0.18",
+]
 
 [[package]]
 name = "hermit-abi"
