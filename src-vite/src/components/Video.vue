@@ -320,15 +320,15 @@ function getTransformContainer(player: ReturnType<typeof videojs> | null): HTMLE
   return player?.isFullscreen() && playerElement ? playerElement : videoContainer.value;
 }
 
-const updateTransform = (options: boolean | { resetRotation?: boolean, recalcScale?: boolean } = false) => {
+const updateTransform = (options: boolean | { resetRotation?: boolean, recalcScale?: boolean, immediate?: boolean } = false) => {
   const resetRotation = typeof options === 'boolean' ? options : (options.resetRotation ?? false);
   const recalcScale = typeof options === 'boolean' ? options : (options.recalcScale ?? false);
+  const immediate = typeof options !== 'boolean' && options.immediate === true;
   const player = getActivePlayer();
   const video = player?.el().querySelector('video') as HTMLVideoElement | null;
   if (!video) return;
 
-  if (noTransition.value) video.classList.add('no-transition');
-  else video.classList.remove('no-transition');
+  video.classList.toggle('no-transition', noTransition.value || immediate);
 
   if (resetRotation) rotate.value = props.rotate;
 
@@ -397,7 +397,7 @@ function refreshFullscreenLayout(index: number) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       if (activeVideo.value === index) {
-        updateTransform({ recalcScale: isFit.value });
+        updateTransform({ recalcScale: isFit.value, immediate: true });
       }
     });
   });
@@ -968,7 +968,8 @@ onMounted(async () => {
 
   if (videoContainer.value) {
     resizeObserver = new ResizeObserver(() => {
-      updateTransform({ recalcScale: isFit.value });
+      // Desktop fullscreen changes the viewer bounds through this observer.
+      updateTransform({ recalcScale: isFit.value, immediate: true });
     });
     resizeObserver.observe(videoContainer.value);
     const el = videoContainer.value as HTMLElement;
