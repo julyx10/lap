@@ -3482,6 +3482,7 @@ pub(crate) fn delete_file_group_with(
     group_raw_pairs: bool,
     delete: impl Fn(&str) -> Result<(), String>,
 ) -> Result<BatchDeleteResult, String> {
+    verify_file_delete_target(file_id, file_path)?;
     let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let component_files = AFile::grouped_component_files(file_id, group_raw_pairs)?;
     for component in &component_files {
@@ -3921,7 +3922,36 @@ pub(crate) fn delete_files_grouped(
     permanently: bool,
     group_raw_pairs: bool,
 ) -> Result<BatchDeleteResult, String> {
+    verify_batch_file_delete_targets(&files)?;
     delete_files_with_components(files, permanently, group_raw_pairs, None)
+}
+
+/// Confirm an IPC deletion target still belongs to the given file record before
+/// moving or removing anything named by the caller.
+fn verify_file_delete_target(file_id: i64, file_path: &str) -> Result<(), String> {
+    let file = AFile::get_file_info(file_id)?
+        .ok_or_else(|| format!("File {file_id} no longer exists"))?;
+    if file.file_path.as_deref() != Some(file_path) {
+        return Err("File deletion target does not match the file record".into());
+    }
+    Ok(())
+}
+
+fn verify_batch_file_delete_targets(files: &[BatchDeleteFile]) -> Result<(), String> {
+    let ids = files.iter().map(|file| file.file_id).collect::<Vec<_>>();
+    let catalog = AFile::get_files_by_ids(&ids)?
+        .into_iter()
+        .filter_map(|file| Some((file.id?, file)))
+        .collect::<HashMap<_, _>>();
+    for file in files {
+        let record = catalog
+            .get(&file.file_id)
+            .ok_or_else(|| format!("File {} no longer exists", file.file_id))?;
+        if record.file_path.as_deref() != Some(file.file_path.as_str()) {
+            return Err("File deletion target does not match the file record".into());
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn delete_files_with_components(
