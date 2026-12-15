@@ -1,6 +1,7 @@
 <template>
   <ModalDialog class="w-150 h-120" :inert="isSwitchingLibrary"
     :title="t('msgbox.manage_libraries.title')"
+    :subtitle="t('msgbox.manage_libraries.description')"
     position-key="manage-libraries"
     @cancel="clickCancel"
   >
@@ -15,11 +16,10 @@
         {{ $t('msgbox.manage_libraries.add_new') }}
       </button>
     </template>
-    <p class="m-2 ui-section-label">{{ $t('msgbox.manage_libraries.description') }}</p>
     <div class="m-1 flex flex-col flex-1 min-h-0 border border-base-content/5 bg-base-300/30 rounded-box overflow-hidden relative">
       <!-- Anchor the fallback drag preview to the viewport, independently of the scroll offset. -->
       <div class="flex flex-1 min-h-0 transform-gpu overflow-hidden">
-        <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto select-none">
+        <div class="flex-1 min-h-0 overflow-x-hidden overflow-y-auto">
           <div class="sticky top-0 z-20 grid h-8 grid-cols-[1rem_minmax(0,1fr)_5rem_5rem_1rem] items-center gap-2 border-b border-base-content/5 bg-base-300 px-3 text-xs text-base-content/70">
             <span></span>
             <span>{{ $t('msgbox.manage_libraries.libraries') }} ({{ libraries.length.toLocaleString() }})</span>
@@ -148,7 +148,7 @@
       {{ inputErrorMessage }}
     </div>
 
-    <div class="px-1 flex justify-end items-center shrink-0 pt-2 min-h-14 select-none">
+    <div class="px-1 flex justify-end items-center shrink-0 pt-2 min-h-14">
       <button type="button" class="t-button-primary shrink-0"
         :disabled="!selectedLibraryId || selectedLibraryId === currentLibraryId || showAddInput || isRenaming || isAddingLibrary || isSwitchingLibrary"
         @click="switchToSelectedLibrary">

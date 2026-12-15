@@ -1,23 +1,16 @@
 <template>
 
   <div class="sidebar-panel overflow-hidden">
-    <div class="sidebar-panel-header">
-      <div class="sidebar-header-tabs flex-1" role="tablist" :aria-label="props.titlebar || $t('calendar.title')">
-        <button
-          v-for="tab in calendarTabs"
-          :key="tab.value"
-          type="button"
-          role="tab"
-          class="sidebar-header-tab"
-          :class="{ 'tab-active': calendarView === tab.value }"
-          :aria-selected="calendarView === tab.value"
-          @click="setCalendarView(tab.value)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-      <SortMenuButton v-model="config.settings.calendarSort" kind="calendar" />
-    </div>
+    <PanelHeader
+      :tabs="calendarTabs"
+      :modelValue="calendarView"
+      :ariaLabel="props.titlebar || $t('calendar.title')"
+      @update:modelValue="val => setCalendarView(val as CalendarView)"
+    >
+      <template #actions>
+        <SortMenuButton v-model="config.settings.calendarSort" kind="calendar" />
+      </template>
+    </PanelHeader>
 
     <!-- calendar -->
     <div ref="scrollable" v-if="Object.keys(calendar_dates).length > 0"
@@ -103,7 +96,7 @@
       </div>
     </div>
 
-    <div v-else-if="!isLoading" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isLoading" class="sidebar-empty text-sm">
       <!-- <IconCalendar class="w-8 h-8 mb-2" /> -->
       <!-- <span class="text-sm text-center">{{ $t('tooltip.not_found.calendar') }}</span> -->
       <span class="text-sm text-center">{{ $t('tooltip.not_found.calendar_hint') }}</span>
@@ -113,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import PanelHeader from '@/components/PanelHeader.vue';
 
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';

@@ -9,6 +9,7 @@ async function adapter(storage = new Map()) {
   const seed = addDuplicateFixtures(createState());
   const context = createContext({
     URL, console, queueMicrotask, setTimeout: () => 0, clearTimeout: () => {},
+    innerWidth: 1200, innerHeight: 800,
     window: {}, location: { href: 'https://example.com/lap/demos/lap/index.html' },
     localStorage: {
       getItem: key => storage.get(key) ?? null,
@@ -141,4 +142,153 @@ test('thumbnail and preview mapping share one asset, including duplicate pairs',
   assert.equal(a.demoMediaUrl(19), a.demoMediaUrl(11));
   assert.equal(a.demoMediaUrl(1), 'https://example.com/lap/demos/lap/thumbnails/01.jpg');
   assert.equal(a.demoMediaUrl(999), '');
+});
+
+
+// Run the real demo entry with UI rendering stubbed, including saved-state restore.
+async function startDemo(hash = "", saved = null) {
+  const config = {
+    main: { sidebarIndex: 1 }, leftPanel: { show: false }, rightPanel: {}, collectionTray: {}, dedup: {},
+    settings: { language: "en", tabIndex: 0, face: { enabled: false }, grid: {} },
+    $patch(value) { for (const key of Object.keys(value)) Object.assign(this[key], value[key]); },
+    $subscribe() {},
+  };
+  const overlay = { value: null }, overlayBounds = { value: {} }, ui = {};
+  const events = [], window = {};
+  const browser = {
+    URLSearchParams, location: { hash }, window,
+    localStorage: { getItem: () => saved && JSON.stringify(saved), setItem() {} },
+    document: { documentElement: { style: {} }, addEventListener() {} },
+  };
+  const constants = readFileSync(new URL('../../src-vite/src/common/constants.ts', import.meta.url), 'utf8').replace(/\/\/[^\n]*/g, '');
+  const constantSource = ['SIDEBAR', 'SETTINGS_TAB', 'SETTINGS_BASE_WIDTH', 'SETTINGS_BASE_HEIGHT']
+    .map(name => constants.match(new RegExp(`export const ${name} = [\\s\\S]*?;`))[0].replace(' as const', '')).join('\n');
+  const stubs = {
+    vue: { createApp: () => ({ use() {}, config: { globalProperties: {} }, mount() { events.push('mount'); } }),
+      h() {}, nextTick: async () => {}, watch() {} },
+    pinia: { createPinia() {} },
+    'vue-router': { createRouter() {}, createMemoryHistory() {} },
+    '@/common/i18n': { i18n: {}, loadLanguage: async language => {
+      if (!['en', 'nl', 'zh-TW'].includes(language)) throw new Error('Unsupported language');
+    }, initializeLanguage: async language => events.push(`language:${language}`) },
+    '@/stores/configStore': { useConfigStore: () => config },
+    '@/stores/libraryStore': { useLibraryStore: () => ({ init: async () => events.push('library'), smartAlbums: [1] }) },
+    '@/stores/uiStore': { useUIStore: () => ui },
+    '@/composables/useAppearance': { useAppTheme() {} },
+    './tauri.mjs': { overlay, overlayBounds, notice: { value: null }, resetDemo() {}, invoke() {},
+      closeDemoWindow() {}, WebviewWindow: class {
+        constructor(label, bounds) { overlay.value = label; overlayBounds.value = bounds; }
+      } },
+  };
+  const constantNames = ['SIDEBAR', 'SETTINGS_TAB', 'SETTINGS_BASE_WIDTH', 'SETTINGS_BASE_HEIGHT'];
+  const actualConstants = new Function(`${constantSource.replaceAll('export const', 'const')} return { ${constantNames.join(',')} };`)();
+  const dependencies = { ...browser, ...actualConstants };
+  for (const values of Object.values(stubs)) Object.assign(dependencies, values);
+  for (const name of ['Home', 'Settings', 'ImageViewer', 'ImageEditor', 'Montage', 'ToastContainer']) dependencies[name] = {};
+  const entry = readFileSync(new URL('../demo-native/main.mjs', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction(...Object.keys(dependencies), entry)(...Object.values(dependencies));
+  return { config, overlay, overlayBounds, events, ui };
+}
+
+test('demo deep links override saved panels, reveal the sidebar and enable people', async () => {
+  for (const [panel, index] of [['library', 0], ['albums', 1], ['smart-albums', 2], ['tags', 4], ['calendar', 5], ['people', 6], ['location', 7], ['camera', 8]]) {
+    const demo = await startDemo(`#panel=${panel}`, { main: { sidebarIndex: 8 }, leftPanel: { show: false } });
+    assert.equal(demo.config.main.sidebarIndex, index);
+    assert.equal(demo.config.leftPanel.show, true);
+    if (panel === 'people') assert.equal(demo.config.settings.face.enabled, true);
+    assert.equal(demo.overlay.value, null);
+  }
+});
+
+test('demo settings and language links are applied before showing the requested window', async () => {
+  const demo = await startDemo('#panel=smart-albums&settings=search&lang=nl', { settings: { language: 'en', tabIndex: 8 } });
+  assert.equal(demo.config.main.sidebarIndex, 2);
+  assert.equal(demo.config.settings.tabIndex, 5);
+  assert.equal(demo.config.settings.language, 'nl');
+  assert.equal(demo.overlay.value, 'settings');
+  assert(demo.overlayBounds.value.width > 0);
+  assert.deepEqual(demo.events, ['language:nl', 'library', 'mount']);
+  assert.equal(demo.ui.startupReady, true);
+});
+
+test('empty and unknown demo links preserve saved state and do not open settings', async () => {
+  for (const hash of ['', '#panel=unknown&settings=unknown&lang=invalid', '#panel=constructor&settings=toString']) {
+    const demo = await startDemo(hash, { main: { sidebarIndex: 4 }, settings: { language: 'nl', tabIndex: 9 } });
+    assert.equal(demo.config.main.sidebarIndex, 4);
+    assert.equal(demo.config.settings.language, 'nl');
+    assert.equal(demo.config.settings.tabIndex, 9);
+    assert.equal(demo.overlay.value, null);
+  }
+});
+
+
+test('demo view links select map, filmstrip or the duplicates pane over saved state', async () => {
+  for (const view of ['map', 'filmstrip', 'duplicates']) {
+    const demo = await startDemo(`#view=${view}`, {
+      settings: { grid: { viewMode: 'grid' } },
+      rightPanel: { show: false, mode: 'info' }, dedup: { activeTab: 'similar' },
+    });
+    if (view === 'duplicates') {
+      assert.equal(demo.config.rightPanel.show, true);
+      assert.equal(demo.config.rightPanel.mode, 'dedup');
+      assert.equal(demo.config.dedup.activeTab, 'duplicates');
+    } else {
+      assert.equal(demo.config.settings.grid.viewMode, view);
+    }
+  }
+  const demo = await startDemo('#view=unknown', {
+    settings: { grid: { viewMode: 'filmstrip' } },
+    rightPanel: { show: false, mode: 'info' }, dedup: { activeTab: 'similar' },
+  });
+  assert.equal(demo.config.settings.grid.viewMode, 'filmstrip');
+  assert.equal(demo.config.rightPanel.show, false);
+  assert.equal(demo.config.rightPanel.mode, 'info');
+  assert.equal(demo.config.dedup.activeTab, 'similar');
+});
+
+
+test('album subfolders expose tree entries rather than path strings', async () => {
+  const a = await adapter();
+  const albums = await a.invoke('get_all_albums');
+  const children = await a.invoke('list_album_subfolders', { path: albums[0].path });
+  assert(children.length > 0);
+  assert(children.every(child => typeof child.name === 'string' && typeof child.has_subfolders === 'boolean'));
+  assert(children.every(child => !child.name.includes('/')));
+});
+
+test('capture demo searches sample locations and restores original date and GPS', async () => {
+  const a = await adapter();
+  const original = await a.invoke('preview_native_capture', { fileId: 1 });
+  assert(Number.isFinite(original.taken_date));
+  const found = await a.invoke('search_geo_locations', { query: original.geo_name, limit: 1 });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].geo_name, original.geo_name);
+  await a.invoke('edit_capture_metadata', { fileIds: [1], changes: { dateMode: 'clear', gpsMode: 'clear' } });
+  const [restored] = await a.invoke('edit_capture_metadata', {
+    fileIds: [1], changes: { dateMode: 'reset', gpsMode: 'reset' },
+  });
+  assert.equal(restored.taken_date, original.taken_date);
+  assert.equal(restored.gps_latitude, original.gps_latitude);
+});
+
+test('simulated viewer windows retain startup parameters and their own identity', async () => {
+  const a = await adapter();
+  const viewer = new a.WebviewWindow('imageviewer', { url: '/image-viewer?fileId=8&compareMode=1&forceSplitCount=2' });
+  assert.equal(viewer.label, 'imageviewer');
+  assert.equal(a.getCurrentWebviewWindow('imageviewer').label, 'imageviewer');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '8');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('compareMode'), '1');
+  const editor = new a.WebviewWindow('imageeditor', { url: '/image-editor?fileId=9' });
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '9');
+  await editor.close();
+  assert.equal(a.overlay.value, 'imageviewer');
+  assert.equal(new URLSearchParams(a.demoWindowSearch.value).get('fileId'), '8');
+  await a.closeDemoWindow();
+  assert.equal(a.overlay.value, null);
+  assert.equal(await a.WebviewWindow.getByLabel('imageviewer'), null);
+  const size = (await a.getCurrentWebviewWindow().innerSize()).toLogical(1);
+  const position = (await a.getCurrentWebviewWindow().outerPosition()).toLogical(1);
+  assert.equal(size.width, 1200);
+  assert.equal(position.x, 0);
 });

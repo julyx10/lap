@@ -1,11 +1,11 @@
 <template>
-  <ModalDialog class="w-120" :scrollable="false" :title="title" :position-key="positionKey" @cancel="clickCancel">
+  <ModalDialog class="w-120" :scrollable="false" :title="title" :subtitle="subtitle" :position-key="positionKey" @cancel="clickCancel">
     <div class="min-h-0 overflow-y-auto px-1 py-4 space-y-3">
       <slot>
-        <p v-if="message" class="text-sm whitespace-pre-line wrap-break-word select-none">{{ message }}</p>
+        <p v-if="message" class="text-sm whitespace-pre-line wrap-break-word">{{ message }}</p>
       </slot>
 
-      <label v-if="checkboxText" class="flex items-start gap-2 text-sm cursor-pointer select-none">
+      <label v-if="checkboxText" class="flex items-start gap-2 text-sm cursor-pointer">
         <input
           v-model="checkboxValue"
           type="checkbox"
@@ -26,7 +26,7 @@
           @input="validateInput"
           @keydown.enter.prevent="clickOk"
         />
-        <span v-if="inputExtension" class="label px-2 text-sm">.{{ inputExtension }}</span>
+        <span v-if="inputExtension" class="px-2 text-sm text-base-content/50">.{{ inputExtension }}</span>
       </div>
 
       <textarea v-if="showInput && multiLine"
@@ -77,6 +77,10 @@ const props = defineProps({
   title: { 
     type: String, 
     required: true
+  },
+  subtitle: {
+    type: String,
+    default: ''
   },
   message: { 
     type: String, 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import ts from 'typescript';
 
 // The location breadcrumb navigates a country > region > place title. Extract
 // the sidebar branch from Content.vue and run it against the three shapes the
@@ -95,4 +96,65 @@ test('an existing direct place keeps its exact selection', () => {
   assert.deepEqual(restoreSelection({ cc: 'HK', admin1: '', name: 'Hong Kong' },
     [{ cc: 'HK', admin1: '', names: ['Hong Kong'], counts: [1] }]),
   { cc: 'HK', admin1: '', name: 'Hong Kong' });
+});
+
+test('getCountryName and buildLocationBreadcrumbs localize countries and build navigable hierarchy', () => {
+  const utilsSource = fs.readFileSync(new URL('../src/common/utils.ts', import.meta.url), 'utf8');
+  const geoSlice = utilsSource.slice(
+    utilsSource.indexOf('export function formatGeoLocation('),
+    utilsSource.indexOf('/// Format EXIF numeric values'),
+  );
+  const countrySlice = utilsSource.slice(
+    utilsSource.indexOf('// get country name from country code'),
+    utilsSource.indexOf('// Each list owns its cursor lock'),
+  );
+  const compiled = ts.transpileModule(`${geoSlice}\n${countrySlice}`, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const mod = { exports: {} };
+  new Function('exports', 'module', compiled)(mod.exports, mod);
+  const { buildLocationBreadcrumbs, formatLocationBreadcrumb, getCountryName } = mod.exports;
+
+  assert.equal(getCountryName('cn', 'zh-CN'), new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of('CN'));
+  assert.equal(getCountryName('US', 'en'), new Intl.DisplayNames(['en'], { type: 'region' }).of('US'));
+
+  const items = buildLocationBreadcrumbs({ geo_cc: 'cn', geo_admin1: 'Guangdong', geo_name: 'Shenzhen' }, 'zh-CN');
+  assert.deepEqual(items.map(item => item.label), [
+    new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of('CN'),
+    'Guangdong',
+    'Shenzhen',
+  ]);
+  assert.deepEqual(items.map(item => item.target), [
+    { cc: 'CN', admin1: '', name: '', depth: 1 },
+    { cc: 'CN', admin1: 'Guangdong', name: '', depth: 2 },
+    { cc: 'CN', admin1: 'Guangdong', name: 'Shenzhen', depth: 3 },
+  ]);
+
+  const direct = buildLocationBreadcrumbs({ geo_cc: 'HK', geo_admin1: '', geo_name: 'Central' }, 'en');
+  assert.deepEqual(direct.map(item => item.target), [
+    { cc: 'HK', admin1: '', name: '', depth: 1 },
+    { cc: 'HK', admin1: '', name: 'Central', depth: 3 },
+  ]);
+
+  assert.equal(
+    formatLocationBreadcrumb({ geo_cc: 'JP', geo_admin1: 'Tokyo', geo_name: 'Shibuya' }, 'zh-CN'),
+    `${new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of('JP')} > Tokyo > Shibuya`,
+  );
+});
+
+test('FileInfo uses Breadcrumb for Location and Content handles location temp view breadcrumbs', () => {
+  const fileInfoSource = fs.readFileSync(new URL('../src/components/FileInfo.vue', import.meta.url), 'utf8');
+  const editDialogSource = fs.readFileSync(new URL('../src/components/EditCaptureMetadataDialog.vue', import.meta.url), 'utf8');
+  const breadcrumbSource = fs.readFileSync(new URL('../src/components/Breadcrumb.vue', import.meta.url), 'utf8');
+  const templateEnd = fileInfoSource.indexOf('</template>');
+  const templateSource = fileInfoSource.slice(0, templateEnd);
+  assert.ok(!templateSource.includes('locale.value'), 'FileInfo template must not use locale.value because top-level refs unwrap');
+  assert.match(fileInfoSource, /<Breadcrumb[\s\S]*?:icon="IconLocation"[\s\S]*?:items="locationBreadcrumbs"[\s\S]*?@navigate="navigateLocation"/);
+  assert.match(editDialogSource, /<Breadcrumb[\s\S]*?:icon="IconLocation"[\s\S]*?:items="locationBreadcrumbs"[\s\S]*?disabled/);
+  assert.match(breadcrumbSource, /v-if="icon && items\.length > 0"/);
+  assert.ok(source.includes("if (tempViewMode.value === 'location')"), 'Content should drill parent segments inside location temp view');
+  assert.ok(source.includes('locationDepth: depth'), 'Content location temp view should pass locationDepth');
 });

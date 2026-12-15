@@ -257,34 +257,22 @@ export interface FileDeletePlan {
   libraryId: string;
   requestId: number;
   files: FileDeleteTarget[];
-  trashUnavailable?: boolean;
+}
+
+/** Report trash failures without turning them into permanent-delete requests. */
+export function getDeleteFailureMessage(
+  t: (key: string, ...args: any[]) => string,
+  count: number,
+  permanently: boolean,
+  shortcut: string,
+): string {
+  const message = count > 0
+    ? t('msgbox.raw_pair_delete.failed', count)
+    : t(permanently ? 'msgbox.permanent_delete.files_error' : 'msgbox.move_to_trash.files_error');
+  return permanently ? message : `${message}\n${t('msgbox.trash_failed.hint', { shortcut })}`;
 }
 
 /** A delete needs confirmation when it is permanent or touches paired files. */
-/** Build retry targets from only the components that failed, without pair expansion. */
-export function buildDeleteRetryTargets(
-  files: FileDeleteTarget[],
-  failedIds: number[],
-): FileDeleteTarget[] {
-  const failed = new Set(failedIds);
-  const retry: FileDeleteTarget[] = [];
-  for (const file of files) {
-    if (failed.has(Number(file.id))) {
-      retry.push({ ...file, rawPair: false, companion: undefined });
-    }
-    if (file.companion && failed.has(Number(file.companion.id))) {
-      retry.push({
-        id: Number(file.companion.id),
-        name: file.companion.file_path.split(/[/\\]/).pop() || file.companion.file_path,
-        file_path: file.companion.file_path,
-        album_id: file.album_id,
-        rawPair: false,
-      });
-    }
-  }
-  return retry;
-}
-
 export function shouldConfirmDelete(plan: FileDeletePlan, permanently: boolean): boolean {
   return permanently || plan.files.length > 1 || plan.files.some(file => Boolean(file.companion));
 }

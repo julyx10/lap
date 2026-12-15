@@ -25,6 +25,11 @@ pub struct Metadata {
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub altitude: Option<f64>,
+    pub sublocation: Option<String>,
+    pub city: Option<String>,
+    pub state: Option<String>,
+    pub country: Option<String>,
+    pub country_code: Option<String>,
     pub organization: crate::metadata::xmp::XmpMetadata,
 }
 
@@ -40,7 +45,7 @@ pub fn read(path: &Path) -> Metadata {
     try_read(path).unwrap_or_default()
 }
 
-pub(super) fn try_read(path: &Path) -> std::io::Result<Metadata> {
+pub(crate) fn try_read(path: &Path) -> std::io::Result<Metadata> {
     let info = std::fs::metadata(path)?;
     if !info.is_file() {
         return Err(std::io::Error::other("Metadata source is not a regular file"));
@@ -117,6 +122,11 @@ fn from_embedded(bytes: &[u8], tags: &[Tag]) -> Metadata {
         metadata.artist = source.creator.or(metadata.artist);
         metadata.copyright = source.copyright.or(metadata.copyright);
         metadata.software = source.software.or(metadata.software);
+        metadata.sublocation = source.sublocation.or(metadata.sublocation);
+        metadata.city = source.city.or(metadata.city);
+        metadata.state = source.state.or(metadata.state);
+        metadata.country = source.country.or(metadata.country);
+        metadata.country_code = source.country_code.or(metadata.country_code);
         metadata.organization.culling_flag =
             xmp.culling_flag.or(metadata.organization.culling_flag);
         metadata.organization.favorite = xmp.favorite;
@@ -378,6 +388,11 @@ fn map_tags(tags: &[Tag], fallback_xmp_keywords: bool) -> Metadata {
         // Altitude reference differs between EXIF and composite output; leave it
         // to the established reader until source-aware conversion is verified.
         altitude: None,
+        sublocation: detail("sublocation"),
+        city: detail("city"),
+        state: detail("state"),
+        country: detail("country"),
+        country_code: detail("countryCode"),
         organization,
     }
 }
@@ -525,6 +540,41 @@ pub(crate) mod tests {
         let meta = from_tags(&tags);
         assert_eq!(meta.title.as_deref(), Some("XMP title"));
         assert_eq!(meta.headline.as_deref(), Some("XMP headline"));
+    }
+
+    #[test]
+    fn iptc_core_location_fields_extract_from_iptc_and_prefer_xmp() {
+        let tag = |name: &str, group: &str, value: &str| Tag {
+            id: exiftool_rs::TagId::Numeric(0), name: name.into(), description: String::new(),
+            group: exiftool_rs::TagGroup { family0: group.into(), family1: group.into(),
+                family2: "Location".into(), family3: "Main".into() },
+            raw_value: Value::String(value.into()), print_value: value.into(), priority: 1,
+        };
+        let mut tags = vec![
+            tag("Sub-location", "IPTC", "Gion"),
+            tag("City", "IPTC", "Kyoto"),
+            tag("Province-State", "IPTC", "Kyoto Prefecture"),
+            tag("Country-PrimaryLocationName", "IPTC", "Japan"),
+            tag("Country-PrimaryLocationCode", "IPTC", "JP"),
+        ];
+        let meta = from_tags(&tags);
+        assert_eq!(meta.sublocation.as_deref(), Some("Gion"));
+        assert_eq!(meta.city.as_deref(), Some("Kyoto"));
+        assert_eq!(meta.state.as_deref(), Some("Kyoto Prefecture"));
+        assert_eq!(meta.country.as_deref(), Some("Japan"));
+        assert_eq!(meta.country_code.as_deref(), Some("JP"));
+
+        tags.push(tag("Location", "XMP", "Arashiyama"));
+        tags.push(tag("City", "XMP", "Kyoto City"));
+        tags.push(tag("State", "XMP", "Kyoto-fu"));
+        tags.push(tag("Country", "XMP", "Nippon"));
+        tags.push(tag("CountryCode", "XMP", "JPN"));
+        let meta = from_tags(&tags);
+        assert_eq!(meta.sublocation.as_deref(), Some("Arashiyama"));
+        assert_eq!(meta.city.as_deref(), Some("Kyoto City"));
+        assert_eq!(meta.state.as_deref(), Some("Kyoto-fu"));
+        assert_eq!(meta.country.as_deref(), Some("Nippon"));
+        assert_eq!(meta.country_code.as_deref(), Some("JPN"));
     }
 
     #[test]

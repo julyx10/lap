@@ -40,3 +40,20 @@ Lap is currently available for macOS, Linux, and Windows.
 - Linux: Install the `_amd64.deb` or `_arm64.deb` package on Debian-based distributions, or run the `_amd64.AppImage` / `_aarch64.AppImage` package.
 - Windows: Download the `_x64_en-US.msi` or `_arm64_en-US.msi` installer and complete the setup wizard.
 - [Check out what's new in v0.4.1](/guide/release-notes/v0.4.1)
+
+## Interactive Demo
+
+[Try Lap in your browser](../demos/lap/index.html){target="_self"}. Guides can link directly to a demo panel or settings page:
+
+- [Smart Albums](../demos/lap/index.html#panel=smart-albums){target="_self"}
+- [Search settings](../demos/lap/index.html#settings=search){target="_self"}
+- [Duplicates](../demos/lap/index.html#view=duplicates){target="_self"}
+- [Map view](../demos/lap/index.html#view=map){target="_self"}
+- [Filmstrip view](../demos/lap/index.html#view=filmstrip){target="_self"}
+- [Dutch demo](../demos/lap/index.html#lang=nl){target="_self"}
+
+Supported `panel` values: `library`, `albums`, `smart-albums`, `calendar`, `tags`, `people`, `location`, `camera`.
+Supported `settings` values: `general`, `grid`, `image-view`, `raw`, `metadata`, `search`, `advanced`, `shortcuts`, `about`.
+Supported `view` values: `duplicates` (opens the right-hand duplicates pane), `map`, `filmstrip`.
+Use a supported UI language code for `lang`. Parameters can be combined, for example `#panel=tags&lang=nl`.
+Links are applied when the demo opens; unknown values are ignored.

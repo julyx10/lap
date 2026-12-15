@@ -70,12 +70,12 @@
           id="toolbar-search-history"
           ref="popup"
           role="listbox"
-          class="fixed z-700 bg-base-200/80 backdrop-blur-md border border-base-content/30 rounded-box shadow-lg p-2 max-h-72 overflow-y-auto text-sm select-none"
+          class="fixed z-700 ui-popover p-2 max-h-72 overflow-y-auto text-sm select-none"
           :style="position"
           @keydown.esc.stop.prevent="hide"
         >
           <div
-            class="flex items-center gap-2 px-2 py-1 text-xs text-base-content/40"
+            class="flex items-center gap-2 px-2 py-1 text-xs text-base-content/50"
           >
             <span class="flex-1 min-w-0 truncate">{{
               $t("search.in_scope", { scope })

@@ -7,35 +7,31 @@
     @drop.prevent.stop="clearAlbumDrop"
   >
     <!-- albums -->
-    <div v-if="isMainPane" class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1">
-        {{ $t('album.album_list') }}<template v-if="albums.length > 0"> ({{ albums.length.toLocaleString() }})</template>
-      </span>
-      <TButton
-        v-if="albums.length > 0"
-        :icon="IconAdd"
-        :buttonSize="'small'"
-        :tooltip="$t('menu.album.add')"
-        @click="clickNewAlbum"
-      />
-      <TButton
-        v-if="albums.length > 0"
-        :icon="IconFolders"
-        :buttonSize="'small'"
-        :tooltip="$t('settings.browse.show_subfolder_files')"
-        :disabled="selection.selected.value"
-        :selected="!selection.selected.value && config.settings.showSubfolderFiles"
-        @click="toggleShowSubfolderFiles"
-      />
-      <SortMenuButton
-        v-if="albums.length > 0"
-        kind="folder"
-        :title="$t('settings.browse.folder_sort')"
-        :disabled="!selectedFolder"
-        :model-value="config.settings.folderSort"
-        @update:model-value="setFolderSort"
-      />
-    </div>
+    <PanelHeader v-if="isMainPane" :title="$t('album.album_list')" :count="albums.length">
+      <template v-if="albums.length > 0" #actions>
+        <TButton
+          :icon="IconAdd"
+          :buttonSize="'small'"
+          :tooltip="$t('menu.album.add')"
+          @click="clickNewAlbum"
+        />
+        <TButton
+          :icon="IconFolders"
+          :buttonSize="'small'"
+          :tooltip="$t('settings.browse.show_subfolder_files')"
+          :disabled="selection.selected.value"
+          :selected="!selection.selected.value && config.settings.showSubfolderFiles"
+          @click="toggleShowSubfolderFiles"
+        />
+        <SortMenuButton
+          kind="folder"
+          :title="$t('settings.browse.folder_sort')"
+          :disabled="!selectedFolder"
+          :model-value="config.settings.folderSort"
+          @update:model-value="setFolderSort"
+        />
+      </template>
+    </PanelHeader>
 
     <div v-if="isMainPane" class="mx-1 mb-2 px-1 shrink-0">
       <SearchInput v-model="folderSearch" :placeholder="$t('album.search_folders')" :disabled="!isLoading && albums.length === 0" :loading="isFolderSearchLoading">
@@ -208,7 +204,6 @@
                   :rootPath="album.path"
                   :unavailable="album.is_accessible === false"
                   :allowContextMenu="isMainPane"
-                  :showFolderActions="selectionSource === 'destFolder'"
                   :folderPicker="selectionSource === 'local'"
                   :filterVisiblePaths="isFolderFiltering ? getVisibleFolderPaths(album.id) : undefined"
                   :filterMatchedPaths="isFolderFiltering ? getMatchedFolderPaths(album.id) : undefined"
@@ -287,6 +282,7 @@
 
 <script setup lang="ts">
 import SearchInput from '@/components/SearchInput.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 
 import { applyAlbumAccess } from '@/common/albumRecovery';
 import { useToast } from '@/common/toast';

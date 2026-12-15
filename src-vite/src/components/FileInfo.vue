@@ -1,13 +1,8 @@
 <template>
   <div class="w-full h-full rounded-box bg-base-200 flex flex-col overflow-hidden">
     <!-- Header & Close -->
-    <div class="my-2 px-3 flex h-8 items-center w-full shrink-0">
-      <div class="flex-1 p-1">
-        <span class="text-sm">
-          {{ $t('file_info.title') }}
-        </span>
-      </div>
-      <div class="flex items-center gap-1">
+    <PanelHeader card :title="$t('file_info.title')">
+      <template #actions>
         <TButton
           :icon="showDelayedLoading ? LoadingIcon : IconRefresh"
           :tooltip="$t(showDelayedLoading ? 'tooltip.loading' : 'toolbar.tooltip.refresh')"
@@ -27,8 +22,8 @@
           :buttonSize="'small'"
           @click.stop="$emit('close')"
         />
-      </div>
-    </div>
+      </template>
+    </PanelHeader>
 
     <FileInfoFieldsDialog v-if="showFieldSettings" @cancel="showFieldSettings = false" />
 
@@ -38,16 +33,20 @@
       :class="{ invisible: !infoReady && (!hasDisplayedInfo || showDelayedLoading) }"
       :inert="!infoReady || undefined"
       :aria-hidden="!infoReady || undefined"
-      class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-2 [overflow-anchor:none]"
+      class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-2 [overflow-anchor:none] scroll-fade-bottom"
     >
       <div
         v-memo="[
           renderInfoRevision(),
-          tagsExpanded,
-          focusTagId,
+          displayTags,
+          removingTagId,
           metadataEdit,
           metadataDraft,
           savingMetadata,
+          captureEdit,
+          dateDraft,
+          savingCapture,
+          locale,
         ]"
         class="contents"
       >
@@ -178,37 +177,25 @@
 
         <!-- Organization -->
         <div class="shrink-0">
-          <div class="ui-section-titlebar">
-            <button
-              type="button"
-              class="flex w-full items-center gap-1 cursor-pointer text-base-content/70 hover:text-base-content"
-              :aria-expanded="showOrganizationPanel"
-              @click="toggleOrganization"
-            >
-              <IconRight
-                class="w-3 h-3 transition-transform duration-200"
-                :class="{ 'rotate-90': showOrganizationPanel }"
-              />
-              <span>{{ $t('file_info.organization') }}</span>
-            </button>
-            <TButton v-if="showOrganizationPanel"
-              :icon="IconEdit"
-              :disabled="
-                !editableMetadataFields.some((field) => fieldVisible(`organization.${field.key}`))
-              "
-              :tooltip="$t('file_info.edit_metadata')"
-              :shortcut="getShortcutLabel('meta.edit')"
-              button-size="small"
-              @click.stop="emit('editMetadata', 'e_title')"
+          <button
+            type="button"
+            class="ui-section-titlebar"
+            :aria-expanded="showOrganizationPanel"
+            @click="toggleOrganization"
+          >
+            <IconRight
+              class="w-3 h-3 transition-transform duration-200"
+              :class="{ 'rotate-90': showOrganizationPanel }"
             />
-          </div>
+            <span>{{ $t('file_info.organization') }}</span>
+          </button>
           <div class="shrink-0">
             <div v-if="showOrganizationPanel" class="p-2 space-y-2">
               <FavoriteRatingControl
                 :favorite="Boolean(fileInfo?.is_favorite)"
                 :rating="Number(fileInfo?.rating || 0)"
                 :culling="Number(fileInfo?.culling_flag ?? fileInfo?.cullingFlag ?? 0)"
-                label-class="text-base-content/30"
+                label-class="text-base-content/50"
                 inactive-rating-class="text-base-content/70"
                 @favorite="emit('toggleFavorite')"
                 @rating="(rating) => emit('setRating', rating)"
@@ -218,26 +205,38 @@
               <!-- Tags -->
               <div class="flex items-center min-h-8 gap-1">
                 <div class="text-xs text-base-content/70 flex flex-wrap gap-1 flex-1 min-w-0">
-                  <button
+                  <span
                     v-for="tag in displayTags"
                     :key="tag.id"
-                    type="button"
-                    class="badge badge-sm badge-outline max-w-full min-w-0 border-base-content/5 bg-base-content/5 font-medium text-base-content/70 hover:text-base-content cursor-pointer"
-                    :title="tag.path || tag.name"
-                    @click.stop="
-                      emit('navigateMetadata', {
-                        type: 'tag',
-                        tagId: tag.id,
-                        name: tag.path || tag.name,
-                      })
-                    "
+                    class="badge badge-sm badge-outline max-w-full min-w-0 border-base-content/5 bg-base-content/5 font-medium text-base-content/70 hover:text-base-content gap-1"
                   >
-                    <span class="min-w-0 truncate">{{ tag.name }}</span>
-                  </button>
+                    <button
+                      type="button"
+                      class="min-w-0 truncate cursor-pointer"
+                      :title="formatTagBreadcrumb(tag.path || tag.name)"
+                      @click.stop="
+                        emit('navigateMetadata', {
+                          type: 'tag',
+                          tagId: tag.id,
+                          name: tag.path || tag.name,
+                        })
+                      "
+                    >{{ tag.name }}</button>
+                    <button
+                      type="button"
+                      class="text-base-content/35 hover:text-error focus-visible:text-error cursor-pointer transition-colors shrink-0 disabled:cursor-default"
+                      :disabled="removingTagId === tag.id"
+                      :title="$t('tag.delete_tag')"
+                      :aria-label="$t('tag.delete_tag')"
+                      @click.stop="removeTag(tag.id)"
+                    >
+                      <IconClose class="size-2.5" />
+                    </button>
+                  </span>
                   <button
                     type="button"
-                    class="badge badge-sm badge-outline max-w-full min-w-0 border-base-content/5 bg-base-content/5 font-medium text-base-content/70 hover:text-base-content cursor-pointer gap-1"
-                    @click.stop="openTags()"
+                    class="badge badge-sm badge-outline max-w-full min-w-0 border-dashed border-base-content/20 bg-transparent font-normal text-base-content/55 hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-colors cursor-pointer gap-1"
+                    @click.stop="emit('editTags')"
                   >
                     <IconAdd class="size-3 shrink-0" /><span class="min-w-0 truncate">{{
                       $t('assign_tags.title')
@@ -245,18 +244,11 @@
                   </button>
                 </div>
               </div>
-              <AssignTagsPanel
-                v-if="tagsExpanded"
-                :file-ids="fileInfo?.id ? [Number(fileInfo.id)] : []"
-                :focus-tag-id="focusTagId"
-                @close="tagsExpanded = false"
-                @changed="(states, context) => emit('tagStatesChanged', states, context)"
-              />
 
               <div class="file-info-grid">
                 <!-- Collections -->
                 <template v-if="fileCollections.length">
-                  <div class="flex items-center text-xs text-base-content/30 min-h-6 py-1.5">
+                  <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('collection.title') }}
                   </div>
                   <div class="group/field flex items-center min-h-6 gap-1">
@@ -265,7 +257,7 @@
                         v-for="collection in fileCollections"
                         :key="collection.id"
                         type="button"
-                        class="inline-flex items-center gap-1 text-xs text-base-content/70 transition-colors hover:text-base-content cursor-pointer"
+                        class="inline-flex items-center gap-1 text-xs text-base-content/70 transition-colors hover:text-primary hover:underline underline-offset-2 cursor-pointer"
                         @click.stop="emit('quickEditCollection')"
                       >
                         <IconCollection class="h-4 w-4 shrink-0" />
@@ -277,7 +269,7 @@
 
                 <!-- People -->
                 <template v-if="config.settings.face.enabled && filePersons.length">
-                  <div class="flex items-center text-xs text-base-content/30 min-h-6 py-1.5">
+                  <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('sidebar.people') }}
                   </div>
                   <div class="flex items-center min-h-6 gap-x-3 gap-y-1 flex-wrap">
@@ -285,7 +277,7 @@
                       v-for="person in filePersons"
                       :key="person.id"
                       type="button"
-                      class="inline-flex items-center gap-1.5 text-xs text-base-content/70 transition-colors hover:text-base-content cursor-pointer"
+                      class="inline-flex items-center gap-1.5 text-xs text-base-content/70 transition-colors hover:text-primary hover:underline underline-offset-2 cursor-pointer"
                       @click.stop="navigatePerson(person)"
                     >
                       <span
@@ -323,13 +315,17 @@
                   <button
                     v-else
                     type="button"
-                    class="min-h-6 py-1 text-left text-xs text-base-content/70 whitespace-pre-wrap wrap-break-word cursor-pointer hover:text-base-content"
+                    class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 whitespace-pre-wrap wrap-break-word cursor-text transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
                     :disabled="savingMetadata || fileInfoBusy"
                     @click.stop="startInlineMetadata(field.key)"
                   >
-                    <span :class="{ 'text-base-content/30': !field.value }">{{
+                    <span class="min-w-0 flex-1" :class="{ 'text-base-content/30': !field.value }">{{
                       field.value || $t('file_info.add_metadata', { field: $t(field.label) })
                     }}</span>
+                    <IconEdit
+                      class="w-3 h-3 shrink-0 mt-0.5 text-base-content/45 opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 transition-opacity"
+                      aria-hidden="true"
+                    />
                   </button>
                 </template>
               </div>
@@ -397,35 +393,42 @@
                     </div>
                     <template v-else>
                       <span
-                        class="flex flex-1 min-w-0 items-center gap-1 text-xs text-base-content/70"
-                        :class="{ 'cursor-text hover:text-base-content': canRenameGeneralFile }"
+                        class="group/edit flex flex-1 min-w-0 items-center justify-between gap-1.5 py-0.5 -mx-1 px-1 rounded text-xs text-base-content/70 transition-colors"
+                        :class="{ 'cursor-text hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content': canRenameGeneralFile }"
                         @click.stop="startRename"
                       >
-                        <span class="min-w-0 break-all">{{ generalFileInfo?.name }}</span>
-                        <span
-                          v-if="generalFileInfo?.cloud_only"
-                          class="shrink-0 text-base-content/50"
-                          :title="t('offline.cloud_only')"
-                          :aria-label="t('offline.cloud_only')"
-                          role="img"
-                        >
-                          <IconCloud class="size-3.5" aria-hidden="true" />
+                        <span class="flex min-w-0 flex-1 items-center gap-1">
+                          <span class="min-w-0 break-all">{{ generalFileInfo?.name }}</span>
+                          <span
+                            v-if="generalFileInfo?.cloud_only"
+                            class="shrink-0 text-base-content/50"
+                            :title="t('offline.cloud_only')"
+                            :aria-label="t('offline.cloud_only')"
+                            role="img"
+                          >
+                            <IconCloud class="size-3.5" aria-hidden="true" />
+                          </span>
+                          <span
+                            v-else-if="generalFileUnavailable"
+                            class="shrink-0 text-warning/70"
+                            :title="t('offline.original_unavailable')"
+                            :aria-label="t('offline.original_unavailable')"
+                            role="img"
+                          >
+                            <IconExclamation class="size-3.5" aria-hidden="true" />
+                          </span>
+                          <span
+                            v-if="videoDurationBadge"
+                            class="shrink-0 whitespace-nowrap rounded bg-base-content/10 px-1 text-xs font-medium"
+                          >
+                            {{ videoDurationBadge }}
+                          </span>
                         </span>
-                        <span
-                          v-else-if="generalFileUnavailable"
-                          class="shrink-0 text-warning/70"
-                          :title="t('offline.original_unavailable')"
-                          :aria-label="t('offline.original_unavailable')"
-                          role="img"
-                        >
-                          <IconExclamation class="size-3.5" aria-hidden="true" />
-                        </span>
-                        <span
-                          v-if="videoDurationBadge"
-                          class="shrink-0 whitespace-nowrap rounded bg-base-content/10 px-1 text-xs font-medium"
-                        >
-                          {{ videoDurationBadge }}
-                        </span>
+                        <IconEdit
+                          v-if="canRenameGeneralFile"
+                          class="w-3 h-3 shrink-0 text-base-content/45 opacity-0 group-hover/edit:opacity-100 transition-opacity"
+                          aria-hidden="true"
+                        />
                       </span>
                       <button
                         type="button"
@@ -539,7 +542,7 @@
                       <div class="file-info-label">{{ $t('file_info.last_scan_time') }}</div>
                       <div class="flex min-h-6 items-center gap-2">
                         <!-- <span class="text-xs text-base-content/70">{{ formatTimestamp(fileInfo.last_scan_time / 1000, 'date_time') }}</span> -->
-                        <span class="text-xs text-base-content/30">{{
+                        <span class="text-xs text-base-content/50">{{
                           generalFileInfo?.last_scan_time > 0
                             ? formatRelativeTime(generalFileInfo.last_scan_time / 1000, $t)
                             : ''
@@ -568,7 +571,64 @@
             <template v-if="displayField('capture.taken_at', captureTimeText)">
               <!-- Taken At -->
               <div class="file-info-label">{{ $t('file_info.taken_at') }}</div>
-              <div class="file-info-value">{{ captureTimeText }}</div>
+              <div v-if="captureEdit?.field === 'date'" class="flex flex-col gap-1 py-0.5 min-w-0" @click.stop>
+                <DatePicker
+                  v-model="dateDraft"
+                  with-time
+                  size="xs"
+                  :disabled="savingCapture"
+                  @confirm="saveInlineCapture()"
+                  @cancel="cancelCaptureEdit"
+                />
+                <div class="flex items-center gap-1">
+                  <TButton
+                    :icon="IconClose"
+                    :disabled="savingCapture"
+                    :tooltip="$t('msgbox.cancel')"
+                    button-size="small"
+                    @click.stop="cancelCaptureEdit"
+                  />
+                  <TButton
+                    :icon="IconOk"
+                    :disabled="savingCapture || !dateDraft"
+                    :tooltip="$t('msgbox.save')"
+                    button-size="small"
+                    @click.stop="saveInlineCapture()"
+                  />
+                  <div class="ml-auto flex items-center gap-1">
+                    <TButton
+                      :icon="IconRestore"
+                      :disabled="savingCapture"
+                      :tooltip="$t('file_info.reset_to_original_hint')"
+                      button-size="small"
+                      @click.stop="resetInlineCapture()"
+                    />
+                    <TButton
+                      v-if="captureTimeText"
+                      :icon="IconRemove"
+                      :disabled="savingCapture"
+                      :tooltip="$t('file_info.clear')"
+                      button-size="small"
+                      @click.stop="clearInlineCapture()"
+                    />
+                  </div>
+                </div>
+              </div>
+              <button
+                v-else
+                type="button"
+                class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 wrap-break-word cursor-text transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
+                :disabled="savingCapture || savingMetadata || fileInfoBusy"
+                @click.stop="startInlineDateEdit"
+              >
+                <span class="min-w-0 flex-1" :class="{ 'text-base-content/30': !captureTimeText }">{{
+                  captureTimeText || $t('file_info.add_taken_at')
+                }}</span>
+                <IconEdit
+                  class="w-3 h-3 shrink-0 mt-0.5 text-base-content/45 opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 transition-opacity"
+                  aria-hidden="true"
+                />
+              </button>
             </template>
 
             <template v-if="displayField('capture.camera', cameraText)">
@@ -576,8 +636,8 @@
               <div class="file-info-label">{{ $t('file_info.camera') }}</div>
               <div
                 :class="[
-                  'flex items-center text-xs text-base-content/70',
-                  hasCamera ? 'cursor-pointer hover:text-base-content' : '',
+                  'flex items-center text-xs text-base-content/70 transition-colors',
+                  hasCamera ? 'cursor-pointer hover:text-primary hover:underline underline-offset-2' : '',
                 ]"
                 @click.stop="navigateCamera"
               >
@@ -590,8 +650,8 @@
               <div class="file-info-label">{{ $t('file_info.lens') }}</div>
               <div
                 :class="[
-                  'flex items-center text-xs text-base-content/70',
-                  hasLens ? 'cursor-pointer hover:text-base-content' : '',
+                  'flex items-center text-xs text-base-content/70 transition-colors',
+                  hasLens ? 'cursor-pointer hover:text-primary hover:underline underline-offset-2' : '',
                 ]"
                 @click.stop="navigateLens"
               >
@@ -635,7 +695,7 @@
         </div>
 
         <!-- Location Info -->
-        <div v-if="hasLocationInfo" class="shrink-0">
+        <div v-if="hasVisibleFields('location')" class="shrink-0">
           <button
             type="button"
             class="ui-section-titlebar"
@@ -648,41 +708,113 @@
             />
             <span>{{ $t('file_info.geo_location') }}</span>
           </button>
-          <div v-if="showMapPanel" class="file-info-grid p-2">
+          <div v-if="showMapPanel && hasLocationInfo" class="file-info-grid p-2">
             <template
               v-if="
                 displayField(
                   'location.geo_location',
-                  formatGeoLocation(props.fileInfo, locale.value),
+                  locationBreadcrumbs.length ? 'location' : '',
                 )
               "
             >
               <!-- Geo Location -->
               <div class="file-info-label">{{ $t('file_info.geo_location') }}</div>
               <div
-                :class="[
-                  'flex items-center text-xs text-base-content/70',
-                  hasLocation ? 'cursor-pointer hover:text-base-content' : '',
-                ]"
-                @click.stop="navigateLocation"
+                v-if="locationBreadcrumbs.length"
+                class="group/edit flex items-center justify-between gap-1 min-w-0 -mx-1 px-1 rounded transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10"
               >
-                {{ formatGeoLocation(props.fileInfo, locale.value) }}
+                <Breadcrumb
+                  class="flex-1 min-w-0"
+                  :icon="IconLocation"
+                  :items="locationBreadcrumbs"
+                  size="small"
+                  @navigate="navigateLocation"
+                />
+                <button
+                  type="button"
+                  class="shrink-0 p-0.5 text-base-content/45 hover:text-base-content opacity-0 group-hover/edit:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                  :disabled="fileInfoBusy"
+                  :title="$t('file_info.edit_location_title')"
+                  @click.stop="emit('editLocation')"
+                >
+                  <IconEdit class="w-3 h-3" aria-hidden="true" />
+                </button>
               </div>
+              <button
+                v-else
+                type="button"
+                class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 cursor-pointer transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
+                :disabled="fileInfoBusy"
+                :title="$t('file_info.edit_location_title')"
+                @click.stop="emit('editLocation')"
+              >
+                <span class="min-w-0 flex-1 text-base-content/30">{{
+                  $t('file_info.add_location')
+                }}</span>
+                <IconEdit
+                  class="w-3 h-3 shrink-0 mt-0.5 text-base-content/45 opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 transition-opacity"
+                  aria-hidden="true"
+                />
+              </button>
             </template>
 
             <template
               v-if="displayField('location.gps', hasCoordinates || hasAltitude ? 'gps' : '')"
             >
               <div class="file-info-label">GPS</div>
-              <div class="text-xs text-base-content/70 wrap-break-word">
-                <span v-if="hasCoordinates">{{
-                  formatGpsCoordinates(fileInfo.gps_latitude, fileInfo.gps_longitude)
+              <button
+                type="button"
+                class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 wrap-break-word cursor-pointer transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
+                :disabled="fileInfoBusy"
+                :title="$t('file_info.edit_location_title')"
+                @click.stop="emit('editLocation')"
+              >
+                <span class="min-w-0 flex-1">
+                  <template v-if="hasCoordinates || hasAltitude">
+                    <span v-if="hasCoordinates">{{
+                      formatGpsCoordinates(fileInfo.gps_latitude, fileInfo.gps_longitude)
+                    }}</span>
+                    <span v-if="hasCoordinates && hasAltitude"> · </span>
+                    <span v-if="hasAltitude"
+                      >{{ Number(Number(fileInfo.gps_altitude).toFixed(2)) }} m</span
+                    >
+                  </template>
+                  <span v-else class="text-base-content/30">{{ $t('file_info.add_gps') }}</span>
+                </span>
+                <IconEdit
+                  class="w-3 h-3 shrink-0 mt-0.5 text-base-content/45 opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 transition-opacity"
+                  aria-hidden="true"
+                />
+              </button>
+            </template>
+            <template v-for="field in locationMetadata" :key="field.key">
+              <div class="file-info-detail-label">{{ $t(field.label) }}</div>
+              <input
+                v-if="metadataEdit?.key === field.key"
+                :ref="setMetadataInput"
+                :value="metadataDraft"
+                :placeholder="$t('file_info.add_metadata', { field: $t(field.label) })"
+                @input="metadataDraft = $event.target.value"
+                class="text-xs text-base-content input input-xs input-bordered p-1 leading-6 h-6 w-full min-w-0"
+                @blur="saveInlineMetadata"
+                @keydown.stop="handleInlineMetadataKeydown"
+                @click.stop
+              />
+              <button
+                v-else
+                type="button"
+                class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 whitespace-pre-wrap wrap-break-word cursor-text transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
+                :disabled="savingMetadata || fileInfoBusy"
+                @click.stop="startInlineMetadata(field.key)"
+              >
+                <span class="min-w-0 flex-1" :class="{ 'text-base-content/30': !field.value }">{{
+                  field.value || $t('file_info.add_metadata', { field: $t(field.label) })
                 }}</span>
-                <span v-if="hasCoordinates && hasAltitude"> · </span>
-                <span v-if="hasAltitude"
-                  >{{ Number(Number(fileInfo.gps_altitude).toFixed(2)) }} m</span
-                >
-              </div>
+                <IconEdit
+                  class="w-3 h-3 shrink-0 mt-0.5 text-base-content/45 opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 transition-opacity"
+                  aria-hidden="true"
+                />
+              </button>
             </template>
             <template v-for="row in locationDetailRows" :key="row.key">
               <div class="file-info-detail-label">{{ row.label }}</div>
@@ -743,10 +875,10 @@
 
     <div v-else-if="empty" class="mb-2 px-2 flex-1 overflow-y-auto overflow-x-hidden flex flex-col">
       <div class="p-4 flex-1 flex items-center justify-center">
-        <div class="text-center text-base-content/30 space-y-3 max-w-65">
+        <div class="text-center text-base-content/50 space-y-3 max-w-65">
           <IconFile class="w-8 h-8 mx-auto text-base-content/30" />
           <p class="text-xs font-medium">{{ $t('file_info.empty_title') }}</p>
-          <p class="text-xs text-base-content/30">{{ $t('file_info.empty_desc') }}</p>
+          <p class="text-xs text-base-content/50">{{ $t('file_info.empty_desc') }}</p>
         </div>
       </div>
     </div>
@@ -754,7 +886,7 @@
 </template>
 
 <script setup lang="ts">
-import AssignTagsPanel from './AssignTagsPanel.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import FileInfoFieldsDialog from '@/components/FileInfoFieldsDialog.vue';
 import { getShortcutLabel } from '@/common/shortcuts';
 import { editableMetadataFields, normalizeFileInfoFields, cameraSettingsSelectionKey, cameraSettingsFieldApplies } from '@/common/fileInfoFields';
@@ -770,13 +902,20 @@ import { config, libConfig } from '@/common/config';
 import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { isOriginalUnavailable } from '@/common/availability';
-import { getTagsForFile, editFileMetadata, renameFile, editImage, getFileCollections, getFileInfo, getMotionPhotoVideoPath, revealPath, getFacesForFile, getPersonThumbnail, isCloudOnlyFile } from '@/common/api';
+import { getAllTags, getTagsForFile, applyTagsToFiles, editFileMetadata, editCaptureMetadata, renameFile, editImage, getFileCollections, getFileInfo, getMotionPhotoVideoPath, revealPath, getFacesForFile, getPersonThumbnail, isCloudOnlyFile } from '@/common/api';
+import { subtreeIds, formatTagBreadcrumb } from '@/common/tagTree';
+import {
+  timestampToLocalInputValue,
+  localInputValueToTimestamp,
+} from '@/common/captureMetadata';
 import { 
   copyFilePaths,
   extractFileName, 
   getFileExtension,
   getFolderPath,
   buildFolderBreadcrumbs,
+  buildLocationBreadcrumbs,
+  type LocationBreadcrumbTarget,
   formatDimensionText, 
   formatFileSize, 
   formatTimestamp,
@@ -794,15 +933,19 @@ import {
 import {
   IconCopy,
   IconClose,
+  IconEdit,
+  IconOk,
+  IconRemove,
   IconCloud,
   IconRefresh,
-  IconEdit,
+  IconRestore,
   IconAdd,
   IconAdjustments,
   IconRight,
   IconFile,
   IconExclamation,
   IconFolder,
+  IconLocation,
   IconPhoto,
   IconVideo,
   IconLeftRight,
@@ -814,6 +957,7 @@ import {
   IconPerson,
 } from '@/common/icons';
 import Breadcrumb from '@/components/Breadcrumb.vue';
+import DatePicker from '@/components/DatePicker.vue';
 import TButton from '@/components/TButton.vue';
 import FavoriteRatingControl from '@/components/FavoriteRatingControl.vue';
 import ImageHistogram from '@/components/ImageHistogram.vue';
@@ -847,8 +991,9 @@ const emit = defineEmits([
   'setCulling',
   'rotate',
   'tagStatesChanged',
+  'editTags',
   'quickEditCollection',
-  'editMetadata',
+  'editLocation',
   'metadataSaved',
   'navigateFolder',
   'navigateMetadata',
@@ -862,17 +1007,36 @@ const hideEmptyFields = computed(() => config.infoPanel.hideEmptyFields === true
 const displayField = (key: string, value: unknown) => fieldVisible(key)
   && (!hideEmptyFields.value || (value != null && String(value).trim() !== ''));
 const hasVisibleFields = (section: string) => [...visibleFields.value].some(key => key.startsWith(`${section}.`));
-const tagsExpanded = ref(false);
-const focusTagId = ref(0);
-function openTags(id = 0) {
-  if (tagsExpanded.value && focusTagId.value === id) { tagsExpanded.value = false; return; }
-  focusTagId.value = id;
-  tagsExpanded.value = true;
-}
+const removingTagId = ref<number | null>(null);
+const tagBadgeChangeSource = crypto.randomUUID();
 const displayTags = ref<any[]>([]);
 let tagsRequest = 0;
 let tagsDisposed = false;
 let stopTags: (() => void) | undefined;
+async function removeTag(tagId: number) {
+  const fileId = Number(props.fileInfo?.id || 0);
+  if (!fileId || removingTagId.value !== null) return;
+  const library = libConfig._libraryId;
+  const tagIdInView = Number(libConfig.tag.id);
+  const all = await getAllTags(0);
+  if (tagsDisposed || library !== libConfig._libraryId) return;
+  const context = {
+    source: tagBadgeChangeSource,
+    library,
+    tagId: tagIdInView,
+    branch: Array.isArray(all) ? subtreeIds(all, tagIdInView) : new Set<number>(),
+    add: false,
+  };
+  removingTagId.value = tagId;
+  try {
+    const result = await applyTagsToFiles([fileId], [], [tagId]);
+    if (tagsDisposed || library !== libConfig._libraryId || !Array.isArray(result)) return;
+    displayTags.value = displayTags.value.filter(tag => Number(tag.id) !== Number(tagId));
+    emit('tagStatesChanged', result, context);
+  } finally {
+    removingTagId.value = null;
+  }
+}
 async function refreshTags() {
   const id = props.fileInfo?.id; const library = libConfig._libraryId; const request = ++tagsRequest;
   if (!id) { displayTags.value = []; return; }
@@ -987,8 +1151,13 @@ function detailRows(section: DetailSection, keys = detailKeys[section]) {
   }).filter(row => displayField(`${section}.${row.key}`, row.value));
 }
 const organizationMetadata = computed(() => editableMetadataFields
+  .filter(field => field.group === 'organization')
   .map(field => ({ ...field, value: props.fileInfo?.[field.key] ?? '' }))
   .filter(field => displayField(`organization.${field.key}`, field.value)));
+const locationMetadata = computed(() => editableMetadataFields
+  .filter(field => field.group === 'location')
+  .map(field => ({ ...field, value: props.fileInfo?.[field.key] ?? '' }))
+  .filter(field => displayField(`location.${field.key}`, field.value)));
 const sourceDetailRows = computed(() => detailRows('source'));
 const captureDetailRows = computed(() => detailRows('capture'));
 const imageDetailRows = computed(() => [
@@ -1174,7 +1343,7 @@ const hasCaptureInfo = computed(() => hideEmptyFields.value
   : hasVisibleFields('capture'));
 const hasLocationInfo = computed(() => hideEmptyFields.value
   ? displayField('location.geo_location', formatGeoLocation(props.fileInfo, locale.value)) || displayField('location.gps', hasCoordinates.value || hasAltitude.value ? 'gps' : '')
-    || (fieldVisible('location.map') && hasCoordinates.value) || locationDetailRows.value.length > 0
+    || (fieldVisible('location.map') && hasCoordinates.value) || locationMetadata.value.length > 0 || locationDetailRows.value.length > 0
   : hasVisibleFields('location'));
 const hasSourceMetadata = computed(() => sourceDetailRows.value.length > 0 || (!hideEmptyFields.value && hasVisibleFields('source')));
 const showBasicInfoPanel = computed(() => config.infoPanel.showBasicInfo);
@@ -1620,6 +1789,75 @@ const generalFolderBreadcrumbs = computed(() => {
   if (!folderPath) return [];
   return buildFolderBreadcrumbs(folderPath, albumRootPath.value);
 });
+const locationBreadcrumbs = computed(() =>
+  buildLocationBreadcrumbs(props.fileInfo, locale.value),
+);
+const captureEdit = ref<{ field: 'date'; file: Record<string, any>; library: string } | null>(null);
+const dateDraft = ref('');
+const savingCapture = ref(false);
+
+function cancelCaptureEdit() {
+  if (captureEdit.value) uiStore.removeInputHandler('FileInfo-capture');
+  captureEdit.value = null;
+}
+
+function startInlineDateEdit() {
+  if (!props.fileInfo || savingCapture.value || savingMetadata.value || fileInfoBusy.value) return;
+  cancelInlineMetadata();
+  const hadHandler = Boolean(captureEdit.value);
+  captureEdit.value = { field: 'date', file: props.fileInfo, library: libConfig._libraryId };
+  dateDraft.value = timestampToLocalInputValue(props.fileInfo.taken_date)
+    || timestampToLocalInputValue(Math.floor(Date.now() / 1000));
+  if (!hadHandler) uiStore.pushInputHandler('FileInfo-capture');
+}
+
+async function applyCaptureChanges(changes: Record<string, any>) {
+  const edit = captureEdit.value;
+  if (!edit?.file?.id || savingCapture.value) return;
+  savingCapture.value = true;
+  try {
+    const items = await editCaptureMetadata(edit.library, [Number(edit.file.id)], changes);
+    const updated = items?.[0];
+    if (updated && typeof updated === 'object') {
+      const fields = {
+        e_date_time: updated.e_date_time ?? null,
+        taken_date: updated.taken_date ?? null,
+      };
+      Object.assign(edit.file, fields);
+      if (edit.library === libConfig._libraryId) {
+        emit('metadataSaved', [edit.file], fields);
+      }
+    }
+    cancelCaptureEdit();
+  } catch (error) {
+    console.error('Inline capture metadata save failed', { libraryId: edit.library, fileId: edit.file.id, error });
+    toast.error(error instanceof Error ? error.message : String(error));
+  } finally {
+    savingCapture.value = false;
+  }
+}
+
+async function saveInlineCapture() {
+  const ts = localInputValueToTimestamp(dateDraft.value);
+  if (ts == null) {
+    toast.error(t('file_info.invalid_date'));
+    return;
+  }
+  await applyCaptureChanges({ dateMode: 'set', takenDate: ts });
+}
+
+async function clearInlineCapture() {
+  await applyCaptureChanges({ dateMode: 'clear' });
+}
+
+async function resetInlineCapture() {
+  await applyCaptureChanges({ dateMode: 'reset' });
+}
+
+watch(() => metadataEdit.value, (val) => { if (val) cancelCaptureEdit(); });
+watch(() => [props.fileInfo?.id, libConfig._libraryId], cancelCaptureEdit);
+onBeforeUnmount(cancelCaptureEdit);
+
 function revealFileInFolder() {
   if (props.fileInfo?.file_path && !isOriginalUnavailable(props.fileInfo)) {
     revealPath(props.fileInfo.file_path);
@@ -1726,9 +1964,25 @@ function navigateLens() {
   emit('navigateMetadata', { type: 'lens', lensMake: props.fileInfo?.e_lens_make || null, lensModel: props.fileInfo?.e_lens_model || null });
 }
 
-function navigateLocation() {
+function navigateLocation(path?: string) {
   if (!hasLocation.value) return;
-  emit('navigateMetadata', { type: 'location', cc: props.fileInfo?.geo_cc || null, admin1: props.fileInfo?.geo_admin1 || null, name: props.fileInfo?.geo_name || null });
+  let target: LocationBreadcrumbTarget | undefined;
+  if (path) {
+    try {
+      target = JSON.parse(path) as LocationBreadcrumbTarget;
+    } catch {
+      target = undefined;
+    }
+  }
+  target ??= locationBreadcrumbs.value[locationBreadcrumbs.value.length - 1]?.target;
+  if (!target) return;
+  emit('navigateMetadata', {
+    type: 'location',
+    cc: target.cc,
+    admin1: target.admin1,
+    name: target.name,
+    depth: target.depth,
+  });
 }
 
 // People recognized in this file (deduplicated by person id).

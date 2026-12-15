@@ -9,7 +9,7 @@
   >
     <div v-if="originalUnavailable" class="absolute inset-0 z-30 flex items-center justify-center bg-base-200">
       <img v-if="offlinePoster" :src="offlinePoster" class="max-w-full max-h-full object-contain" @error="offlinePoster = ''" />
-      <div v-else class="flex flex-col items-center justify-center text-base-content/30">
+      <div v-else class="flex flex-col items-center justify-center text-base-content/50">
         <IconVideoSlash class="w-8 h-8 mb-2" />
         <span>{{ $t('tooltip.not_found.files') }}</span>
       </div>
@@ -50,7 +50,7 @@
       <div v-if="showSpinner" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-20 bg-base-200/20 px-6 text-center">
         <span class="loading loading-spinner loading-lg text-primary opacity-80"></span>
         <div class="mt-4 text-sm font-medium text-base-content/70 drop-shadow-md">{{ loadingLabel }}</div>
-        <div v-if="isCompatibilityProcessing" class="mt-2 flex max-w-md flex-col items-center text-xs text-base-content/60">
+        <div v-if="isCompatibilityProcessing" class="mt-2 flex max-w-md flex-col items-center text-xs text-base-content/50">
           <div>
             {{ $t('video.errors.external_player_recommended') }}
           </div>
@@ -68,8 +68,8 @@
     <div v-if="hasError && !isLoading" class="absolute inset-0 flex flex-col items-center justify-center z-10 px-6 text-center overflow-hidden bg-black/50">
       
       <div class="relative z-20 flex flex-col items-center justify-center">
-        <IconVideoSlash class="w-10 h-10 mb-3 text-base-content/30" />
-        <div class="max-w-md text-sm whitespace-pre-line text-base-content/30 font-medium">{{ errorMessage }}</div>
+        <IconVideoSlash class="w-10 h-10 mb-3 text-white/50" />
+        <div class="max-w-md text-sm whitespace-pre-line text-white/70 font-medium">{{ errorMessage }}</div>
         <div v-if="canOpenExternalApp" class="mt-4 pointer-events-auto">
           <button class="btn btn-primary btn-sm" @click.stop="openInExternalApp">{{ externalOpenLabel }}</button>
         </div>
@@ -245,6 +245,7 @@ const playerOptions = computed(() => ({
   disablePictureInPicture: true,
   errorDisplay: false,
   controlBar: {
+    skipButtons: { backward: seekStepSeconds.value, forward: seekStepSeconds.value },
     pictureInPictureToggle: false,
     playbackRateMenuButton: false,
     fullscreenToggle: false,
@@ -252,6 +253,12 @@ const playerOptions = computed(() => ({
     volumePanel: { inline: true },
   },
 }));
+
+// Video.js only renders native skip buttons for these step sizes.
+const seekStepSeconds = computed(() => {
+  const step = config.video.seekStepSeconds;
+  return [5, 10, 30].includes(step) ? step : 5;
+});
 
 const getActivePlayer = () => players.value[activeVideo.value];
 
@@ -400,6 +407,17 @@ const setupPlayer = (index: number) => {
   const el = videoElements.value[index];
   if (!el) return;
   if (!players.value[index]) {
+    videojs.addLanguage(videoJsLang.value, {
+      'Play': $t('video.controls.play'),
+      'Pause': $t('video.controls.pause'),
+      'Replay': $t('video.controls.replay'),
+      'Mute': $t('video.controls.mute'),
+      'Unmute': $t('video.controls.unmute'),
+      'Volume Level': $t('video.controls.volume'),
+      'Progress Bar': $t('video.controls.progress'),
+      'Skip backward {1} seconds': $t('video.controls.seek_backward'),
+      'Skip forward {1} seconds': $t('video.controls.seek_forward'),
+    });
     players.value[index] = videojs(el, playerOptions.value);
     const player = players.value[index]!;
     player.volume(config.video.volume);
@@ -1082,6 +1100,15 @@ const togglePlay = () => {
   else player.play();
 };
 
+function seekByStep(direction: -1 | 1) {
+  const player = getActivePlayer();
+  if (!player) return;
+  const current = player.currentTime();
+  const duration = player.duration();
+  if (current == null || duration == null || !Number.isFinite(current) || !Number.isFinite(duration) || duration <= 0) return;
+  player.currentTime(Math.min(duration, Math.max(0, current + direction * seekStepSeconds.value)));
+}
+
 function getViewportState() {
   return { scale: scale.value, isZoomFit: isFit.value, fileType: 2 };
 }
@@ -1174,6 +1201,7 @@ defineExpose({
   zoomToFit,
   rotateView,
   togglePlay,
+  seekByStep,
   getViewportState,
   applyViewportState,
   pause: () => {
@@ -1277,6 +1305,20 @@ function handleWheel(event: WheelEvent) {
 }
 .video-js .vjs-control-bar {
   background-color: hsl(var(--b2)) !important;
+}
+/* Use the standard transport symbols for the skip controls. */
+.video-js [class*="vjs-skip-backward-"] .vjs-icon-placeholder::before,
+.video-js [class*="vjs-skip-forward-"] .vjs-icon-placeholder::before {
+  content: '';
+  inset: 50% auto auto 50%;
+  width: 14px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%);
+  transform: translate(-50%, -50%);
+}
+.video-js [class*="vjs-skip-backward-"] .vjs-icon-placeholder::before {
+  transform: translate(-50%, -50%) scaleX(-1);
 }
 .video-js .vjs-big-play-button {
   display: none !important;

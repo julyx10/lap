@@ -48,7 +48,7 @@ Instalou pelo tap `julyx10/lap`? Consulte as [instruções de migração](https:
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Gerenciador local de biblioteca de fotos Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Visualização de mapa do Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Prévia de uma foto no Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Comparação de fotos com histogramas no Lap" width="900">
 </p>
 
 ## Por que Lap

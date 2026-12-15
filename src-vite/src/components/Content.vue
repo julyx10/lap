@@ -24,7 +24,7 @@
     <!-- title bar -->
     <div
       v-if="!showWelcomeContent || (!config.leftPanel.show && !uiStore.isFullScreen)"
-      :class="{ 'pl-20': isMac && !config.leftPanel.show && !uiStore.isFullScreen }"
+      :style="{ paddingLeft: isMac && !config.leftPanel.show && !uiStore.isFullScreen ? '72px' : undefined }"
       class="absolute top-0 left-0 right-0 px-2 h-12 flex flex-row flex-nowrap items-center justify-between bg-base-300 z-30 overflow-hidden"
       data-tauri-drag-region
     >
@@ -481,6 +481,8 @@
             @set-culling-all="selectModeSetCullingFlags"
             @tag-all="clickTag"
             @add-to-collection="clickAddToCollection"
+            @edit-taken-date="openCaptureMetadataEditor('date')"
+            @edit-location="openCaptureMetadataEditor('gps')"
             @unselect-file="unselectFileFromSelection"
             @focus-file="focusSelectionPreview"
             @more-action="action => action()"
@@ -506,8 +508,9 @@
             @setCulling="setSelectedFileCullingFlag"
             @rotate="rotateSelected(90, true)"
             @tag-states-changed="handleInlineTagsChanged"
+            @edit-tags="clickTag(true)"
             @quick-edit-collection="clickAddToCollection(true)"
-            @edit-metadata="field => openCommentEditor(true, field)"
+            @edit-location="openCaptureMetadataEditor('gps', true)"
             @metadata-saved="onMetadataSaved"
             @navigate-folder="handleInfoNavigateFolder"
             @navigate-metadata="handleNavigateMetadata"
@@ -556,6 +559,8 @@
   <RefreshFileInfoDialog
     v-if="fileRefreshSelection"
     :file-ids="fileRefreshSelection.ids"
+    :file-name="fileRefreshSelection.fileName"
+    :file-names="fileRefreshSelection.fileNames"
     :library-id="fileRefreshSelection.libraryId"
     :finish-refresh="finishSelectedFileRefresh"
     @close="fileRefreshSelection = null"
@@ -565,7 +570,8 @@
   <MoveTo
     v-if="showMoveTo"
     :is-loading="isFileActionBusy"
-    :title="`${$t('msgbox.move_to.title', { source: selectMode ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : shortenFilename(fileList[selectedItemIndex]?.name || '', 32) })}`"
+    :title="moveToDialogHeader.title"
+    :subtitle="moveToDialogHeader.subtitle"
     :message="$t('msgbox.move_to.content')"
     :OkText="$t('msgbox.move_to.ok')" 
     :cancelText="$t('msgbox.cancel')"
@@ -601,17 +607,6 @@
     @update:rawPairScope="rawPairDeleteScope = $event"
     @ok="handleTrashMsgboxOk"
     @cancel="closeTrashMsgbox"
-  />
-
-  <MessageBox
-    v-if="showTrashFailedMsgbox"
-    :title="$t('msgbox.trash_failed.title')"
-    :message="trashFailedMsgboxMessage"
-    :OkText="$t('msgbox.trash_failed.ok')"
-    :cancelText="$t('msgbox.cancel')"
-    :warningOk="true"
-    @ok="confirmTrashFailedPermanentDelete"
-    @cancel="cancelTrashFailedMsgbox"
   />
 
   <!-- opening many files in an external app -->
@@ -657,6 +652,13 @@
   <!-- comment -->
   <EditMetadataDialog v-if="showCommentMsgbox && metadataFiles.length" :files="metadataFiles" :focus-field="metadataFocus"
     @saved="onMetadataSaved" @cancel="showCommentMsgbox = false" />
+  <EditCaptureMetadataDialog
+    v-if="captureEditDialog"
+    :files="captureEditDialog.files"
+    :mode="captureEditDialog.mode"
+    @saved="onCaptureMetadataSaved"
+    @cancel="captureEditDialog = null"
+  />
 
   <!-- Unsaved Changes Confirmation -->
   <MessageBox
@@ -742,6 +744,7 @@ import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
 import { browserFilters, passesBrowserFilters } from '@/common/browserFilters';
 import { getVisibleEditableMetadataFields } from '@/common/fileInfoFields';
 import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
+import EditCaptureMetadataDialog from "@/components/EditCaptureMetadataDialog.vue";
 import { externalDragKind, updateExternalDrag, resetExternalDrag, finishExternalDrag } from '@/common/externalDrag';
 import { getExternalDropUris, getExternalHttpDropUrls, getExternalFileDropPaths, fileUrlToPath, hasExternalDropIntent } from '@/common/externalDrop';
 
@@ -764,7 +767,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
 import { sameTagFilter } from '@/common/tagFilter';
-import { subtreeIds } from '@/common/tagTree';
+import { subtreeIds, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
 import {
@@ -775,17 +778,17 @@ import {
 } from '@/common/thumbnailProfiles';
 import { getShortcutLabel, matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { getSmartTagById } from '@/common/smartTags';
-import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut } from '@/common/video';
+import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut, handleVideoSeekShortcut } from '@/common/video';
 import { clearFolderFileCounts, setFolderFileCount, getCountedFolderPaths } from '@/composables/useAlbumSelection';
 import { createEmptyLibraryCounts } from '@/stores/libraryStore';
 import { getAlbumScanState, getAlbumScanIcon, shouldAnimateAlbumScanIcon } from '@/common/scanStatus';
 import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD, SORT_MENU_MORE, SORT_MENU_PRIMARY, SORT_TYPE } from '@/common/constants';
 import { isWin, isMac, isLinux, separator,
-         formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
+         formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, buildLocationBreadcrumbs, formatLocationBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
          getCachedThumbnailDataUrl,
          clearCachedThumbnailDataUrl,
          extractFileName, getFolderPath, getFolderName, getSelectOptions,
-         getCountryName, getMediaItemSize, shortenFilename, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
+         getCountryName, getMediaItemSize, formatSelectionDialogHeader, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
 
 import ProgressBar from '@/components/ProgressBar.vue';
 import GridView  from '@/components/GridView.vue';
@@ -828,7 +831,7 @@ import { MAX_NATIVE_DRAG_FILES, createDragPreview, isWindowDragEdge, isNativeFil
 import { isOriginalStorageUnavailable, isOriginalUnavailable, setFileAccessibility, setFolderAccessibility, setAlbumAccessibility, resetFileAccessibility, requiresOriginalAction } from '@/common/availability';
 import { useFileMenuItems } from '@/common/fileMenu';
 import {
-  buildDeleteRetryTargets, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
+  getDeleteFailureMessage, buildFileDeleteTargets, copyFilesToClipboard, countDeleteTargets, countRawPairTargets, countSingleTargets,
   copyFilePathsForFiles, dispatchFileAction, getMediaKind, revealFile,
   rawPairCompanionFormat as getRawPairCompanionFormat, renameSingleFile,
   resolveExternalAppTarget, shouldConfirmDelete,
@@ -863,7 +866,7 @@ import {
   IconFolder,
   IconFolderCog,
   IconTag,
-  IconBolt,
+  getSubjectIcon,
   IconLocation,
   IconCameraAperture,
   IconLeft,
@@ -921,6 +924,7 @@ const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 
 const contentTitle = ref("");
+const activeTagBreadcrumbs = ref<Array<{ id: number; name: string }>>([]);
 
 const titleSegments = computed(() => {
   if (!contentTitle.value) return [];
@@ -948,6 +952,18 @@ function handleTitleBreadcrumbNavigate(path: string) {
 }
 
 function handleBreadcrumbClick(segmentIndex: number) {
+  const reloadTempView = (title: string, params: Record<string, any>) => {
+    contentTitle.value = title;
+    const requestId = ++currentContentRequestId;
+    clearContentRows();
+    totalFileCount.value = 0;
+    totalFileSize.value = 0;
+    scrollPosition.value = 0;
+    selectedItemIndex.value = 0;
+    gridViewRef.value?.scrollToPosition(0);
+    getFileList(params, requestId);
+  };
+
   if (tempViewMode.value === 'album') {
     const segments = titleSegments.value;
     if (segmentIndex < 0 || segmentIndex >= segments.length - 1) return;
@@ -961,24 +977,56 @@ function handleBreadcrumbClick(segmentIndex: number) {
 
     if (!targetPath || targetPath === currentPath) return;
 
-    // Update breadcrumb title immediately to reflect parent navigation in temp album mode.
-    contentTitle.value = segments.slice(0, segmentIndex + 1).join(' > ');
+    reloadTempView(segments.slice(0, segmentIndex + 1).join(' > '), { searchFolder: targetPath });
+    return;
+  }
 
-    const requestId = ++currentContentRequestId;
-    clearContentRows();
-    totalFileCount.value = 0;
-    totalFileSize.value = 0;
-    scrollPosition.value = 0;
-    selectedItemIndex.value = 0;
-    if (gridViewRef.value) {
-      gridViewRef.value.scrollToPosition(0);
-    }
+  if (tempViewMode.value === 'location') {
+    const segments = titleSegments.value;
+    if (segmentIndex < 0 || segmentIndex >= segments.length - 1) return;
 
-    getFileList({ searchFolder: targetPath }, requestId);
+    const currentCc = currentQueryParams.value.locationCc ?? null;
+    const currentAdmin1 = String(currentQueryParams.value.locationAdmin1 || '');
+    const currentName = String(currentQueryParams.value.locationName || '');
+    const levels = buildLocationBreadcrumbs(
+      { geo_cc: currentCc, geo_admin1: currentAdmin1, geo_name: currentName },
+      locale.value,
+    );
+    const level = levels[segmentIndex];
+    if (!level) return;
+
+    reloadTempView(segments.slice(0, segmentIndex + 1).join(' > '), {
+      locationDepth: level.target.depth,
+      locationCc: level.target.cc,
+      locationAdmin1: level.target.admin1,
+      locationName: level.target.name,
+      searchFileType: 0,
+    });
+    return;
+  }
+
+  if (tempViewMode.value === 'tag') {
+    const target = activeTagBreadcrumbs.value[segmentIndex];
+    if (!target || segmentIndex < 0 || segmentIndex >= activeTagBreadcrumbs.value.length - 1) return;
+
+    activeTagBreadcrumbs.value = activeTagBreadcrumbs.value.slice(0, segmentIndex + 1);
+    reloadTempView(activeTagBreadcrumbs.value.map(tag => tag.name).join(' > '), {
+      tagId: target.id,
+      searchFileType: 0,
+    });
     return;
   }
 
   const sidebarIndex = config.main.sidebarIndex;
+
+  // Tag: segments navigate to ancestor tags
+  if (sidebarIndex === SIDEBAR.TAG && !libConfig.tag.multi) {
+    const target = activeTagBreadcrumbs.value[segmentIndex];
+    if (target && target.id !== Number(libConfig.tag.id)) {
+      libConfig.tag.id = target.id;
+    }
+    return;
+  }
 
   // Location: segments navigate the country > region > place path
   if (sidebarIndex === SIDEBAR.LOCATION) {
@@ -1171,11 +1219,18 @@ function removeDeletedFilesFromImageViewerSession(fileIds: number[]) {
   return files.length;
 }
 
-const fileRefreshSelection = ref<{ ids: number[]; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
+const fileRefreshSelection = ref<{ ids: number[]; fileName?: string; fileNames: Record<number, string>; libraryId: string; requestId: number; groupSizes: Map<string, number> } | null>(null);
 function startSelectedFileRefresh() {
   if (fileRefreshSelection.value || selectedFileIds.size === 0) return;
+  const ids = Array.from(selectedFileIds);
+  const fileNames: Record<number, string> = {};
+  for (const file of fileList.value) {
+    const id = Number(file?.id);
+    if (selectedFileIds.has(id) && file?.name) fileNames[id] = String(file.name);
+  }
+  const fileName = ids.length === 1 ? fileNames[ids[0]] : undefined;
   fileRefreshSelection.value = {
-    ids: Array.from(selectedFileIds), libraryId: libConfig._libraryId, requestId: currentContentRequestId,
+    ids, fileName, fileNames, libraryId: libConfig._libraryId, requestId: currentContentRequestId,
     groupSizes: new Map(Array.from(groupMetaMap, ([id, meta]) => [id, meta.size])),
   };
 }
@@ -1704,6 +1759,7 @@ function createViewBackup() {
     totalFileSize: totalFileSize.value,
     contentCountIsAuthoritative: contentCountIsAuthoritative.value,
     contentTitle: contentTitle.value,
+    activeTagBreadcrumbs: activeTagBreadcrumbs.value.map(tag => ({ ...tag })),
     selectedItemIndex: selectedItemIndex.value,
     scrollPosition: scrollPosition.value,
     timelineData: [...timelineData.value],
@@ -2308,6 +2364,14 @@ const showRenameMsgbox = ref(false);  // show rename message box
 const renamingFileName = ref<{name?: string, ext?: string}>({}); // extract the file name to {name, ext}
 
 const showMoveTo = ref(false);
+const moveToDialogHeader = computed(() =>
+  formatSelectionDialogHeader(
+    t('menu.file.move_to'),
+    t,
+    selectMode.value ? selectedCount.value : (fileList.value[selectedItemIndex.value] ? 1 : 0),
+    fileList.value[selectedItemIndex.value]?.name,
+  ),
+);
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';
 const fileConflictDialog = ref({
   show: false,
@@ -2340,21 +2404,16 @@ const rawPairDeleteChoices = computed(() => {
   ];
 });
 const isTrashDeleting = ref(false);
-const showTrashFailedMsgbox = ref(false);
 const showExternalOpenWarningMsgbox = ref(false);
 const showExternalAppsDialog = ref(false);
 const pendingExternalOpen = ref<{ paths: string[]; appPath: string } | null>(null);
 const deletePermanently = ref(false);
-const pendingTrashFailedItems = ref<any[]>([]);
-const pendingTrashFailedDedupGroupKey = ref('');
-const pendingTrashFailedOtherFailureCount = ref(0);
 const dedupTrashGroupKey = ref('');
 const dedupDeleteFileIds = ref<number[]>([]);
 const dedupBulkFileCount = ref(0);
 type DedupDeletePreview = { token: string; itemCount: number; fileCount: number; previewFileIds: number[]; bytes: number };
 const dedupDeleteSamples = shallowRef<FileDeleteTarget[]>([]);
 const dedupDeletePreview = ref<DedupDeletePreview | null>(null);
-const pendingDedupRetryPreview = ref<DedupDeletePreview | null>(null);
 const deleteConfirmationCount = computed(() => fileDeletePlan.value
   ? fileDeleteCount.value : dedupDeletePreview.value?.fileCount ?? 0);
 const deletePreviewFiles = computed(() => fileDeletePlan.value
@@ -2366,6 +2425,7 @@ let dedupDeletePreviewRequest = 0;
 const dedupPaneRef = ref<InstanceType<typeof DedupPane> | null>(null);
 const dedupStatuses = ref<Record<number, 'keep' | 'dup'>>({});
 const showCommentMsgbox = ref(false);
+const captureEditDialog = ref<{ mode: 'date' | 'gps'; files: any[] } | null>(null);
 const metadataFiles = ref<any[]>([]);
 const metadataFocus = ref('comments');
 const errorMessage = ref('');
@@ -2553,7 +2613,18 @@ function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
   switch (payload?.type) {
     case 'tag': {
       const tagId = Number(payload.tagId);
-      if (tagId > 0) enterMetadataTempView('tag', payload.name || '', { tagId, searchFileType: 0 });
+      if (tagId > 0) {
+        activeTagBreadcrumbs.value = [];
+        enterMetadataTempView('tag', formatTagBreadcrumb(payload.name || ''), { tagId, searchFileType: 0 });
+        const requestId = currentContentRequestId;
+        void getAllTags(0).then(allTags => {
+          if (requestId !== currentContentRequestId || tempViewMode.value !== 'tag' || !Array.isArray(allTags)) return;
+          const chain = tagBreadcrumbChain(allTags, tagId);
+          if (!chain.length) return;
+          activeTagBreadcrumbs.value = chain.map(tag => ({ id: tag.id, name: tag.name }));
+          contentTitle.value = chain.map(tag => tag.name).join(' > ');
+        });
+      }
       break;
     }
     case 'camera': {
@@ -2571,9 +2642,31 @@ function handleNavigateMetadata(payload: { type: string; [key: string]: any }) {
       break;
     }
     case 'location': {
-      const title = [payload.name, payload.admin1, payload.cc].filter(Boolean).join(', ');
+      const cc = payload.cc ? String(payload.cc).trim().toUpperCase() : null;
+      const admin1 = String(payload.admin1 || '').trim();
+      const name = String(payload.name || '').trim();
+      const depth = Number(payload.depth || (name ? 3 : admin1 ? 2 : 1));
+      const target = {
+        geo_cc: cc,
+        geo_admin1: depth >= 2 ? admin1 : '',
+        geo_name: depth >= 3 ? name : '',
+      };
+      const title = formatLocationBreadcrumb(target, locale.value) || localeMsg.value.search.unknown_location;
+      if (
+        tempViewMode.value === 'location'
+        && currentQueryParams.value.locationDepth === depth
+        && (currentQueryParams.value.locationCc ?? null) === cc
+        && (currentQueryParams.value.locationAdmin1 || '') === target.geo_admin1
+        && (currentQueryParams.value.locationName || '') === target.geo_name
+      ) {
+        return;
+      }
       enterMetadataTempView('location', title, {
-        locationCc: payload.cc ?? null, locationAdmin1: payload.admin1 || '', locationName: payload.name || '', searchFileType: 0,
+        locationDepth: depth,
+        locationCc: cc,
+        locationAdmin1: target.geo_admin1,
+        locationName: target.geo_name,
+        searchFileType: 0,
       });
       break;
     }
@@ -2620,7 +2713,7 @@ async function removeSelectedFromCollection() {
 }
 
 const openFileDeletion = async (action: 'preference' | 'trash' | 'permanent' = 'preference') => {
-  if (showTrashMsgbox.value || showTrashFailedMsgbox.value || isTrashDeleting.value || currentOriginalsUnavailable()) return;
+  if (showTrashMsgbox.value || isTrashDeleting.value || currentOriginalsUnavailable()) return;
   const preview = ++dedupDeletePreviewRequest;
   const libraryId = libConfig._libraryId;
   const requestId = currentContentRequestId;
@@ -2725,7 +2818,7 @@ const openDedupTrashMsgbox = async (groupKey: string, fileIds: number[] = []) =>
   } catch (error) {
     if (!isCurrent()) return;
     console.error('Failed to preview dedup deletion:', error);
-    toast.error(getDeleteFilesErrorMessage(false));
+    toast.error(t('info_panel.selection_load_failed'));
   }
 };
 
@@ -2754,55 +2847,6 @@ const trashMsgboxMessage = computed(() => {
     ? `${message}\n${t('info_panel.dedup.reclaimable_size')}: ${formatFileSize(preview.bytes)}`
     : message;
 });
-
-const trashFailedMsgboxMessage = computed(() => {
-  const deleteCount = pendingTrashFailedItems.value.length > 0
-    ? pendingTrashFailedItems.value.length
-    : (isDedupTrash.value ? dedupDeleteFileIds.value.length : selectedCount.value);
-  if (deleteCount > 1 || isDedupTrash.value || selectMode.value) {
-    return localeMsg.value.msgbox.trash_failed.files_content.replace('{count}', deleteCount.toLocaleString());
-  }
-  return localeMsg.value.msgbox.trash_failed.file_content.replace(
-    '{file}',
-    pendingTrashFailedItems.value[0]?.name || fileList.value[selectedItemIndex.value]?.name || '',
-  );
-});
-
-const confirmTrashFailedPermanentDelete = async () => {
-  const previousDeletePermanently = deletePermanently.value;
-  const retryItems = [...pendingTrashFailedItems.value];
-  const retryDedupGroupKey = pendingTrashFailedDedupGroupKey.value;
-  const retryToken = pendingDedupRetryPreview.value?.token;
-  showTrashFailedMsgbox.value = false;
-  deletePermanently.value = true;
-  try {
-    if (retryItems.length > 0 && retryDedupGroupKey) {
-      dedupTrashGroupKey.value = retryDedupGroupKey;
-      dedupDeleteFileIds.value = retryItems.map(item => Number(item.id)).filter(id => id > 0);
-    }
-    if (retryItems.length && retryDedupGroupKey) await onTrashDedupFiles(retryToken);
-  } finally {
-    pendingTrashFailedItems.value = [];
-    pendingTrashFailedDedupGroupKey.value = '';
-    pendingDedupRetryPreview.value = null;
-    pendingTrashFailedOtherFailureCount.value = 0;
-    deletePermanently.value = previousDeletePermanently;
-  }
-};
-
-const getFileItemsByIds = (ids: number[]) => {
-  const targetIdSet = new Set(ids.map(id => Number(id)).filter(id => id > 0));
-  return fileList.value.filter(file => targetIdSet.has(Number(file?.id)));
-};
-
-const cancelTrashFailedMsgbox = () => {
-  showTrashFailedMsgbox.value = false;
-  pendingTrashFailedItems.value = [];
-  pendingTrashFailedDedupGroupKey.value = '';
-  pendingDedupRetryPreview.value = null;
-  pendingTrashFailedOtherFailureCount.value = 0;
-  closeTrashMsgbox();
-};
 
 // tagging dialog
 const showTaggingDialog = ref(false);
@@ -4310,7 +4354,7 @@ const currentTitleIcon = computed(() => {
                   : libConfig.culling.item === CULLING.REJECT
                     ? IconFlagOff
                     : IconFlag;
-              case LIB_ITEM.SUBJECTS: return IconBolt;
+              case LIB_ITEM.SUBJECTS: return getSubjectIcon(libConfig.library.smartId);
               case LIB_ITEM.TODAY: return IconCalendarDay;
               case LIB_ITEM.RECENT: return IconHistory;
               default: return IconFiles;
@@ -5370,6 +5414,18 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     return;
   }
 
+  if (matchesShortcut('file.refreshInfo', event, shortcutPlatform)) {
+    event.preventDefault();
+    if (event.repeat || currentOriginalsUnavailable()) return;
+    if (selectMode.value) {
+      if (selectedCount.value > 0) startSelectedFileRefresh();
+    } else {
+      const file = fileList.value[selectedItemIndex.value];
+      if (file) void updateFile(file, true);
+    }
+    return;
+  }
+
   if (getActivePreviewMode() !== 'none' && matchesShortcut('view.cycleBackground', event, shortcutPlatform)) {
     event.preventDefault();
     config.cycleViewBackground();
@@ -5544,6 +5600,10 @@ function handlePreviewSpaceKeyDown(event: KeyboardEvent) {
     || uiStore.inputStack.length > 0 || uiStore.activePane === 'left-sidebar') return;
   handleVideoEscapeShortcut(event, shortcutPlatform, () => handleLocalKeyDown(event));
   if (event.defaultPrevented) return;
+  if (!togglesSelection && fileList.value[selectedItemIndex.value]?.file_type === 2) {
+    handleVideoSeekShortcut(event, shortcutPlatform, direction => getActivePreviewMediaRef()?.seekByStep?.(direction));
+    if (event.defaultPrevented) return;
+  }
   // Consume Space before video.js controls. macOS performs selection through
   // the App capture/global channel; other platforms dispatch it here once.
   handleVideoPlaybackShortcut(event, shortcutPlatform, () => {
@@ -6548,6 +6608,9 @@ onMounted( async() => {
           }
           if (changes.culling_flag !== undefined || changes.cullingFlag !== undefined) {
             void tauriEmit('culling-status-updated', { fileIds: [targetFileId], cullingFlag: changes.culling_flag ?? changes.cullingFlag });
+          }
+          if ('taken_date' in changes || 'e_date_time' in changes || 'gps_latitude' in changes || 'gps_longitude' in changes) {
+            fileInfoRevision.value++;
           }
         }
         break;
@@ -8859,6 +8922,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
 
   // Reset temp view mode on any content update
   tempViewMode.value = 'none';
+  activeTagBreadcrumbs.value = [];
   if (!preserveQuickView) showQuickView.value = false;
   isSlideShow.value = false;
   stopSlideShow();
@@ -9166,14 +9230,34 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     const ids = multi ? [...(libConfig.tag.selectedIds || [])] : (libConfig.tag.id ? [libConfig.tag.id] : []);
     const any = !!libConfig.tag.matchAny;
     if (!ids.length) {
+      activeTagBreadcrumbs.value = [];
       contentTitle.value = multi ? localeMsg.value.tag.title : '';
       if (multi) getFileList({ tagFilter: { ids: [], any } }, requestId);
       else showEmptyContent(requestId);
-    } else {
+    } else if (multi) {
       Promise.all(ids.map(id => getTagName(id))).then(names => {
         if (requestId !== currentContentRequestId) return;
-        contentTitle.value = names.filter(Boolean).join(any && multi ? ' OR ' : ' AND ');
-        getFileList(multi ? { tagFilter: { ids, any } } : { tagId: ids[0] }, requestId);
+        activeTagBreadcrumbs.value = [];
+        contentTitle.value = names
+          .filter(Boolean)
+          .map(name => tagBreadcrumbSegments({ path: String(name) }).join(' / '))
+          .join(any ? ' OR ' : ' AND ');
+        getFileList({ tagFilter: { ids, any } }, requestId);
+      });
+    } else {
+      getAllTags(0).then(async allTags => {
+        if (requestId !== currentContentRequestId) return;
+        const chain = Array.isArray(allTags) ? tagBreadcrumbChain(allTags, ids[0]) : [];
+        if (chain.length > 0) {
+          activeTagBreadcrumbs.value = chain.map(tag => ({ id: tag.id, name: tag.name }));
+          contentTitle.value = chain.map(tag => tag.name).join(' > ');
+        } else {
+          const name = await getTagName(ids[0]);
+          if (requestId !== currentContentRequestId) return;
+          activeTagBreadcrumbs.value = [];
+          contentTitle.value = formatTagBreadcrumb(name || '');
+        }
+        getFileList({ tagId: ids[0] }, requestId);
       });
     }
   }
@@ -9417,6 +9501,9 @@ function exitTempViewMode() {
   isLoading.value = false;
   contentReady.value = true;
   contentTitle.value = state.contentTitle;
+  activeTagBreadcrumbs.value = Array.isArray(state.activeTagBreadcrumbs)
+    ? state.activeTagBreadcrumbs.map((tag: { id: number; name: string }) => ({ ...tag }))
+    : [];
   selectedItemIndex.value = state.selectedItemIndex;
   scrollPosition.value = state.scrollPosition;
   timelineData.value = state.timelineData;
@@ -10096,10 +10183,8 @@ const getDeleteSuccessMessage = (count: number, permanently: boolean, fileName =
     ? t(permanently ? 'msgbox.permanent_delete.file_success' : 'msgbox.move_to_trash.file_success', { file: fileName })
     : getDeleteFilesSuccessMessage(count, permanently);
 
-const getDeleteFilesErrorMessage = (permanently: boolean) =>
-  permanently
-    ? localeMsg.value.msgbox.permanent_delete.files_error
-    : localeMsg.value.msgbox.move_to_trash.files_error;
+const getDeleteFilesErrorMessage = (permanently: boolean, count = 0) =>
+  getDeleteFailureMessage(t, count, permanently, getShortcutLabel('file.deletePermanently', shortcutPlatform));
 
 const onTrashAllDuplicates = async () => {
   const libraryId = libConfig._libraryId;
@@ -10118,7 +10203,7 @@ const onTrashAllDuplicates = async () => {
       toast.success(getDeleteFilesSuccessMessage(deletedCount, permanently));
     }
     if (failedCount > 0) {
-      toast.error(getDeleteFilesErrorMessage(permanently));
+      toast.error(getDeleteFilesErrorMessage(permanently, failedCount));
     }
     if (deletedCount === 0 && failedCount === 0) {
       toast.warning(localeMsg.value.info_panel.dedup.no_removable_files);
@@ -10189,7 +10274,6 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
   const permanently = deletePermanently.value;
   const isCurrent = () => libraryId === libConfig._libraryId && requestId === currentContentRequestId
     && !pendingScopeSelectionChange && !contentQueryRefreshPending;
-  let retryPlan: typeof fileDeletePlan.value = null;
   try {
     if (!isCurrent()) {
       toast.warning(t('info_panel.selection_load_failed'));
@@ -10212,13 +10296,10 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
     const deleted = new Set<number>(result.deletedFileIds);
     const compareFileCount = deleted.size ? removeDeletedFilesFromImageViewerSession([...deleted]) : 0;
     const applyToCurrentView = isCurrent();
-    let retryRequest = requestId;
     if (deleted.size) {
       try {
         const updatedFiles = files.filter(file => deleted.has(file.id) || (file.companion && deleted.has(file.companion.id)));
-        if (applyToCurrentView && updatedFiles.every(file => !file.companion) && removeDeletedRows(deleted)) {
-          retryRequest = currentContentRequestId;
-        } else if (applyToCurrentView) {
+        if (applyToCurrentView && !(updatedFiles.every(file => !file.companion) && removeDeletedRows(deleted))) {
           const focusedPair = updatedFiles.find(file => file.id === focused?.id);
           const survivor = focusedPair && (deleted.has(focusedPair.id) ? focusedPair.companion?.id : focusedPair.id);
           if (!selectMode.value) {
@@ -10235,7 +10316,6 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
           for (const file of updatedFiles) clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
           fileInfoRevision.value++;
           const refresh = updateContent(true, selectMode.value, showQuickView.value);
-          retryRequest = currentContentRequestId;
           await refresh;
         }
         await refreshFolderSidebarCounts(updatedFiles.map(file => getFolderPath(file.file_path)));
@@ -10257,25 +10337,14 @@ async function executeFileDeletion(plan: NonNullable<typeof fileDeletePlan.value
         fileCount: fileList.value.length, selectedIndex: selectedItemIndex.value,
       });
     }
-    const failed = new Set<number>(result.trashFailedFileIds ?? []);
-    if (!permanently && failed.size && applyToCurrentView
-      && libraryId === libConfig._libraryId && retryRequest === currentContentRequestId) {
-      const retryFiles = buildDeleteRetryTargets(files, [...failed]);
-      if (retryFiles.length) retryPlan = { libraryId, requestId: retryRequest, files: retryFiles, trashUnavailable: true };
-    }
-    const failedCount = result.failedCount - (retryPlan ? failed.size : 0);
-    if (failedCount > 0) toast.error(t('msgbox.raw_pair_delete.failed', failedCount));
+    const failedCount = Math.max(Number(result.failedCount || 0), result.trashFailedFileIds?.length || 0);
+    if (failedCount > 0) toast.error(getDeleteFilesErrorMessage(permanently, failedCount));
   } catch (error) {
     console.error('Failed to delete files:', error);
     if (String(error).startsWith('original_unavailable:')) toast.warning(t('offline.requires_original'));
     else toast.error(getDeleteFilesErrorMessage(permanently));
   } finally {
     closeTrashMsgbox();
-    if (retryPlan) {
-      deletePermanently.value = true;
-      rawPairDeleteScope.value = 'both';
-      showFileDeleteConfirmation(retryPlan);
-    }
   }
 }
 
@@ -10302,7 +10371,7 @@ const handleTrashMsgboxOk = async () => {
   }
 };
 
-const onTrashDedupFiles = async (retryToken?: string) => {
+const onTrashDedupFiles = async () => {
   if (!dedupDeleteFileIds.value.length) return;
   const permanently = deletePermanently.value;
   const deletedFileIds: number[] = [];
@@ -10317,11 +10386,6 @@ const onTrashDedupFiles = async (retryToken?: string) => {
     }
   };
   let failedDeleteCount = 0;
-  let otherFailureCount = 0;
-  pendingTrashFailedItems.value = [];
-  pendingTrashFailedDedupGroupKey.value = '';
-  pendingDedupRetryPreview.value = null;
-  pendingTrashFailedOtherFailureCount.value = 0;
   const shouldUpdateDedup =
     isDedupPanelOpen.value &&
     !!dedupTrashGroupKey.value;
@@ -10352,56 +10416,28 @@ const onTrashDedupFiles = async (retryToken?: string) => {
         fileIds: ids,
         similarGroupId: isSimilarDedupTrash ? currentDedupGroupId : null,
         permanently,
-        planToken: retryToken ?? dedupDeletePreview.value?.token,
+        planToken: dedupDeletePreview.value?.token,
       });
       if (result !== undefined) {
         for (const path of result?.affectedFolderPaths || []) affectedFolderPaths.add(path);
         const resultDeletedIds = Array.isArray(result?.deletedFileIds)
           ? result.deletedFileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
           : [];
-        const trashFailedIdSet = new Set(
-          Array.isArray(result?.trashFailedFileIds)
-            ? result.trashFailedFileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
-            : [],
-        );
         deletedFileIds.push(...resultDeletedIds);
         const deletedIdSet = new Set(deletedFileIds);
         for (const id of deletedIdSet) {
           const file = filesToRecord.get(id);
           if (file) recordDeletedFile(file);
         }
-        failedDeleteCount = Number(result?.failedCount || 0);
-        if (trashFailedIdSet.size > 0) {
-          const retryItems = isSimilarDedupTrash ? [...filesToRecord.values()] : getFileItemsByIds(ids);
-          const failedItems = retryItems.filter(item => trashFailedIdSet.has(Number(item.id)));
-          if (failedItems.length > 0) {
-            try {
-              const retry = await dedupDelete({
-                fileIds: failedItems.map(item => Number(item.id)),
-                similarGroupId: isSimilarDedupTrash ? currentDedupGroupId : null,
-                preview: true,
-              });
-              if (retry?.preview?.itemCount === failedItems.length) {
-                pendingDedupRetryPreview.value = retry.preview;
-                pendingTrashFailedDedupGroupKey.value = dedupTrashGroupKey.value;
-                pendingTrashFailedItems.value = failedItems;
-                otherFailureCount = Math.max(0, failedDeleteCount - failedItems.length);
-                pendingTrashFailedOtherFailureCount.value = otherFailureCount;
-              }
-            } catch (error) {
-              console.error('Failed to preview dedup deletion retry:', error);
-            }
-          }
-        }
-        if (deletedFileIds.length === 0) {
-          failedDeleteCount = Math.max(1, failedDeleteCount);
-        }
+        failedDeleteCount = Math.max(Number(result?.failedCount || 0), result?.trashFailedFileIds?.length || 0);
       } else {
         throw new Error(`Failed to ${permanently ? 'permanently delete' : 'trash'} dedup files`);
       }
 
-      if (failedDeleteCount > 0 && deletedFileIds.length === 0 && pendingTrashFailedItems.value.length === 0) {
-        throw new Error(`Failed to ${permanently ? 'permanently delete' : 'trash'} dedup files`);
+      if (deletedFileIds.length === 0) {
+        toast.error(getDeleteFilesErrorMessage(permanently, failedDeleteCount));
+        closeTrashMsgbox();
+        return;
       }
 
       const deletedIdSet = new Set(deletedFileIds);
@@ -10442,14 +10478,7 @@ const onTrashDedupFiles = async (retryToken?: string) => {
     }
 
     if (failedDeleteCount > 0) {
-      if (!permanently && pendingTrashFailedItems.value.length > 0) {
-        if (pendingTrashFailedOtherFailureCount.value > 0) {
-          toast.error(getDeleteFilesErrorMessage(permanently));
-        }
-        showTrashFailedMsgbox.value = true;
-      } else {
-        toast.error(getDeleteFilesErrorMessage(permanently));
-      }
+      toast.error(getDeleteFilesErrorMessage(permanently, failedDeleteCount));
     }
 
     closeTrashMsgbox();
@@ -10474,17 +10503,10 @@ const onTrashDedupFiles = async (retryToken?: string) => {
       toast.warning(t('offline.requires_original'));
       return;
     }
-    if (!permanently && pendingTrashFailedItems.value.length > 0) {
-      if (pendingTrashFailedOtherFailureCount.value > 0) {
-        toast.error(getDeleteFilesErrorMessage(permanently));
-      }
-      showTrashMsgbox.value = false;
-      showTrashFailedMsgbox.value = true;
-      return;
-    }
     toast.error(getDeleteFilesErrorMessage(permanently));
+    closeTrashMsgbox();
   }
-}
+};
 
 // remove an file item from the list and update the selected item index
 function removeFromFileList(index: number = 0) {
@@ -11039,13 +11061,159 @@ const clickAddToCollection = async (singleFile = false) => {
   showAddToCollectionDialog.value = fileIdsToAddToCollection.value.length > 0;
 };
 
-function onMetadataSaved(files: any[], changes: Record<string, string>) {
-  const byId = new Set(files.map(file => file.id));
-  for (const file of files) Object.assign(file, changes);
-  for (const file of fileList.value) if (byId.has(file.id)) Object.assign(file, changes);
+function smartQueryHasRuleField(smartParams: any, fields: string[]) {
+  const rules = Array.isArray(smartParams?.rules) ? smartParams.rules : [];
+  return rules.some((rule: any) => fields.includes(String(rule?.field || '')));
+}
+
+function hasGpsBoundsQuery(params: any) {
+  return params?.gpsMinLat != null
+    || params?.gpsMaxLat != null
+    || params?.gpsMinLon != null
+    || params?.gpsMaxLon != null;
+}
+
+function refreshCurrentTempQueryView() {
+  if (tempViewMode.value === 'similar') return;
+  rememberFocusedFileForPresentationRefresh();
+  if (selectMode.value) {
+    captureSelectionForFileListRefresh();
+  } else {
+    pendingSelectionRestore = null;
+  }
+  invalidateThumbnailRequests();
+  const requestId = ++currentContentRequestId;
+  const params = { ...(currentQueryParams?.value || {}) };
+  if (tempViewMode.value === 'map') {
+    if (currentQuerySource?.value === 'search') {
+      void getMapSearchClusterFileList(currentSearchFileIds.value, params, requestId);
+      return;
+    }
+    if (currentQuerySource?.value === 'smart' && currentSmartQueryParams?.value) {
+      void getFileList(params, requestId, { source: 'smart', smartParams: { ...currentSmartQueryParams.value } });
+      return;
+    }
+    if (currentQuerySource?.value === 'collection') {
+      void getFileList(params, requestId, { source: 'collection', collectionId: currentCollectionId.value });
+      return;
+    }
+  }
+  void getFileList(params, requestId);
+}
+
+function refreshCaptureViewPresentation(dateChanged: boolean, gpsChanged: boolean) {
+  if (!dateChanged && !gpsChanged) return;
+
+  const queryParams = currentQueryParams?.value || {};
+  const querySource = currentQuerySource?.value || 'query';
+  const smartParams = currentSmartQueryParams?.value;
+
+  const needsDateScopeRefresh = dateChanged && (
+    (tempViewMode.value === 'none' && (
+      config.main.sidebarIndex === SIDEBAR.CALENDAR
+      || (config.main.sidebarIndex === SIDEBAR.LIBRARY && libConfig?.library?.item === LIB_ITEM?.TODAY)
+    ))
+    || Number(queryParams.startDate || 0) !== 0
+    || Number(queryParams.endDate || 0) !== 0
+    || (querySource === 'smart' && smartQueryHasRuleField(smartParams, ['date_taken']))
+  );
+
+  const needsGpsScopeRefresh = gpsChanged && (
+    (tempViewMode.value === 'none' && config.main.sidebarIndex === SIDEBAR.LOCATION)
+    || tempViewMode.value === 'location'
+    || tempViewMode.value === 'map'
+    || Number(queryParams.locationDepth || 0) > 0
+    || queryParams.locationCc != null
+    || Boolean(queryParams.locationAdmin1 || queryParams.locationName)
+    || hasGpsBoundsQuery(queryParams)
+    || (querySource === 'smart' && smartQueryHasRuleField(smartParams, ['location', 'has_gps']))
+  );
+
+  const needsGroupRefresh = tempViewMode.value === 'none'
+    && groupedModeActive.value
+    && (
+      (dateChanged && [GROUP.DAY, GROUP.MONTH, GROUP.YEAR].includes(effectiveGroupBy.value))
+      || (gpsChanged && effectiveGroupBy.value === GROUP.LOCATION)
+    );
+
+  const needsSortRefresh = !groupedModeActive.value
+    && dateChanged
+    && Number(config.search.sortType) === SORT_TYPE.TAKEN_DATE
+    && (tempViewMode.value === 'none' || ['camera', 'lens', 'location', 'tag', 'map'].includes(tempViewMode.value));
+
+  if (!needsDateScopeRefresh && !needsGpsScopeRefresh && !needsGroupRefresh && !needsSortRefresh) {
+    return;
+  }
+
+  if (tempViewMode.value === 'none') {
+    rememberFocusedFileForPresentationRefresh();
+    void updateContent(true);
+    return;
+  }
+
+  refreshCurrentTempQueryView();
+}
+
+function onMetadataSaved(files: any[], changes: Record<string, any>) {
+  const realFiles = (files || []).filter(isRealFileItem);
+  const byId = new Set(realFiles.map(file => file.id));
+  for (const file of realFiles) Object.assign(file, changes);
+  for (const file of fileList.value) if (isRealFileItem(file) && byId.has(file.id)) Object.assign(file, changes);
   const active = fileList.value[selectedItemIndex.value];
-  if (active && byId.has(active.id)) void syncFileMetaToImageViewer(active.id, changes);
+  if (isRealFileItem(active) && byId.has(active.id)) void syncFileMetaToImageViewer(active.id, changes);
+  const dateChanged = 'taken_date' in changes || 'e_date_time' in changes;
+  const gpsChanged = 'gps_latitude' in changes || 'gps_longitude' in changes;
+  if (dateChanged || gpsChanged) {
+    fileInfoRevision.value++;
+    refreshCaptureViewPresentation(dateChanged, gpsChanged);
+  }
   showCommentMsgbox.value = false;
+}
+
+async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = false) {
+  if (captureEditDialog.value) return;
+  const file = fileList.value[selectedItemIndex.value];
+  const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : isRealFileItem(file) ? [file] : [];
+  if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
+  captureEditDialog.value = { mode, files };
+}
+
+function onCaptureMetadataSaved(files: any[], updatedItems: Array<Record<string, any>>) {
+  const byId = new Map((updatedItems || []).filter(Boolean).map(item => [Number(item.id), item]));
+  let dateChanged = false;
+  let gpsChanged = false;
+  const apply = (file: any) => {
+    if (!isRealFileItem(file)) return;
+    const updated = byId.get(Number(file.id));
+    if (!updated) return;
+    const { id: _ignored, ...fields } = updated;
+    if (file.taken_date !== fields.taken_date || file.e_date_time !== fields.e_date_time) {
+      dateChanged = true;
+    }
+    if (
+      file.gps_latitude !== fields.gps_latitude
+      || file.gps_longitude !== fields.gps_longitude
+      || file.geo_cc !== fields.geo_cc
+      || file.geo_admin1 !== fields.geo_admin1
+      || file.geo_name !== fields.geo_name
+    ) {
+      gpsChanged = true;
+    }
+    Object.assign(file, fields);
+  };
+  for (const file of files || []) apply(file);
+  for (const file of fileList.value) apply(file);
+  const active = fileList.value[selectedItemIndex.value];
+  if (isRealFileItem(active)) {
+    const updated = byId.get(Number(active.id));
+    if (updated) {
+      const { id: _ignored, ...fields } = updated;
+      void syncFileMetaToImageViewer(active.id, fields);
+    }
+  }
+  captureEditDialog.value = null;
+  fileInfoRevision.value++;
+  refreshCaptureViewPresentation(dateChanged, gpsChanged);
 }
 
 async function openCommentEditor(singleFile = false, field = 'comments') {

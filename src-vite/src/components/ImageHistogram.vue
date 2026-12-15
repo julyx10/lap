@@ -88,6 +88,7 @@ const appearance = useAppearance();
 const isLight = computed(() => appearance.value === 0);
 const channelStyle = computed(() => ({ mixBlendMode: isLight.value ? 'multiply' as const : 'screen' as const }));
 const props = defineProps({
+  showHover: { type: Boolean, default: true },
   source: {
     type: String,
     default: '',
@@ -861,6 +862,8 @@ function startHistogramAnimation() {
 }
 
 function onHistogramMove(event: MouseEvent) {
+  // Compare histograms are read-only: no hover line or floating legend.
+  if (!props.showHover) return;
   const target = event.currentTarget as HTMLElement | null;
   if (!target) return;
   const rect = target.getBoundingClientRect();
@@ -878,6 +881,9 @@ function formatLegendValue(value: number) {
   return `${Math.round((value / HISTOGRAM_HEIGHT) * 100)}%`;
 }
 
+watch(() => props.showHover, (enabled) => {
+  if (!enabled) onHistogramLeave();
+});
 watch(() => props.source, updateHistogram, { immediate: true });
 watch(
   () => [props.crop, props.rotate, props.flipHorizontal, props.flipVertical],

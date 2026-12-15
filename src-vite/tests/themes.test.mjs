@@ -5,18 +5,16 @@ import ts from 'typescript';
 
 const source = fs.readFileSync(new URL('../src/common/themes.ts', import.meta.url), 'utf8');
 const code = ts.transpile(source.replace(/export /g, ''), { target: ts.ScriptTarget.ES2022 });
-const api = new Function('crypto', `${code}; return {
+const api = new Function(`${code}; return {
   BUILTIN_THEMES, LIGHT_THEME_IDS, DARK_THEME_IDS, THEME_COLOR_TOKENS,
-  sanitizeCustomTheme, importCustomTheme, themeToCss, findTheme, DEFAULT_CUSTOM_THEME_COLORS
-};`)({ randomUUID: () => 'test-id' });
+  sanitizeThemeColors, sanitizeThemeOverrides, themeOverrideToCss, findTheme,
+  colorToHex, deriveBaseSurfaces, contrastRatio, isReadablePair, isValidColorValue, pickReadableTextColor
+};`)();
 
-const colors = Object.fromEntries(api.THEME_COLOR_TOKENS.map(([token], index) => [token, index === 0 ? '#ffffff' : '#123456']));
-const theme = {
-  schema: 1,
-  id: 'custom-ocean',
-  name: 'Ocean',
-  appearance: 'dark',
-  colors,
+const coreDefaults = {
+  '--color-primary': '#38bdf8',
+  '--color-base-100': '#1d232a',
+  '--color-base-content': '#e5e7eb',
 };
 
 test('built-in theme IDs are unique and appearance-scoped', () => {
@@ -26,92 +24,135 @@ test('built-in theme IDs are unique and appearance-scoped', () => {
   assert.ok(api.BUILTIN_THEMES.every(theme => theme.nameKey.startsWith('settings.general.theme_names.')));
 });
 
-test('editor preserves shape when editing, importing, saving, and exporting themes', async () => {
-  const editor = fs.readFileSync(new URL('../src/components/ThemeEditorDialog.vue', import.meta.url), 'utf8');
-  const script = editor.slice(editor.indexOf('const themeId ='), editor.indexOf('</script>'));
-  const saved = [];
-  let exported;
-  let clipboardFailure = false;
-  const initial = { ...theme, shape: { '--radius-box': '2rem', '--border': '3px' } };
-  const instance = new Function('props', 'ref', 'DEFAULT_CUSTOM_THEME_COLORS', 'createCustomThemeId',
-    'sanitizeCustomTheme', 'importCustomTheme', 'emit', 'navigator',
-    `${ts.transpile(script, { target: ts.ScriptTarget.ES2022 })}; return { save, exportTheme, importTheme, name, error, exportMessage };`)(
-    { theme: initial, appearance: 'dark' }, value => ({ value }), api.DEFAULT_CUSTOM_THEME_COLORS,
-    () => 'custom-test', api.sanitizeCustomTheme, api.importCustomTheme,
-    (event, value) => { if (event === 'save') saved.push(value); },
-    { clipboard: { writeText: async value => {
-      if (clipboardFailure) throw new Error('Clipboard unavailable');
-      exported = JSON.parse(value);
-    } } },
+test('theme editor exposes the 3 readable core tokens with primary first', () => {
+  assert.deepEqual(
+    api.THEME_COLOR_TOKENS.map(([token]) => token),
+    [
+      '--color-primary',
+      '--color-base-100',
+      '--color-base-content',
+    ],
   );
-  instance.save();
-  assert.deepEqual(saved.at(-1).shape, initial.shape);
-  await instance.exportTheme();
-  assert.deepEqual(exported.shape, initial.shape);
-  assert.equal(instance.exportMessage.value, 'JSON copied to clipboard.');
-  const importJSON = async value => instance.importTheme({ target: {
-    files: [{ text: async () => JSON.stringify(value) }], value: 'theme.json',
-  } });
-  await importJSON({ 'Imported dark': { primary: '#123456', '--rounded-box': '1rem', '--border-btn': '2px' } });
-  instance.save();
-  assert.deepEqual(saved.at(-1).shape, { '--radius-box': '1rem', '--border': '2px' });
-  await instance.exportTheme();
-  assert.deepEqual(exported.shape, saved.at(-1).shape);
-  await importJSON({ 'No shape dark': { primary: '#123456' } });
-  instance.save();
-  assert.equal(saved.at(-1).shape, undefined);
-  instance.name.value = '';
-  await instance.exportTheme();
-  assert.equal(instance.error.value, 'Enter a name and valid CSS color values.');
-  assert.equal(instance.exportMessage.value, '');
-  instance.name.value = 'Theme';
-  clipboardFailure = true;
-  await instance.exportTheme();
-  assert.equal(instance.error.value, 'Could not copy JSON.');
-  assert.equal(instance.exportMessage.value, '');
+  const localesDir = new URL('../src/locales/', import.meta.url);
+  for (const file of fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))) {
+    const data = JSON.parse(fs.readFileSync(new URL(file, localesDir), 'utf8'));
+    const colors = data.settings?.general?.theme_colors;
+    for (const key of ['primary', 'background', 'text']) {
+      assert.equal(typeof colors?.[key], 'string', `${file}: missing theme_colors.${key}`);
+      assert.ok(colors[key].length > 0, `${file}: empty theme_colors.${key}`);
+    }
+  }
 });
 
-test('custom themes validate names, IDs, colors, and reject CSS injection', () => {
-  const valid = api.sanitizeCustomTheme(theme);
-  assert.equal(valid?.id, 'custom-ocean');
-  assert.equal(api.sanitizeCustomTheme({ ...theme, id: 'not-a-custom-theme' }), null);
-  assert.equal(api.sanitizeCustomTheme({ ...theme, name: '' }), null);
-  assert.equal(api.sanitizeCustomTheme({ ...theme, colors: { ...colors, '--color-primary': 'red;}body{display:none' } }), null);
+test('deriveBaseSurfaces derives harmonious base-200 and base-300 for light, dark, black, and CSS colors', () => {
+  assert.deepEqual(api.deriveBaseSurfaces('#ffffff'), { base200: '#f2f2f2', base300: '#e6e6e6' });
+  assert.deepEqual(api.deriveBaseSurfaces('#1d232a'), { base200: '#191e24', base300: '#151a1f' });
+  const black = api.deriveBaseSurfaces('#000000');
+  assert.notEqual(black.base200, '#000000');
+  assert.notEqual(black.base300, black.base200);
+  const oklch = api.deriveBaseSurfaces('oklch(0.3 0.02 250)');
+  assert.match(oklch.base200, /^color-mix\(/);
+  assert.match(oklch.base300, /^color-mix\(/);
 });
 
-test('custom themes serialize only whitelisted variables and shape defaults', () => {
-  const css = api.themeToCss(api.sanitizeCustomTheme(theme));
-  assert.match(css, /\[data-theme="custom-ocean"\]/);
-  assert.match(css, /--color-primary:#123456/);
-  assert.match(css, /--radius-box:0\.5rem/);
-  assert.doesNotMatch(css, /body/);
-});
-
-test('theme lookup falls back to the appearance default', () => {
-  assert.equal(api.findTheme('custom-ocean', 'dark', [theme]).id, 'custom-ocean');
-  assert.equal(api.findTheme('missing', 'light', []).id, 'light');
-  assert.equal(api.findTheme('missing', 'dark', []).id, 'dark');
-});
-
-test('imports flattened daisyUI theme JSON with legacy rounded tokens', () => {
-  const imported = api.importCustomTheme({
-    'lap-dark': {
-      primary: '#6c9bd2',
-      'primary-content': '#0c1420',
-      'base-100': '#1a1a1a',
-      'base-content': '#d6d6d6',
-      '--rounded-box': '0.5rem',
-      '--rounded-btn': '0.375rem',
-      '--rounded-badge': '0.25rem',
-      '--border-btn': '1px',
-    },
+test('theme overrides validate built-in IDs, colors, legacy arrays, and reject CSS injection', () => {
+  const valid = api.sanitizeThemeOverrides({
+    dark: { '--color-primary': '#38bdf8', '--color-accent': '#ff00ff' },
+    'custom-legacy': { '--color-primary': '#123456' },
+    nord: { '--color-primary': 'red;}body{display:none' },
   });
-  assert.equal(imported?.name, 'lap-dark');
-  assert.equal(imported?.appearance, 'dark');
-  assert.equal(imported?.colors['--color-base-100'], '#1a1a1a');
-  assert.equal(imported?.colors['--color-primary-content'], '#0c1420');
-  assert.equal(imported?.shape['--radius-box'], '0.5rem');
-  assert.equal(imported?.shape['--radius-field'], '0.375rem');
-  assert.equal(imported?.shape['--radius-selector'], '0.25rem');
-  assert.match(api.themeToCss(imported), /--radius-field:0\.375rem/);
+  assert.deepEqual(valid, { dark: { '--color-primary': '#38bdf8' } });
+  assert.deepEqual(api.sanitizeThemeOverrides([]), {});
+  assert.deepEqual(api.sanitizeThemeOverrides(null), {});
+  assert.equal(api.sanitizeThemeColors({ '--color-primary': 'red;}body{display:none' }), null);
+});
+
+test('theme overrides serialize whitelisted variables and derive primary-content and base-200/300', () => {
+  assert.equal(
+    api.themeOverrideToCss('dark', { '--color-primary': '#38bdf8', '--color-accent': '#ff00ff' }),
+    '[data-theme="dark"]{--color-primary:#38bdf8;--color-primary-content:#111827;}',
+  );
+  assert.equal(
+    api.themeOverrideToCss('dark', { '--color-primary': '#1e3a8a' }),
+    '[data-theme="dark"]{--color-primary:#1e3a8a;--color-primary-content:#ffffff;}',
+  );
+  assert.equal(
+    api.themeOverrideToCss('dark', { '--color-base-100': '#1d232a' }),
+    '[data-theme="dark"]{--color-base-100:#1d232a;--color-base-200:#191e24;--color-base-300:#151a1f;}',
+  );
+  assert.equal(api.themeOverrideToCss('custom-bad', { '--color-primary': '#38bdf8' }), '');
+});
+
+test('theme lookup falls back to the appearance default for unknown or legacy custom IDs', () => {
+  assert.equal(api.findTheme('nord', 'light').id, 'nord');
+  assert.equal(api.findTheme('dracula', 'dark').id, 'dracula');
+  assert.equal(api.findTheme('custom-ocean', 'light').id, 'light');
+  assert.equal(api.findTheme('custom-ocean', 'dark').id, 'dark');
+  assert.equal(api.findTheme('missing', 'dark').id, 'dark');
+});
+
+test('contrast helpers detect unreadable pairs and pick readable text colors', () => {
+  assert.ok(api.contrastRatio('#ffffff', '#000000') > 20);
+  assert.equal(api.contrastRatio('#222222', '#222222'), 1);
+  assert.equal(api.isReadablePair('#ffffff', '#111827'), true);
+  assert.equal(api.isReadablePair('#222222', '#2a2a2a'), false);
+  assert.equal(api.pickReadableTextColor('#ffffff'), '#111827');
+  assert.equal(api.pickReadableTextColor('#111827'), '#ffffff');
+});
+
+test('editor applies valid color edits immediately, auto-adapts paired text, blocks low contrast, and clears on restore', () => {
+  const editor = fs.readFileSync(new URL('../src/components/ThemeEditorDialog.vue', import.meta.url), 'utf8');
+  const script = editor.slice(editor.indexOf('const colors ='), editor.indexOf('</script>'));
+  const updates = [];
+  const instance = new Function(
+    'props', 'ref', 'computed', 'THEME_COLOR_TOKENS',
+    'colorToHex', 'isReadablePair', 'isValidColorValue', 'pickReadableTextColor', 'sanitizeThemeColors', 'emit',
+    `${ts.transpile(script, { target: ts.ScriptTarget.ES2022 })}; return { colors, hasOverrides, isTokenInvalid, setColor, restoreDefaults };`,
+  )(
+    {
+      title: 'Dark',
+      defaults: coreDefaults,
+      overrides: { '--color-primary': '#00aaff' },
+    },
+    value => ({ value }),
+    fn => ({ get value() { return fn(); } }),
+    api.THEME_COLOR_TOKENS,
+    api.colorToHex,
+    api.isReadablePair,
+    api.isValidColorValue,
+    api.pickReadableTextColor,
+    api.sanitizeThemeColors,
+    (event, value) => { if (event === 'update') updates.push(value); },
+  );
+
+  assert.equal(instance.hasOverrides.value, true);
+
+  // Editing a color immediately emits only changed tokens.
+  instance.setColor('--color-primary', '#ff5500');
+  assert.equal(instance.isTokenInvalid('--color-primary'), false);
+  assert.deepEqual(updates.at(-1), { '--color-primary': '#ff5500' });
+
+  // Dragging background to light automatically switches text to dark so contrast stays readable.
+  instance.setColor('--color-base-100', '#ffffff');
+  assert.equal(instance.colors.value['--color-base-content'], '#111827');
+  assert.equal(instance.isTokenInvalid('--color-base-100'), false);
+  assert.equal(instance.isTokenInvalid('--color-base-content'), false);
+
+  // Setting text too close to background marks the pair invalid and does NOT emit an update.
+  const countBeforeLowContrast = updates.length;
+  instance.setColor('--color-base-content', '#f5f5f5');
+  assert.equal(instance.isTokenInvalid('--color-base-content'), true);
+  assert.equal(instance.isTokenInvalid('--color-base-100'), true);
+  assert.equal(updates.length, countBeforeLowContrast);
+
+  // Invalid CSS value does not emit an update.
+  instance.setColor('--color-primary', 'not a color;');
+  assert.equal(instance.isTokenInvalid('--color-primary'), true);
+  assert.equal(updates.length, countBeforeLowContrast);
+
+  // Restoring defaults resets values, clears hasOverrides, and immediately emits null.
+  instance.restoreDefaults();
+  assert.equal(instance.hasOverrides.value, false);
+  assert.deepEqual(instance.colors.value, coreDefaults);
+  assert.equal(updates.at(-1), null);
 });

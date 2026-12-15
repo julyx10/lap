@@ -1,7 +1,6 @@
 <template>
-  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
-    <div class="space-y-2 max-h-[65vh] overflow-y-auto select-none">
-      <p class="ui-section-label mx-2">{{ $t('info_panel.dedup.keep_rules.description') }}</p>
+  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" :subtitle="$t('info_panel.dedup.keep_rules.description')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
+    <div class="space-y-2 max-h-[65vh] overflow-y-auto">
       <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="p-2 space-y-3">
         <div class="space-y-2">
           <div class="flex items-start justify-between gap-2">
@@ -10,11 +9,11 @@
               <span class="min-w-0 flex flex-col gap-0.5">
                 <span class="flex flex-wrap items-center gap-1.5">
                   {{ $t('info_panel.dedup.keep_rules.folders') }}
-                  <span class="rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50">
+                  <span :class="ruleBadgeClass">
                     {{ $t('msgbox.manage_libraries.current') }}
                   </span>
                 </span>
-                <span class="text-xs text-base-content/30">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
+                <span class="text-xs text-base-content/50">{{ $t('info_panel.dedup.keep_rules.subfolders') }}</span>
               </span>
             </div>
             <PanelActionButton
@@ -90,7 +89,7 @@
             <span class="shrink-0" aria-hidden="true">②</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.format') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferFormat" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -104,7 +103,7 @@
             <span class="shrink-0" aria-hidden="true">③</span>
             <span class="min-w-0 flex flex-wrap items-center gap-x-2">
               <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
-              <span class="rounded-box border border-base-content/5 px-1.5 text-xs font-bold uppercase leading-normal tracking-wide text-base-content/30">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
+              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
             </span>
           </span>
           <select v-model="rules.preferredSize" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -167,6 +166,7 @@ const preferredFolderIds = computed<number[]>({
   get: () => libConfig.dedupPreferredFolderIds,
   set: ids => { libConfig.dedupPreferredFolderIds = ids; },
 });
+const ruleBadgeClass = 'rounded-box border border-base-content/5 bg-base-100/30 px-1.5 text-xs font-medium text-base-content/50';
 const folderActionVisibility = 'opacity-0 pointer-events-none group-hover/preferred-folder:opacity-100 group-hover/preferred-folder:pointer-events-auto group-focus-within/preferred-folder:opacity-100 group-focus-within/preferred-folder:pointer-events-auto';
 
 watch([() => libConfig._libraryId, () => libConfig._initialized], async ([libraryId, initialized], _, onCleanup) => {

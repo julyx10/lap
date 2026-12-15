@@ -32,6 +32,9 @@ writeFileSync(`${root}/fixtures.generated.json`, JSON.stringify(seed));
 const sourceFiles = [
   "views/Home.vue",
   "views/Settings.vue",
+  "views/ImageViewer.vue",
+  "views/ImageEditor.vue",
+  "views/Montage.vue",
   "components/TaggingDialog.vue",
   "components/FavoriteRatingControl.vue",
   "components/Library.vue",
@@ -63,6 +66,8 @@ const sourceFiles = [
   "components/ExternalAppsDialog.vue",
   "components/AlbumEdit.vue",
   "components/BatchRenameDialog.vue",
+  "components/EditCaptureMetadataDialog.vue",
+  "components/EditMetadataDialog.vue",
   "components/TButton.vue",
   "components/InfoTooltip.vue",
   "stores/configStore.js",
@@ -129,20 +134,20 @@ await build({
             /export function getAssetSrc\([^]*?\n\}/,
             'export function getAssetSrc(filePath: string, fileVersion = 0): string { return filePath ? convertFileSrc(filePath) : ""; }',
           ).replace(/^/, 'import { demoMediaUrl, convertFileSrc } from "' + root + '/tauri.mjs";\n');
-        if (id.endsWith("/views/Settings.vue"))
-          return code.replace(
-            "const appWindow = getCurrentWebviewWindow()",
-            "const appWindow = getCurrentWebviewWindow('settings')",
-          );
+        const windowView = id.match(/\/views\/(Settings|ImageViewer|ImageEditor|Montage)\.vue$/)?.[1];
+        if (windowView) {
+          const label = windowView.toLowerCase();
+          code = code.replace("const appWindow = getCurrentWebviewWindow()", `const appWindow = getCurrentWebviewWindow('${label}')`);
+          if (code.includes("window.location.search") || code.includes("router.currentRoute.value.query")) {
+            code = code.replaceAll("window.location.search", "demoWindowSearch.value")
+              .replaceAll("router.currentRoute.value.query", "Object.fromEntries(new URLSearchParams(demoWindowSearch.value))")
+              .replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { demoWindowSearch } from "${root}/tauri.mjs";`);
+          }
+          return code;
+        }
       },
     },
-    vue({
-      template: {
-        compilerOptions: {
-          isCustomElement: (tag) => tag.startsWith("calendar-"),
-        },
-      },
-    }),
+    vue(),
     tailwind(),
     svg(),
   ],
@@ -150,15 +155,6 @@ await build({
     alias: [
       { find: /^@tauri-apps\/.*/, replacement: `${root}/tauri.mjs` },
       { find: "@", replacement: app },
-      {
-        find: "cally",
-        replacement: fileURLToPath(
-          new URL(
-            "../../src-vite/node_modules/cally/dist/cally.js",
-            import.meta.url,
-          ),
-        ),
-      },
       ...[
         "vue",
         "pinia",

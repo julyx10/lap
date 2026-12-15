@@ -463,7 +463,7 @@ test('dedup detects missing files, skips offline albums and ignores responses fr
 
 test('ordinary deletion stays behind the originals-available guard', async () => {
   const deps = {
-    showTrashMsgbox: ref(false), showTrashFailedMsgbox: ref(false), isTrashDeleting: ref(false),
+    showTrashMsgbox: ref(false), isTrashDeleting: ref(false),
     currentOriginalsUnavailable: () => true,
   };
   const openFileDeletion = new Function(...Object.keys(deps),

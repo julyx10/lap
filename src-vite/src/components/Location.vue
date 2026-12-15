@@ -1,12 +1,11 @@
 <template>
 
   <div class="sidebar-panel">
-    <div class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1">
-        {{ titlebar }}<template v-if="placeCount > 0"> ({{ placeCount.toLocaleString() }})</template>
-      </span>
-      <SortMenuButton v-model="config.settings.locationSort" kind="category" />
-    </div>
+    <PanelHeader :title="titlebar" :count="placeCount">
+      <template #actions>
+        <SortMenuButton v-model="config.settings.locationSort" kind="category" />
+      </template>
+    </PanelHeader>
 
     <!-- search -->
     <div v-if="locations.length > 0" class="mx-1 mb-2 px-1 shrink-0">
@@ -78,7 +77,7 @@
     </div>
 
     <!-- Display message if no data are found -->
-    <div v-else-if="!isLoadingLocations" class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else-if="!isLoadingLocations" class="sidebar-empty text-sm">
         <span class="text-sm text-center">{{ search ? $t('tooltip.not_found.location') : $t('tooltip.not_found.location_hint') }}</span>
     </div>
   </div>
@@ -88,6 +87,7 @@
 
 <script setup lang="ts">
 import SearchInput from '@/components/SearchInput.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { fileInfoRevision } from '@/common/fileInfoRefresh';

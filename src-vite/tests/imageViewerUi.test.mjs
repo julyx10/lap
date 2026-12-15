@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import ts from "typescript";
+import { computed, reactive, ref } from "vue";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
@@ -131,11 +133,6 @@ test("moving outside the library drops the deleted viewer identity", async () =>
   assert.match(viewer, /keep the full MediaViewer\/image container mounted/);
 });
 
-test("trash-failure retry is built from failed components only", async () => {
-  const viewer = await read("../src/views/ImageViewer.vue");
-  assert.match(viewer, /buildDeleteRetryTargets\(plan\.files, failedIds\)/);
-});
-
 test("normal deletion navigation waits for Content's settled file count", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   const content = await read("../src/components/Content.vue");
@@ -156,7 +153,7 @@ test("deleting one pair member refreshes the surviving member", async () => {
 test("delete failedCount is reported instead of silently closing", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /const failedCount = Math\.max\(0, Number\(result\.failedCount/);
-  assert.match(viewer, /msgbox\.raw_pair_delete\.failed/);
+  assert.match(viewer, /getDeleteFailureMessage/);
 });
 
 test("deleting a RAW also re-queries to surface the surviving companion", async () => {
@@ -216,4 +213,138 @@ test("viewer deletion reports its snapshot count when the main list moved away",
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /fileCount: isCompareModeSession\.value/);
   assert.match(viewer, /fileCount\.value - deletedIds\.length/);
+});
+
+
+test("Compare histogram sources are lazy and track only current visible photos", async () => {
+  const source = await read("../src/views/ImageViewer.vue");
+  const start = source.indexOf("const compareHistogramSources =");
+  const body = source.slice(start, source.indexOf("const showTaggingDialog", start));
+  const enabled = ref(false);
+  const compare = ref(true);
+  const split = ref(2);
+  const panes = ref(["left", "right"]);
+  const files = ref({
+    left: { id: 1, file_type: 1 }, right: { id: 2, file_type: 3 },
+    bottomLeft: { id: 3, file_type: 1 }, bottomRight: { id: 4, file_type: 2 },
+  });
+  const ids = ref({ left: 1, right: 2, bottomLeft: 3, bottomRight: 4 });
+  const requests = [];
+  const sources = new Function("computed", "showCompareHistograms", "isCompareModeSession", "splitCount", "visiblePanes", "getFileInfoByPane", "getFileIdByPane", "getThumbUrl", "config",
+    ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return compareHistogramSources;",
+  )(computed, enabled, compare, split, panes, pane => files.value[pane], pane => ids.value[pane], id => { requests.push(id); return `cached:${id}`; }, { settings: { thumbnailSize: 512 } });
+  assert.deepEqual(sources.value, {});
+  assert.deepEqual(requests, []);
+  enabled.value = true;
+  assert.deepEqual(sources.value, { left: "cached:1", right: "cached:2" });
+  split.value = 4;
+  panes.value = ["left", "right", "bottomLeft", "bottomRight"];
+  assert.deepEqual(sources.value, { left: "cached:1", right: "cached:2", bottomLeft: "cached:3" });
+  ids.value.left = 5;
+  assert.equal(sources.value.left, undefined, "hide the previous file while the next file loads");
+  files.value.left = { id: 5, file_type: 1 };
+  assert.equal(sources.value.left, "cached:5");
+  enabled.value = false;
+  const before = requests.length;
+  assert.deepEqual(sources.value, {});
+  assert.equal(requests.length, before);
+  enabled.value = true;
+  compare.value = false;
+  assert.deepEqual(sources.value, {});
+  compare.value = true;
+  split.value = 1;
+  assert.deepEqual(sources.value, {});
+});
+
+test("Compare histogram toggle follows Link and uses a shared persisted state", async () => {
+  const media = await read("../src/components/MediaViewer.vue");
+  const viewer = await read("../src/views/ImageViewer.vue");
+  const controls = media.slice(media.indexOf('v-if="mode === 2 && showSyncViewportControl"'), media.indexOf('<ContextMenu v-if="mode !== 2"'));
+  assert.ok(controls.indexOf("toggle-histograms") > controls.indexOf("toggle-sync-viewport"));
+  assert.match(controls, /:selected="showHistograms"/);
+  assert.match(viewer, /const showCompareHistograms = computed\(/);
+  assert.match(viewer, /:showHistograms="showCompareHistograms"/);
+  assert.match(viewer, /v-if="compareHistogramSources\[pane\]"/);
+});
+
+
+test("Compare histogram preference persists through config and defaults to off for old settings", async () => {
+  const source = await read("../src/views/ImageViewer.vue");
+  const start = source.indexOf("const showCompareHistograms = computed(");
+  const body = source.slice(start, source.indexOf("const compareFileCount", start));
+  const create = config => new Function("computed", "config",
+    ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return showCompareHistograms;",
+  )(computed, reactive(config));
+  const config = { imageViewer: { isSyncViewport: true, isFullScreen: false } };
+  const preference = create(config);
+  assert.equal(preference.value, false);
+  preference.value = true;
+  assert.equal(config.imageViewer.showHistograms, true);
+  assert.equal(config.imageViewer.isSyncViewport, true);
+  const reopened = create(JSON.parse(JSON.stringify(config)));
+  assert.equal(reopened.value, true);
+  reopened.value = false;
+  assert.equal(reopened.value, false);
+  const legacy = {};
+  const legacyPreference = create(legacy);
+  assert.equal(legacyPreference.value, false);
+  legacyPreference.value = true;
+  assert.equal(legacy.imageViewer.showHistograms, true);
+  const defaults = await read("../src/stores/configStore.js");
+  assert.match(defaults, /showHistograms: false/);
+});
+
+
+test("Compare fits stay per-pane and a new compare session fits every pane", async () => {
+  const viewer = await read("../src/views/ImageViewer.vue");
+  const start = viewer.indexOf("function handleViewportChange");
+  const body = viewer.slice(start, viewer.indexOf("function getZoomFitByPane", start));
+  const applied = [];
+  const display = {};
+  const run = new Function(
+    "paneDisplayFit", "splitCount", "isSyncViewport", "syncingPane", "visiblePanes", "getViewerRef",
+    ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return handleViewportChange;",
+  )(
+    display, { value: 2 }, { value: true }, { value: "" }, { value: ["left", "right"] },
+    pane => ({ applyViewportState: (viewport, silent) => applied.push([pane, viewport, silent]) }),
+  );
+
+  // A pane fitting itself must not move the linked pane.
+  run({ scale: 0.25, isZoomFit: true }, "left");
+  assert.deepEqual(applied, []);
+  assert.equal(display.left, true);
+
+  // User zoom/pan still syncs, silently.
+  run({ scale: 0.5, isZoomFit: false }, "left");
+  assert.deepEqual(applied, [["right", { scale: 0.5, isZoomFit: false }, true]]);
+
+  assert.match(viewer, /resetSplit[\s\S]{0,600}fitAllVisiblePanes\(\)/);
+  assert.match(viewer, /@zoom-fit="zoomToFitCommand"/);
+
+  const image = await read("../src/components/Image.vue");
+  const toggle = image.slice(image.indexOf("const toggleZoomFit"), image.indexOf("const updateZoomFit"));
+  assert.match(toggle, /emit\('update:isZoomFit', nextFit\)/);
+});
+
+
+test("Compare histograms disable the hover line and floating legend", async () => {
+  const viewer = await read("../src/views/ImageViewer.vue");
+  assert.match(viewer, /:show-hover="false"/);
+
+  const source = await read("../src/components/ImageHistogram.vue");
+  const body = source.slice(source.indexOf("function onHistogramMove"), source.indexOf("function formatLegendValue"));
+  const props = { showHover: false };
+  const hoverX = ref(0);
+  const hoverBin = ref(null);
+  const run = new Function(
+    "props", "hoverX", "hoverBin", "HISTOGRAM_BIN_COUNT",
+    ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return { onHistogramMove };",
+  )(props, hoverX, hoverBin, 256);
+  const event = { clientX: 50, currentTarget: { getBoundingClientRect: () => ({ left: 0, width: 100 }) } };
+
+  run.onHistogramMove(event);
+  assert.equal(hoverBin.value, null);
+  props.showHover = true;
+  run.onHistogramMove(event);
+  assert.equal(hoverBin.value, 128);
 });

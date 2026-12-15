@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="px-2 flex h-8 shrink-0 items-center rounded-box border border-base-content/20 bg-base-100 focus-within:border-primary transition-colors"
     :class="{ 'opacity-50': disabled }" @click.self="focus">
-    <IconSearch class="size-4 shrink-0 text-base-content/40" @click="focus" />
+    <IconSearch class="size-4 shrink-0 text-base-content/50" @click="focus" />
     <input ref="input" v-model="model" type="text" :disabled="disabled" :maxlength="maxlength"
       :placeholder="placeholder" :aria-label="placeholder"
       class="w-full min-w-0 px-2 py-1 bg-transparent text-sm border-none focus:ring-0 focus:outline-none"

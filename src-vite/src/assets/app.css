@@ -15,13 +15,22 @@ html, body {
   overscroll-behavior: none;
 }
 
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.modal-dialog::-webkit-scrollbar:vertical,
+.modal-dialog ::-webkit-scrollbar:vertical {
   display: none;
 }
 
-.no-scrollbar {
+.no-scrollbar,
+.modal-dialog,
+.modal-dialog * {
   -ms-overflow-style: none;  /* IE/Edge */
   scrollbar-width: none;     /* Firefox */
+}
+
+.modal-dialog :where(input, textarea) {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 @utility input {
@@ -120,7 +129,7 @@ select option {
 }
 
 @utility file-info-label {
-  @apply flex items-center text-xs text-base-content/30 h-6;
+  @apply flex items-center text-xs text-base-content/50 h-6;
 }
 
 @utility file-info-value {
@@ -128,7 +137,7 @@ select option {
 }
 
 @utility file-info-detail-label {
-  @apply text-xs text-base-content/30 min-h-6 py-1;
+  @apply text-xs text-base-content/50 min-h-6 py-1;
 }
 
 @utility file-info-detail-value {
@@ -136,7 +145,11 @@ select option {
 }
 
 @utility ui-section-label-desp {
-  @apply text-xs text-base-content/30;
+  @apply text-xs text-base-content/50;
+}
+
+@utility ui-popover {
+  @apply rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md shadow-lg text-base-content/70;
 }
 
 /* sidebar layout */
@@ -144,25 +157,43 @@ select option {
   @apply w-full h-full flex flex-col select-none;
 }
 
+@utility scroll-fade-bottom {
+  padding-bottom: 1.25rem;
+}
+
+.sidebar-panel,
+.scroll-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%);
+}
+
+.sidebar-panel :where(.overflow-y-auto, .overflow-auto) {
+  padding-bottom: 1.25rem;
+}
+
 /* sidebar panel header */
 @utility sidebar-panel-header {
-  @apply px-2 h-10 flex items-center justify-between gap-1 whitespace-nowrap shrink-0 text-base-content/30;
+  @apply h-10 flex items-center justify-between gap-1 whitespace-nowrap shrink-0 text-base-content/50 select-none;
 }
 
 @utility sidebar-panel-header-title {
-  @apply font-bold mr-auto uppercase text-xs tracking-wide leading-none;
+  @apply min-w-0 truncate text-sm font-medium leading-none text-base-content/70;
+}
+
+@utility sidebar-panel-header-count {
+  @apply badge badge-xs tabular-nums border border-base-content/5 bg-base-content/5 text-base-content/50 shrink-0 font-normal;
 }
 
 @utility sidebar-header-tabs {
-  @apply tabs tabs-lift tabs-sm  flex-nowrap items-center gap-3;
+  @apply flex min-w-0 flex-1 flex-nowrap items-center gap-3;
 }
 
 @utility sidebar-header-tab {
-  @apply h-8 tabs tabs-lift tabs-xs whitespace-nowrap text-base cursor-pointer disabled:cursor-default;
+  @apply inline-flex min-w-0 items-center gap-1.5 h-8 whitespace-nowrap text-sm leading-none text-base-content/50 hover:text-base-content cursor-pointer disabled:cursor-default transition-colors;
 }
 
 .sidebar-header-tab.tab-active {
-  @apply text-primary;
+  @apply font-medium text-primary hover:text-primary;
 }
 
 /* sidebar list items */
@@ -196,11 +227,11 @@ select option {
 }
 
 @utility sidebar-item-count {
-  @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/30;
+  @apply badge badge-xs tabular-nums border-0 bg-base-100/30 text-base-content/50;
 }
 
 @utility album-tree-chevron {
-  @apply p-1 w-6 h-6 shrink-0 text-base-content/60 transition-transform;
+  @apply p-1 w-6 h-6 shrink-0 text-base-content/50 transition-transform;
 }
 
 .sidebar-reorder-placeholder {
@@ -209,12 +240,12 @@ select option {
 
 /* sidebar empty state */
 @utility sidebar-empty {
-  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/30;
+  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/50;
 }
 
 /* Thumbnail and viewer badges share the per-file More button surface. */
 @utility thumb-badge {
-  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1 text-xs font-semibold tracking-[0.02em] text-base-content/70 shadow-none;
+  @apply inline-flex h-5 min-w-5 items-center justify-center gap-1 rounded-box border-0 bg-base-300/70 px-1 text-xs font-medium tracking-[0.02em] text-base-content/70 shadow-none;
 }
 
 .map-photo-marker-wrapper {
@@ -301,6 +332,16 @@ select option {
   background: transparent !important;
 }
 
+.map-pin-cursor,
+.map-pin-cursor .leaflet-grab {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='41' viewBox='0 0 25 41'%3E%3Cg opacity='0.72'%3E%3Cpath d='M12.5 1C6.15 1 1 6.15 1 12.5c0 8.5 11.5 27.5 11.5 27.5S24 21 24 12.5C24 6.15 18.85 1 12.5 1z' fill='%232b7fff' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3Ccircle cx='12.5' cy='12.5' r='4.2' fill='%23ffffff'/%3E%3C/g%3E%3C/svg%3E") 12 40, crosshair !important;
+}
+
+.map-pin-cursor.leaflet-dragging,
+.map-pin-cursor.leaflet-dragging .leaflet-grab {
+  cursor: grabbing !important;
+}
+
 /* Draggable panel splitters: a thin indicator bar painted as a gradient that is
    opaque at the center and fades to transparent toward both ends. It stays
    hidden until hovered or dragged, then fades in/out via opacity — a
@@ -369,4 +410,9 @@ select option {
 html.reorder-dragging,
 html.reorder-dragging * {
   cursor: ns-resize !important;
+}
+
+html.tag-dragging,
+html.tag-dragging * {
+  cursor: grabbing !important;
 }

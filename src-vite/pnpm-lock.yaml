@@ -35,9 +35,6 @@ importers:
       '@tauri-apps/plugin-window-state':
         specifier: 2.4.1
         version: 2.4.1
-      cally:
-        specifier: ^0.9.2
-        version: 0.9.2
       date-fns:
         specifier: ^4.1.0
         version: 4.1.0
@@ -675,9 +672,6 @@ packages:
     resolution: {integrity: sha512-cbdCP0PGOBq0ASG+sjnKIoYkWMKhhz+F/h9pRexUdX2Hd38+WOlBkRKlqkGOSm0YQpcFMQBJeK4WspUAkwsEdg==}
     engines: {node: '>=20.19.0'}
 
-  atomico@1.79.2:
-    resolution: {integrity: sha512-mshhLRMeIltNYbnQnqgnrvJ/uDa8XDfTQcjw3ymOygQqwHIQ4Sp0LcNYMCbACkV3DtV+eDXb9szwU4qMUuGwYQ==}
-
   autoprefixer@10.4.27:
     resolution: {integrity: sha512-NP9APE+tO+LuJGn7/9+cohklunJsXWiaWEfV3si4Gi/XHDwVNgkwr1J3RQYFIvPy76GmJ9/bW8vyoU1LcxwKHA==}
     engines: {node: ^10 || ^12 || >=14}
@@ -712,9 +706,6 @@ packages:
     peerDependenciesMeta:
       magicast:
         optional: true
-
-  cally@0.9.2:
-    resolution: {integrity: sha512-zY/Ueh+p6O+LKPYqNB13dATgNuazAHS0n3JbtKyUmMoQfRq5mC2/zFI3UV2X3g+2lZn2BBwr1Z+HxyG9Dt/6lw==}
 
   caniuse-lite@1.0.30001781:
     resolution: {integrity: sha512-RdwNCyMsNBftLjW6w01z8bKEvT6e/5tpPVEgtn22TiLGlstHOVecsX2KHFkD5e/vRnIE4EGzpuIODb3mtswtkw==}
@@ -2098,8 +2089,6 @@ snapshots:
       '@babel/parser': 7.29.2
       ast-kit: 2.2.0
 
-  atomico@1.79.2: {}
-
   autoprefixer@10.4.27(postcss@8.5.8):
     dependencies:
       browserslist: 4.28.1
@@ -2142,10 +2131,6 @@ snapshots:
       pkg-types: 2.3.0
       rc9: 2.1.2
     optional: true
-
-  cally@0.9.2:
-    dependencies:
-      atomico: 1.79.2
 
   caniuse-lite@1.0.30001781: {}
 

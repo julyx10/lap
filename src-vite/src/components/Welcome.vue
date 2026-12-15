@@ -4,7 +4,7 @@
       <div class="mb-12 flex flex-col items-center">
         <img :src="iconLogo" class="w-32 h-32 select-none" draggable="false" />
         <div>
-          <h2 class="text-xl font-semibold text-base-content/70">
+          <h2 class="text-xl font-bold text-base-content/70">
             {{ appName }}
           </h2>
           <p class="mt-2 ui-section-label">

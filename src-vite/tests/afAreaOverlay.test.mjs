@@ -83,6 +83,7 @@ function descendants(vnode) {
 function renderBuffers(overrides = {}) {
   const ctx = { imageSrc: ['a.jpg', 'b.jpg'], imageFilePath: ['/a.nef', '/b.nef'], activeImage: 0,
     filePath: '/a.nef', showAfAreas: true, loadError: false, scale: [2, 4],
+    imageSize: [{ width: 1000, height: 800 }, { width: 1000, height: 800 }],
     isGrabbing: false, isDraggingImage: false,
     afAreas: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.4, focused: null }],
     getImageStyle: index => ({ transform: `translate(${index * 100}px, 0) scale(${index ? 4 : 2}) rotate(90deg)` }),
@@ -107,8 +108,10 @@ test('AF overlay inherits slide and fade transitions from its own image buffer',
           const layout = nodes.find(node => node.props?.style?.transform);
           const image = wrapper.children.find(node => node.type === 'img');
           assert.equal(layout.props.style.transform, image.props.style.transform);
-          const box = nodes.find(node => node.props?.class === 'absolute box-border');
-          assert.equal(box.props.style.border, `${2 / (index ? 4 : 2)}px solid #94a3b8`);
+          const box = nodes.find(node => node.props?.class?.includes('af-area'));
+          assert.equal(box.props.style['--af-stroke'], `${2 / (index ? 4 : 2)}px`);
+          assert.equal(box.props.style['--af-corner'], '57px');
+          assert.equal(box.props.style.color, '#94a3b8');
         }
       }
     }
@@ -189,4 +192,44 @@ test('a fresh explicit request can notify again after toggling off and on in one
   f.requests[1].resolve([]); await settle();
   assert.equal(f.notices.length, 1);
   f.stop();
+});
+
+
+test('AF markers retain their centers and leave gaps without changing source geometry', () => {
+  const areas = [
+    { x: 0.1, y: 0.2, width: 0.2, height: 0.2, focused: true },
+    { x: 0.3, y: 0.2, width: 0.2, height: 0.2, focused: false },
+  ];
+  const original = structuredClone(areas);
+  const { wrappers } = renderBuffers({ afAreas: areas });
+  const boxes = wrappers.flatMap(descendants).filter(node => node.props?.class?.includes('af-area'));
+  assert.equal(boxes.length, 2);
+  const geometry = boxes.map(box => Object.fromEntries(
+    ['left', 'top', 'width', 'height'].map(key => [key, parseFloat(box.props.style[key]) / 100]),
+  ));
+  geometry.forEach((box, i) => {
+    assert.ok(Math.abs(box.left + box.width / 2 - (areas[i].x + areas[i].width / 2)) < 1e-10);
+    assert.ok(Math.abs(box.top + box.height / 2 - (areas[i].y + areas[i].height / 2)) < 1e-10);
+    assert.ok(Math.abs(box.width - areas[i].width * 0.95) < 1e-10);
+    assert.ok(Math.abs(box.height - areas[i].height * 0.95) < 1e-10);
+  });
+  assert.ok(geometry[0].left + geometry[0].width < geometry[1].left);
+  assert.equal(boxes[0].props.style.color, '#22c55e');
+  assert.equal(boxes[1].props.style.color, '#ef4444');
+  assert.deepEqual(areas, original);
+});
+
+
+test('AF corner lengths use a fifth of the shorter displayed side in either aspect ratio', () => {
+  const { wrappers } = renderBuffers({
+    imageSize: [{ width: 1000, height: 500 }, { width: 1000, height: 500 }],
+    afAreas: [
+      { x: 0.1, y: 0.1, width: 0.4, height: 0.2, focused: true },
+      { x: 0.1, y: 0.1, width: 0.1, height: 0.8, focused: true },
+    ],
+  });
+  const boxes = wrappers.flatMap(descendants).filter(node => node.props?.class?.includes('af-area'));
+  assert.equal(boxes.length, 2);
+  // Both shrink to a 95px short side despite their different orientations.
+  for (const box of boxes) assert.equal(box.props.style['--af-corner'], '19px');
 });

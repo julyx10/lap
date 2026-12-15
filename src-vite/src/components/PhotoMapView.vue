@@ -33,6 +33,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
 import { config } from '@/common/config'
+import { fileInfoRevision } from '@/common/fileInfoRefresh'
 import { createTileLayerGroup, getGlobalMapTheme, getMapTheme } from '@/common/mapProviders'
 import {
   getCollectionQueryFileIds,
@@ -154,6 +155,14 @@ watch(() => [props.queryParams, props.querySource, props.collectionId, props.fil
 }, { deep: true })
 watch(() => [props.lat, props.lon], () => {
   if (props.active && !isQueryMap.value) updateFromCoords()
+})
+watch(fileInfoRevision, () => {
+  if (!isQueryMap.value) return
+  if (!props.active) {
+    needsRefresh = true
+    return
+  }
+  void loadPoints(false)
 })
 watch(() => props.active, (active) => {
   if (!active) {

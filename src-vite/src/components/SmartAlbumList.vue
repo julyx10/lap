@@ -1,16 +1,15 @@
 <template>
   <div class="sidebar-panel">
-    <div class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1">
-        {{ $t('album.smart_album_list') }}<template v-if="customSmartAlbums.length > 0"> ({{ customSmartAlbums.length.toLocaleString() }})</template>
-      </span>
-      <TButton
-        :icon="IconAdd"
-        :buttonSize="'small'"
-        :tooltip="$t('album.add_smart_album')"
-        @click="clickAddSmartAlbum"
-      />
-    </div>
+    <PanelHeader :title="$t('album.smart_album_list')" :count="customSmartAlbums.length">
+      <template #actions>
+        <TButton
+          :icon="IconAdd"
+          :buttonSize="'small'"
+          :tooltip="$t('album.add_smart_album')"
+          @click="clickAddSmartAlbum"
+        />
+      </template>
+    </PanelHeader>
 
     <div class="mx-1 mb-2 px-1 shrink-0">
       <SearchInput v-model="smartAlbumSearch" :placeholder="$t('album.search_smart_albums')" :disabled="customSmartAlbums.length === 0" />
@@ -83,7 +82,7 @@
     <div v-else-if="customSmartAlbums.length > 0" class="sidebar-empty text-sm">
       <span class="text-center">{{ $t('album.no_smart_albums_found') }}</span>
     </div>
-    <div v-else class="mt-2 px-2 flex flex-col items-center justify-center text-base-content/30">
+    <div v-else class="sidebar-empty text-sm">
       <span class="text-sm text-center">{{ $t('album.no_smart_albums.description') }}</span>
     </div>
 
@@ -119,6 +118,7 @@ import { getFileThumbById, getSmartQueryCountAndSum } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
 import { IconAdd, IconDragHandle, IconEdit, IconMore, IconError, IconOrder, IconRemove } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import ContextMenu from '@/components/ContextMenu.vue';
 import SmartAlbumEdit from '@/components/SmartAlbumEdit.vue';
 import MessageBox from '@/components/MessageBox.vue';

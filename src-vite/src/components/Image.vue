@@ -85,11 +85,14 @@
           class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
           <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
             <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
-              class="absolute box-border"
+              class="af-area absolute box-border"
               :style="{
-                left: `${region.x * 100}%`, top: `${region.y * 100}%`,
-                width: `${region.width * 100}%`, height: `${region.height * 100}%`,
-                border: `${2 / scale[index]}px solid ${region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8'}`,
+                left: `${(region.x + region.width * 0.025) * 100}%`,
+                top: `${(region.y + region.height * 0.025) * 100}%`,
+                width: `${region.width * 95}%`, height: `${region.height * 95}%`,
+                color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
+                '--af-stroke': `${2 / scale[index]}px`,
+                '--af-corner': `${Math.min(region.width * imageSize[index].width, region.height * imageSize[index].height) * 0.95 * 0.20}px`,
               }" />
           </div>
         </div>
@@ -1859,10 +1862,10 @@ const toggleZoomFit = () => {
     // The parent already says Fit after manual zoom: restore it locally once.
     isZoomFit.value = nextFit;
     updateZoomFit();
-  } else {
-    // Keep the original single prop-watcher path for Fit/Actual transitions.
-    emit('update:isZoomFit', nextFit);
   }
+  // A manual zoom can leave the parent flag stale, so notify even when the
+  // value already matches; Compare uses this to fit every linked pane.
+  emit('update:isZoomFit', nextFit);
 };
 
 const updateZoomFit = (force: boolean = false) => {
@@ -1881,7 +1884,11 @@ const zoomFit = (force: boolean = false) => {
   console.log('zoomFit');
   const container = containerSize.value;
   const imgRotatedSize = imageSizeRotated.value[activeImage.value];
-  
+  // Compare can request a fit before this pane's image/container is ready.
+  // The load and resize watchers fit again once both are measurable.
+  if (container.width <= 0 || container.height <= 0
+    || imgRotatedSize.width <= 0 || imgRotatedSize.height <= 0) return;
+
   const containerAspectRatio = container.width / container.height;
   const imageAspectRatio = imgRotatedSize.width / imgRotatedSize.height;
 
@@ -2394,6 +2401,19 @@ defineExpose({
 </script>
 
 <style scoped>
+.af-area {
+  background:
+    linear-gradient(currentColor 0 0) top left / var(--af-corner) var(--af-stroke),
+    linear-gradient(currentColor 0 0) top right / var(--af-corner) var(--af-stroke),
+    linear-gradient(currentColor 0 0) bottom left / var(--af-corner) var(--af-stroke),
+    linear-gradient(currentColor 0 0) bottom right / var(--af-corner) var(--af-stroke),
+    linear-gradient(currentColor 0 0) top left / var(--af-stroke) var(--af-corner),
+    linear-gradient(currentColor 0 0) top right / var(--af-stroke) var(--af-corner),
+    linear-gradient(currentColor 0 0) bottom left / var(--af-stroke) var(--af-corner),
+    linear-gradient(currentColor 0 0) bottom right / var(--af-stroke) var(--af-corner);
+  background-repeat: no-repeat;
+}
+
 /* Slideshow / Swipe transition */
 .slide-next-enter-active,
 .slide-next-leave-active,

@@ -123,6 +123,8 @@ function nativeFile(p) {
     geo_name: p.location,
     geo_admin1: p.location,
     geo_cc: { Austria: "AT", Italy: "IT", Switzerland: "CH" }[p.location],
+    e_date_time: p.date.replace("T", " ").slice(0, 19),
+    ...p.capture,
     file_path: folderPath(p.folder) + "/" + p.name,
     album_id: p.album,
     album_name: a?.name || "Sample album",
@@ -462,39 +464,58 @@ export const once = async (name, fn) => {
   });
   return off;
 };
+export const demoWindowSearch = ref("");
 const windows = new Map();
-function makeWindow(label = "main") {
+export async function closeDemoWindow() {
+  await windows.get(overlay.value)?.requestClose();
+}
+function makeWindow(label = "main", options = {}) {
   const noop = async () => {};
-  return {
+  const closeHandlers = new Set();
+  let bounds = { width: options.width ?? innerWidth, height: options.height ?? innerHeight };
+  const search = new URL(options.url || "", location.href).search;
+  const parent = overlay.value;
+  const show = async () => {
+    if (label === "main") return;
+    demoWindowSearch.value = search;
+    overlayBounds.value = bounds;
+    overlay.value = label;
+  };
+  const close = async () => {
+    windows.delete(label);
+    if (overlay.value !== label) return;
+    overlay.value = null;
+    await windows.get(parent)?.show();
+  };
+  const win = {
     label,
-    show: async () => {
-      if (label !== "main") overlay.value = label;
-    },
+    show,
     hide: async () => (overlay.value = null),
-    close: async () => {
-      overlay.value = null;
-      windows.delete(label);
-    },
-    destroy: async () => {
-      overlay.value = null;
-      windows.delete(label);
+    close,
+    destroy: close,
+    requestClose: async () => {
+      let prevented = false;
+      for (const handler of [...closeHandlers]) {
+        await handler({ preventDefault: () => (prevented = true) });
+      }
+      if (!prevented) await close();
     },
     isMinimized: async () => false,
     isMaximized: async () => false,
     isVisible: async () => true,
     isFullscreen: async () => false,
     scaleFactor: async () => 1,
-    innerSize: async () => ({ width: innerWidth, height: innerHeight }),
-    outerSize: async () => ({ width: innerWidth, height: innerHeight }),
-    outerPosition: async () => ({ x: 0, y: 0 }),
+    innerSize: async () => new PhysicalSize(bounds.width, bounds.height),
+    outerSize: async () => new PhysicalSize(bounds.width, bounds.height),
+    outerPosition: async () => new PhysicalPosition(0, 0),
     setSize: async (size) => {
       if (label !== "main")
-        overlayBounds.value = { width: size.width, height: size.height };
+        overlayBounds.value = bounds = { width: size.width, height: size.height };
     },
     setMinSize: noop,
     setMaxSize: noop,
     setPosition: noop,
-    setFocus: noop,
+    setFocus: show,
     setTitle: noop,
     setAlwaysOnTop: noop,
     setResizable: noop,
@@ -508,7 +529,10 @@ function makeWindow(label = "main") {
     toggleMaximize: noop,
     center: noop,
     startDragging: noop,
-    onCloseRequested: async () => noop,
+    onCloseRequested: async (handler) => {
+      closeHandlers.add(handler);
+      return () => closeHandlers.delete(handler);
+    },
     onResized: async () => noop,
     onMoved: async () => noop,
     onFocusChanged: async () => noop,
@@ -518,17 +542,24 @@ function makeWindow(label = "main") {
     emitTo,
     once: async (name, cb) => {
       if (name === "tauri://created") queueMicrotask(() => cb({}));
+      if (name === "tauri://close-requested") {
+        const handler = (event) => {
+          closeHandlers.delete(handler);
+          return cb(event);
+        };
+        closeHandlers.add(handler);
+        return () => closeHandlers.delete(handler);
+      }
       return noop;
     },
   };
+  return win;
 }
 export class WebviewWindow {
   constructor(label, options) {
-    const win = makeWindow(label);
+    const win = makeWindow(label, options);
     windows.set(label, win);
-    if (options?.width && options?.height)
-      overlayBounds.value = { width: options.width, height: options.height };
-    overlay.value = label;
+    void win.show();
     return win;
   }
   static async getByLabel(label) {
@@ -540,7 +571,7 @@ export class WebviewWindow {
 }
 const mainWindow = makeWindow();
 export const getCurrentWebviewWindow = (label) =>
-  label ? makeWindow(label) : mainWindow;
+  windows.get(label) || mainWindow;
 export const getCurrentWindow = () => mainWindow;
 export const getCurrentWebview = () => ({
   setZoom: async () => {},
@@ -556,14 +587,18 @@ export class LogicalSize {
     this.height = height;
   }
 }
-export class PhysicalSize extends LogicalSize {}
+export class PhysicalSize extends LogicalSize {
+  toLogical(scale) { return new LogicalSize(this.width / scale, this.height / scale); }
+}
 export class LogicalPosition {
   constructor(x, y) {
     this.x = x;
     this.y = y;
   }
 }
-export class PhysicalPosition extends LogicalPosition {}
+export class PhysicalPosition extends LogicalPosition {
+  toLogical(scale) { return new LogicalPosition(this.x / scale, this.y / scale); }
+}
 export class Channel {
   onmessage = () => {};
 }
@@ -805,10 +840,12 @@ export async function invoke(command, args = {}) {
       0,
     ];
   }
-  if (command === "list_album_subfolders")
-    return db.folders
-      .map((f) => folderPath(f.id))
-      .filter((path) => path.startsWith(args.path + "/"));
+  if (command === "list_album_subfolders") {
+    const prefix = args.path.replace(/\/$/, "") + "/";
+    const names = [...new Set(db.folders.map(f => folderPath(f.id))
+      .filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length).split("/")[0]))];
+    return names.map(name => ({ name, has_subfolders: db.folders.some(f => folderPath(f.id).startsWith(prefix + name + "/")) }));
+  }
   if (command === "recount_album")
     return nativeAlbum(
       db.albums.find((a) => a.id === args.albumId) || db.albums[0],
@@ -924,6 +961,101 @@ export async function invoke(command, args = {}) {
     }
     changed();
     return null;
+  }
+  if (command === "preview_geo_location") {
+    const lat = Number(args.latitude);
+    const lon = Number(args.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return { geo_name: null, geo_admin1: null, geo_admin2: null, geo_cc: null };
+    }
+    return {
+      geo_name: `${lat.toFixed(2)}, ${lon.toFixed(2)}`,
+      geo_admin1: null,
+      geo_admin2: null,
+      geo_cc: null,
+    };
+  }
+  if (command === "preview_native_capture") {
+    const original = fixtures.photos.find((file) => file.id === Number(args.fileId));
+    if (!p || p.deleted || !original) throw new Error("Sample original is unavailable.");
+    const file = nativeFile(original);
+    return {
+      id: file.id, e_date_time: file.e_date_time, taken_date: file.taken_date,
+      gps_latitude: file.gps_latitude, gps_longitude: file.gps_longitude,
+      gps_altitude: file.gps_altitude ?? null, geo_name: file.geo_name,
+      geo_admin1: file.geo_admin1, geo_admin2: file.geo_admin2 ?? null, geo_cc: file.geo_cc,
+    };
+  }
+  if (command === "search_geo_locations") {
+    const tokens = String(args.query ?? "").trim().toLowerCase().split(/[\s,，]+/).filter(Boolean);
+    if (!tokens.length) return [];
+    const samples = new Map();
+    for (const original of fixtures.photos) {
+      if (samples.has(original.location)) continue;
+      const file = nativeFile(original);
+      const { gps_latitude: latitude, gps_longitude: longitude, geo_name, geo_admin1, geo_cc } = file;
+      if (tokens.every((token) => `${geo_name} ${geo_cc}`.toLowerCase().includes(token))) {
+        samples.set(original.location, { latitude, longitude, geo_name, geo_admin1, geo_admin2: "", geo_cc });
+      }
+    }
+    return [...samples.values()].slice(0, args.limit ?? 12);
+  }
+  if (command === "edit_capture_metadata") {
+    const changes = args.changes || {};
+    const results = [];
+    for (const id of args.fileIds || []) {
+      const file = photo(id);
+      if (!file || file.deleted) throw new Error("Sample file no longer exists.");
+      const baseTime = file.capture?.taken_date ?? Math.floor(Date.parse(file.date) / 1000);
+      const next = {
+        e_date_time: file.capture?.e_date_time ?? new Date(baseTime * 1000).toISOString().replace("T", " ").slice(0, 19),
+        taken_date: file.capture?.taken_date !== undefined ? file.capture.taken_date : baseTime,
+        gps_latitude: file.capture?.gps_latitude !== undefined ? file.capture.gps_latitude : 48.23 + file.id * 0.002,
+        gps_longitude: file.capture?.gps_longitude !== undefined ? file.capture.gps_longitude : 15.33 + file.id * 0.003,
+        gps_altitude: file.capture?.gps_altitude !== undefined ? file.capture.gps_altitude : null,
+        geo_name: file.capture?.geo_name !== undefined ? file.capture.geo_name : file.location,
+        geo_admin1: file.capture?.geo_admin1 !== undefined ? file.capture.geo_admin1 : file.location,
+        geo_admin2: file.capture?.geo_admin2 !== undefined ? file.capture.geo_admin2 : null,
+        geo_cc: file.capture?.geo_cc !== undefined ? file.capture.geo_cc : ({ Austria: "AT", Italy: "IT", Switzerland: "CH" }[file.location] || null),
+      };
+      if (changes.dateMode === "set") {
+        const ts = Number(changes.takenDate);
+        next.taken_date = ts;
+        next.e_date_time = new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19);
+      } else if (changes.dateMode === "shift" && next.taken_date != null) {
+        const ts = Number(next.taken_date) + Number(changes.dateOffsetSecs || 0);
+        next.taken_date = ts;
+        next.e_date_time = new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 19);
+      } else if (changes.dateMode === "clear") {
+        next.taken_date = null;
+        next.e_date_time = null;
+      } else if (changes.dateMode === "reset") {
+        const original = await invoke("preview_native_capture", { fileId: id });
+        next.taken_date = original.taken_date;
+        next.e_date_time = original.e_date_time;
+      }
+      if (changes.gpsMode === "set") {
+        next.gps_latitude = Number(changes.latitude);
+        next.gps_longitude = Number(changes.longitude);
+        next.gps_altitude = changes.altitude != null ? Number(changes.altitude) : null;
+      } else if (changes.gpsMode === "clear") {
+        next.gps_latitude = null;
+        next.gps_longitude = null;
+        next.gps_altitude = null;
+        next.geo_name = null;
+        next.geo_admin1 = null;
+        next.geo_admin2 = null;
+        next.geo_cc = null;
+      } else if (changes.gpsMode === "reset") {
+        const original = await invoke("preview_native_capture", { fileId: id });
+        const { id: _id, taken_date: _taken, e_date_time: _date, ...location } = original;
+        Object.assign(next, location);
+      }
+      file.capture = next;
+      results.push({ id: file.id, ...next });
+    }
+    changed();
+    return results;
   }
   if (command === "get_file_metadata_details") {
     if (!p) return {};

@@ -1,7 +1,18 @@
 <template>
-  <ModalDialog class="w-125" :hide-close="isLoading" :title="title" position-key="move-to" @cancel="clickCancel">
+  <ModalDialog class="w-125" :hide-close="isLoading" :title="title" :subtitle="subtitle" position-key="move-to" @cancel="clickCancel">
+    <template #title-actions>
+      <button
+        type="button"
+        class="t-button-default btn-outline gap-1.5"
+        :disabled="isLoading || !canCreateFolder || creatingFolder || renamingFolder"
+        :title="$t('msgbox.new_folder.title')"
+        @click="startNewFolder"
+      >
+        <IconNewFolder class="size-4" />{{ $t('msgbox.new_folder.title') }}
+      </button>
+    </template>
     <!-- select album and folder -->
-    <div class="h-[400px] overflow-auto" :inert="isLoading">
+    <div class="h-[min(50vh,400px)] overflow-auto rounded-box p-2 bg-base-100/30 border border-base-content/10" :inert="isLoading">
       <AlbumList ref="albumListRef" 
         selectionSource="destFolder"
         :showTotalCount="false"
@@ -9,7 +20,7 @@
     </div>
 
     <!-- action buttons -->
-    <div class="mt-4 flex justify-end space-x-4">
+    <div class="mt-4 flex justify-end gap-4">
       <button v-if="cancelText.length > 0" 
         class="t-button-default" 
         :disabled="isLoading"
@@ -30,6 +41,7 @@ import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { libConfig } from '@/common/config';
 import { listen, type Event } from '@tauri-apps/api/event';
 import { useUIStore } from '@/stores/uiStore';
+import { IconNewFolder } from '@/common/icons';
 
 import ModalDialog from '@/components/ModalDialog.vue';
 import AlbumList from '@/components/AlbumList.vue';
@@ -43,6 +55,10 @@ const props = defineProps({
   title: {
     type: String,
     required: true
+  },
+  subtitle: {
+    type: String,
+    default: ''
   },
   message: {
     type: String,
@@ -61,8 +77,12 @@ const props = defineProps({
 const emit = defineEmits(['ok', 'cancel']);
 const uiStore = useUIStore();
 const albumListRef = ref<InstanceType<typeof AlbumList> | null>(null);
+const canCreateFolder = computed(() => !!albumListRef.value?.canCreateSelectedFolder);
 const creatingFolder = computed(() => !!albumListRef.value?.isCreatingFolder);
 const renamingFolder = computed(() => uiStore.isInputActive('AlbumFolder-rename'));
+const startNewFolder = () => {
+  void albumListRef.value?.startNewFolder?.();
+};
 
 let unlistenKeydown: () => void;
 

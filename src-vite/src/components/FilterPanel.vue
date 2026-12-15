@@ -30,20 +30,20 @@
       ref="panel"
       role="dialog"
       :aria-label="tr('title')"
-      class="fixed z-700 w-90 max-w-[calc(100vw-16px)] rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md shadow-lg text-base-content overflow-y-auto px-3 py-2 select-none"
+      class="fixed z-700 w-90 max-w-[calc(100vw-16px)] ui-popover overflow-y-auto px-3 py-2 select-none"
       :style="position"
       @keydown.esc.stop.prevent="close"
     >
-      <div class="flex items-center gap-2 mb-2">
-        <span class="flex-1 text-xs text-base-content/70">{{ tr("title") }}</span>
+      <div class="flex items-center gap-2 mb-2 text-sm">
+        <span class="flex-1 text-base-content/70">{{ tr("title") }}</span>
         <span
           v-if="resultPending"
-          class="loading loading-spinner loading-xs text-base-content/40"
+          class="loading loading-spinner loading-xs text-base-content/50"
           :aria-label="tr('counting')"
         ></span>
-        <span v-else class="whitespace-nowrap text-xs text-base-content/60">{{ resultSummary }}</span>
+        <span v-else class="whitespace-nowrap text-xs text-base-content/50">{{ resultSummary }}</span>
         <button
-          class="btn btn-ghost btn-xs text-xs btn-square shrink-0"
+          class="btn btn-ghost btn-xs btn-square shrink-0"
           :disabled="!count"
           :title="tr('reset')"
           :aria-label="tr('reset')"
@@ -53,7 +53,7 @@
         </button>
       </div>
       <div class="mb-2 flex min-h-6 flex-wrap gap-1.5">
-        <span v-if="!count" class="inline-flex h-6 items-center text-xs text-base-content/60">{{ tr("no_filter") }}</span>
+        <span v-if="!count" class="inline-flex h-6 items-center text-xs text-base-content/50">{{ tr("no_filter") }}</span>
         <button
           v-for="chip in chips"
           :key="chip.key"
@@ -65,123 +65,73 @@
           ><span class="sr-only">{{ tr("remove") }}</span>
         </button>
       </div>
-      <div class="border-t border-base-content/10 py-2 space-y-2">
-      <section>
-        <div class="text-xs text-base-content/60 mb-2">
-          {{ tr("file_type") }}
-        </div>
-        <div
-          class="join flex border border-base-content/15 rounded-box overflow-hidden"
-        >
-          <button
-            v-for="option in types"
-            :key="option.value"
-            class="join-item btn btn-ghost btn-xs text-xs flex-1 border-transparent text-base-content/70 hover:text-base-content hover:bg-base-100/30"
-            :class="{ 'bg-base-100 hover:bg-base-100 text-primary!': type === option.value }"
-            @click="$emit('type', option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
-      </section>
-      <section>
-        <div class="text-xs text-base-content/60 mb-2">{{ tr("rating") }}</div>
-        <div
-          class="join flex border border-base-content/15 rounded-box overflow-hidden"
-        >
-          <button
-            v-for="mode in [
-              { value: -1, label: 'all' },
-              { value: -2, label: 'rated' },
-              { value: 0, label: 'unrated' },
-            ]"
-            :key="mode.value"
-            class="join-item btn btn-ghost btn-xs text-xs flex-1 border-transparent text-base-content/70 hover:text-base-content hover:bg-base-100/30"
-            :class="{
-              'bg-base-100 hover:bg-base-100 text-primary!': filters.rating === mode.value,
-            }"
-            @click="filters.rating = mode.value"
-          >
-            <component
-              v-if="mode.value !== -1"
-              :is="mode.value === -2 ? IconStarFilled : IconStar"
-              class="size-3.5 shrink-0"
-              aria-hidden="true"
-            />{{ tr(mode.label) }}
-          </button>
-        </div>
-        <div class="flex items-center justify-between gap-2 mt-2">
-          <div class="flex items-center">
+      <div class="border-t border-base-content/10 pt-3 pb-1 space-y-4">
+        <section>
+          <div class="text-xs text-base-content/70 mb-2">{{ tr("file_type") }}</div>
+          <div :class="segmentGroupClass">
             <button
-              v-for="star in 5"
-              :key="star"
-              class="btn btn-ghost btn-xs text-xs btn-square"
-              :aria-label="String(star)"
-              :class="
-                star <= filters.rating ? 'text-warning' : 'text-base-content/30'
-              "
-              @click="filters.rating = filters.rating === star ? -1 : star"
+              v-for="option in types"
+              :key="option.value"
+              :class="segmentBtnClass(type === option.value)"
+              @click="$emit('type', option.value)"
             >
-              <IconStarFilled class="size-4" />
+              {{ option.label }}
             </button>
           </div>
-          <div class="join shrink-0">
+        </section>
+        <section>
+          <div class="text-xs text-base-content/70 mb-2">{{ tr("rating") }}</div>
+          <div :class="segmentGroupClass">
             <button
-              v-for="op in operators"
-              :key="op.value"
-              :disabled="filters.rating < 1 || filters.rating > 5"
-              class="join-item btn btn-ghost btn-xs text-xs"
-              :class="{
-                'bg-primary/15 text-primary':
-                  filters.rating > 0 && filters.ratingOp === op.value,
-              }"
-              :title="op.label"
-              :aria-label="op.label"
-              @click="filters.ratingOp = op.value"
+              v-for="mode in ratingModes"
+              :key="mode.value"
+              :class="segmentBtnClass(filters.rating === mode.value)"
+              @click="filters.rating = mode.value"
             >
-              <component :is="op.icon" class="size-3" aria-hidden="true" />
+              <component v-if="mode.icon" :is="mode.icon" class="size-3.5 shrink-0" aria-hidden="true" />{{ tr(mode.label) }}
             </button>
           </div>
-        </div>
-      </section>
-      <section
-        v-for="field in segments"
-        :key="field.key"
-      >
-        <div class="text-xs text-base-content/60 mb-2">{{ tr(field.key) }}</div>
-        <div
-          class="join flex border border-base-content/15 rounded-box overflow-hidden"
-        >
-          <button
-            v-for="option in field.options"
-            :key="option.value"
-            class="join-item btn btn-ghost btn-xs text-xs flex-1 border-transparent px-2 text-base-content/70 hover:text-base-content hover:bg-base-100/30"
-            :class="{
-              'bg-base-100 hover:bg-base-100 text-primary!': filters[field.key] === option.value,
-            }"
-            @click="filters[field.key] = option.value"
-          >
-            <component
-              v-if="option.value !== -1 && !(field.key === 'tags' && option.value === 0)"
-              :is="
-                field.key === 'tags'
-                  ? IconTag
-                  : field.key === 'favorite'
-                    ? option.value === 1
-                      ? IconHeartFilled
-                      : IconHeart
-                    : option.value === 1
-                      ? IconFlagFilled
-                      : option.value === 2
-                        ? IconFlagOff
-                        : IconFlag
-              "
-              class="size-3.5 shrink-0"
-              aria-hidden="true"
-            />{{ tr(option.label) }}
-          </button>
-        </div>
-      </section>
+          <div class="flex items-center justify-between gap-2 mt-2">
+            <div class="flex items-center">
+              <button
+                v-for="star in 5"
+                :key="star"
+                class="btn btn-ghost btn-xs btn-square"
+                :aria-label="String(star)"
+                :class="star <= filters.rating ? 'text-warning' : 'text-base-content/30'"
+                @click="filters.rating = filters.rating === star ? -1 : star"
+              >
+                <IconStarFilled class="size-4" />
+              </button>
+            </div>
+            <div class="join shrink-0 border border-base-content/15 rounded-box overflow-hidden">
+              <button
+                v-for="op in operators"
+                :key="op.value"
+                :disabled="filters.rating < 1 || filters.rating > 5"
+                :class="segmentBtnClass(filters.rating > 0 && filters.ratingOp === op.value, false)"
+                :title="op.label"
+                :aria-label="op.label"
+                @click="filters.ratingOp = op.value"
+              >
+                <component :is="op.icon" class="size-3" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </section>
+        <section v-for="field in segments" :key="field.key">
+          <div class="text-xs text-base-content/70 mb-2">{{ tr(field.key) }}</div>
+          <div :class="segmentGroupClass">
+            <button
+              v-for="option in field.options"
+              :key="option.value"
+              :class="segmentBtnClass(filters[field.key] === option.value)"
+              @click="filters[field.key] = option.value"
+            >
+              <component v-if="option.icon" :is="option.icon" class="size-3.5 shrink-0" aria-hidden="true" />{{ tr(option.label) }}
+            </button>
+          </div>
+        </section>
       </div>
     </div>
     </Transition>
@@ -190,7 +140,7 @@
 
 <script setup lang="ts">
 import TButton from "@/components/TButton.vue";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   browserFilters as filters,
@@ -228,6 +178,18 @@ const open = ref(false),
   trigger = ref<HTMLElement>(),
   panel = ref<HTMLElement>();
 const position = ref<Record<string, string>>({});
+const segmentGroupClass =
+  "join flex border border-base-content/15 rounded-box overflow-hidden";
+const segmentBtnClass = (active: boolean, grow = true) => [
+  "join-item btn btn-ghost btn-xs border-transparent px-2 text-base-content/70 hover:text-base-content hover:bg-base-100/30",
+  grow && "flex-1",
+  active && "bg-base-100 hover:bg-base-100 text-primary!",
+];
+const ratingModes: Array<{ value: number; label: string; icon?: Component }> = [
+  { value: -1, label: "all" },
+  { value: -2, label: "rated", icon: IconStarFilled },
+  { value: 0, label: "unrated", icon: IconStar },
+];
 const operators = [
   { value: "gte", label: "≥", icon: IconEqualGreater },
   { value: "eq", label: "=", icon: IconEqual },
@@ -242,29 +204,32 @@ const ratingLabel = computed(() =>
         ? tr("rated")
         : `${operators.find((op) => op.value === filters.ratingOp)?.label} ${filters.rating}`,
 );
-const segments = [
+const segments: Array<{
+  key: "favorite" | "culling" | "tags";
+  options: Array<{ value: number; label: string; icon?: Component }>;
+}> = [
   {
-    key: "favorite" as const,
+    key: "favorite",
     options: [
       { value: -1, label: "all" },
-      { value: 1, label: "favorited" },
-      { value: 0, label: "not_favorited" },
+      { value: 1, label: "favorited", icon: IconHeartFilled },
+      { value: 0, label: "not_favorited", icon: IconHeart },
     ],
   },
   {
-    key: "culling" as const,
+    key: "culling",
     options: [
       { value: -1, label: "all" },
-      { value: 1, label: "pick" },
-      { value: 2, label: "reject" },
-      { value: 0, label: "unreviewed" },
+      { value: 1, label: "pick", icon: IconFlagFilled },
+      { value: 2, label: "reject", icon: IconFlagOff },
+      { value: 0, label: "unreviewed", icon: IconFlag },
     ],
   },
   {
-    key: "tags" as const,
+    key: "tags",
     options: [
       { value: -1, label: "all" },
-      { value: 1, label: "tagged" },
+      { value: 1, label: "tagged", icon: IconTag },
       { value: 0, label: "untagged" },
     ],
   },
@@ -332,7 +297,7 @@ function reset() {
 function locate() {
   const rect = trigger.value?.getBoundingClientRect();
   if (!rect) return;
-  const width = Math.min(440, window.innerWidth - 16);
+  const width = Math.min(360, window.innerWidth - 16);
   position.value = {
     left: `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`,
     top: `${Math.min(rect.bottom + 6, window.innerHeight - 100)}px`,

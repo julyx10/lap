@@ -48,7 +48,7 @@ Installation via le tap `julyx10/lap` ? Consultez les [instructions de migration
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Gestionnaire de photothèque locale Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Vue carte de Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Aperçu d’une photo dans Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Comparaison de photos avec histogrammes dans Lap" width="900">
 </p>
 
 ## Pourquoi Lap

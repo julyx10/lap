@@ -1,14 +1,15 @@
 <template>
 
   <div class="sidebar-panel">
-    <div class="sidebar-panel-header">
-      <span class="sidebar-panel-header-title flex-1">{{ titlebar }}</span>
-      <ContextMenu
-        :iconMenu="IconMore"
-        :smallIcon="true"
-        :menuItems="visibilityMenuItems"
-      />
-    </div>
+    <PanelHeader :title="titlebar">
+      <template #actions>
+        <ContextMenu
+          :iconMenu="IconAdjustments"
+          :smallIcon="true"
+          :menuItems="visibilityMenuItems"
+        />
+      </template>
+    </PanelHeader>
 
     <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
       <template v-for="item in libraryItems" :key="item.id">
@@ -62,7 +63,7 @@
               >
                 <IconStarFilled class="mx-1 w-4 h-4 shrink-0" />
                 <span class="sidebar-item-label">{{ localeMsg.rating.rated }}</span>
-                <span v-if="ratedCount" class="text-xs tabular-nums text-base-content/30 mr-2">{{ ratedCount.toLocaleString() }}</span>
+                <span v-if="ratedCount" class="text-xs tabular-nums text-base-content/50 mr-2">{{ ratedCount.toLocaleString() }}</span>
               </div>
             </li>
             <li v-for="rating in [5, 4, 3, 2, 1]" :key="rating" class="pl-4">
@@ -80,7 +81,7 @@
                     class="w-4 h-4 shrink-0"
                   />
                 </div>
-                <span v-if="ratingCounts[rating]" class="ml-auto text-xs tabular-nums text-base-content/30 mr-2">{{ ratingCounts[rating].toLocaleString() }}</span>
+                <span v-if="ratingCounts[rating]" class="ml-auto text-xs tabular-nums text-base-content/50 mr-2">{{ ratingCounts[rating].toLocaleString() }}</span>
               </div>
             </li>
             <li class="pl-4">
@@ -93,7 +94,7 @@
               >
                 <IconStar class="mx-1 w-4 h-4 shrink-0" />
                 <span class="sidebar-item-label">{{ localeMsg.rating.unrated }}</span>
-                <span v-if="unratedCount" class="text-xs tabular-nums text-base-content/30 mr-2">{{ unratedCount.toLocaleString() }}</span>
+                <span v-if="unratedCount" class="text-xs tabular-nums text-base-content/50 mr-2">{{ unratedCount.toLocaleString() }}</span>
               </div>
             </li>
           </ul>
@@ -129,7 +130,7 @@
               >
                 <component :is="item.icon" class="mx-1 w-4 h-4 shrink-0" />
                 <span class="sidebar-item-label">{{ item.label }}</span>
-                <span v-if="item.count" class="ml-auto text-xs tabular-nums text-base-content/30 mr-2">{{ item.count.toLocaleString() }}</span>
+                <span v-if="item.count" class="ml-auto text-xs tabular-nums text-base-content/50 mr-2">{{ item.count.toLocaleString() }}</span>
               </div>
             </li>
           </ul>
@@ -165,9 +166,9 @@
                 ]"
                 @click="selectSmartTag(item.id)"
               >
-                <IconBolt class="mx-1 w-4 h-4 shrink-0" />
+                <component :is="item.icon" class="mx-1 w-4 h-4 shrink-0" />
                 <span class="sidebar-item-label">{{ item.label }}</span>
-                <span v-if="item.count" class="text-xs tabular-nums text-base-content/30 mr-2">{{ formatSearchResultCount(item.count) }}</span>
+                <span v-if="item.count" class="text-xs tabular-nums text-base-content/50 mr-2">{{ formatSearchResultCount(item.count) }}</span>
               </div>
             </li>
           </ul>
@@ -191,7 +192,7 @@ import {
   IconFiles,
   IconHeartFilled,
   IconRight,
-  IconBolt,
+  getSubjectIcon,
   IconFlag,
   IconFlagFilled,
   IconFlagOff,
@@ -199,10 +200,11 @@ import {
   IconStarFilled,
   IconHistory,
   IconCalendarDay,
-  IconMore,
+  IconAdjustments,
   IconOk,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
+import PanelHeader from '@/components/PanelHeader.vue';
 import { SMART_TAG_CATEGORIES } from '@/common/smartTags';
 import { getLibraryVisibleCounts } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
@@ -326,6 +328,7 @@ const smartTagItems = computed(() =>
     return {
       id: item.id,
       label: localeMsg.value.subject.items?.[item.id] || item.id,
+      icon: getSubjectIcon(item.id),
       count: Number(subjectCounts.value[item.id] || 0),
     };
   })

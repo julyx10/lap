@@ -1,6 +1,5 @@
 <template>
-  <ModalDialog class="w-115 select-none" :title="t('album.relink.title')" @cancel="closeRelink">
-    <p class="m-2 ui-section-label">{{ t('album.relink.hint') }}</p>
+  <ModalDialog class="w-115" :title="t('album.relink.title')" :subtitle="t('album.relink.hint')" @cancel="closeRelink">
     <div class="space-y-3">
       <section class="ui-section">
         <div class="ui-section-header">{{ t('album.relink.current') }}</div>
@@ -35,7 +34,7 @@
       </section>
       <p v-if="relinkError" role="alert" class="break-words text-error">{{ relinkError }}</p>
     </div>
-    <div class="mt-4 flex justify-end space-x-4 select-none">
+    <div class="mt-4 flex justify-end gap-4">
         <button class="t-button-default" :disabled="relinkSaving" @mouseup.left.stop.prevent="closeRelink" @click="!$event.detail && closeRelink()">{{ t('msgbox.cancel') }}</button>
         <button class="t-button-primary" :disabled="!relinkComplete || relinkSaving || relinkChecking || (relinkMatched === 0 && !relinkAcceptUnmatched)" @mouseup.left.stop.prevent="confirmRelink" @click="!$event.detail && confirmRelink()">{{ t(relinkSaving ? 'album.relink.saving' : 'album.relink.action') }}</button>
     </div>

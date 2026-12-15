@@ -1,5 +1,10 @@
 <template>
-  <ModalDialog class="w-120 select-none" :title="$t('settings.advanced.external_app.manage_external_apps')" @cancel="close">
+  <ModalDialog
+    class="w-120"
+    :title="$t('settings.advanced.external_app.manage_external_apps')"
+    :subtitle="$t('settings.advanced.external_app.description')"
+    @cancel="close"
+  >
     <template #title-actions>
       <button
         type="button"
@@ -12,7 +17,7 @@
       </button>
     </template>
     <div class="flex flex-col gap-3 mb-1">
-      <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10 select-none" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
+      <div role="tablist" class="mx-1 flex gap-6 border-b border-base-content/10" :aria-label="$t('settings.advanced.external_app.manage_external_apps')">
         <button
           v-for="group in externalAppGroups"
           :key="group.kind"
@@ -47,14 +52,14 @@
             <span class="truncate text-sm">{{ app.name || app.path }}</span>
             <span
               v-if="activeGroup.defaultId === app.id"
-              class="shrink-0 rounded-box border border-base-content/5 px-1.5 text-xs font-bold tracking-wide text-base-content/30"
+              class="badge badge-ghost badge-sm shrink-0 text-base-content/70"
             >
               {{ $t('settings.advanced.external_app.default_app') }}
             </span>
           </div>
 
           <div class="ml-auto flex h-full min-w-0 max-w-[48%] shrink-0 items-center justify-end text-right">
-            <span class="truncate text-xs text-base-content/30 group-hover/app:hidden group-focus-within/app:hidden">{{ app.path }}</span>
+            <span class="truncate text-xs text-base-content/50 group-hover/app:hidden group-focus-within/app:hidden">{{ app.path }}</span>
             <div class="hidden shrink-0 items-center gap-0.5 group-hover/app:flex group-focus-within/app:flex" @click.stop @keydown.stop>
               <TButton
                 :icon="IconChecked"
@@ -73,7 +78,7 @@
           </div>
         </div>
       </div>
-      <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/30">
+      <div v-else class="flex min-h-24 items-center justify-center rounded-box border border-base-content/5 bg-base-100/20 px-2 text-center text-xs text-base-content/50">
         {{ $t('settings.advanced.external_app.no_apps_added') }}
       </div>
     </div>
@@ -96,7 +101,7 @@ import { useUIStore } from '@/stores/uiStore';
 type ExternalAppKind = 'image' | 'video';
 
 const emit = defineEmits(['cancel']);
-const { locale, messages } = useI18n();
+const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 const activeTab = ref<ExternalAppKind>('image');
@@ -104,8 +109,8 @@ const selectedAppId = ref<string | null>(null);
 const externalAppGroups = computed(() => ['image', 'video'].map((kind) => ({
   kind: kind as ExternalAppKind,
   label: kind === 'image'
-    ? localeMsg.value.settings.advanced.external_app.external_image_editor
-    : localeMsg.value.settings.advanced.external_app.external_video_app,
+    ? t('album.edit.images')
+    : t('album.edit.videos'),
   apps: config.externalAppsFor(kind),
   defaultId: config.settings.externalApps?.[kind]?.defaultId || null,
 })));

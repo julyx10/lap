@@ -212,3 +212,29 @@ export { default as IconVideoFill } from '@/assets/icons/video-fill.svg';
 export { default as IconVideoPause } from '@/assets/icons/video-pause.svg';
 export { default as IconVideoPlay } from '@/assets/icons/video-play.svg';
 export { default as IconVideoReplay } from '@/assets/icons/video-replay.svg';
+
+// Preset subjects
+import IconSparklesSvg from '@/assets/icons/sparkles.svg';
+import IconSubjectFamily from '@/assets/icons/subject-family.svg';
+import IconSubjectKids from '@/assets/icons/subject-kids.svg';
+import IconSubjectPets from '@/assets/icons/subject-pets.svg';
+import IconSubjectPortraits from '@/assets/icons/subject-portraits.svg';
+import IconSubjectFood from '@/assets/icons/subject-food.svg';
+import IconSubjectSports from '@/assets/icons/subject-sports.svg';
+import IconSubjectLandscape from '@/assets/icons/subject-landscape.svg';
+import IconSubjectNight from '@/assets/icons/subject-night.svg';
+
+const SUBJECT_ICON_MAP = {
+  family: IconSubjectFamily,
+  kids: IconSubjectKids,
+  pets: IconSubjectPets,
+  portraits: IconSubjectPortraits,
+  food: IconSubjectFood,
+  sports: IconSubjectSports,
+  landscape: IconSubjectLandscape,
+  night: IconSubjectNight,
+};
+
+export function getSubjectIcon(id) {
+  return SUBJECT_ICON_MAP[id] || IconSparklesSvg;
+}

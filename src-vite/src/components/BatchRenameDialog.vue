@@ -1,6 +1,6 @@
 <template>
-  <ModalDialog class="w-160" :title="$t('msgbox.batch_rename.title')" position-key="batch-rename" @cancel="close">
-    <form class="min-h-0 space-y-2 overflow-y-auto pr-1 text-sm select-none" @submit.prevent="submit">
+  <ModalDialog class="w-160" :title="dialogHeader.title" :subtitle="dialogHeader.subtitle" position-key="batch-rename" @cancel="close">
+    <form class="min-h-0 space-y-2 overflow-y-auto pr-1 text-sm" @submit.prevent="submit">
       <section class="ui-section">
         <div class="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
           <label class="ui-section-label flex min-h-8 items-center" for="batch-rename-name">{{ $t('msgbox.batch_rename.name') }}</label>
@@ -42,12 +42,12 @@
               :text="$t('msgbox.batch_rename.preview_limit')"
             />
           </span>
-          <span v-if="preview && !pending" class="ml-auto text-sm text-base-content/40">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
+          <span v-if="preview && !pending" class="ml-auto text-sm text-base-content/50">{{ $t('msgbox.batch_rename.count', { count: preview.items.length }) }}</span>
           <span v-if="pending" class="loading loading-spinner loading-xs"></span>
         </div>
         <div class="max-h-64 overflow-auto rounded-box border border-base-content/10 bg-base-100/30">
           <table class="table table-sm w-full table-fixed text-xs text-base-content/70">
-            <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/30"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
+            <thead class="sticky top-0 z-10 bg-base-200 text-xs uppercase tracking-widest font-bold text-base-content/50"><tr><th>{{ $t('msgbox.batch_rename.before') }}</th><th>{{ $t('msgbox.batch_rename.after') }}</th></tr></thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.id">
                 <td class="text-xs" :title="item.oldName">{{ shortenFilename(String(item.oldName || ''), 32) }}</td>
@@ -59,7 +59,7 @@
         <p v-if="error" class="p-1 text-xs text-error whitespace-pre-wrap max-h-24 overflow-auto" role="alert">{{ error }}</p>
       </section>
 
-      <div class="flex justify-end gap-2 p-2">
+      <div class="flex justify-end gap-4 p-2">
         <button type="button" class="t-button-default" :disabled="saving" @click="close">{{ $t('msgbox.cancel') }}</button>
         <button type="submit" class="t-button-primary" :disabled="!canSubmit">
           <span v-if="saving" class="loading loading-spinner loading-xs"></span>
@@ -76,13 +76,16 @@ import { useI18n } from 'vue-i18n';
 import ModalDialog from '@/components/ModalDialog.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
 import { batchRenameFiles, previewBatchRename } from '@/common/api';
-import { shortenFilename } from '@/common/utils';
+import { formatSelectionDialogHeader, shortenFilename } from '@/common/utils';
 import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{ files: any[]; libraryId: string }>();
 const emit = defineEmits(['cancel', 'done']);
 const { t } = useI18n();
 const uiStore = useUIStore();
+const dialogHeader = computed(() =>
+  formatSelectionDialogHeader(t('msgbox.batch_rename.title'), t, props.files.length, props.files[0]?.name),
+);
 const nameInput = ref<HTMLInputElement | null>(null);
 const name = ref(String(props.files[0]?.name || t('msgbox.batch_rename.placeholder')).replace(/\.[^.]+$/, ''));
 const start = ref(1);

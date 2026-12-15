@@ -294,6 +294,80 @@ impl ReverseGeocoder {
             }
         }
     }
+
+    pub fn search_by_name(&self, query: &str, limit: usize) -> Vec<&GeoRecord> {
+        let trimmed = query.trim().to_lowercase();
+        if trimmed.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let tokens: Vec<&str> = trimmed
+            .split(|c: char| c.is_whitespace() || c == ',' || c == '，')
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tokens.is_empty() {
+            return Vec::new();
+        }
+        let eq_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.eq_ignore_ascii_case(needle_lower)
+            } else {
+                haystack.to_lowercase() == needle_lower
+            }
+        };
+        let starts_with_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.len() >= needle_lower.len()
+                    && haystack.as_bytes()[..needle_lower.len()]
+                        .eq_ignore_ascii_case(needle_lower.as_bytes())
+            } else {
+                haystack.to_lowercase().starts_with(needle_lower)
+            }
+        };
+        let contains_ci = |haystack: &str, needle_lower: &str| {
+            if needle_lower.is_empty() {
+                return true;
+            }
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                let nb = needle_lower.as_bytes();
+                haystack
+                    .as_bytes()
+                    .windows(nb.len())
+                    .any(|w| w.eq_ignore_ascii_case(nb))
+            } else {
+                haystack.to_lowercase().contains(needle_lower)
+            }
+        };
+        let mut matches: Vec<(u8, usize, &GeoRecord)> = Vec::new();
+        for record in &self.records {
+            let all_match = tokens.iter().all(|tok| {
+                contains_ci(&record.name, tok)
+                    || contains_ci(&record.admin1, tok)
+                    || contains_ci(&record.admin2, tok)
+                    || eq_ci(&record.cc, tok)
+            });
+            if !all_match {
+                continue;
+            }
+            let rank = if eq_ci(&record.name, &trimmed) {
+                0
+            } else if starts_with_ci(&record.name, tokens[0]) {
+                1
+            } else if contains_ci(&record.name, tokens[0]) {
+                2
+            } else {
+                3
+            };
+            matches.push((rank, record.name.len(), record));
+        }
+        matches.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.name.cmp(&b.2.name))
+                .then_with(|| a.2.cc.cmp(&b.2.cc))
+        });
+        matches.truncate(limit);
+        matches.into_iter().map(|(_, _, r)| r).collect()
+    }
 }
 
 pub static GEOCODER: Lazy<ReverseGeocoder> = Lazy::new(|| {
@@ -5810,6 +5884,42 @@ mod import_file_concurrency_tests {
     use std::{ffi::OsStr, fs, path::Path, sync::{Arc, Barrier}, thread};
 
     #[test]
+    #[ignore = "changes the global database profile; run in an isolated test process"]
+    fn trash_failure_preserves_originals_sidecars_and_catalog() {
+        use crate::{t_config, t_sqlite::{self, AFile}};
+        let root = std::env::temp_dir().join(format!("lap-trash-failure-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let _runtime = runtime.enter();
+        t_config::set_app_identifier(root.join("profile").to_str().unwrap());
+        t_sqlite::create_db().unwrap();
+        let conn = t_sqlite::open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        conn.execute("INSERT INTO afolders(id,album_id,name,path) VALUES(1,1,'fixture',?1)", [root.to_str().unwrap()]).unwrap();
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            fs::write(root.join(name), b"original").unwrap();
+            fs::write(root.join(format!("{name}.xmp")), b"metadata").unwrap();
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,rating,file_type) VALUES(?1,1,?2,8,5,1)", rusqlite::params![id, name]).unwrap();
+            conn.execute("INSERT INTO athumbs(file_id,error_code,thumb_data) VALUES(?1,0,?2)", rusqlite::params![id, b"thumbnail".as_slice()]).unwrap();
+        }
+        conn.execute("UPDATE afiles SET media_subtype='live_photo',live_photo_video_id=2 WHERE id=1", []).unwrap();
+        let path = root.join("photo.jpg");
+        let result = crate::t_cmds::delete_file_group_with(1, path.to_str().unwrap(), false, true, |_| Err("simulated trash failure".into())).unwrap();
+        assert_eq!(result.failed_count, 1);
+        assert_eq!(result.trash_failed_file_ids, [1]);
+        assert!(result.deleted_file_ids.is_empty());
+        for (id, name) in [(1, "photo.jpg"), (2, "photo.mov")] {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"original");
+            assert_eq!(fs::read(root.join(format!("{name}.xmp"))).unwrap(), b"metadata");
+            assert_eq!(AFile::get_file_info(id).unwrap().unwrap().rating, Some(5));
+            let thumb: Vec<u8> = conn.query_row("SELECT thumb_data FROM athumbs WHERE file_id=?1", [id], |row| row.get(0)).unwrap();
+            assert_eq!(thumb, b"thumbnail");
+        }
+        drop(conn);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     #[ignore = "requires real media samples and an isolated test process"]
     fn external_folder_import_pairs() {
         use super::{ImportOrganizeProgress, import_and_organize};
@@ -6149,6 +6259,31 @@ mod relink_comparison_tests {
         .unwrap();
         assert_eq!(result.missing, 100_002);
         assert_eq!(result.added, 2);
+    }
+
+    #[test]
+    fn geocoder_search_by_name_ranks_exact_and_multi_token_matches() {
+        let geocoder = ReverseGeocoder {
+            records: vec![
+                GeoRecord { lat: 35.68, lon: 139.77, name: "Tokyo".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 35.01, lon: 135.76, name: "Kyoto".into(), admin1: "Kyoto".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 35.70, lon: 139.80, name: "Tokyo Bay".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+                GeoRecord { lat: 48.85, lon: 2.35, name: "Paris".into(), admin1: "Île-de-France".into(), admin2: "".into(), cc: "FR".into() },
+                GeoRecord { lat: 33.66, lon: -95.55, name: "Paris".into(), admin1: "Texas".into(), admin2: "".into(), cc: "US".into() },
+            ],
+            tree: RTree::new(),
+        };
+        assert!(geocoder.search_by_name("   ", 5).is_empty());
+        let tokyo = geocoder.search_by_name("tokyo", 5);
+        assert_eq!(tokyo.len(), 2);
+        assert_eq!(tokyo[0].name, "Tokyo");
+        assert_eq!(tokyo[1].name, "Tokyo Bay");
+        let paris_fr = geocoder.search_by_name("Paris, FR", 5);
+        assert_eq!(paris_fr.len(), 1);
+        assert_eq!(paris_fr[0].cc, "FR");
+        let paris_tx = geocoder.search_by_name("paris texas", 5);
+        assert_eq!(paris_tx.len(), 1);
+        assert_eq!(paris_tx[0].cc, "US");
     }
 }
 

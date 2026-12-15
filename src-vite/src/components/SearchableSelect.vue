@@ -13,18 +13,18 @@
       @click="toggle"
       @keydown="onTriggerKeydown"
     >
-      <span class="min-w-0 flex-1 truncate" :class="{'text-base-content/40': !hasSelection }">{{ displayLabel }}</span>
+      <span class="min-w-0 flex-1 truncate" :class="{'text-base-content/50': !hasSelection }">{{ displayLabel }}</span>
     </button>
 
     <teleport to="body">
       <div
         v-if="open"
         ref="menuRef"
-        class="fixed z-700 flex flex-col overflow-hidden rounded-box border border-base-content/30 bg-base-200/95 shadow-lg backdrop-blur-md"
+        class="fixed z-700 flex flex-col overflow-hidden ui-popover"
         :style="menuStyle"
       >
         <label class="flex items-center gap-1.5 border-b border-base-content/10 px-2 py-1.5">
-          <IconSearch class="h-4 w-4 shrink-0 text-base-content/40" />
+          <IconSearch class="h-4 w-4 shrink-0 text-base-content/50" />
           <input
             ref="searchRef"
             v-model="query"
@@ -55,12 +55,12 @@
               <span
                 v-for="(part, partIndex) in highlight(option.label)"
                 :key="partIndex"
-                :class="part.match ? 'font-semibold text-primary' : ''"
+                :class="part.match ? 'font-medium text-primary' : ''"
               >{{ part.text }}</span>
             </span>
             <IconOk v-if="isSelected(option)" class="h-3.5 w-3.5 shrink-0 text-primary" />
           </div>
-          <div v-if="filteredOptions.length === 0" class="px-2 py-2 text-xs text-base-content/40">{{ emptyText }}</div>
+          <div v-if="filteredOptions.length === 0" class="px-2 py-2 text-xs text-base-content/50">{{ emptyText }}</div>
         </div>
       </div>
     </teleport>

@@ -717,18 +717,28 @@ pub async fn edit_album(state: State<'_, IndexCancellation>, id: i64, name: Stri
     Album::edit(id, &name, &description, file_types, small_image_filter, &excluded_folders)
 }
 
+#[derive(serde::Serialize)]
+pub struct AlbumSubfolderEntry {
+    name: String,
+    has_subfolders: bool,
+}
+
 #[tauri::command]
-pub async fn list_album_subfolders(path: String) -> Result<Vec<String>, String> {
+pub async fn list_album_subfolders(path: String) -> Result<Vec<AlbumSubfolderEntry>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut names = Vec::new();
+        let mut entries = Vec::new();
         for entry in std::fs::read_dir(path).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
-            if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-                names.push(entry.file_name().to_string_lossy().to_string());
+            if entry.file_type().map_err(|e| e.to_string())?.is_dir()
+                && !t_utils::is_fs_entry_hidden(&entry)
+            {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let has_subfolders = t_utils::detect_visible_subfolder(&entry.path()).unwrap_or(false);
+                entries.push(AlbumSubfolderEntry { name, has_subfolders });
             }
         }
-        names.sort_by_key(|name| name.to_lowercase());
-        Ok(names)
+        entries.sort_by_key(|entry| entry.name.to_lowercase());
+        Ok(entries)
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -1036,6 +1046,7 @@ pub fn copy_folder(
     new_album_id: i64,
     conflict_policy: &str,
 ) -> Result<String, String> {
+    crate::metadata::xmp::writeback::flush_path(Path::new(folder_path), false)?;
     let transfer = t_utils::copy_folder_with_policy(
         folder_path,
         new_folder_path,
@@ -4091,6 +4102,394 @@ fn delete_resolved_files(
     })
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureMetadataChanges {
+    pub date_mode: Option<String>,
+    pub taken_date: Option<i64>,
+    pub date_offset_secs: Option<i64>,
+    pub gps_mode: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub altitude: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CaptureMetadataItem {
+    pub id: i64,
+    pub e_date_time: Option<String>,
+    pub taken_date: Option<i64>,
+    pub gps_latitude: Option<f64>,
+    pub gps_longitude: Option<f64>,
+    pub gps_altitude: Option<f64>,
+    pub geo_name: Option<String>,
+    pub geo_admin1: Option<String>,
+    pub geo_admin2: Option<String>,
+    pub geo_cc: Option<String>,
+}
+
+fn validate_gps_coordinates(lat: f64, lon: f64) -> Result<(), String> {
+    if !lat.is_finite() || !(-90.0..=90.0).contains(&lat) {
+        return Err("Latitude must be between -90 and 90".into());
+    }
+    if !lon.is_finite() || !(-180.0..=180.0).contains(&lon) {
+        return Err("Longitude must be between -180 and 180".into());
+    }
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+pub struct GeoLocationPreview {
+    pub geo_name: Option<String>,
+    pub geo_admin1: Option<String>,
+    pub geo_admin2: Option<String>,
+    pub geo_cc: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GeoLocationSearchResult {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub geo_name: String,
+    pub geo_admin1: String,
+    pub geo_admin2: String,
+    pub geo_cc: String,
+}
+
+#[tauri::command]
+pub fn preview_geo_location(latitude: f64, longitude: f64) -> Result<GeoLocationPreview, String> {
+    validate_gps_coordinates(latitude, longitude)?;
+    let (geo_name, geo_admin1, geo_admin2, geo_cc) =
+        crate::t_sqlite::AFile::geocode(Some(latitude), Some(longitude));
+    Ok(GeoLocationPreview {
+        geo_name,
+        geo_admin1,
+        geo_admin2,
+        geo_cc,
+    })
+}
+
+#[tauri::command]
+pub async fn search_geo_locations(
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<GeoLocationSearchResult>, String> {
+    let cap = limit.unwrap_or(12).clamp(1, 30);
+    tauri::async_runtime::spawn_blocking(move || {
+        t_utils::GEOCODER
+            .search_by_name(&query, cap)
+            .into_iter()
+            .map(|r| GeoLocationSearchResult {
+                latitude: r.lat,
+                longitude: r.lon,
+                geo_name: r.name.clone(),
+                geo_admin1: r.admin1.clone(),
+                geo_admin2: r.admin2.clone(),
+                geo_cc: r.cc.clone(),
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+fn format_capture_timestamp(ts: i64, max_year: i32) -> Result<String, String> {
+    use chrono::Datelike;
+    let dt = chrono::DateTime::from_timestamp(ts, 0)
+        .ok_or("Invalid capture timestamp")?
+        .with_timezone(&chrono::Local);
+    let year = dt.year();
+    if !(1900..=max_year).contains(&year) {
+        return Err(format!("Capture year must be between 1900 and {max_year}"));
+    }
+    Ok(dt.format("%Y:%m:%d %H:%M:%S").to_string())
+}
+
+#[tauri::command]
+pub async fn preview_native_capture(
+    library_id: String,
+    file_id: i64,
+) -> Result<CaptureMetadataItem, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            let conn = crate::t_sqlite::open_conn()?;
+            let (folder, name): (String, String) = conn
+                .query_row(
+                    "SELECT f.path, a.name FROM afiles a JOIN afolders f ON f.id = a.folder_id WHERE a.id = ?1",
+                    [file_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(|_| format!("File {file_id} no longer exists"))?;
+            let file_path = t_utils::get_file_path(&folder, &name);
+            let meta = std::fs::metadata(&file_path)
+                .map_err(|_| format!("Original file is not available locally: {name}"))?;
+            if !meta.is_file() || t_utils::is_cloud_only(&meta) {
+                return Err(format!("Original file is not available locally: {name}"));
+            }
+            let native = crate::metadata::xmp::try_read_native_capture(&file_path, true, true)?;
+            let (e_date_time, taken_date) = native.date.unwrap_or((None, None));
+            let (gps_latitude, gps_longitude, gps_altitude) = native.gps.unwrap_or((None, None, None));
+            let (geo_name, geo_admin1, geo_admin2, geo_cc) =
+                crate::t_sqlite::AFile::geocode(gps_latitude, gps_longitude);
+            Ok(CaptureMetadataItem {
+                id: file_id,
+                e_date_time,
+                taken_date,
+                gps_latitude,
+                gps_longitude,
+                gps_altitude,
+                geo_name,
+                geo_admin1,
+                geo_admin2,
+                geo_cc,
+            })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn edit_capture_metadata(
+    library_id: String,
+    file_ids: Vec<i64>,
+    changes: CaptureMetadataChanges,
+) -> Result<Vec<CaptureMetadataItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        edit_capture_metadata_sync(library_id, file_ids, changes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn edit_capture_metadata_sync(
+    library_id: String,
+    file_ids: Vec<i64>,
+    changes: CaptureMetadataChanges,
+) -> Result<Vec<CaptureMetadataItem>, String> {
+    if file_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    with_current_library(&library_id, || {
+        let mut conn = crate::t_sqlite::open_conn()?;
+        apply_capture_metadata_changes(&mut conn, &file_ids, &changes)
+    })
+}
+
+fn apply_capture_metadata_changes(
+    conn: &mut rusqlite::Connection,
+    file_ids: &[i64],
+    changes: &CaptureMetadataChanges,
+) -> Result<Vec<CaptureMetadataItem>, String> {
+    use chrono::Datelike;
+    if file_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let max_year = chrono::Local::now().year();
+    let mut dirty_mask = 0;
+    let mut reset_date = false;
+    let mut reset_gps = false;
+    if let Some(mode) = changes.date_mode.as_deref() {
+        match mode {
+            "set" => {
+                let ts = changes.taken_date.ok_or("Missing capture timestamp")?;
+                format_capture_timestamp(ts, max_year)?;
+            }
+            "clear" => {}
+            "shift" => {
+                changes.date_offset_secs.ok_or("Missing date shift offset")?;
+            }
+            "reset" => {
+                reset_date = true;
+            }
+            other => return Err(format!("Invalid date mode: {other}")),
+        }
+        dirty_mask |= crate::metadata::schema::CAPTURE_DATE_BIT;
+    }
+    let resolved_geo = match changes.gps_mode.as_deref() {
+        Some("set") => {
+            let lat = changes.latitude.ok_or("Missing latitude")?;
+            let lon = changes.longitude.ok_or("Missing longitude")?;
+            validate_gps_coordinates(lat, lon)?;
+            if let Some(alt) = changes.altitude
+                && !alt.is_finite()
+            {
+                return Err("Invalid altitude".into());
+            }
+            dirty_mask |= crate::metadata::schema::GPS_BIT;
+            Some((lat, lon, changes.altitude, crate::t_sqlite::AFile::geocode(Some(lat), Some(lon))))
+        }
+        Some("clear") => {
+            dirty_mask |= crate::metadata::schema::GPS_BIT;
+            None
+        }
+        Some("reset") => {
+            reset_gps = true;
+            dirty_mask |= crate::metadata::schema::GPS_BIT;
+            None
+        }
+        Some(other) => return Err(format!("Invalid GPS mode: {other}")),
+        None => None,
+    };
+
+    // Read native capture metadata from disk before starting the SQLite write transaction.
+    let mut native_captures = std::collections::HashMap::new();
+    if reset_date || reset_gps {
+        let mut stmt = conn
+            .prepare("SELECT f.path, a.name FROM afiles a JOIN afolders f ON f.id = a.folder_id WHERE a.id = ?1")
+            .map_err(|e| e.to_string())?;
+        for &id in file_ids {
+            let (folder, name): (String, String) = stmt
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|_| format!("File {id} no longer exists"))?;
+            let file_path = t_utils::get_file_path(&folder, &name);
+            let meta = std::fs::metadata(&file_path)
+                .map_err(|_| format!("Original file is not available locally: {name}"))?;
+            if !meta.is_file() || t_utils::is_cloud_only(&meta) {
+                return Err(format!("Original file is not available locally: {name}"));
+            }
+            let native = crate::metadata::xmp::try_read_native_capture(&file_path, reset_gps, reset_date)
+                .map_err(|e| format!("{name}: {e}"))?;
+            native_captures.insert(id, native);
+        }
+    }
+
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut results = Vec::with_capacity(file_ids.len());
+
+    for &id in file_ids {
+            let native_capture = native_captures.get(&id);
+
+            if let Some(mode) = changes.date_mode.as_deref() {
+                let (e_date_time, taken_date): (Option<String>, Option<i64>) = match mode {
+                    "set" => {
+                        let ts = changes.taken_date.unwrap();
+                        let display = format_capture_timestamp(ts, max_year)?;
+                        (Some(display), Some(ts))
+                    }
+                    "clear" => {
+                        let fallback: Option<i64> = tx
+                            .query_row(
+                                "SELECT COALESCE(modified_at, created_at) FROM afiles WHERE id = ?1",
+                                [id],
+                                |r| r.get(0),
+                            )
+                            .map_err(|_| format!("File {id} no longer exists"))?;
+                        (None, fallback)
+                    }
+                    "shift" => {
+                        let offset = changes.date_offset_secs.unwrap();
+                        let current: Option<i64> = tx
+                            .query_row(
+                                "SELECT COALESCE(taken_date, modified_at, created_at) FROM afiles WHERE id = ?1",
+                                [id],
+                                |r| r.get(0),
+                            )
+                            .map_err(|_| format!("File {id} no longer exists"))?;
+                        let shifted = current
+                            .ok_or_else(|| format!("File {id} has no base timestamp to shift"))?
+                            .checked_add(offset)
+                            .ok_or("Shifted timestamp is out of range")?;
+                        let display = format_capture_timestamp(shifted, max_year)?;
+                        (Some(display), Some(shifted))
+                    }
+                    "reset" => {
+                        let (display, native_ts) = native_capture
+                            .as_ref()
+                            .and_then(|c| c.date.clone())
+                            .unwrap_or((None, None));
+                        let taken = match native_ts {
+                            Some(ts) => Some(ts),
+                            None => tx
+                                .query_row(
+                                    "SELECT COALESCE(modified_at, created_at) FROM afiles WHERE id = ?1",
+                                    [id],
+                                    |r| r.get(0),
+                                )
+                                .map_err(|_| format!("File {id} no longer exists"))?,
+                        };
+                        (display, taken)
+                    }
+                    _ => unreachable!(),
+                };
+                if tx.execute(
+                    "UPDATE afiles SET e_date_time = ?1, taken_date = ?2 WHERE id = ?3",
+                    rusqlite::params![e_date_time, taken_date, id],
+                ).map_err(|e| e.to_string())? != 1 {
+                    return Err(format!("File {id} no longer exists"));
+                }
+            }
+
+            if let Some(mode) = changes.gps_mode.as_deref() {
+                let updated = match mode {
+                    "set" => {
+                        let (lat, lon, alt, (name, admin1, admin2, cc)) = resolved_geo.as_ref().unwrap();
+                        tx.execute(
+                            "UPDATE afiles SET gps_latitude = ?1, gps_longitude = ?2, gps_altitude = ?3,
+                             geo_name = ?4, geo_admin1 = ?5, geo_admin2 = ?6, geo_cc = ?7 WHERE id = ?8",
+                            rusqlite::params![lat, lon, alt, name, admin1, admin2, cc, id],
+                        ).map_err(|e| e.to_string())?
+                    }
+                    "clear" => {
+                        tx.execute(
+                            "UPDATE afiles SET gps_latitude = NULL, gps_longitude = NULL, gps_altitude = NULL,
+                             geo_name = NULL, geo_admin1 = NULL, geo_admin2 = NULL, geo_cc = NULL WHERE id = ?1",
+                            [id],
+                        ).map_err(|e| e.to_string())?
+                    }
+                    "reset" => {
+                        let (lat, lon, alt) = native_capture
+                            .as_ref()
+                            .and_then(|c| c.gps)
+                            .unwrap_or((None, None, None));
+                        let (name, admin1, admin2, cc) = crate::t_sqlite::AFile::geocode(lat, lon);
+                        tx.execute(
+                            "UPDATE afiles SET gps_latitude = ?1, gps_longitude = ?2, gps_altitude = ?3,
+                             geo_name = ?4, geo_admin1 = ?5, geo_admin2 = ?6, geo_cc = ?7 WHERE id = ?8",
+                            rusqlite::params![lat, lon, alt, name, admin1, admin2, cc, id],
+                        ).map_err(|e| e.to_string())?
+                    }
+                    _ => unreachable!(),
+                };
+                if updated != 1 {
+                    return Err(format!("File {id} no longer exists"));
+                }
+            }
+
+            // Keep local-edit protection set on reset as well so an older XMP sidecar
+            // cannot overwrite the restored native value when auto-writeback is off.
+            if dirty_mask != 0 {
+                tx.execute(
+                    "INSERT INTO axmp_imports(file_id, dirty) VALUES(?1, ?2)
+                     ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | excluded.dirty",
+                    rusqlite::params![id, dirty_mask],
+                ).map_err(|e| e.to_string())?;
+            }
+
+            let row = tx.query_row(
+                "SELECT id, e_date_time, taken_date, gps_latitude, gps_longitude, gps_altitude,
+                 geo_name, geo_admin1, geo_admin2, geo_cc FROM afiles WHERE id = ?1",
+                [id],
+                |r| Ok(CaptureMetadataItem {
+                    id: r.get(0)?,
+                    e_date_time: r.get(1)?,
+                    taken_date: r.get(2)?,
+                    gps_latitude: r.get(3)?,
+                    gps_longitude: r.get(4)?,
+                    gps_altitude: r.get(5)?,
+                    geo_name: r.get(6)?,
+                    geo_admin1: r.get(7)?,
+                    geo_admin2: r.get(8)?,
+                    geo_cc: r.get(9)?,
+                }),
+            ).map_err(|_| format!("File {id} no longer exists"))?;
+            results.push(row);
+        }
+
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(results)
+}
+
 #[tauri::command]
 pub fn edit_file_metadata(
     library_id: String,
@@ -4098,7 +4497,19 @@ pub fn edit_file_metadata(
     changes: std::collections::HashMap<String, String>,
 ) -> Result<(), String> {
     for field in changes.keys() {
-        if !matches!(field.as_str(), "e_title" | "e_headline" | "comments" | "e_artist" | "e_copyright") {
+        if !matches!(
+            field.as_str(),
+            "e_title"
+                | "e_headline"
+                | "comments"
+                | "e_artist"
+                | "e_copyright"
+                | "e_sublocation"
+                | "e_city"
+                | "e_state"
+                | "e_country"
+                | "e_country_code"
+        ) {
             return Err(format!("Invalid metadata field: {field}"));
         }
     }
@@ -4881,6 +5292,12 @@ pub fn delete_tag(tag_id: i64) -> Result<usize, String> {
     ATag::delete(tag_id).map_err(|e| format!("Error while deleting tag: {}", e))
 }
 
+/// delete multiple tags
+#[tauri::command]
+pub fn delete_tags(tag_ids: Vec<i64>) -> Result<usize, String> {
+    ATag::delete_batch(&tag_ids).map_err(|e| format!("Error while deleting tags: {}", e))
+}
+
 /// get all tags for a specific file
 #[tauri::command]
 pub fn get_tags_for_file(file_id: i64) -> Result<Vec<ATag>, String> {
@@ -5559,5 +5976,141 @@ mod culling_persistence_tests {
             .unwrap();
         assert_eq!(rating, 5);
         assert!(favorite);
+    }
+
+    #[test]
+    fn capture_metadata_reset_restores_native_values_and_keeps_protection_bits() {
+        let dir = std::env::temp_dir().join(format!(
+            "lap-capture-reset-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let media = dir.join("photo.jpg");
+        // Minimal JPEG with embedded XMP GPS (Tokyo: 35.68, 139.77) and DateTimeOriginal.
+        let embedded_xmp = concat!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
+            "<rdf:Description xmlns:exif=\"http://ns.adobe.com/exif/1.0/\">",
+            "<exif:GPSLatitude>35,40.8N</exif:GPSLatitude>",
+            "<exif:GPSLongitude>139,46.2E</exif:GPSLongitude>",
+            "<exif:DateTimeOriginal>2024-05-01T10:00:00Z</exif:DateTimeOriginal>",
+            "</rdf:Description></rdf:RDF></x:xmpmeta>",
+        );
+        let xmp_header = b"http://ns.adobe.com/xap/1.0/\0";
+        let payload_len = (2 + xmp_header.len() + embedded_xmp.len()) as u16;
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+        jpeg.extend_from_slice(&payload_len.to_be_bytes());
+        jpeg.extend_from_slice(xmp_header);
+        jpeg.extend_from_slice(embedded_xmp.as_bytes());
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        std::fs::write(&media, &jpeg).unwrap();
+
+        // Sidecar overrides GPS to Paris (48.85, 2.35) and a different date.
+        let sidecar = media.with_extension("xmp");
+        std::fs::write(
+            &sidecar,
+            concat!(
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
+                "<rdf:Description xmlns:exif=\"http://ns.adobe.com/exif/1.0/\">",
+                "<exif:GPSLatitude>48,51.0N</exif:GPSLatitude>",
+                "<exif:GPSLongitude>2,21.0E</exif:GPSLongitude>",
+                "<exif:DateTimeOriginal>2025-01-15T12:00:00Z</exif:DateTimeOriginal>",
+                "</rdf:Description></rdf:RDF></x:xmpmeta>",
+            ),
+        ).unwrap();
+
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afolders(id INTEGER PRIMARY KEY, path TEXT);
+             CREATE TABLE afiles(
+                id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, file_type INTEGER,
+                created_at INTEGER, modified_at INTEGER, taken_date INTEGER,
+                e_date_time TEXT, e_title TEXT, e_headline TEXT, e_artist TEXT, e_copyright TEXT, e_software TEXT,
+                gps_latitude REAL, gps_longitude REAL, gps_altitude REAL,
+                geo_name TEXT, geo_admin1 TEXT, geo_admin2 TEXT, geo_cc TEXT,
+                e_sublocation TEXT, e_city TEXT, e_state TEXT, e_country TEXT, e_country_code TEXT,
+                is_favorite INTEGER DEFAULT 0, rating INTEGER DEFAULT 0, culling_flag INTEGER DEFAULT 0,
+                comments TEXT, has_tags INTEGER DEFAULT 0
+             );
+             CREATE TABLE atags(id INTEGER PRIMARY KEY, name TEXT, source TEXT, parent_id INTEGER);
+             CREATE TABLE afile_tags(file_id INTEGER, tag_id INTEGER);",
+        ).unwrap();
+        crate::metadata::xmp::initialize(&conn).unwrap();
+        conn.execute("INSERT INTO afolders(id, path) VALUES(1, ?1)", [dir.to_str().unwrap()]).unwrap();
+        conn.execute(
+            "INSERT INTO afiles(id, folder_id, name, file_type, created_at, modified_at) VALUES(1, 1, 'photo.jpg', 1, 1000, 1000)",
+            [],
+        ).unwrap();
+
+        // Initial import picks up sidecar overrides (Paris + 2025 date).
+        crate::metadata::xmp::import_with_system(
+            1,
+            media.to_str().unwrap(),
+            &conn,
+            crate::metadata::xmp::XmpImportMode::InitialScan,
+            None,
+            None,
+            None,
+        ).unwrap();
+        let (lat_before, date_before): (Option<f64>, Option<i64>) = conn
+            .query_row("SELECT gps_latitude, taken_date FROM afiles WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert!((lat_before.unwrap() - 48.85).abs() < 0.05);
+
+        // Reset GPS only -> restores Tokyo (35.68), leaves date untouched, keeps GPS_BIT set.
+        let reset_gps = super::CaptureMetadataChanges {
+            date_mode: None,
+            taken_date: None,
+            date_offset_secs: None,
+            gps_mode: Some("reset".into()),
+            latitude: None,
+            longitude: None,
+            altitude: None,
+        };
+        let items = super::apply_capture_metadata_changes(&mut conn, &[1], &reset_gps).unwrap();
+        assert!((items[0].gps_latitude.unwrap() - 35.68).abs() < 0.05);
+        assert_eq!(items[0].taken_date, date_before);
+        let dirty: i32 = conn.query_row("SELECT dirty FROM axmp_imports WHERE file_id=1", [], |r| r.get(0)).unwrap();
+        assert_ne!(dirty & crate::metadata::schema::GPS_BIT, 0);
+        assert_eq!(dirty & crate::metadata::schema::CAPTURE_DATE_BIT, 0);
+
+        // Re-importing the stale sidecar must NOT overwrite the reset GPS back to Paris.
+        crate::metadata::xmp::import_with_system(
+            1,
+            media.to_str().unwrap(),
+            &conn,
+            crate::metadata::xmp::XmpImportMode::RefreshNonDestructive,
+            None,
+            None,
+            None,
+        ).unwrap();
+        let lat_after: Option<f64> = conn
+            .query_row("SELECT gps_latitude FROM afiles WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert!((lat_after.unwrap() - 35.68).abs() < 0.05);
+
+        // Batch reset fails before any write if any file fails native read (e.g. corrupt video).
+        let bad_video = dir.join("broken.mp4");
+        std::fs::write(&bad_video, b"not-a-valid-mp4").unwrap();
+        conn.execute(
+            "INSERT INTO afiles(id, folder_id, name, file_type, created_at, modified_at, gps_latitude, gps_longitude)
+             VALUES(2, 1, 'broken.mp4', 2, 1000, 1000, 10.0, 20.0)",
+            [],
+        ).unwrap();
+        conn.execute("UPDATE afiles SET gps_latitude = 11.0, gps_longitude = 22.0 WHERE id = 1", []).unwrap();
+        let err = super::apply_capture_metadata_changes(&mut conn, &[1, 2], &reset_gps);
+        assert!(err.is_err(), "expected batch reset to fail on unreadable video");
+        let (lat1, lat2): (Option<f64>, Option<f64>) = (
+            conn.query_row("SELECT gps_latitude FROM afiles WHERE id=1", [], |r| r.get(0)).unwrap(),
+            conn.query_row("SELECT gps_latitude FROM afiles WHERE id=2", [], |r| r.get(0)).unwrap(),
+        );
+        assert_eq!(lat1, Some(11.0));
+        assert_eq!(lat2, Some(10.0));
+        let dirty2: Option<i32> = conn
+            .query_row("SELECT dirty FROM axmp_imports WHERE file_id=2", [], |r| r.get(0))
+            .ok();
+        assert_eq!(dirty2, None);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

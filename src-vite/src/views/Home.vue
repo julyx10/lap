@@ -18,7 +18,7 @@
 
       <div v-if="!uiStore.isFullScreen" class="relative z-10 flex shrink-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
         :class="{ 'overflow-hidden': !sidebarVisualVisible }" :inert="!showPanel"
-        :style="{ width: sidebarLayoutVisible ? `calc(${leftPanelLayoutExpanded ? leftPanelWidth : '4rem'} + 0.25rem)` : '0px', transform: sidebarVisualVisible ? 'translateX(0)' : 'translateX(calc(-100% - 0.25rem))' }">
+        :style="{ width: sidebarLayoutVisible ? `calc(${leftPanelLayoutExpanded ? leftPanelWidth : sidebarRailWidth} + ${sidebarInset})` : '0px', transform: sidebarVisualVisible ? 'translateX(0)' : `translateX(calc(-100% - ${sidebarInset}))` }">
       <!-- left pane -->
       <div
         v-if="!uiStore.isFullScreen && sidebarMounted"
@@ -28,20 +28,20 @@
           'relative flex my-1 ml-1 z-10 select-none outline-none',
           !sidebarFullHeight && isMac ? 'mt-12 mb-8': '',
         ]"
-        :style="{ width: leftPanelLayoutExpanded ? leftPanelWidth : '4rem' }"
+        :style="{ width: leftPanelLayoutExpanded ? leftPanelWidth : sidebarRailWidth, marginLeft: sidebarInset }"
         data-tauri-drag-region
         @focus="uiStore.setActivePane('left-sidebar')"
       >
           <div
             class="absolute inset-y-0 left-0 bg-base-200 rounded-box"
             :class="isDraggingSplitter ? '' : 'transition-[width] duration-200 ease-in-out'"
-            :style="{ width: leftPanelVisualExpanded ? leftPanelWidth : '4rem' }"
+            :style="{ width: leftPanelVisualExpanded ? leftPanelWidth : sidebarRailWidth }"
           ></div>
 
           <!-- side bar -->
           <div 
             class="fixed min-w-16 bottom-10 z-10 flex flex-col items-center space-y-1"
-            :style="{ top: showDesktopTitleBar ? '1rem' : '3.5rem' }"
+            :style="{ top: showDesktopTitleBar ? '1rem' : '3.5rem', minWidth: sidebarRailWidth }"
             data-tauri-drag-region
           >
             <div v-for="item in visibleButtons" :key="item.index">
@@ -72,26 +72,27 @@
           </div>
 
           <!-- Clip the moving pane at the icon rail; keep the rail stationary. -->
-          <div class="absolute inset-y-0 left-16 overflow-hidden"
+          <div class="absolute inset-y-0 overflow-hidden"
             :class="{ 'pointer-events-none': !leftPanelVisualExpanded }"
-            :style="{ width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - 4rem)` }"
+            :style="{ left: sidebarRailWidth, width: `calc(${Number(config.leftPanel.width || 260) / 16}rem - ${sidebarRailWidth})` }"
             :inert="!showLeftPane">
           <div class="absolute inset-0 transition-transform duration-200 ease-in-out motion-reduce:transition-none"
             :class="leftPanelVisualExpanded ? 'translate-x-0' : '-translate-x-full'">
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 left-1 right-0 z-10 h-10 mr-1 flex items-center"
+            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 border-b border-base-content/5 flex items-center gap-1"
             data-tauri-drag-region
           >
-            <ContextMenu :menuItems="getLibraryMenuItems">
+            <ContextMenu class="min-w-0" :menuItems="getLibraryMenuItems">
               <template #trigger="{ toggle }">
                 <button
-                  class="p-2 flex items-center gap-1 border border-base-200 rounded-box text-base-content/70 hover:bg-base-100/30 hover:border-base-100/15 hover:text-base-content cursor-pointer transition-colors"
+                  class="h-7 min-w-0 max-w-full px-2 flex items-center gap-1.5 rounded-box bg-base-100/30 border border-base-content/5 text-sm font-medium text-base-content hover:bg-base-100/60 hover:border-base-content/10 cursor-pointer transition-colors"
                   @click="toggle"
                 >
-                  <span class="overflow-hidden whitespace-pre text-ellipsis max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
-                  <IconSelector class="w-4 h-4 shrink-0" />
+                  <IconStack class="w-4 h-4 shrink-0 text-base-content/60" />
+                  <span class="truncate max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
+                  <IconSelector class="w-3.5 h-3.5 shrink-0 text-base-content/50" />
                 </button>
               </template>
             </ContextMenu>
@@ -175,17 +176,17 @@
       >
         <div v-if="databaseCorrupted" class="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center" role="alert">
           <h2 class="text-lg font-medium">{{ $t('library.database_corrupted') }}</h2>
-          <p class="text-sm text-base-content/60">{{ $t('library.database_corrupted_hint') }}</p>
+          <p class="text-sm text-base-content/50">{{ $t('library.database_corrupted_hint') }}</p>
         </div>
         <TButton v-if="databaseCorrupted && !showPanel && !uiStore.isFullScreen"
-          class="absolute top-2 z-10" :class="isMac ? 'left-20' : 'left-2'"
+          class="absolute top-2 z-10" :class="isMac ? 'left-[72px]' : 'left-2'"
           :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
           @click="toggleSidebar" />
         <Content v-else-if="databaseCorrupted === false" ref="contentRef" :key="libraryVersion" :titlebar="activeSidebarButton.text" :libraryEmpty="libraryEmpty" @startup-ready="finishStartup">
           <template v-if="!showPanel && !uiStore.isFullScreen" #title-leading>
             <TButton :icon="IconLeftPaneOn" :tooltip="$t('sidebar.show_sidebar')" :shortcut="sidebarShortcut"
               @click="toggleSidebar" />
-            <IconSeparator class="size-6 shrink-0 text-base-content/15" aria-hidden="true" />
+            <IconSeparator class="-ml-2 -mr-1 size-6 shrink-0 text-base-content/15" aria-hidden="true" />
           </template>
         </Content>
       </div>
@@ -252,6 +253,7 @@ import {
   IconDot,
   IconPhotoAll,
   IconSelector,
+  IconStack,
   IconCalendar,
   IconFolders,
   IconFolderCog, IconLeftPaneOn, IconLeftPaneOff, IconSeparator
@@ -419,6 +421,9 @@ const currentLibrary = computed(() =>
 // Manage Libraries dialog state
 const showManageLibraries = ref(false);
 const showDesktopTitleBar = isWin || isLinux;
+// Native macOS window buttons do not scale with the root font size.
+const sidebarRailWidth = isMac ? '64px' : '4rem';
+const sidebarInset = isMac ? '4px' : '0.25rem';
 
 /// Splitter for resizing the left pane
 const isDraggingSplitter = ref(false);

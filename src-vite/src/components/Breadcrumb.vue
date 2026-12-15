@@ -2,7 +2,7 @@
   <div class="group/field flex items-center gap-1 min-w-0 min-h-6">
     <component
       :is="icon"
-      v-if="icon"
+      v-if="icon && items.length > 0"
       :class="[
         'w-3.5 h-3.5 shrink-0',
         disabled ? 'text-base-content/70' : 'text-base-content/70'
@@ -29,7 +29,7 @@
             v-if="!disabled"
             type="button"
             :class="[
-              'cursor-pointer transition-colors hover:text-base-content',
+              'cursor-pointer transition-colors hover:text-primary hover:underline underline-offset-2',
               shouldTruncateVisibleItem ? 'min-w-0 truncate' : 'shrink-0'
             ]"
             @click.stop="$emit('navigate', item.path)"

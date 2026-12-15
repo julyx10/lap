@@ -48,7 +48,7 @@ Geïnstalleerd via de tap `julyx10/lap`? Bekijk de [migratie-instructies](https:
 <p align="center">
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap, lokale beheerder voor fotobibliotheken" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Kaartweergave in Lap" width="900">
-  <img src="../docs/public/screenshots/lap_preview.png" alt="Fotovoorbeeld in Lap" width="900">
+  <img src="../docs/public/screenshots/lap_compare.png" alt="Fotovergelijking met histogrammen in Lap" width="900">
 </p>
 
 ## Waarom Lap
