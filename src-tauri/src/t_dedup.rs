@@ -3580,6 +3580,8 @@ mod keep_rules_tests {
                  (3, 1, 'byte_eq_1.jpg',  1, 1600, 1200, 100, 100, NULL, NULL, 'JPEG', 100, 300000),
                  (4, 1, 'byte_eq_2.jpg',  1, 1600, 1200, 200, 200, NULL, NULL, 'JPEG', 200, 300000);
              CREATE TABLE file_hashes(file_id INTEGER PRIMARY KEY, hash TEXT, content_hash TEXT, file_size INTEGER, mtime INTEGER, computed_at INTEGER);
+            -- The live-photo companion exclusion names this index explicitly; production creates it in t_sqlite.rs.
+            CREATE INDEX idx_afiles_live_photo_video_id ON afiles(live_photo_video_id);
              INSERT INTO file_hashes VALUES
                  (1, 'full-hash-1', 'content-same-len', 250000, 100, 1),
                  (2, 'full-hash-2', 'content-same-len', 250000, 200, 1),
