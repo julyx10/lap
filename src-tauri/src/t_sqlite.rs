@@ -8447,6 +8447,66 @@ impl AFile {
         let _ = conn.execute_batch("DROP TABLE IF EXISTS temp.search_excluded_folders; DROP TABLE IF EXISTS temp.search_visible_folders;");
     }
 
+    /// True when no folder is hidden from search and no album restricts media
+    /// types or small images, so the per-row visibility predicate holds for
+    /// every file and the search can skip evaluating it.
+    ///
+    /// A caller that skips the predicate must still pass its results through
+    /// `search_universal_visible`: the predicate also excludes a file whose
+    /// type is outside 1/2/3 or whose folder has no row in `afolders`, whatever
+    /// the album settings are.
+    fn search_visibility_is_universal(conn: &Connection, has_exclusions: bool) -> Result<bool, String> {
+        if has_exclusions {
+            return Ok(false);
+        }
+        conn.query_row(
+            "SELECT NOT EXISTS (SELECT 1 FROM temp.search_visible_folders
+                                   WHERE file_types IS NULL OR (file_types & 7) != 7
+                                      OR COALESCE(small_image_filter, 0) > 0)
+               AND (SELECT COUNT(*) FROM temp.search_visible_folders) = (SELECT COUNT(*) FROM afolders)",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// Keeps only the files the visibility predicate would have kept when it
+    /// was skipped because visibility is universal.
+    fn search_universal_visible(
+        file_type: Option<i64>,
+        folder_id: i64,
+        visible_folders: &std::collections::HashSet<i64>,
+    ) -> bool {
+        matches!(file_type, Some(1 | 2 | 3)) && visible_folders.contains(&folder_id)
+    }
+
+    /// The ids in `ids` that have an embedding in the connection's snapshot.
+    fn embedding_row_ids_on(conn: &Connection, ids: &[i64]) -> Result<std::collections::HashSet<i64>, String> {
+        let mut live = std::collections::HashSet::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            let json = serde_json::to_string(chunk).map_err(|error| error.to_string())?;
+            let found = conn
+                .prepare("SELECT a.id FROM afiles a WHERE a.embeds IS NOT NULL AND a.id IN (SELECT value FROM json_each(?1))")
+                .map_err(|e| e.to_string())?
+                .query_map(params![json], |row| row.get::<_, i64>(0))
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            live.extend(found);
+        }
+        Ok(live)
+    }
+
+    /// The visible folder ids, for `search_universal_visible`.
+    fn search_visible_folder_ids(conn: &Connection) -> Result<std::collections::HashSet<i64>, String> {
+        conn.prepare("SELECT folder_id FROM temp.search_visible_folders")
+            .map_err(|e| e.to_string())?
+            .query_map([], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<std::collections::HashSet<i64>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
     fn search_exclusion_condition_fast(folder_alias: &str) -> String {
         let sep = std::path::MAIN_SEPARATOR.to_string().replace('\'', "''");
         format!(
@@ -8584,45 +8644,73 @@ impl AFile {
             }
             #[cfg(test)]
             let visibility_done = std::time::Instant::now();
+            // Evaluating visibility per row reads the type, size and folder of
+            // every embedding row. When nothing is hidden the predicate is
+            // constantly true, and the id query below is covered by
+            // idx_afiles_with_embedding_count instead of visiting each row.
+            let visibility_universal = !legacy_filter
+                && Self::search_visibility_is_universal(&conn, has_exclusions)?;
+            let visible_folders = if visibility_universal {
+                Some(Self::search_visible_folder_ids(&conn)?)
+            } else {
+                None
+            };
             // SQL pre-filter, id-only: identical WHERE to the legacy blob query
             // (exclusions + album filter + file type + scope), minus the blobs.
-            let mut id_query = format!("SELECT a.id
+            let mut id_query = if visibility_universal {
+                "SELECT a.id
+                FROM afiles a
+                WHERE a.embeds IS NOT NULL"
+                    .to_string()
+            } else {
+                let mut id_query = format!("SELECT a.id
                 FROM afiles a{}
                 WHERE a.embeds IS NOT NULL",
-                (legacy_filter || has_exclusions).then_some(" LEFT JOIN afolders b ON a.folder_id = b.id").unwrap_or(""));
-            // album_filter_sql_fast carries its own leading AND; the exclusion
-            // predicate does not, so it needs one.
-            if legacy_filter || has_exclusions {
-                id_query.push_str(" AND ");
-            }
-            if legacy_filter {
-                id_query.push_str(&Self::search_exclusion_condition("b"));
-                id_query.push_str(&Self::album_filter_sql("a"));
-            } else {
-                if has_exclusions {
-                    id_query.push_str(&Self::search_exclusion_condition_fast("b"));
+                    (legacy_filter || has_exclusions).then_some(" LEFT JOIN afolders b ON a.folder_id = b.id").unwrap_or(""));
+                // album_filter_sql_fast carries its own leading AND; the exclusion
+                // predicate does not, so it needs one.
+                if legacy_filter || has_exclusions {
+                    id_query.push_str(" AND ");
                 }
-                id_query.push_str(&Self::album_filter_sql_fast("a"));
-            }
+                if legacy_filter {
+                    id_query.push_str(&Self::search_exclusion_condition("b"));
+                    id_query.push_str(&Self::album_filter_sql("a"));
+                } else {
+                    if has_exclusions {
+                        id_query.push_str(&Self::search_exclusion_condition_fast("b"));
+                    }
+                    id_query.push_str(&Self::album_filter_sql_fast("a"));
+                }
+                id_query
+            };
             if let Some(ft_condition) = Self::build_browser_file_type_condition(params.file_type) {
                 id_query.push_str(" AND ");
                 id_query.push_str(&ft_condition);
             }
             let (scope_clause, scope_json) =
                 Self::image_search_scope_condition(params.scope_file_ids.as_deref())?;
-            id_query.push_str(&scope_clause);
-            let mut stmt = conn.prepare(&id_query).map_err(|e| e.to_string())?;
-            let ids: Vec<i64> = stmt
-                .query_map(rusqlite::params_from_iter(scope_json.iter()), |row| row.get(0))
-                .map_err(|e| e.to_string())?
-                .collect::<Result<_, _>>()
-                .map_err(|e| e.to_string())?;
+            // A whole-library search of a fully visible library needs no id
+            // list: every embedding row is allowed, and reading 100k ids out of
+            // SQLite costs more than scoring them. The hits are checked against
+            // the same SQLite snapshot before their details are read.
+            let score_everything = visibility_universal && scope_json.is_none();
+            let ids: Vec<i64> = if score_everything {
+                Vec::new()
+            } else {
+                id_query.push_str(&scope_clause);
+                let mut stmt = conn.prepare(&id_query).map_err(|e| e.to_string())?;
+                stmt.query_map(rusqlite::params_from_iter(scope_json.iter()), |row| row.get(0))
+                    .map_err(|e| e.to_string())?
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| e.to_string())?
+            };
             #[cfg(test)]
             let rows_done_sql = std::time::Instant::now();
             // Size the set from the collected ids so inserting every visible id
             // does not rehash repeatedly.
             let mut allowed = std::collections::HashSet::with_capacity(ids.len());
             allowed.extend(ids);
+            let allowed = (!score_everything).then_some(allowed);
 
             #[cfg(test)]
             let filter_done = std::time::Instant::now();
@@ -8640,7 +8728,7 @@ impl AFile {
                     &embedding,
                     query_norm,
                     threshold,
-                    Some(&allowed),
+                    allowed.as_ref(),
                 )
             } else {
                 crate::t_embedding_index::score_exact(
@@ -8648,7 +8736,7 @@ impl AFile {
                     &embedding,
                     query_norm,
                     threshold,
-                    Some(&allowed),
+                    allowed.as_ref(),
                 )
             };
             let rows_done = std::time::Instant::now();
@@ -8658,7 +8746,13 @@ impl AFile {
                 #[cfg(test)]
                 let sort_done = std::time::Instant::now();
 
-                let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+                let mut result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+                if score_everything {
+                    // The cache may still hold a segment for a row whose
+                    // embedding was removed after the snapshot was built.
+                    let live = Self::embedding_row_ids_on(&conn, &result_ids)?;
+                    result_ids.retain(|id| live.contains(id));
+                }
                 let files = Self::get_files_by_ids_on(&conn, &result_ids)?;
                 let mut files_by_id = files
                     .into_iter()
@@ -8667,18 +8761,24 @@ impl AFile {
                 let results = result_ids
                     .into_iter()
                     .filter_map(|id| files_by_id.remove(&id))
+                    // The universal path scored every embedding row, including
+                    // the few the skipped predicate would have excluded.
+                    .filter(|file| match &visible_folders {
+                        Some(visible_folders) => Self::search_universal_visible(file.file_type, file.folder_id, visible_folders),
+                        None => true,
+                    })
                     .collect::<Vec<_>>();
 
                 #[cfg(test)]
                 if std::env::var_os("LAP_TEST_SEARCH_STAGES").is_some() {
-                    eprintln!("SEARCH_STAGES rows={} allowed={} matched={} count_us={} visibility_us={} sql_us={} set_us={} filter_us={} score_us={} sort_us={} detail_us={}", snapshot.segment_count(), allowed.len(), scores.len(), (count_done-count_started).as_micros(), (visibility_done-count_done).as_micros(), (rows_done_sql-visibility_done).as_micros(), (filter_done-rows_done_sql).as_micros(), (filter_done-count_done).as_micros(), (rows_done-filter_done).as_micros(), (sort_done-rows_done).as_micros(), sort_done.elapsed().as_micros());
+                    eprintln!("SEARCH_STAGES universal={} everything={} rows={} allowed={} matched={} count_us={} visibility_us={} sql_us={} set_us={} filter_us={} score_us={} sort_us={} detail_us={}", visibility_universal, score_everything, snapshot.segment_count(), allowed.as_ref().map_or(0, std::collections::HashSet::len), scores.len(), (count_done-count_started).as_micros(), (visibility_done-count_done).as_micros(), (rows_done_sql-visibility_done).as_micros(), (filter_done-rows_done_sql).as_micros(), (filter_done-count_done).as_micros(), (rows_done-filter_done).as_micros(), (sort_done-rows_done).as_micros(), sort_done.elapsed().as_micros());
                 }
 
                 println!(
                     "[similar-search] mode={} rows={} allowed={} matched={} sql+cos={:?} cos-only={:?} detail={:?} total={:?}",
                     if use_ann { "ann" } else { "exact" },
                     snapshot.segment_count(),
-                    allowed.len(),
+                    allowed.as_ref().map_or(0, std::collections::HashSet::len),
                     scores.len(),
                     rows_done - search_started,
                     rows_done - query_started,
@@ -14943,7 +15043,7 @@ mod command_blocking_handoff_tests {
         for index in 0..3 {
             let path = dir.join(format!("image-{index}.jpg"));
             image::RgbImage::new(2, 2).save(&path).unwrap();
-            let mut file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
+            let file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
             file.insert().unwrap();
             // AFile::new leaves id unset; the row id only exists after insert.
             ids.push(AFile::fetch(folder.id.unwrap(), path.to_str().unwrap()).unwrap().unwrap().id.unwrap());
@@ -15324,6 +15424,88 @@ mod embedding_write_order_tests {
             .query_map([], |row| row.get::<_, i64>(0)).unwrap()
             .collect::<Result<Vec<_>, _>>().unwrap();
         assert_eq!(collect(&sql(&fast, "")), collect(&sql(&current, "")));
+        AFile::drop_search_visibility(&conn);
+    }
+
+    #[test]
+    fn search_visibility_is_universal_only_when_nothing_is_hidden() {
+        let check = |setup: &str| {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch("CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT,file_types INTEGER,small_image_filter INTEGER,excluded_folders TEXT);
+                CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER,path TEXT,is_excluded_from_search INTEGER);
+                CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER,file_type INTEGER,width INTEGER,height INTEGER,embeds BLOB);
+                INSERT INTO afiles VALUES(1,1,1,1000,1000,x'00'),(2,2,2,1000,1000,x'00'),(3,3,1,1000,1000,x'00');").unwrap();
+            conn.execute_batch(setup).unwrap();
+            let has_exclusions = AFile::prepare_search_visibility(&conn).unwrap();
+            let universal = AFile::search_visibility_is_universal(&conn, has_exclusions).unwrap();
+            AFile::drop_search_visibility(&conn);
+            universal
+        };
+        let folders = "INSERT INTO afolders VALUES(1,1,'/photos',0),(2,1,'/photos/sub',0),(3,1,'/photos/Private',0);";
+        assert!(check(&format!("INSERT INTO albums VALUES(1,'/photos',7,NULL,'[]');{folders}")), "nothing restricted");
+        assert!(check(&format!("INSERT INTO albums VALUES(1,'/photos',7,0,'[]');{folders}")), "zero small-image filter restricts nothing");
+        assert!(check(&format!("INSERT INTO albums VALUES(1,'/photos',15,NULL,'[]');{folders}")), "extra type bits still cover 1, 2 and 3");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',3,NULL,'[]');{folders}")), "album hides a media type");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',NULL,NULL,'[]');{folders}")), "null media rule hides everything");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',7,160,'[]');{folders}")), "small images are hidden");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',7,NULL,'[\"Private\"]');{folders}")), "album path rule hides a folder");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',7,NULL,'[]');INSERT INTO afolders VALUES(1,1,'/photos',0),(2,1,'/photos/sub',1),(3,1,'/photos/Private',0);")), "folder excluded from search");
+        assert!(!check(&format!("INSERT INTO albums VALUES(1,'/photos',7,NULL,'[]');INSERT INTO afolders VALUES(1,1,'/photos',0),(2,1,'/photos/sub',0),(3,9,'/orphan',0);")), "folder without an album");
+    }
+
+    #[test]
+    fn embedding_row_ids_follow_the_snapshot_across_chunk_boundaries() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY,embeds BLOB);
+            WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 1201)
+            INSERT INTO afiles SELECT x, CASE WHEN x % 3 = 0 THEN NULL ELSE x'00' END FROM n;
+            INSERT INTO afiles VALUES(5000, x'00');").unwrap();
+        let mut asked: Vec<i64> = (1..=1201).collect();
+        asked.extend([5000, 9999]);
+        let live = AFile::embedding_row_ids_on(&conn, &asked).unwrap();
+        assert_eq!(live.len(), 802, "801 of the first 1201 keep an embedding, plus 5000");
+        assert!(live.contains(&1) && live.contains(&500) && live.contains(&1201) && live.contains(&5000));
+        assert!(!live.contains(&3) && !live.contains(&9999), "no embedding, or no row");
+        assert!(AFile::embedding_row_ids_on(&conn, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn universal_search_path_keeps_exactly_the_visible_files() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(r#"CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT,file_types INTEGER,small_image_filter INTEGER,excluded_folders TEXT);
+            INSERT INTO albums VALUES(1,'/photos',7,NULL,'[]');
+            CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER,path TEXT,is_excluded_from_search INTEGER);
+            INSERT INTO afolders VALUES(1,1,'/photos',0),(2,1,'/photos/sub',0);
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER,file_type INTEGER,width INTEGER,height INTEGER,embeds BLOB);
+            INSERT INTO afiles VALUES
+                (1,1,1,1000,1000,x'00'),(2,1,2,1000,1000,x'00'),(3,2,3,1000,1000,x'00'),
+                (4,1,9,1000,1000,x'00'),(5,99,1,1000,1000,x'00'),(6,1,NULL,1000,1000,x'00'),(7,1,1,10,10,NULL);"#).unwrap();
+        let has_exclusions = AFile::prepare_search_visibility(&conn).unwrap();
+        assert!(AFile::search_visibility_is_universal(&conn, has_exclusions).unwrap());
+        let visible_folders = AFile::search_visible_folder_ids(&conn).unwrap();
+        assert_eq!(visible_folders, [1, 2].into_iter().collect());
+
+        let collect = |query: &str| conn.prepare(query).unwrap()
+            .query_map([], |row| row.get::<_, i64>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap();
+        let per_row = collect(&format!("SELECT a.id FROM afiles a WHERE a.embeds IS NOT NULL{} ORDER BY a.id", AFile::album_filter_sql_fast("a")));
+        let universal_path = collect("SELECT a.id FROM afiles a WHERE a.embeds IS NOT NULL ORDER BY a.id");
+        assert_eq!(per_row, vec![1, 2, 3]);
+        assert_eq!(universal_path, vec![1, 2, 3, 4, 5, 6], "the skipped predicate would have dropped three of these");
+
+        // Every id the universal path adds is removed by the result filter,
+        // and every id the per-row query kept passes it.
+        let rows = |ids: &[i64]| ids.iter().map(|id| conn.query_row(
+            "SELECT folder_id, file_type FROM afiles WHERE id = ?1", params![id],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?)),
+        ).unwrap()).collect::<Vec<_>>();
+        for (folder_id, file_type) in rows(&per_row) {
+            assert!(AFile::search_universal_visible(file_type, folder_id, &visible_folders));
+        }
+        for id in universal_path.iter().filter(|id| !per_row.contains(id)) {
+            let (folder_id, file_type) = rows(std::slice::from_ref(id))[0];
+            assert!(!AFile::search_universal_visible(file_type, folder_id, &visible_folders), "file {id} should be filtered out");
+        }
         AFile::drop_search_visibility(&conn);
     }
 
