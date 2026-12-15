@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Afficher la barre latérale",
+    "hide_sidebar": "Masquer la barre latérale",
     "library": "Bibliothèque",
     "album": "Albums",
     "tag": "Tags",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Veuillez essayer de passer à une autre bibliothèque"
   },
   "album": {
+    "folder_unscanned": "Pas encore analysé. Ouvrez ce dossier pour l’analyser.",
+    "relink": {
+      "title": "Rattacher l’album",
+      "action": "Rattacher",
+      "unavailable_hint": "L’emplacement actuel est indisponible. Si le dossier a été déplacé, utilisez Rattacher pour mettre à jour son emplacement",
+      "current": "Emplacement actuel",
+      "summary": "{files} fichiers · {folders} dossiers · {size} (enregistrements du catalogue)",
+      "new_location": "Nouvel emplacement",
+      "change": "Modifier…",
+      "choose": "Choisir un dossier…",
+      "errors": {
+        "changed": "L’emplacement de l’album a changé. Rouvrez la fenêtre Rattacher et réessayez.",
+        "catalog": "Impossible de lire les enregistrements de l’album. Veuillez réessayer.",
+        "unavailable": "Impossible de lire le dossier sélectionné ou l’un de ses fichiers. Vérifiez l’accès et réessayez.",
+        "same": "Choisissez un autre dossier.",
+        "overlap": "Cet emplacement chevauche un autre album. Choisissez un autre dossier.",
+        "scan": "Terminez ou annulez l’analyse de l’album avant de le rattacher.",
+        "cancelled": "La vérification a été annulée.",
+        "failed": "Impossible de terminer l’opération. Veuillez réessayer."
+      },
+      "comparison": "{matched} fichiers correspondent, {changed} diffèrent en taille, {missing} sont manquants et {added} sont nouveaux.",
+      "checking": "{checked} fichiers vérifiés…",
+      "zero": "Aucun fichier ne correspond. Je comprends et je souhaite rattacher à cet emplacement.",
+      "hint": "Rattacher cet album à un nouveau dossier tout en conservant son organisation et ses métadonnées",
+      "saving": "Rattachement…",
+      "success": "Emplacement de l’album mis à jour"
+    },
     "drop": {
       "add": "Glissez un dossier pour l’ajouter",
       "separate": "Glissez les fichiers et les dossiers séparément.",
@@ -65,6 +94,8 @@
       "description": "Reconnectez le périphérique de stockage ou vérifiez l’emplacement du dossier"
     },
     "edit": {
+      "scan_immediately": "Analyser immédiatement après l’ajout",
+      "scan_immediately_hint": "Lorsque cette option est cochée, tous les fichiers sont analysés immédiatement après l’ajout de l’album. Sinon, l’ouverture d’un dossier n’analyse que ce dossier. Vous pouvez également analyser l’album entier plus tard",
       "title_add": "Nouvel album",
       "title": "Modifier l’album",
       "folder": "Dossier",
@@ -75,16 +106,20 @@
       "images": "Images",
       "videos": "Vidéos",
       "section_general": "Général",
+      "last_full_scan": "Dernière analyse complète",
+      "not_fully_scanned": "Pas encore entièrement analysé",
+      "stats_unavailable": "Statistiques indisponibles",
       "section_scan": "État de l’analyse",
-      "scanned_files": "Analysés",
       "indexed_files": "Indexés",
       "skipped_files": "Ignorés",
-      "merged_files": "Fichiers associés",
-      "merged_files_hint": "Fichiers associés aux paires RAW et aux Live Photos, affichés avec la photo principale",
+      "skipped_files_hint": "Fichiers non pris en charge, comme les fichiers texte, les documents PDF et les archives",
       "failed_files": "En échec",
+      "pending_files": "En attente",
       "files_to_scan": "À analyser",
       "scanning": "Analyse en cours",
-      "scanning_files": "{current}/{total} fichiers ({size})",
+      "items_count": "{count} éléments ({size})",
+      "items_count_without_size": "{count} éléments",
+      "items_counting": "Comptage des éléments...",
       "files_count": "{count} fichiers ({size})",
       "files_count_without_size": "{count} fichiers",
       "section_scan_preview": "Aperçu de l’analyse",
@@ -103,11 +138,11 @@
       "filter_off": "Désactivé",
       "pixel_hint": "Exclure les images dont la largeur et la hauteur sont toutes deux inférieures à cette valeur",
       "excluded_folders": "Exclure des dossiers",
-      "excluded_hint": "Sélectionnez les sous-dossiers de premier niveau à exclure, avec tout leur contenu",
+      "excluded_hint": "Sélectionnez les dossiers à exclure, avec tous leurs sous-dossiers et fichiers",
       "search_folders": "Rechercher des dossiers",
       "loading_folders": "Chargement des dossiers…",
       "folders_unavailable": "Les dossiers sont indisponibles. Les exclusions enregistrées sont conservées.",
-      "no_subfolders": "Aucun sous-dossier de premier niveau.",
+      "no_subfolders": "Aucun sous-dossier.",
       "save_update": "Enregistrer et actualiser",
       "save_failed": "Impossible d’enregistrer les paramètres de l’album. Veuillez réessayer.",
       "file_types_hint": "Les types de fichiers sélectionnés sont exclus de cet album",
@@ -138,6 +173,7 @@
       "sort": "Tri",
       "order": "Ordre",
       "delete": "Supprimer",
+      "remove_title": "Supprimer l’album intelligent",
       "delete_message": "L’album intelligent « {name} » sera supprimé.",
       "validation_name": "Saisissez un nom d’album intelligent.",
       "validation_rule": "Ajoutez au moins une règle complète.",
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Disponible uniquement en ligne — informations incomplètes",
     "original_unavailable": "Le fichier original est indisponible",
     "requires_original": "Nécessite le fichier original. Reconnectez le périphérique de stockage."
+  },
+  "file_transfer": {
+    "moving": "Déplacement des éléments",
+    "copying": "Copie des éléments",
+    "progress": "{processed} / {total} éléments"
   },
   "import_files": {
     "title": "Importer des fichiers",
@@ -344,6 +385,13 @@
   "tag": {
     "multi_filter": "Sélection multiple",
     "exit_multi_filter": "Quitter la sélection multiple",
+    "selected_count": "{count} sélectionné(s)",
+    "match_all_hint": "Toutes les étiquettes sélectionnées (AND)",
+    "match_any_hint": "N’importe quelle étiquette sélectionnée (OR)",
+    "delete_selected": "Supprimer les étiquettes sélectionnées",
+    "delete_selected_title": "Supprimer {count} étiquettes sélectionnées ?",
+    "delete_selected_message": "Les étiquettes sélectionnées seront supprimées. Les images seront conservées.",
+    "delete_selected_with_subtags": "{total} étiquettes au total, sous-étiquettes incluses, seront supprimées. Les images seront conservées.",
     "selected_files": "{count} fichiers sélectionnés",
     "no_selected_tags": "Aucune étiquette sélectionnée",
     "no_recent_tags": "Aucune étiquette récente",
@@ -361,14 +409,7 @@
     "add_child": "Nouvelle sous-étiquette",
     "invalid_name": "Les noms des étiquettes ne peuvent pas contenir , ; ou {'|'}.",
     "invalid_move": "Une étiquette ne peut pas être déplacée dans sa propre arborescence.",
-    "delete_tree": "Cette étiquette et ses sous-étiquettes seront supprimées. Les images seront conservées.",
-    "selected_count": "{count} sélectionné(s)",
-    "match_all_hint": "Toutes les étiquettes sélectionnées (AND)",
-    "match_any_hint": "N’importe quelle étiquette sélectionnée (OR)",
-    "delete_selected": "Supprimer les étiquettes sélectionnées",
-    "delete_selected_title": "Supprimer {count} étiquettes sélectionnées ?",
-    "delete_selected_message": "Les étiquettes sélectionnées seront supprimées. Les images seront conservées.",
-    "delete_selected_with_subtags": "{total} étiquettes au total, sous-étiquettes incluses, seront supprimées. Les images seront conservées."
+    "delete_tree": "Cette étiquette et ses sous-étiquettes seront supprimées. Les images seront conservées."
   },
   "subject": {
     "title": "Sujets",
@@ -446,6 +487,7 @@
       "tagged": "Étiquetées",
       "untagged": "Non étiquetées",
       "reset": "Réinitialiser les filtres",
+      "no_filter": "Aucun filtre",
       "rated": "Notées",
       "remove": "Retirer le filtre",
       "clear_all": "Tout effacer",
@@ -628,8 +670,8 @@
       "folders": "Aucun dossier trouvé",
       "favorite_folders": "Aucun dossier favori trouvé",
       "favorite_folders_hint": "Mettez un dossier en favori dans Albums pour voir ici ses fichiers et sous-dossiers",
-      "folder_hidden": "Ce dossier est exclu de la recherche",
-      "folder_hidden_hint": "Incluez ce dossier via le menu contextuel pour voir ses fichiers ici",
+      "folder_hidden": "Ce dossier est masqué",
+      "folder_hidden_hint": "Affichez ce dossier via le menu contextuel pour voir ses éléments ici",
       "tag": "Aucun tag trouvé",
       "tag_hint": "Ajoutez des tags à vos fichiers pour les voir ici",
       "calendar": "Aucun élément de calendrier trouvé",
@@ -716,8 +758,8 @@
       "scan": "Scanner l'album",
       "reorder": "Réorganiser",
       "pause_scan": "Mettre en pause le scan",
-      "unhide_folder": "Inclure dans recherche",
-      "hide_folder": "Exclure de recherche",
+      "unhide_folder": "Afficher le dossier",
+      "hide_folder": "Masquer le dossier",
       "remove": "Supprimer",
       "delete_folder": "Supprimer le dossier",
       "refresh_folders": "Actualiser les dossiers"
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Réinitialiser index",
-      "content": "Supprimer toutes les données faciales ? Irréversible.",
+      "content": "Réinitialiser toutes les données faciales ? Irréversible.",
       "ok": "Réinitialiser"
     },
     "clear_search_history": {
@@ -944,7 +986,7 @@
       "folder_content": "Le dossier '{folder}' sera mis à la corbeille.",
       "ok": "Mettre",
       "file_success": "Le fichier '{file}' a été mis à la corbeille.",
-      "files_success": "{count} éléments sélectionnés ont été mis à la corbeille.",
+      "files_success": "{count} fichiers ont été mis à la corbeille.",
       "folder_success": "Le dossier '{folder}' a été mis à la corbeille.",
       "files_error": "Impossible de mettre les éléments sélectionnés à la corbeille.",
       "folder_error": "Impossible de mettre le dossier à la corbeille."
@@ -955,12 +997,13 @@
       "removable_files_content": "Les {count} éléments supprimables seront tous supprimés définitivement.",
       "folder_content": "Le dossier '{folder}' sera supprimé définitivement.",
       "file_success": "Le fichier '{file}' a été supprimé définitivement.",
-      "files_success": "{count} éléments sélectionnés ont été supprimés définitivement.",
+      "files_success": "{count} fichiers ont été supprimés définitivement.",
       "folder_success": "Le dossier '{folder}' a été supprimé définitivement.",
       "files_error": "Impossible de supprimer définitivement les éléments sélectionnés.",
       "folder_error": "Impossible de supprimer définitivement le dossier."
     },
     "trash_failed": {
+      "hint": "Utilisez {shortcut} pour supprimer définitivement via une action distincte.",
       "title": "Échec du déplacement vers la Corbeille",
       "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille."
     },
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Afficher le fichier sélectionné dans la vue actuelle",
     "add_metadata": "Ajouter : {field}…",
     "metadata_placeholders": {
       "e_title": "Titre court",
@@ -1270,8 +1314,7 @@
     "add_gps": "Ajouter GPS…",
     "add_location": "Ajouter un emplacement…",
     "reset": "Réinitialiser",
-    "reset_to_original_hint": "Restaurer la valeur d’origine depuis le fichier",
-    "reveal_selection": "Afficher le fichier sélectionné dans la vue actuelle"
+    "reset_to_original_hint": "Restaurer la valeur d’origine depuis le fichier"
   },
   "map": {
     "zoom_in": "Zoom av.",
@@ -1321,10 +1364,23 @@
       "unpin": "Désépingler barre",
       "close": "Fermer",
       "sync_viewport_on": "Lier le zoom et le déplacement",
-      "sync_viewport_off": "Délier le zoom et le déplacement"
+      "sync_viewport_off": "Délier le zoom et le déplacement",
+      "show_histograms": "Afficher les histogrammes",
+      "hide_histograms": "Masquer les histogrammes"
     }
   },
   "video": {
+    "controls": {
+      "play": "Lire",
+      "pause": "Pause",
+      "replay": "Relire",
+      "mute": "Couper le son",
+      "unmute": "Rétablir le son",
+      "volume": "Niveau du son",
+      "progress": "Progression de la lecture",
+      "seek_backward": "Rembobiner la vidéo",
+      "seek_forward": "Avancer rapidement la vidéo"
+    },
     "loading": "Chargement vidéo...",
     "loading_compatible": "Préparation de la lecture compatible...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "Mode d'aperçu RAW"
     },
     "metadata": {
+      "section_defaults": "Valeurs par défaut",
+      "default_creator": "Auteur par défaut",
+      "default_copyright": "Copyright par défaut",
+      "defaults_hint": "Renseigner les champs Auteur et Copyright vides lors de la modification des métadonnées",
+      "tasks_title": "Tâches d’enregistrement XMP",
+      "saved": "Toutes les modifications sont enregistrées.",
+      "more_failures": "Affichage des {count} premiers éléments. D’autres apparaîtront au fur et à mesure de leur résolution.",
+      "section_write": "Enregistrer les métadonnées",
+      "auto_write": "Enregistrer automatiquement dans XMP",
+      "auto_write_hint": "Enregistrer les modifications futures dans les fichiers XMP à côté des originaux",
+      "write_status": "Bibliothèque actuelle : {pending} en attente, {failed} à vérifier",
+      "conflict_hint": "Lire XMP remplace les métadonnées dans Lap. Écraser XMP enregistre vos modifications depuis Lap",
+      "retry": "Réessayer",
+      "read_external": "Lire XMP",
+      "overwrite": "Écraser XMP",
+      "pending_short": "Enregistrement XMP · {count}",
+      "failed_short": "XMP · {count} non enregistré",
       "title": "Métadonnées",
       "section_import": "Importer les métadonnées",
       "import": "Depuis EXIF, IPTC et XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Restauration en cours…",
         "cancelled": "Annulé. Le cache d’origine est conservé.",
+        "new_location_label": "Nouvel emplacement",
         "new_location": "Nouvel emplacement : {path}",
         "migrating": "Migration des miniatures…",
         "migration_hint": "Les miniatures de toutes les bibliothèques seront déplacées. Le nouvel emplacement ne sera utilisé qu’après la réussite de la migration. L’annulation conserve l’emplacement actuel",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Emplacement actuel",
+      "new_location_label": "Nouvel emplacement",
+      "start_move": "Démarrer",
       "section_storage": "Maintenance des données",
       "current_location": "Changer l’emplacement des données",
       "system_default": "Valeur système par défaut",
-      "change_location": "Modifier",
+      "change_location": "Modifier...",
       "change_location_confirm": "Choisir un dossier",
       "prechange_title": "Changer l’emplacement des données",
       "prechange_message": "Les données de la bibliothèque contiennent les métadonnées, favoris, notes, tags et autres informations d’organisation. L’emplacement système par défaut est recommandé. Si vous le changez, utilisez un dossier local pour de meilleures performances",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "Les données de la bibliothèque ont été déplacées, mais certains anciens fichiers n’ont pas pu être supprimés :",
       "change_success": "Les données de la bibliothèque ont été déplacées avec succès",
       "restore_default_success": "Les données de la bibliothèque ont été rétablies à l’emplacement par défaut",
-      "backup": "Sauvegarder",
+      "backup": "Sauvegarder...",
       "backup_title": "Sauvegarder les bibliothèques",
       "backup_hint": "Enregistrer les bases de données sélectionnées dans un fichier ZIP",
       "backup_dialog_title": "Sauvegarder les bibliothèques",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Tout sélectionner",
       "backup_creating": "Création de la sauvegarde...",
       "backup_success": "Sauvegarde enregistrée dans {path} ({size})",
-      "restore": "Restaurer",
+      "restore": "Restaurer...",
       "restore_title": "Restaurer depuis une sauvegarde",
       "restore_hint": "Restaurer les bibliothèques depuis un fichier ZIP",
       "restore_dialog_title": "Restaurer depuis une sauvegarde",

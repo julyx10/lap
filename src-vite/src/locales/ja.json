@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "サイドバーを表示",
+    "hide_sidebar": "サイドバーを非表示",
     "library": "ライブラリ",
     "album": "アルバム",
     "tag": "タグ",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "他のライブラリに切り替えてみてください"
   },
   "album": {
+    "folder_unscanned": "まだスキャンされていません。このフォルダーを開いてスキャンしてください。",
+    "relink": {
+      "title": "アルバムを再リンク",
+      "action": "再リンク",
+      "unavailable_hint": "現在のフォルダーにアクセスできません。フォルダーを移動した場合は、「再リンク」でアルバムの参照先を更新してください",
+      "current": "現在のフォルダー",
+      "summary": "{files} ファイル · {folders} フォルダー · {size} (カタログレコード)",
+      "new_location": "新しいフォルダー",
+      "change": "変更…",
+      "choose": "フォルダーを選択…",
+      "errors": {
+        "changed": "アルバムの参照先が変更されました。再リンクを開き直して、もう一度お試しください。",
+        "catalog": "アルバムの記録を読み込めませんでした。もう一度お試しください。",
+        "unavailable": "選択したフォルダーまたはその中のファイルを読み込めませんでした。アクセス権を確認して、もう一度お試しください。",
+        "same": "別のフォルダーを選択してください。",
+        "overlap": "このフォルダーは別のアルバムのフォルダーと範囲が重複しています。別のフォルダーを選択してください。",
+        "scan": "再リンクする前に、アルバムのスキャンを完了するかキャンセルしてください。",
+        "cancelled": "確認がキャンセルされました。",
+        "failed": "操作を完了できませんでした。もう一度お試しください。"
+      },
+      "comparison": "{matched} ファイルが一致、{changed} ファイルのサイズが異なり、{missing} ファイルが不足、{added} ファイルが新規です。",
+      "checking": "{checked} ファイルを確認しました…",
+      "zero": "一致するファイルはありません。理解したうえで、このフォルダーに再リンクします。",
+      "hint": "アルバムの整理情報とメタデータを保持したまま、このアルバムを新しいフォルダーに再リンクします",
+      "saving": "再リンク中…",
+      "success": "アルバムの参照先を更新しました"
+    },
     "drop": {
       "add": "フォルダーをドラッグして追加",
       "separate": "ファイルとフォルダーは別々にドラッグしてください。",
@@ -65,6 +94,8 @@
       "description": "ストレージデバイスを再接続するか、フォルダーの場所を確認してください"
     },
     "edit": {
+      "scan_immediately": "追加直後にスキャン",
+      "scan_immediately_hint": "チェックすると、アルバムの追加直後にすべてのファイルがスキャンされます。チェックしない場合、フォルダーを開くとそのフォルダーのみがスキャンされます。アルバム全体は後からスキャンすることもできます",
       "title_add": "新規アルバム",
       "title": "アルバムを編集",
       "folder": "フォルダー",
@@ -75,16 +106,20 @@
       "images": "画像",
       "videos": "動画",
       "section_general": "一般",
+      "last_full_scan": "最後の完全スキャン",
+      "not_fully_scanned": "まだ完全にはスキャンされていません",
+      "stats_unavailable": "統計は利用できません",
       "section_scan": "スキャンの状態",
-      "scanned_files": "スキャン済み",
       "indexed_files": "インデックス済み",
       "skipped_files": "スキップ済み",
-      "merged_files": "ペアファイル",
-      "merged_files_hint": "RAW ペアと Live Photo の付随ファイル。メインの写真とまとめて表示されます",
+      "skipped_files_hint": "テキストファイル、PDF 文書、アーカイブなど、未対応のファイル",
       "failed_files": "失敗",
+      "pending_files": "保留中",
       "files_to_scan": "スキャン待ち",
       "scanning": "スキャン中",
-      "scanning_files": "{current}/{total} ファイル ({size})",
+      "items_count": "{count} 項目 ({size})",
+      "items_count_without_size": "{count} 項目",
+      "items_counting": "項目数を集計中...",
       "files_count": "{count} ファイル ({size})",
       "files_count_without_size": "{count} ファイル",
       "section_scan_preview": "スキャンのプレビュー",
@@ -103,11 +138,11 @@
       "filter_off": "オフ",
       "pixel_hint": "幅と高さが両方ともこの値未満の画像を除外します",
       "excluded_folders": "フォルダーを除外",
-      "excluded_hint": "ルートフォルダー直下のサブフォルダーを選択すると、その中のすべての内容が除外されます",
+      "excluded_hint": "除外するフォルダーを選択すると、その中のすべてのサブフォルダーとファイルが除外されます",
       "search_folders": "フォルダーを検索",
       "loading_folders": "フォルダーを読み込み中…",
       "folders_unavailable": "フォルダーを読み込めません。保存済みの除外設定は保持されます。",
-      "no_subfolders": "直下にサブフォルダーがありません。",
+      "no_subfolders": "サブフォルダーがありません。",
       "save_update": "保存して更新",
       "save_failed": "アルバム設定を保存できませんでした。もう一度お試しください。",
       "file_types_hint": "選択したファイル形式はこのアルバムから除外されます",
@@ -138,6 +173,7 @@
       "sort": "並び替え",
       "order": "順序",
       "delete": "削除",
+      "remove_title": "スマートアルバムを削除",
       "delete_message": "スマートアルバム「{name}」を削除します。",
       "validation_name": "スマートアルバム名を入力してください。",
       "validation_rule": "完全なルールを少なくとも 1 つ追加してください。",
@@ -226,6 +262,11 @@
     "cloud_only_pending": "オンラインでのみ利用可能 — ファイル情報が未取得です",
     "original_unavailable": "元のファイルにアクセスできません",
     "requires_original": "元のファイルが必要です。ストレージデバイスを再接続してください。"
+  },
+  "file_transfer": {
+    "moving": "項目を移動中",
+    "copying": "項目をコピー中",
+    "progress": "{processed} / {total} 項目"
   },
   "import_files": {
     "title": "ファイルをインポート",
@@ -344,6 +385,13 @@
   "tag": {
     "multi_filter": "複数選択",
     "exit_multi_filter": "複数選択を終了",
+    "selected_count": "{count} 件選択",
+    "match_all_hint": "選択したすべてのタグに一致 (AND)",
+    "match_any_hint": "選択したいずれかのタグに一致 (OR)",
+    "delete_selected": "選択したタグを削除",
+    "delete_selected_title": "選択した {count} 件のタグを削除しますか？",
+    "delete_selected_message": "選択したタグが削除されます。画像は保持されます。",
+    "delete_selected_with_subtags": "サブタグを含め合計 {total} 件のタグが削除されます。画像は保持されます。",
     "selected_files": "{count} 個のファイルを選択中",
     "no_selected_tags": "選択したタグはありません",
     "no_recent_tags": "最近のタグはありません",
@@ -361,14 +409,7 @@
     "add_child": "子タグを作成",
     "invalid_name": "タグ名に , ; {'|'} は使えません。",
     "invalid_move": "タグを自身やその子タグの下へ移動できません。",
-    "delete_tree": "このタグと子タグを削除します。画像は保持されます。",
-    "selected_count": "{count} 件選択",
-    "match_all_hint": "選択したすべてのタグに一致 (AND)",
-    "match_any_hint": "選択したいずれかのタグに一致 (OR)",
-    "delete_selected": "選択したタグを削除",
-    "delete_selected_title": "選択した {count} 件のタグを削除しますか？",
-    "delete_selected_message": "選択したタグが削除されます。画像は保持されます。",
-    "delete_selected_with_subtags": "サブタグを含め合計 {total} 件のタグが削除されます。画像は保持されます。"
+    "delete_tree": "このタグと子タグを削除します。画像は保持されます。"
   },
   "subject": {
     "title": "被写体",
@@ -446,6 +487,7 @@
       "tagged": "タグあり",
       "untagged": "タグなし",
       "reset": "フィルターをリセット",
+      "no_filter": "フィルターなし",
       "rated": "評価済み",
       "remove": "フィルターを解除",
       "clear_all": "すべてクリア",
@@ -567,7 +609,7 @@
       "title": "重複",
       "tabs": {
         "exact": "完全一致",
-        "similar": "類似画像"
+        "similar": "類似"
       },
       "scanning": "重複をスキャン中...",
       "error_title": "重複をスキャンできません",
@@ -628,8 +670,8 @@
       "folders": "フォルダーが見つかりません",
       "favorite_folders": "お気に入りのフォルダーが見つかりません",
       "favorite_folders_hint": "アルバムでフォルダーをお気に入りに追加すると、ここにそのファイルやサブフォルダーが表示されます",
-      "folder_hidden": "このフォルダーは検索対象から除外されています",
-      "folder_hidden_hint": "コンテキストメニューからこのフォルダーを検索対象に含めると、ここにファイルが表示されます",
+      "folder_hidden": "このフォルダーは非表示です",
+      "folder_hidden_hint": "コンテキストメニューからこのフォルダーを表示すると、ここに項目が表示されます",
       "tag": "タグが見つかりません",
       "tag_hint": "ファイルにタグを追加すると、ここに表示されます",
       "calendar": "カレンダー項目が見つかりません",
@@ -716,8 +758,8 @@
       "scan": "アルバムをスキャン",
       "reorder": "並べ替え",
       "pause_scan": "スキャンを一時停止",
-      "unhide_folder": "検索に含める",
-      "hide_folder": "検索から除外",
+      "unhide_folder": "フォルダーを表示",
+      "hide_folder": "フォルダーを非表示",
       "remove": "削除",
       "delete_folder": "フォルダーを削除",
       "refresh_folders": "フォルダーを更新"
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "インデックスをリセット",
-      "content": "すべての顔データを削除しますか？この操作は取り消せません。",
+      "content": "すべての顔データをリセットしますか？この操作は取り消せません。",
       "ok": "リセット"
     },
     "clear_search_history": {
@@ -944,7 +986,7 @@
       "folder_content": "フォルダ '{folder}' をゴミ箱に入れます。",
       "ok": "入れる",
       "file_success": "ファイル '{file}' をゴミ箱に入れました。",
-      "files_success": "選択した {count} 個の項目をゴミ箱に入れました。",
+      "files_success": "{count} 個のファイルをゴミ箱に入れました。",
       "folder_success": "フォルダ '{folder}' をゴミ箱に入れました。",
       "files_error": "選択した項目をゴミ箱に入れられませんでした。",
       "folder_error": "フォルダをゴミ箱に入れられませんでした。"
@@ -955,12 +997,13 @@
       "removable_files_content": "削除可能な {count} 件すべての項目を完全に削除します。",
       "folder_content": "フォルダ '{folder}' を完全に削除します。",
       "file_success": "ファイル '{file}' を完全に削除しました。",
-      "files_success": "選択した {count} 個の項目を完全に削除しました。",
+      "files_success": "{count} 個のファイルを完全に削除しました。",
       "folder_success": "フォルダ '{folder}' を完全に削除しました。",
       "files_error": "選択した項目を完全に削除できませんでした。",
       "folder_error": "フォルダを完全に削除できませんでした。"
     },
     "trash_failed": {
+      "hint": "永久に削除するには、別の操作として {shortcut} を使用してください。",
       "title": "ゴミ箱への移動に失敗しました",
       "folder_partial_warning": "前の操作で一部の内容がゴミ箱に移動された可能性があります。"
     },
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "現在の表示で選択したファイルを表示",
     "add_metadata": "{field}を追加…",
     "metadata_placeholders": {
       "e_title": "短いタイトル",
@@ -1270,8 +1314,7 @@
     "add_gps": "GPS を追加…",
     "add_location": "位置情報を追加…",
     "reset": "リセット",
-    "reset_to_original_hint": "元のファイルから初期値を復元",
-    "reveal_selection": "現在の表示で選択したファイルを表示"
+    "reset_to_original_hint": "元のファイルから初期値を復元"
   },
   "map": {
     "zoom_in": "拡大",
@@ -1321,10 +1364,23 @@
       "unpin": "固定解除",
       "close": "閉じる",
       "sync_viewport_on": "ズームと移動を連動",
-      "sync_viewport_off": "ズームと移動の連動を解除"
+      "sync_viewport_off": "ズームと移動の連動を解除",
+      "show_histograms": "ヒストグラムを表示",
+      "hide_histograms": "ヒストグラムを非表示"
     }
   },
   "video": {
+    "controls": {
+      "play": "再生",
+      "pause": "一時停止",
+      "replay": "もう一度再生",
+      "mute": "ミュート",
+      "unmute": "ミュート解除",
+      "volume": "音量",
+      "progress": "再生の進行状況",
+      "seek_backward": "動画を巻き戻す",
+      "seek_forward": "動画を早送り"
+    },
     "loading": "動画を読み込み中...",
     "loading_compatible": "互換再生を準備中...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "RAW プレビューモード"
     },
     "metadata": {
+      "section_defaults": "既定値",
+      "default_creator": "既定の作成者",
+      "default_copyright": "既定の著作権",
+      "defaults_hint": "メタデータの編集時に空の作成者と著作権フィールドを入力します",
+      "tasks_title": "XMP 保存タスク",
+      "saved": "すべての変更を保存しました。",
+      "more_failures": "最初の {count} 項目を表示しています。解決されるとさらに表示されます。",
+      "section_write": "メタデータを保存",
+      "auto_write": "XMP に自動保存",
+      "auto_write_hint": "今後の変更を元ファイルの隣にある XMP ファイルに保存します",
+      "write_status": "現在のライブラリ: {pending} 件保留中、{failed} 件要対応",
+      "conflict_hint": "XMP を読み込むと Lap のメタデータが置き換わります。XMP を上書きすると Lap での変更が保存されます",
+      "retry": "再試行",
+      "read_external": "XMP を読み込む",
+      "overwrite": "XMP を上書き",
+      "pending_short": "XMP を保存中 · {count}",
+      "failed_short": "XMP · {count} 件未保存",
       "title": "メタデータ",
       "section_import": "メタデータを取り込む",
       "import": "EXIF・IPTC・XMP から取り込む",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "元に戻しています…",
         "cancelled": "キャンセルしました。元のキャッシュは保持されています。",
+        "new_location_label": "新しい保存先",
         "new_location": "新しい保存先：{path}",
         "migrating": "サムネイルを移行しています…",
         "migration_hint": "すべてのライブラリのサムネイルを移行します。新しい保存先は移行がすべて成功した後に有効になります。キャンセルすると現在の保存先が維持されます",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "現在の保存場所",
+      "new_location_label": "新しい保存場所",
+      "start_move": "開始",
       "section_storage": "ライブラリデータの管理",
       "current_location": "データ保存場所を変更",
       "system_default": "システム既定",
-      "change_location": "変更",
+      "change_location": "変更...",
       "change_location_confirm": "フォルダーを選択",
       "prechange_title": "データ保存場所を変更",
       "prechange_message": "ライブラリデータには、メタデータ、お気に入り、評価、タグ、その他の整理情報が含まれます。通常はシステム既定の保存場所を推奨します。変更する場合は、性能のためローカルフォルダーを使用してください",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "ライブラリデータを移動しましたが、一部の古いファイルを削除できませんでした：",
       "change_success": "ライブラリデータを移動しました",
       "restore_default_success": "ライブラリデータを既定の保存場所に戻しました",
-      "backup": "バックアップ",
+      "backup": "バックアップ...",
       "backup_title": "ライブラリをバックアップ",
       "backup_hint": "選択したライブラリデータベースをZIPファイルに保存",
       "backup_dialog_title": "ライブラリをバックアップ",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "すべて選択",
       "backup_creating": "バックアップを作成中...",
       "backup_success": "バックアップを保存しました：{path}（{size}）",
-      "restore": "復元",
+      "restore": "復元...",
       "restore_title": "バックアップから復元",
       "restore_hint": "ZIPバックアップファイルからライブラリを復元",
       "restore_dialog_title": "バックアップから復元",

@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Zobrazit postranní panel",
+    "hide_sidebar": "Skrýt postranní panel",
     "library": "Knihovna",
     "album": "Alba",
     "tag": "Štítky",
@@ -21,10 +23,10 @@
     "default_name": "Kolekce {index}",
     "rename": "Přejmenovat",
     "reorder": "Změnit pořadí",
-    "delete": "Odstranit",
-    "delete_confirm_title": "Odstranit kolekci",
-    "delete_confirm_message": "Odstranit „{name}“? Soubory kolekce nebudou odstraněny.",
-    "delete_confirm_ok": "Odstranit",
+    "delete": "Odebrat",
+    "delete_confirm_title": "Odebrat kolekci",
+    "delete_confirm_message": "Odebrat „{name}“? Soubory kolekce nebudou odstraněny.",
+    "delete_confirm_ok": "Odebrat",
     "empty_content": "Kolekce je prázdná",
     "drop_here": "Sem přetáhněte soubory",
     "drop_action": "Přidat",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Zkuste přepnout na jinou knihovnu"
   },
   "album": {
+    "folder_unscanned": "Zatím neskenováno. Otevřete tuto složku pro skenování.",
+    "relink": {
+      "title": "Znovu propojit album",
+      "action": "Znovu propojit",
+      "unavailable_hint": "Aktuální umístění není dostupné. Pokud byla složka přesunuta, použijte Znovu propojit pro aktualizaci jejího umístění",
+      "current": "Aktuální umístění",
+      "summary": "{files} souborů · {folders} složek · {size} (záznamy katalogu)",
+      "new_location": "Nové umístění",
+      "change": "Změnit…",
+      "choose": "Vybrat složku…",
+      "errors": {
+        "changed": "Umístění alba se změnilo. Znovu otevřete dialog Znovu propojit a zkuste to ještě jednou.",
+        "catalog": "Nepodařilo se načíst záznamy alba. Zkuste to znovu.",
+        "unavailable": "Nepodařilo se načíst vybranou složku nebo jeden z jejích souborů. Zkontrolujte přístup a zkuste to znovu.",
+        "same": "Vyberte jinou složku.",
+        "overlap": "Toto umístění se překrývá s jiným albem. Vyberte jinou složku.",
+        "scan": "Před opětovným propojením dokončete nebo zrušte skenování alba.",
+        "cancelled": "Kontrola byla zrušena.",
+        "failed": "Operaci se nepodařilo dokončit. Zkuste to znovu."
+      },
+      "comparison": "{matched} souborů odpovídá, {changed} se liší velikostí, {missing} chybí a {added} jsou nové.",
+      "checking": "{checked} souborů zkontrolováno…",
+      "zero": "Žádné soubory neodpovídají. Chápu to a chci album znovu propojit s tímto umístěním.",
+      "hint": "Znovu propojte toto album s novou složkou se zachováním uspořádání a metadat",
+      "saving": "Znovu se propojuje…",
+      "success": "Umístění alba aktualizováno"
+    },
     "drop": {
       "add": "Přetáhněte složku pro přidání",
       "separate": "Soubory a složky přetahujte samostatně.",
@@ -65,6 +94,8 @@
       "description": "Znovu připojte úložné zařízení nebo zkontrolujte umístění složky"
     },
     "edit": {
+      "scan_immediately": "Skenovat ihned po přidání",
+      "scan_immediately_hint": "Je-li zaškrtnuto, všechny soubory se po přidání alba ihned naskenují. Jinak otevření složky naskenuje pouze tuto složku. Celé album můžete naskenovat i později",
       "title_add": "Nové album",
       "title": "Upravit album",
       "folder": "Složka",
@@ -75,16 +106,20 @@
       "images": "Obrázky",
       "videos": "Videa",
       "section_general": "Obecné",
+      "last_full_scan": "Poslední úplné skenování",
+      "not_fully_scanned": "Zatím není plně naskenováno",
+      "stats_unavailable": "Statistiky nejsou k dispozici",
       "section_scan": "Stav skenování",
-      "scanned_files": "Prohledáno",
       "indexed_files": "Zaindexováno",
       "skipped_files": "Přeskočeno",
-      "merged_files": "Spárované soubory",
-      "merged_files_hint": "Doplňkové soubory dvojic RAW a Live Photos, které se zobrazují společně s hlavní fotografií",
+      "skipped_files_hint": "Nepodporované soubory, například textové soubory, dokumenty PDF a archivy",
       "failed_files": "Chyba",
+      "pending_files": "Čeká na zpracování",
       "files_to_scan": "Skenovat",
       "scanning": "Probíhá skenování",
-      "scanning_files": "{current}/{total} souborů ({size})",
+      "items_count": "{count} položek ({size})",
+      "items_count_without_size": "{count} položek",
+      "items_counting": "Počítají se položky...",
       "files_count": "{count} souborů ({size})",
       "files_count_without_size": "{count} souborů",
       "section_scan_preview": "Náhled skenování",
@@ -103,11 +138,11 @@
       "filter_off": "Vypnuto",
       "pixel_hint": "Vyloučit obrázky, jejichž šířka i výška jsou menší než tato hodnota",
       "excluded_folders": "Vyloučit složky",
-      "excluded_hint": "Vyberte podsložky první úrovně, které chcete vyloučit, včetně veškerého jejich obsahu",
+      "excluded_hint": "Vyberte složky, které chcete vyloučit, včetně všech podsložek a souborů v nich",
       "search_folders": "Hledat složky",
       "loading_folders": "Načítají se složky…",
       "folders_unavailable": "Složky nejsou dostupné. Uložená vyloučení zůstávají zachována.",
-      "no_subfolders": "Žádné podsložky první úrovně.",
+      "no_subfolders": "Žádné podsložky.",
       "save_update": "Uložit a aktualizovat",
       "save_failed": "Nastavení alba se nepodařilo uložit. Zkuste to znovu.",
       "file_types_hint": "Vybrané typy souborů jsou z tohoto alba vyloučeny",
@@ -137,8 +172,9 @@
       "group": "Skupina",
       "sort": "Řadit",
       "order": "Pořadí",
-      "delete": "Odstranit",
-      "delete_message": "Chytré album „{name}“ bude odstraněno.",
+      "delete": "Odebrat",
+      "remove_title": "Odebrat chytré album",
+      "delete_message": "Chytré album „{name}“ bude odebráno.",
       "validation_name": "Zadejte název chytrého alba.",
       "validation_rule": "Přidejte alespoň jedno úplné pravidlo.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Dostupné pouze online – informace nejsou úplné",
     "original_unavailable": "Původní soubor není dostupný",
     "requires_original": "Tato akce vyžaduje původní soubor. Znovu připojte úložné zařízení."
+  },
+  "file_transfer": {
+    "moving": "Přesouvání položek",
+    "copying": "Kopírování položek",
+    "progress": "{processed} / {total} položek"
   },
   "import_files": {
     "title": "Importovat soubory",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Vícečetný výběr",
     "exit_multi_filter": "Ukončit vícečetný výběr",
-    "selected_files": "Vybrané soubory: {count}",
-    "no_selected_tags": "Žádné vybrané štítky",
-    "no_recent_tags": "Žádné nedávné štítky",
-    "show_selected_only": "Zobrazit jen vybrané štítky",
-    "title": "Štítky",
-    "delete_tag": "Odstranit štítek",
-    "edit_tag": "Upravit štítky",
-    "not_found": "Nebyly nalezeny žádné štítky",
-    "name_exists": "Štítek s tímto názvem již existuje",
-    "name_save_failed": "Nepodařilo se uložit název štítku",
-    "move_failed": "Štítek se nepodařilo přesunout",
-    "delete_failed": "Štítek se nepodařilo odstranit",
-    "load_failed": "Nepodařilo se načíst stav štítků. Zkuste to znovu.",
-    "root": "Nejvyšší úroveň",
-    "add_child": "Nový podřízený štítek",
-    "invalid_name": "Název štítku nesmí obsahovat , ; ani {'|'}.",
-    "invalid_move": "Štítek nelze přesunout do jeho vlastních podřízených štítků.",
-    "delete_tree": "Tento štítek i jeho podřízené štítky budou odstraněny. Obrázky zůstanou zachovány.",
     "selected_count": "Vybráno {count}",
     "match_all_hint": "Shoda všech vybraných štítků (AND)",
     "match_any_hint": "Shoda libovolného vybraného štítku (OR)",
     "delete_selected": "Odebrat vybrané štítky",
     "delete_selected_title": "Odebrat {count} vybraných štítků?",
     "delete_selected_message": "Vybrané štítky budou odebrány. Obrázky zůstanou zachovány.",
-    "delete_selected_with_subtags": "Celkem bude odebráno {total} štítků včetně podštítků. Obrázky zůstanou zachovány."
+    "delete_selected_with_subtags": "Celkem bude odebráno {total} štítků včetně podštítků. Obrázky zůstanou zachovány.",
+    "selected_files": "Vybrané soubory: {count}",
+    "no_selected_tags": "Žádné vybrané štítky",
+    "no_recent_tags": "Žádné nedávné štítky",
+    "show_selected_only": "Zobrazit jen vybrané štítky",
+    "title": "Štítky",
+    "delete_tag": "Odebrat štítek",
+    "edit_tag": "Upravit štítky",
+    "not_found": "Nebyly nalezeny žádné štítky",
+    "name_exists": "Štítek s tímto názvem již existuje",
+    "name_save_failed": "Nepodařilo se uložit název štítku",
+    "move_failed": "Štítek se nepodařilo přesunout",
+    "delete_failed": "Štítek se nepodařilo odebrat",
+    "load_failed": "Nepodařilo se načíst stav štítků. Zkuste to znovu.",
+    "root": "Nejvyšší úroveň",
+    "add_child": "Nový podřízený štítek",
+    "invalid_name": "Název štítku nesmí obsahovat , ; ani {'|'}.",
+    "invalid_move": "Štítek nelze přesunout do jeho vlastních podřízených štítků.",
+    "delete_tree": "Tento štítek i jeho podřízené štítky budou odebrány. Obrázky zůstanou zachovány."
   },
   "subject": {
     "title": "Objekty",
@@ -446,6 +487,7 @@
       "tagged": "Se štítky",
       "untagged": "Bez štítků",
       "reset": "Resetovat filtry",
+      "no_filter": "Bez filtru",
       "rated": "Hodnocené",
       "remove": "Odebrat filtr",
       "clear_all": "Vymazat vše",
@@ -628,8 +670,8 @@
       "folders": "Nebyly nalezeny žádné složky",
       "favorite_folders": "Nebyly nalezeny žádné oblíbené složky",
       "favorite_folders_hint": "Označte složku v Albech jako oblíbenou, aby se zde zobrazily její soubory včetně podsložek",
-      "folder_hidden": "Tato složka je z vyhledávání vyloučena",
-      "folder_hidden_hint": "Chcete-li zde zobrazit její soubory, zahrňte tuto složku pomocí kontextové nabídky",
+      "folder_hidden": "Tato složka je skrytá",
+      "folder_hidden_hint": "Zobrazte tuto složku pomocí kontextové nabídky, abyste zde viděli její položky",
       "tag": "Nebyly nalezeny žádné štítky",
       "tag_hint": "Přidejte k souborům štítky, aby se zde zobrazily",
       "calendar": "Nebyly nalezeny žádné položky kalendáře",
@@ -704,7 +746,7 @@
       "invert": "Invertovat výběr"
     },
     "home": {
-      "delete": "Odstranit"
+      "delete": "Odebrat"
     },
     "library": {
       "manage": "Spravovat knihovny…"
@@ -716,8 +758,8 @@
       "scan": "Prohledat album",
       "reorder": "Změnit pořadí",
       "pause_scan": "Pozastavit skenování",
-      "unhide_folder": "Zahrnout do vyhledávání",
-      "hide_folder": "Vyloučit z vyhledávání",
+      "unhide_folder": "Zobrazit složku",
+      "hide_folder": "Skrýt složku",
       "remove": "Odebrat",
       "delete_folder": "Odstranit složku",
       "refresh_folders": "Aktualizovat složky"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Přejmenovat",
-      "delete": "Odstranit",
+      "delete": "Odebrat",
       "search": "Hledat štítky",
       "clear_search": "Vymazat hledání"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Resetovat index",
-      "content": "Opravdu chcete odstranit VŠECHNA data o tvářích? Tuto akci nelze vrátit zpět.",
+      "content": "Opravdu chcete resetovat VŠECHNA data o tvářích? Tuto akci nelze vrátit zpět.",
       "ok": "Resetovat"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Vyprázdnit"
     },
     "delete_person": {
-      "title": "Odstranit osobu",
-      "content": "Opravdu chcete odstranit osobu „{person}“?",
-      "ok": "Odstranit"
+      "title": "Odebrat osobu",
+      "content": "Opravdu chcete odebrat osobu „{person}“?",
+      "ok": "Odebrat"
     },
     "drop_import": {
       "title": "Nelze importovat soubory",
@@ -944,7 +986,7 @@
       "folder_content": "Složka „{folder}“ bude přesunuta do koše.",
       "ok": "Koš",
       "file_success": "Soubor „{file}“ byl přesunut do koše.",
-      "files_success": "Vybrané položky ({count}) byly přesunuty do koše.",
+      "files_success": "{count} souborů bylo přesunuto do koše.",
       "folder_success": "Složka „{folder}“ byla přesunuta do koše.",
       "files_error": "Vybrané položky se nepodařilo přesunout do koše.",
       "folder_error": "Složku se nepodařilo přesunout do koše."
@@ -955,12 +997,13 @@
       "removable_files_content": "Všech {count} odstranitelných položek bude trvale smazáno.",
       "folder_content": "Složka „{folder}“ bude trvale odstraněna.",
       "file_success": "Soubor „{file}“ byl trvale odstraněn.",
-      "files_success": "Vybrané položky ({count}) byly trvale odstraněny.",
+      "files_success": "{count} souborů bylo trvale odstraněno.",
       "folder_success": "Složka „{folder}“ byla trvale odstraněna.",
       "files_error": "Vybrané položky se nepodařilo trvale odstranit.",
       "folder_error": "Složku se nepodařilo trvale odstranit."
     },
     "trash_failed": {
+      "hint": "Pro trvalé odstranění použijte {shortcut} jako samostatnou akci.",
       "title": "Přesunutí do koše se nezdařilo",
       "folder_partial_warning": "Předchozí pokus mohl část obsahu přesunout do koše."
     },
@@ -973,8 +1016,8 @@
       "title": "Nový štítek"
     },
     "delete_tag": {
-      "title": "Odstranit „{tag}“?",
-      "ok": "Odstranit"
+      "title": "Odebrat „{tag}“?",
+      "ok": "Odebrat"
     },
     "select_folder": {
       "error": "Nepodařilo se vybrat složku."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Zobrazit vybraný soubor v aktuálním zobrazení",
     "add_metadata": "Přidat: {field}…",
     "metadata_placeholders": {
       "e_title": "Krátký název",
@@ -1270,8 +1314,7 @@
     "add_gps": "Přidat GPS…",
     "add_location": "Přidat polohu…",
     "reset": "Obnovit",
-    "reset_to_original_hint": "Obnovit původní hodnotu ze souboru",
-    "reveal_selection": "Zobrazit vybraný soubor v aktuálním zobrazení"
+    "reset_to_original_hint": "Obnovit původní hodnotu ze souboru"
   },
   "map": {
     "zoom_in": "Přiblížit",
@@ -1321,10 +1364,23 @@
       "unpin": "Odepnout panel nástrojů",
       "close": "Zavřít",
       "sync_viewport_on": "Propojit přiblížení a posun",
-      "sync_viewport_off": "Zrušit propojení přiblížení a posunu"
+      "sync_viewport_off": "Zrušit propojení přiblížení a posunu",
+      "show_histograms": "Zobrazit histogramy",
+      "hide_histograms": "Skrýt histogramy"
     }
   },
   "video": {
+    "controls": {
+      "play": "Přehrát",
+      "pause": "Pozastavit",
+      "replay": "Přehrát znovu",
+      "mute": "Ztlumit",
+      "unmute": "Zrušit ztlumení",
+      "volume": "Úroveň hlasitosti",
+      "progress": "Průběh přehrávání",
+      "seek_backward": "Přetočit video zpět",
+      "seek_forward": "Přetočit video vpřed"
+    },
     "loading": "Načítá se video…",
     "loading_compatible": "Připravuje se kompatibilní přehrávání…",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "Režim náhledu RAW"
     },
     "metadata": {
+      "section_defaults": "Výchozí hodnoty",
+      "default_creator": "Výchozí autor",
+      "default_copyright": "Výchozí autorská práva",
+      "defaults_hint": "Vyplnit prázdná pole Autor a Autorská práva při úpravě metadat",
+      "tasks_title": "Úlohy ukládání XMP",
+      "saved": "Všechny změny uloženy.",
+      "more_failures": "Zobrazuje se prvních {count} položek. Další se objeví, až budou vyřešeny.",
+      "section_write": "Uložit metadata",
+      "auto_write": "Automaticky ukládat do XMP",
+      "auto_write_hint": "Budoucí změny ukládat do souborů XMP vedle originálů",
+      "write_status": "Aktuální knihovna: {pending} čeká, {failed} vyžaduje pozornost",
+      "conflict_hint": "Číst XMP nahradí metadata v Lap. Přepsat XMP uloží vaše změny z Lap",
+      "retry": "Zkusit znovu",
+      "read_external": "Číst XMP",
+      "overwrite": "Přepsat XMP",
+      "pending_short": "Ukládání XMP · {count}",
+      "failed_short": "XMP · {count} neuloženo",
       "title": "Metadata",
       "section_import": "Import metadat",
       "import": "Z EXIF, IPTC a XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Vrací se zpět…",
         "cancelled": "Zrušeno. Původní mezipaměť zůstala zachována.",
+        "new_location_label": "Nové umístění",
         "new_location": "Nové umístění: {path}",
         "migrating": "Přesouvají se miniatury…",
         "migration_hint": "Miniatury všech knihoven budou přesunuty. Nové umístění začne platit až po úspěšné migraci. Zrušením zůstane zachováno současné umístění mezipaměti",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Aktuální umístění",
+      "new_location_label": "Nové umístění",
+      "start_move": "Spustit",
       "section_storage": "Správa dat knihovny",
       "current_location": "Změnit umístění dat",
       "system_default": "Výchozí nastavení systému",
-      "change_location": "Změnit",
+      "change_location": "Změnit...",
       "change_location_confirm": "Vybrat složku",
       "prechange_title": "Změnit umístění dat",
       "prechange_message": "Data knihovny uchovávají metadata, oblíbené položky, hodnocení, štítky a další organizační údaje. Doporučuje se výchozí systémové umístění. Pokud data přesunete, použijte místní složku kvůli vyššímu výkonu",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "Data knihovny byla přesunuta, ale některé staré soubory se nepodařilo odstranit:",
       "change_success": "Data knihovny byla úspěšně přesunuta",
       "restore_default_success": "Data knihovny byla přesunuta zpět do výchozího umístění",
-      "backup": "Záloha",
+      "backup": "Záloha...",
       "backup_title": "Zálohovat knihovny",
       "backup_hint": "Uložit vybrané databáze knihoven do záložního souboru ZIP",
       "backup_dialog_title": "Zálohovat knihovny",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Vybrat vše",
       "backup_creating": "Vytváří se záloha…",
       "backup_success": "Záloha uložena do {path} ({size})",
-      "restore": "Obnovit",
+      "restore": "Obnovit...",
       "restore_title": "Obnovit ze zálohy",
       "restore_hint": "Obnovit knihovny ze záložního souboru ZIP",
       "restore_dialog_title": "Obnovit ze zálohy",

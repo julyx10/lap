@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Mostrar barra lateral",
+    "hide_sidebar": "Ocultar barra lateral",
     "library": "Biblioteca",
     "album": "Álbuns",
     "tag": "Tags",
@@ -21,10 +23,10 @@
     "default_name": "Coleção {index}",
     "rename": "Renomear",
     "reorder": "Reordenar",
-    "delete": "Excluir",
-    "delete_confirm_title": "Excluir coleção",
-    "delete_confirm_message": "Excluir \"{name}\"? Os arquivos na coleção não serão excluídos.",
-    "delete_confirm_ok": "Excluir",
+    "delete": "Remover",
+    "delete_confirm_title": "Remover coleção",
+    "delete_confirm_message": "Remover \"{name}\"? Os arquivos na coleção não serão excluídos.",
+    "delete_confirm_ok": "Remover",
     "empty_content": "A coleção está vazia",
     "drop_here": "Solte arquivos aqui",
     "drop_action": "Adicionar",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Tente mudar para outra biblioteca"
   },
   "album": {
+    "folder_unscanned": "Ainda não verificado. Abra esta pasta para verificá-la.",
+    "relink": {
+      "title": "Vincular álbum novamente",
+      "action": "Vincular novamente",
+      "unavailable_hint": "O local atual não está disponível. Se a pasta foi movida, use Vincular novamente para atualizar o local",
+      "current": "Local atual",
+      "summary": "{files} arquivos · {folders} pastas · {size} (registros do catálogo)",
+      "new_location": "Novo local",
+      "change": "Alterar…",
+      "choose": "Escolher pasta…",
+      "errors": {
+        "changed": "O local do álbum foi alterado. Abra a janela Vincular novamente e tente outra vez.",
+        "catalog": "Não foi possível ler os registros do álbum. Tente novamente.",
+        "unavailable": "Não foi possível ler a pasta selecionada ou um de seus arquivos. Verifique o acesso e tente novamente.",
+        "same": "Escolha uma pasta diferente.",
+        "overlap": "Este local se sobrepõe a outro álbum. Escolha uma pasta diferente.",
+        "scan": "Conclua ou cancele a verificação do álbum antes de vinculá-lo novamente.",
+        "cancelled": "A verificação foi cancelada.",
+        "failed": "Não foi possível concluir a operação. Tente novamente."
+      },
+      "comparison": "{matched} arquivos correspondem, {changed} têm tamanho diferente, {missing} estão ausentes e {added} são novos.",
+      "checking": "{checked} arquivos verificados…",
+      "zero": "Nenhum arquivo corresponde. Entendo e quero vincular novamente a este local.",
+      "hint": "Vincular novamente este álbum a uma nova pasta, preservando a organização e os metadados",
+      "saving": "Vinculando novamente…",
+      "success": "Local do álbum atualizado"
+    },
     "drop": {
       "add": "Arraste uma pasta para adicionar",
       "separate": "Arraste arquivos e pastas separadamente.",
@@ -65,6 +94,8 @@
       "description": "Reconecte o dispositivo de armazenamento ou verifique a localização da pasta"
     },
     "edit": {
+      "scan_immediately": "Verificar imediatamente após adicionar",
+      "scan_immediately_hint": "Se marcado, todos os arquivos são verificados imediatamente após adicionar o álbum. Caso contrário, abrir uma pasta verifica apenas essa pasta. Você também pode verificar o álbum inteiro depois",
       "title_add": "Novo álbum",
       "title": "Editar álbum",
       "folder": "Pasta",
@@ -75,16 +106,20 @@
       "images": "Imagens",
       "videos": "Vídeos",
       "section_general": "Geral",
+      "last_full_scan": "Última verificação completa",
+      "not_fully_scanned": "Ainda não verificado por completo",
+      "stats_unavailable": "Estatísticas indisponíveis",
       "section_scan": "Status da verificação",
-      "scanned_files": "Verificados",
       "indexed_files": "Indexados",
       "skipped_files": "Ignorados",
-      "merged_files": "Arquivos emparelhados",
-      "merged_files_hint": "Arquivos complementares de pares RAW e Live Photos, exibidos com a foto principal",
+      "skipped_files_hint": "Arquivos não suportados, como arquivos de texto, documentos PDF e arquivos compactados",
       "failed_files": "Com falha",
+      "pending_files": "Pendentes",
       "files_to_scan": "Para verificar",
       "scanning": "Verificando",
-      "scanning_files": "{current}/{total} arquivos ({size})",
+      "items_count": "{count} itens ({size})",
+      "items_count_without_size": "{count} itens",
+      "items_counting": "Contando itens...",
       "files_count": "{count} arquivos ({size})",
       "files_count_without_size": "{count} arquivos",
       "section_scan_preview": "Prévia da verificação",
@@ -103,11 +138,11 @@
       "filter_off": "Desativado",
       "pixel_hint": "Exclui imagens cuja largura e altura sejam inferiores a este valor",
       "excluded_folders": "Excluir pastas",
-      "excluded_hint": "Selecione as subpastas de primeiro nível a excluir, incluindo todo o seu conteúdo",
+      "excluded_hint": "Selecione as pastas a excluir, incluindo todas as subpastas e arquivos nelas",
       "search_folders": "Buscar pastas",
       "loading_folders": "Carregando pastas…",
       "folders_unavailable": "As pastas estão indisponíveis. As exclusões salvas serão mantidas.",
-      "no_subfolders": "Não há subpastas de primeiro nível.",
+      "no_subfolders": "Não há subpastas.",
       "save_update": "Salvar e atualizar",
       "save_failed": "Não foi possível salvar as configurações do álbum. Tente novamente.",
       "file_types_hint": "Os tipos de arquivo selecionados são excluídos deste álbum",
@@ -137,8 +172,9 @@
       "group": "Agrupar",
       "sort": "Ordenar",
       "order": "Ordem",
-      "delete": "Excluir",
-      "delete_message": "O álbum inteligente “{name}” será excluído.",
+      "delete": "Remover",
+      "remove_title": "Remover álbum inteligente",
+      "delete_message": "O álbum inteligente “{name}” será removido.",
       "validation_name": "Insira um nome para o álbum inteligente.",
       "validation_rule": "Adicione pelo menos uma regra completa.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Disponível somente online — informações incompletas",
     "original_unavailable": "O ficheiro original está indisponível",
     "requires_original": "Requer o ficheiro original. Volte a ligar o dispositivo de armazenamento."
+  },
+  "file_transfer": {
+    "moving": "Movendo itens",
+    "copying": "Copiando itens",
+    "progress": "{processed} / {total} itens"
   },
   "import_files": {
     "title": "Importar arquivos",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Seleção múltipla",
     "exit_multi_filter": "Sair da seleção múltipla",
-    "selected_files": "{count} arquivos selecionados",
-    "no_selected_tags": "Nenhuma etiqueta selecionada",
-    "no_recent_tags": "Nenhuma etiqueta recente",
-    "show_selected_only": "Mostrar apenas etiquetas selecionadas",
-    "title": "Tags",
-    "delete_tag": "Excluir tag",
-    "edit_tag": "Editar tags",
-    "not_found": "Tags não encontradas",
-    "name_exists": "Já existe uma tag com este nome",
-    "name_save_failed": "Não foi possível salvar o nome da tag",
-    "move_failed": "Não foi possível mover a etiqueta",
-    "delete_failed": "Não foi possível eliminar a etiqueta",
-    "load_failed": "Não foi possível carregar o estado das etiquetas. Tente novamente.",
-    "root": "Nível raiz",
-    "add_child": "Nova etiqueta filha",
-    "invalid_name": "Os nomes das etiquetas não podem conter , ; ou {'|'}.",
-    "invalid_move": "Uma etiqueta não pode ser movida para a própria subárvore.",
-    "delete_tree": "Esta etiqueta e as suas subetiquetas serão eliminadas. As imagens serão mantidas.",
     "selected_count": "{count} selecionados",
     "match_all_hint": "Corresponder a todas as etiquetas selecionadas (AND)",
     "match_any_hint": "Corresponder a qualquer etiqueta selecionada (OR)",
     "delete_selected": "Remover etiquetas selecionadas",
     "delete_selected_title": "Remover {count} etiquetas selecionadas?",
     "delete_selected_message": "As etiquetas selecionadas serão removidas. As imagens serão mantidas.",
-    "delete_selected_with_subtags": "{total} etiquetas no total, incluindo subetiquetas, serão removidas. As imagens serão mantidas."
+    "delete_selected_with_subtags": "{total} etiquetas no total, incluindo subetiquetas, serão removidas. As imagens serão mantidas.",
+    "selected_files": "{count} arquivos selecionados",
+    "no_selected_tags": "Nenhuma etiqueta selecionada",
+    "no_recent_tags": "Nenhuma etiqueta recente",
+    "show_selected_only": "Mostrar apenas etiquetas selecionadas",
+    "title": "Tags",
+    "delete_tag": "Remover etiqueta",
+    "edit_tag": "Editar tags",
+    "not_found": "Tags não encontradas",
+    "name_exists": "Já existe uma tag com este nome",
+    "name_save_failed": "Não foi possível salvar o nome da tag",
+    "move_failed": "Não foi possível mover a etiqueta",
+    "delete_failed": "Não foi possível remover a etiqueta",
+    "load_failed": "Não foi possível carregar o estado das etiquetas. Tente novamente.",
+    "root": "Nível raiz",
+    "add_child": "Nova etiqueta filha",
+    "invalid_name": "Os nomes das etiquetas não podem conter , ; ou {'|'}.",
+    "invalid_move": "Uma etiqueta não pode ser movida para a própria subárvore.",
+    "delete_tree": "Esta etiqueta e as suas subetiquetas serão removidas. As imagens serão mantidas."
   },
   "subject": {
     "title": "Temas",
@@ -446,6 +487,7 @@
       "tagged": "Com tags",
       "untagged": "Sem tags",
       "reset": "Redefinir filtros",
+      "no_filter": "Sem filtro",
       "rated": "Avaliadas",
       "remove": "Remover filtro",
       "clear_all": "Limpar tudo",
@@ -628,8 +670,8 @@
       "folders": "Nenhuma pasta encontrada",
       "favorite_folders": "Nenhuma pasta favorita encontrada",
       "favorite_folders_hint": "Favorite uma pasta em Álbuns para ver aqui seus arquivos e subpastas",
-      "folder_hidden": "Esta pasta está excluída da pesquisa",
-      "folder_hidden_hint": "Inclua esta pasta através do menu de contexto para ver seus arquivos aqui",
+      "folder_hidden": "Esta pasta está oculta",
+      "folder_hidden_hint": "Mostre esta pasta pelo menu de contexto para ver seus itens aqui",
       "tag": "Nenhuma etiqueta encontrada",
       "tag_hint": "Adicione etiquetas aos seus arquivos para vê-las aqui",
       "calendar": "Nenhum item de calendário encontrado",
@@ -704,7 +746,7 @@
       "invert": "Inverter seleção"
     },
     "home": {
-      "delete": "Excluir"
+      "delete": "Remover"
     },
     "library": {
       "manage": "Gerenciar bibliotecas..."
@@ -716,8 +758,8 @@
       "scan": "Escanear álbum",
       "reorder": "Reordenar",
       "pause_scan": "Pausar varredura",
-      "unhide_folder": "Incluir na pesquisa",
-      "hide_folder": "Excluir da pesquisa",
+      "unhide_folder": "Mostrar pasta",
+      "hide_folder": "Ocultar pasta",
       "remove": "Remover",
       "delete_folder": "Excluir pasta",
       "refresh_folders": "Atualizar pastas"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Renomear",
-      "delete": "Excluir",
+      "delete": "Remover",
       "search": "Pesquisar etiquetas",
       "clear_search": "Limpar pesquisa"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Redefinir índice",
-      "content": "Excluir todos os dados de rosto? Irreversível.",
+      "content": "Redefinir todos os dados de rosto? Irreversível.",
       "ok": "Redefinir"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Limpar"
     },
     "delete_person": {
-      "title": "Excluir pessoa",
-      "content": "Tem certeza que deseja excluir '{person}'?",
-      "ok": "Excluir"
+      "title": "Remover pessoa",
+      "content": "Tem certeza que deseja remover '{person}'?",
+      "ok": "Remover"
     },
     "drop_import": {
       "title": "Não é possível importar arquivos",
@@ -944,7 +986,7 @@
       "folder_content": "A pasta '{folder}' será movida para o lixo.",
       "ok": "Mover",
       "file_success": "O arquivo '{file}' foi movido para o lixo.",
-      "files_success": "{count} itens selecionados foram movidos para o lixo.",
+      "files_success": "{count} arquivos foram movidos para o lixo.",
       "folder_success": "A pasta '{folder}' foi movida para o lixo.",
       "files_error": "Falha ao mover os itens selecionados para o lixo.",
       "folder_error": "Falha ao mover a pasta para o lixo."
@@ -955,12 +997,13 @@
       "removable_files_content": "Todos os {count} itens removíveis serão excluídos permanentemente.",
       "folder_content": "A pasta '{folder}' será excluída permanentemente.",
       "file_success": "O arquivo '{file}' foi excluído permanentemente.",
-      "files_success": "{count} itens selecionados foram excluídos permanentemente.",
+      "files_success": "{count} arquivos foram excluídos permanentemente.",
       "folder_success": "A pasta '{folder}' foi excluída permanentemente.",
       "files_error": "Falha ao excluir permanentemente os itens selecionados.",
       "folder_error": "Falha ao excluir permanentemente a pasta."
     },
     "trash_failed": {
+      "hint": "Use {shortcut} para excluir permanentemente como uma ação separada.",
       "title": "Falha ao mover para a lixeira",
       "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira."
     },
@@ -973,8 +1016,8 @@
       "title": "Nova tag"
     },
     "delete_tag": {
-      "title": "Eliminar “{tag}”?",
-      "ok": "Excluir"
+      "title": "Remover “{tag}”?",
+      "ok": "Remover"
     },
     "select_folder": {
       "error": "Falha ao selecionar pasta."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Mostrar o arquivo selecionado na visualização atual",
     "add_metadata": "Adicionar {field}…",
     "metadata_placeholders": {
       "e_title": "Título curto",
@@ -1270,8 +1314,7 @@
     "add_gps": "Adicionar GPS…",
     "add_location": "Adicionar localização…",
     "reset": "Redefinir",
-    "reset_to_original_hint": "Restaurar valor original do arquivo",
-    "reveal_selection": "Mostrar o arquivo selecionado na visualização atual"
+    "reset_to_original_hint": "Restaurar valor original do arquivo"
   },
   "map": {
     "zoom_in": "Ampliar",
@@ -1321,10 +1364,23 @@
       "unpin": "Desafixar barra",
       "close": "Fechar",
       "sync_viewport_on": "Vincular zoom e deslocamento",
-      "sync_viewport_off": "Desvincular zoom e deslocamento"
+      "sync_viewport_off": "Desvincular zoom e deslocamento",
+      "show_histograms": "Mostrar histogramas",
+      "hide_histograms": "Ocultar histogramas"
     }
   },
   "video": {
+    "controls": {
+      "play": "Reproduzir",
+      "pause": "Pausar",
+      "replay": "Reproduzir novamente",
+      "mute": "Silenciar",
+      "unmute": "Ativar som",
+      "volume": "Nível do volume",
+      "progress": "Progresso da reprodução",
+      "seek_backward": "Retroceder vídeo",
+      "seek_forward": "Avançar vídeo"
+    },
     "loading": "Carregando vídeo...",
     "loading_compatible": "Preparando reprodução compatível...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "Modo de pré-visualização RAW"
     },
     "metadata": {
+      "section_defaults": "Valores padrão",
+      "default_creator": "Autor padrão",
+      "default_copyright": "Direitos de autor padrão",
+      "defaults_hint": "Preencher os campos Autor e Direitos de autor vazios ao editar metadados",
+      "tasks_title": "Tarefas de salvamento de XMP",
+      "saved": "Todas as alterações salvas.",
+      "more_failures": "Mostrando os primeiros {count} itens. Mais serão exibidos conforme forem resolvidos.",
+      "section_write": "Salvar metadados",
+      "auto_write": "Salvar automaticamente em XMP",
+      "auto_write_hint": "Salvar alterações futuras em arquivos XMP ao lado dos originais",
+      "write_status": "Biblioteca atual: {pending} pendentes, {failed} precisam de atenção",
+      "conflict_hint": "Ler XMP substitui os metadados no Lap. Sobrescrever XMP salva suas alterações do Lap",
+      "retry": "Tentar novamente",
+      "read_external": "Ler XMP",
+      "overwrite": "Sobrescrever XMP",
+      "pending_short": "Salvando XMP · {count}",
+      "failed_short": "XMP · {count} não salvos",
       "title": "Metadados",
       "section_import": "Importar metadados",
       "import": "De EXIF, IPTC e XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Revertendo…",
         "cancelled": "Cancelado. O cache original foi mantido.",
+        "new_location_label": "Novo local",
         "new_location": "Novo local: {path}",
         "migrating": "Migrando miniaturas…",
         "migration_hint": "As miniaturas de todas as bibliotecas serão movidas. O novo local só será usado após a migração ser concluída com sucesso. Cancelar mantém o local atual do cache",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Local atual",
+      "new_location_label": "Novo local",
+      "start_move": "Iniciar",
       "section_storage": "Manutenção dos dados",
       "current_location": "Alterar local dos dados",
       "system_default": "Padrão do sistema",
-      "change_location": "Alterar",
+      "change_location": "Alterar...",
       "change_location_confirm": "Escolher pasta",
       "prechange_title": "Alterar local dos dados",
       "prechange_message": "Os dados da biblioteca armazenam metadados, favoritos, classificações, tags e outras informações de organização. O local padrão do sistema é o recomendado. Se você mudar, use uma pasta local para obter melhor desempenho",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "Os dados da biblioteca foram movidos, mas não foi possível remover alguns arquivos antigos:",
       "change_success": "Os dados da biblioteca foram movidos com sucesso",
       "restore_default_success": "Os dados da biblioteca foram movidos de volta para o local padrão",
-      "backup": "Backup",
+      "backup": "Backup...",
       "backup_title": "Fazer backup das bibliotecas",
       "backup_hint": "Salvar os bancos de dados selecionados em um arquivo ZIP",
       "backup_dialog_title": "Fazer backup das bibliotecas",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Selecionar tudo",
       "backup_creating": "Criando backup...",
       "backup_success": "Backup salvo em {path} ({size})",
-      "restore": "Restaurar",
+      "restore": "Restaurar...",
       "restore_title": "Restaurar do Backup",
       "restore_hint": "Restaurar bibliotecas de um arquivo ZIP de backup",
       "restore_dialog_title": "Restaurar do Backup",

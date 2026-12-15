@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "显示侧栏",
+    "hide_sidebar": "隐藏侧栏",
     "library": "资料库",
     "album": "相册",
     "tag": "标签",
@@ -485,6 +487,7 @@
       "tagged": "有标签",
       "untagged": "无标签",
       "reset": "重置筛选",
+      "no_filter": "无筛选",
       "rated": "已评分",
       "remove": "移除筛选",
       "clear_all": "清除全部",
@@ -1161,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "在当前视图中定位选中文件",
     "add_metadata": "添加{field}…",
     "metadata_placeholders": {
       "e_title": "简短标题",
@@ -1310,8 +1314,7 @@
     "add_gps": "添加 GPS…",
     "add_location": "添加位置…",
     "reset": "恢复默认",
-    "reset_to_original_hint": "从原文件恢复默认值",
-    "reveal_selection": "在当前视图中定位选中文件"
+    "reset_to_original_hint": "从原文件恢复默认值"
   },
   "map": {
     "zoom_in": "放大",

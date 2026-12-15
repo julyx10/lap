@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Oldalsáv megjelenítése",
+    "hide_sidebar": "Oldalsáv elrejtése",
     "library": "Könyvtár",
     "album": "Albumok",
     "tag": "Címkék",
@@ -21,10 +23,10 @@
     "default_name": "{index}. gyűjtemény",
     "rename": "Átnevezés",
     "reorder": "Átrendezés",
-    "delete": "Törlés",
-    "delete_confirm_title": "Gyűjtemény törlése",
-    "delete_confirm_message": "Törli ezt: „{name}”? A gyűjtemény fájljai megmaradnak.",
-    "delete_confirm_ok": "Törlés",
+    "delete": "Eltávolítás",
+    "delete_confirm_title": "Gyűjtemény eltávolítása",
+    "delete_confirm_message": "Eltávolítja a(z) „{name}” gyűjteményt? A gyűjtemény fájljai megmaradnak.",
+    "delete_confirm_ok": "Eltávolítás",
     "empty_content": "A gyűjtemény üres",
     "drop_here": "Húzza ide a fájlokat",
     "drop_action": "Hozzáadás",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Váltson másik könyvtárra"
   },
   "album": {
+    "folder_unscanned": "Még nincs beolvasva. A beolvasáshoz nyissa meg ezt a mappát.",
+    "relink": {
+      "title": "Album újrakapcsolása",
+      "action": "Újrakapcsolás",
+      "unavailable_hint": "Az aktuális hely nem érhető el. Ha a mappa át lett helyezve, használja az Újrakapcsolás műveletet a hely frissítéséhez",
+      "current": "Aktuális hely",
+      "summary": "{files} fájl · {folders} mappa · {size} (katalógusrekordok)",
+      "new_location": "Új hely",
+      "change": "Módosítás…",
+      "choose": "Mappa kiválasztása…",
+      "errors": {
+        "changed": "Az album helye megváltozott. Nyissa meg újra az Újrakapcsolás ablakot, és próbálja újra.",
+        "catalog": "Az album rekordjai nem olvashatók. Próbálja újra.",
+        "unavailable": "A kiválasztott mappa vagy egy fájlja nem olvasható. Ellenőrizze a hozzáférést, és próbálja újra.",
+        "same": "Válasszon másik mappát.",
+        "overlap": "Ez a hely átfed egy másik albummal. Válasszon másik mappát.",
+        "scan": "Az újrakapcsolás előtt fejezze be vagy szakítsa meg az album beolvasását.",
+        "cancelled": "Az ellenőrzés megszakadt.",
+        "failed": "A művelet nem fejeződött be. Próbálja újra."
+      },
+      "comparison": "{matched} fájl egyezik, {changed} mérete eltér, {missing} hiányzik és {added} új.",
+      "checking": "{checked} fájl ellenőrizve…",
+      "zero": "Egy fájl sem egyezik. Értem, és szeretném ehhez a helyhez újrakapcsolni.",
+      "hint": "Kapcsolja újra ezt az albumot egy új mappához az elrendezés és a metaadatok megőrzésével",
+      "saving": "Újrakapcsolás…",
+      "success": "Az album helye frissítve"
+    },
     "drop": {
       "add": "Húzz ide egy mappát a hozzáadáshoz",
       "separate": "A fájlokat és mappákat külön húzd ide.",
@@ -65,6 +94,8 @@
       "description": "Csatlakoztassa újra a meghajtót, vagy ellenőrizze a mappa helyét"
     },
     "edit": {
+      "scan_immediately": "Beolvasás közvetlenül a hozzáadás után",
+      "scan_immediately_hint": "Ha be van jelölve, az album hozzáadása után az összes fájl azonnal beolvasásra kerül. Ellenkező esetben egy mappa megnyitása csak azt a mappát olvassa be. Az egész albumot később is beolvashatja",
       "title_add": "Új album",
       "title": "Album adatai",
       "folder": "Mappa",
@@ -75,16 +106,20 @@
       "images": "Képek",
       "videos": "Videók",
       "section_general": "Általános",
+      "last_full_scan": "Utolsó teljes beolvasás",
+      "not_fully_scanned": "Még nincs teljesen beolvasva",
+      "stats_unavailable": "A statisztikák nem érhetők el",
       "section_scan": "Beolvasás állapota",
-      "scanned_files": "Beolvasva",
       "indexed_files": "Indexelve",
       "skipped_files": "Kihagyva",
-      "merged_files": "Párosított fájlok",
-      "merged_files_hint": "A RAW-párok és Live Photos kísérőfájljai, amelyek a fő fotóval együtt jelennek meg",
+      "skipped_files_hint": "Nem támogatott fájlok, például szövegfájlok, PDF-dokumentumok és archívumok",
       "failed_files": "Sikertelen",
+      "pending_files": "Függőben",
       "files_to_scan": "Beolvasandó",
       "scanning": "Beolvasás",
-      "scanning_files": "{current}/{total} fájl ({size})",
+      "items_count": "{count} elem ({size})",
+      "items_count_without_size": "{count} elem",
+      "items_counting": "Elemek számolása...",
       "files_count": "{count} fájl ({size})",
       "files_count_without_size": "{count} fájl",
       "section_scan_preview": "Beolvasási előnézet",
@@ -103,11 +138,11 @@
       "filter_off": "Ki",
       "pixel_hint": "Azon képek kizárása, amelyek szélessége és magassága is ez alatt az érték alatt van",
       "excluded_folders": "Mappák kizárása",
-      "excluded_hint": "Válassza ki a kizárandó első szintű almappákat, azok teljes tartalmával együtt",
+      "excluded_hint": "Válassza ki a kizárandó mappákat, azok összes almappájával és fájljával együtt",
       "search_folders": "Mappák keresése",
       "loading_folders": "Mappák betöltése…",
       "folders_unavailable": "A mappák nem érhetők el. A mentett kizárások megmaradnak.",
-      "no_subfolders": "Nincsenek első szintű almappák.",
+      "no_subfolders": "Nincsenek almappák.",
       "save_update": "Mentés és frissítés",
       "save_failed": "Nem sikerült menteni az album beállításait. Próbálja újra.",
       "file_types_hint": "A kiválasztott fájltípusok ki vannak zárva ebből az albumból",
@@ -137,8 +172,9 @@
       "group": "Csoport",
       "sort": "Rendezés",
       "order": "Sorrend",
-      "delete": "Törlés",
-      "delete_message": "A(z) „{name}” intelligens album törlődik.",
+      "delete": "Eltávolítás",
+      "remove_title": "Intelligens album eltávolítása",
+      "delete_message": "A(z) „{name}” intelligens album eltávolításra kerül.",
       "validation_name": "Adja meg az intelligens album nevét.",
       "validation_rule": "Adjon hozzá legalább egy teljes szabályt.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Csak online érhető el — hiányos fájlinformációk",
     "original_unavailable": "Az eredeti fájl nem érhető el",
     "requires_original": "Az eredeti fájl szükséges. Csatlakoztassa újra a tárolóeszközt."
+  },
+  "file_transfer": {
+    "moving": "Elemek áthelyezése",
+    "copying": "Elemek másolása",
+    "progress": "{processed} / {total} elem"
   },
   "import_files": {
     "title": "Fájlok importálása",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Többszörös kijelölés",
     "exit_multi_filter": "Kilépés a többszörös kijelölésből",
-    "selected_files": "{count} kijelölt fájl",
-    "no_selected_tags": "Nincsenek kijelölt címkék",
-    "no_recent_tags": "Nincsenek legutóbbi címkék",
-    "show_selected_only": "Csak a kijelölt címkék megjelenítése",
-    "title": "Címkék",
-    "delete_tag": "Címke törlése",
-    "edit_tag": "Címkék szerkesztése",
-    "not_found": "Nincs címke",
-    "name_exists": "Már van ilyen nevű címke",
-    "name_save_failed": "A címkenév nem menthető",
-    "move_failed": "A címkét nem sikerült áthelyezni",
-    "delete_failed": "A címkét nem sikerült törölni",
-    "load_failed": "Nem sikerült betölteni a címkék állapotát. Próbálja újra.",
-    "root": "Gyökérszint",
-    "add_child": "Új gyermekcímke",
-    "invalid_name": "A címkenév nem tartalmazhat , ; vagy {'|'} karaktert.",
-    "invalid_move": "A címke nem helyezhető át a saját részfájába.",
-    "delete_tree": "A címke és az alcímkéi törlésre kerülnek. A képek megmaradnak.",
     "selected_count": "{count} kijelölve",
     "match_all_hint": "Minden kijelölt címke egyezése (AND)",
     "match_any_hint": "Bármely kijelölt címke egyezése (OR)",
     "delete_selected": "Kijelölt címkék eltávolítása",
     "delete_selected_title": "Eltávolítja a(z) {count} kijelölt címkét?",
     "delete_selected_message": "A kijelölt címkék eltávolításra kerülnek. A képek megmaradnak.",
-    "delete_selected_with_subtags": "Összesen {total} címke kerül eltávolításra az alcímkékkel együtt. A képek megmaradnak."
+    "delete_selected_with_subtags": "Összesen {total} címke kerül eltávolításra az alcímkékkel együtt. A képek megmaradnak.",
+    "selected_files": "{count} kijelölt fájl",
+    "no_selected_tags": "Nincsenek kijelölt címkék",
+    "no_recent_tags": "Nincsenek legutóbbi címkék",
+    "show_selected_only": "Csak a kijelölt címkék megjelenítése",
+    "title": "Címkék",
+    "delete_tag": "Címke eltávolítása",
+    "edit_tag": "Címkék szerkesztése",
+    "not_found": "Nincs címke",
+    "name_exists": "Már van ilyen nevű címke",
+    "name_save_failed": "A címkenév nem menthető",
+    "move_failed": "A címkét nem sikerült áthelyezni",
+    "delete_failed": "A címkét nem sikerült eltávolítani",
+    "load_failed": "Nem sikerült betölteni a címkék állapotát. Próbálja újra.",
+    "root": "Gyökérszint",
+    "add_child": "Új gyermekcímke",
+    "invalid_name": "A címkenév nem tartalmazhat , ; vagy {'|'} karaktert.",
+    "invalid_move": "A címke nem helyezhető át a saját részfájába.",
+    "delete_tree": "A címke és az alcímkéi eltávolításra kerülnek. A képek megmaradnak."
   },
   "subject": {
     "title": "Témák",
@@ -446,6 +487,7 @@
       "tagged": "Címkézett",
       "untagged": "Címkézetlen",
       "reset": "Szűrők visszaállítása",
+      "no_filter": "Nincs szűrő",
       "rated": "Értékelt",
       "remove": "Szűrő eltávolítása",
       "clear_all": "Összes törlése",
@@ -628,8 +670,8 @@
       "folders": "Nincs mappa",
       "favorite_folders": "Nincs kedvenc mappa",
       "favorite_folders_hint": "Jelöljön kedvencnek egy mappát az Albumokban, hogy az almappáival együtt lássa a fájljait",
-      "folder_hidden": "A mappa ki van zárva a keresésből",
-      "folder_hidden_hint": "A fájlok megjelenítéséhez vegye fel a mappát a helyi menüből",
+      "folder_hidden": "Ez a mappa rejtve van",
+      "folder_hidden_hint": "Jelenítse meg ezt a mappát a helyi menüből, hogy itt lássa az elemeit",
       "tag": "Nincs címke",
       "tag_hint": "Címkézze meg a fájlokat, hogy itt megjelenjenek",
       "calendar": "Nincs naptárelem",
@@ -704,7 +746,7 @@
       "invert": "Kijelölés megfordítása"
     },
     "home": {
-      "delete": "Törlés"
+      "delete": "Eltávolítás"
     },
     "library": {
       "manage": "Könyvtárak kezelése..."
@@ -716,8 +758,8 @@
       "scan": "Album beolvasása",
       "reorder": "Átrendezés",
       "pause_scan": "Beolvasás szüneteltetése",
-      "unhide_folder": "Bevonás a keresésbe",
-      "hide_folder": "Kizárás a keresésből",
+      "unhide_folder": "Mappa megjelenítése",
+      "hide_folder": "Mappa elrejtése",
       "remove": "Eltávolítás",
       "delete_folder": "Mappa törlése",
       "refresh_folders": "Mappák frissítése"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Átnevezés",
-      "delete": "Törlés",
+      "delete": "Eltávolítás",
       "search": "Címkék keresése",
       "clear_search": "Keresés törlése"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Index alaphelyzetbe állítása",
-      "content": "Biztosan törli az összes arcadatot? Ez nem vonható vissza.",
+      "content": "Biztosan alaphelyzetbe állítja az összes arcadatot? Ez nem vonható vissza.",
       "ok": "Alaphelyzet"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Törlés"
     },
     "delete_person": {
-      "title": "Személy törlése",
-      "content": "Biztosan törli a következőt: „{person}”?",
-      "ok": "Törlés"
+      "title": "Személy eltávolítása",
+      "content": "Biztosan eltávolítja a következőt: „{person}”?",
+      "ok": "Eltávolítás"
     },
     "drop_import": {
       "title": "A fájlok nem importálhatók",
@@ -944,7 +986,7 @@
       "folder_content": "A(z) \"{folder}\" mappa a kukába kerül.",
       "ok": "Kukába",
       "file_success": "A(z) \"{file}\" fájl a kukába került.",
-      "files_success": "{count} kiválasztott elem a kukába került.",
+      "files_success": "{count} fájl a kukába került.",
       "folder_success": "A(z) \"{folder}\" mappa a kukába került.",
       "files_error": "Nem sikerült a kiválasztott elemeket a kukába helyezni.",
       "folder_error": "Nem sikerült a mappát a kukába helyezni."
@@ -955,12 +997,13 @@
       "removable_files_content": "Az összes {count} eltávolítható elem véglegesen törlődik.",
       "folder_content": "A(z) \"{folder}\" mappa véglegesen törlődik.",
       "file_success": "A(z) \"{file}\" fájl véglegesen törölve lett.",
-      "files_success": "{count} kiválasztott elem véglegesen törölve lett.",
+      "files_success": "{count} fájl véglegesen törölve lett.",
       "folder_success": "A(z) \"{folder}\" mappa véglegesen törölve lett.",
       "files_error": "Nem sikerült véglegesen törölni a kiválasztott elemeket.",
       "folder_error": "Nem sikerült véglegesen törölni a mappát."
     },
     "trash_failed": {
+      "hint": "A végleges törléshez használja a {shortcut} billentyűkombinációt külön műveletként.",
       "title": "Sikertelen kukába helyezés",
       "folder_partial_warning": "Az előző kísérlet során a tartalom egy része a Lomtárba kerülhetett."
     },
@@ -973,8 +1016,8 @@
       "title": "Új címke"
     },
     "delete_tag": {
-      "title": "Törli a(z) „{tag}” címkét?",
-      "ok": "Törlés"
+      "title": "Eltávolítja a(z) „{tag}” címkét?",
+      "ok": "Eltávolítás"
     },
     "select_folder": {
       "error": "Nem sikerült kiválasztani a mappát."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Kijelölt fájl megjelenítése az aktuális nézetben",
     "add_metadata": "{field} hozzáadása…",
     "metadata_placeholders": {
       "e_title": "Rövid cím",
@@ -1270,8 +1314,7 @@
     "add_gps": "GPS hozzáadása…",
     "add_location": "Hely hozzáadása…",
     "reset": "Visszaállítás",
-    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból",
-    "reveal_selection": "Kijelölt fájl megjelenítése az aktuális nézetben"
+    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból"
   },
   "map": {
     "zoom_in": "Nagyítás",
@@ -1321,10 +1364,23 @@
       "unpin": "Eszköztár feloldása",
       "close": "Bezárás",
       "sync_viewport_on": "Nagyítás és pásztázás együtt",
-      "sync_viewport_off": "Nagyítás és pásztázás külön"
+      "sync_viewport_off": "Nagyítás és pásztázás külön",
+      "show_histograms": "Hisztogramok megjelenítése",
+      "hide_histograms": "Hisztogramok elrejtése"
     }
   },
   "video": {
+    "controls": {
+      "play": "Lejátszás",
+      "pause": "Szünet",
+      "replay": "Újralejátszás",
+      "mute": "Némítás",
+      "unmute": "Némítás feloldása",
+      "volume": "Hangerő",
+      "progress": "Lejátszási előrehaladás",
+      "seek_backward": "Videó visszatekerése",
+      "seek_forward": "Videó előretekerése"
+    },
     "loading": "Videó betöltése...",
     "loading_compatible": "Kompatibilis lejátszás előkészítése...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "RAW-előnézet módja"
     },
     "metadata": {
+      "section_defaults": "Alapértelmezett értékek",
+      "default_creator": "Alapértelmezett szerző",
+      "default_copyright": "Alapértelmezett szerzői jog",
+      "defaults_hint": "A Szerző és Szerzői jog üres mezőinek kitöltése a metaadatok szerkesztésekor",
+      "tasks_title": "XMP-mentési feladatok",
+      "saved": "Minden módosítás mentve.",
+      "more_failures": "Az első {count} elem látható. A továbbiak megjelennek, ahogy megoldódnak.",
+      "section_write": "Metaadatok mentése",
+      "auto_write": "Automatikus mentés XMP-be",
+      "auto_write_hint": "A jövőbeli módosítások mentése az eredeti fájlok melletti XMP-fájlokba",
+      "write_status": "Aktuális könyvtár: {pending} függőben, {failed} figyelmet igényel",
+      "conflict_hint": "Az XMP olvasása lecseréli a metaadatokat a Lapban. Az XMP felülírása menti a Lapban végzett módosításokat",
+      "retry": "Újrapróbálás",
+      "read_external": "XMP olvasása",
+      "overwrite": "XMP felülírása",
+      "pending_short": "XMP mentése · {count}",
+      "failed_short": "XMP · {count} nincs mentve",
       "title": "Metaadatok",
       "section_import": "Metaadatok importálása",
       "import": "EXIF-, IPTC- és XMP-adatokból",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Visszaállítás…",
         "cancelled": "Megszakítva. Az eredeti gyorsítótár megmaradt.",
+        "new_location_label": "Új hely",
         "new_location": "Új hely: {path}",
         "migrating": "Bélyegképek áthelyezése…",
         "migration_hint": "Az összes könyvtár bélyegképei átkerülnek. Az új hely csak sikeres áthelyezés után lép érvénybe. Megszakításkor a jelenlegi gyorsítótárhely marad meg",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Aktuális hely",
+      "new_location_label": "Új hely",
+      "start_move": "Indítás",
       "section_storage": "Könyvtáradatok karbantartása",
       "current_location": "Adathely módosítása",
       "system_default": "Rendszer alapértelmezése",
-      "change_location": "Módosítás",
+      "change_location": "Módosítás...",
       "change_location_confirm": "Mappa kiválasztása",
       "prechange_title": "Adathely módosítása",
       "prechange_message": "A könyvtáradatok metaadatokat, kedvenceket, értékeléseket, címkéket és más rendszerezési adatokat tárolnak. A rendszer alapértelmezett helye ajánlott. Áthelyezéskor a jobb teljesítményért helyi mappát használjon",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "A könyvtár adatai áthelyezve, de néhány régi fájlt nem sikerült eltávolítani:",
       "change_success": "A könyvtár adatai sikeresen áthelyezésre kerültek",
       "restore_default_success": "A könyvtári adatok visszakerültek az alapértelmezett helyre",
-      "backup": "Biztonsági mentés",
+      "backup": "Biztonsági mentés...",
       "backup_title": "Könyvtárak biztonsági mentése",
       "backup_hint": "Mentse a kiválasztott könyvtári adatbázisokat ZIP-fájlba",
       "backup_dialog_title": "Könyvtárak biztonsági mentése",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Összes kijelölése",
       "backup_creating": "Biztonsági mentés készítése...",
       "backup_success": "Biztonsági másolat mentve ide: {path} ({size})",
-      "restore": "Visszaállítás",
+      "restore": "Visszaállítás...",
       "restore_title": "Visszaállítás biztonsági mentésből",
       "restore_hint": "Könyvtárak visszaállítása egy ZIP-fájlból",
       "restore_dialog_title": "Visszaállítás biztonsági mentésből",

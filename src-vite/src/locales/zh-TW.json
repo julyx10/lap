@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "顯示側邊欄",
+    "hide_sidebar": "隱藏側邊欄",
     "library": "媒體庫",
     "album": "相簿",
     "tag": "標籤",
@@ -485,6 +487,7 @@
       "tagged": "有標籤",
       "untagged": "無標籤",
       "reset": "重設篩選",
+      "no_filter": "無篩選",
       "rated": "已評分",
       "remove": "移除篩選",
       "clear_all": "清除全部",
@@ -1161,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "在目前檢視中定位選取檔案",
     "add_metadata": "新增{field}…",
     "metadata_placeholders": {
       "e_title": "簡短標題",
@@ -1310,8 +1314,7 @@
     "add_gps": "新增 GPS…",
     "add_location": "新增位置…",
     "reset": "還原預設",
-    "reset_to_original_hint": "從原檔案還原預設值",
-    "reveal_selection": "在目前檢視中定位選取檔案"
+    "reset_to_original_hint": "從原檔案還原預設值"
   },
   "map": {
     "zoom_in": "放大",

@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Hiện thanh bên",
+    "hide_sidebar": "Ẩn thanh bên",
     "library": "Thư viện",
     "album": "Album",
     "tag": "Thẻ",
@@ -21,10 +23,10 @@
     "default_name": "Bộ sưu tập {index}",
     "rename": "Đổi tên",
     "reorder": "Sắp xếp lại",
-    "delete": "Xóa",
-    "delete_confirm_title": "Xóa bộ sưu tập",
-    "delete_confirm_message": "Xóa “{name}”? Các tệp trong bộ sưu tập sẽ không bị xóa.",
-    "delete_confirm_ok": "Xóa",
+    "delete": "Gỡ bỏ",
+    "delete_confirm_title": "Gỡ bỏ bộ sưu tập",
+    "delete_confirm_message": "Gỡ bỏ \"{name}\"? Các tệp trong bộ sưu tập sẽ không bị xóa.",
+    "delete_confirm_ok": "Gỡ bỏ",
     "empty_content": "Bộ sưu tập trống",
     "drop_here": "Thả tệp vào đây",
     "drop_action": "Thêm",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Hãy thử chuyển sang thư viện khác"
   },
   "album": {
+    "folder_unscanned": "Chưa được quét. Mở thư mục này để quét.",
+    "relink": {
+      "title": "Liên kết lại album",
+      "action": "Liên kết lại",
+      "unavailable_hint": "Vị trí hiện tại không khả dụng. Nếu thư mục đã được di chuyển, hãy dùng Liên kết lại để cập nhật vị trí của nó",
+      "current": "Vị trí hiện tại",
+      "summary": "{files} tệp · {folders} thư mục · {size} (bản ghi danh mục)",
+      "new_location": "Vị trí mới",
+      "change": "Thay đổi…",
+      "choose": "Chọn thư mục…",
+      "errors": {
+        "changed": "Vị trí album đã thay đổi. Mở hộp thoại Liên kết lại và thử lại.",
+        "catalog": "Không thể đọc bản ghi album. Vui lòng thử lại.",
+        "unavailable": "Không thể đọc thư mục đã chọn hoặc một trong các tệp của nó. Kiểm tra quyền truy cập và thử lại.",
+        "same": "Chọn một thư mục khác.",
+        "overlap": "Vị trí này trùng lặp với một album khác. Chọn một thư mục khác.",
+        "scan": "Hoàn tất hoặc hủy quét album trước khi liên kết lại.",
+        "cancelled": "Đã hủy kiểm tra.",
+        "failed": "Không thể hoàn tất thao tác. Vui lòng thử lại."
+      },
+      "comparison": "{matched} tệp khớp, {changed} khác kích thước, {missing} bị thiếu và {added} là mới.",
+      "checking": "Đã kiểm tra {checked} tệp…",
+      "zero": "Không có tệp nào khớp. Tôi hiểu và muốn liên kết lại với vị trí này.",
+      "hint": "Liên kết lại album này với một thư mục mới trong khi giữ nguyên cách sắp xếp và siêu dữ liệu",
+      "saving": "Đang liên kết lại…",
+      "success": "Đã cập nhật vị trí album"
+    },
     "drop": {
       "add": "Kéo một thư mục vào để thêm",
       "separate": "Hãy kéo tệp và thư mục riêng biệt.",
@@ -65,6 +94,8 @@
       "description": "Hãy kết nối lại thiết bị lưu trữ hoặc kiểm tra vị trí thư mục"
     },
     "edit": {
+      "scan_immediately": "Quét ngay sau khi thêm",
+      "scan_immediately_hint": "Khi được chọn, tất cả tệp sẽ được quét ngay sau khi thêm album. Nếu không, việc mở một thư mục chỉ quét thư mục đó. Bạn cũng có thể quét toàn bộ album sau",
       "title_add": "Album mới",
       "title": "Sửa album",
       "folder": "Thư mục",
@@ -75,16 +106,20 @@
       "images": "Ảnh",
       "videos": "Video",
       "section_general": "Chung",
+      "last_full_scan": "Lần quét toàn bộ cuối",
+      "not_fully_scanned": "Chưa được quét toàn bộ",
+      "stats_unavailable": "Thống kê không khả dụng",
       "section_scan": "Trạng thái quét",
-      "scanned_files": "Đã quét",
       "indexed_files": "Đã lập chỉ mục",
       "skipped_files": "Đã bỏ qua",
-      "merged_files": "Tệp ghép cặp",
-      "merged_files_hint": "Các tệp đi kèm của cặp RAW và Live Photos, hiển thị cùng ảnh chính",
+      "skipped_files_hint": "Tệp không được hỗ trợ, chẳng hạn như tệp văn bản, tài liệu PDF và tệp lưu trữ",
       "failed_files": "Thất bại",
+      "pending_files": "Đang chờ",
       "files_to_scan": "Cần quét",
       "scanning": "Đang quét",
-      "scanning_files": "{current}/{total} tệp ({size})",
+      "items_count": "{count} mục ({size})",
+      "items_count_without_size": "{count} mục",
+      "items_counting": "Đang đếm mục...",
       "files_count": "{count} tệp ({size})",
       "files_count_without_size": "{count} tệp",
       "section_scan_preview": "Xem trước kết quả quét",
@@ -103,11 +138,11 @@
       "filter_off": "Tắt",
       "pixel_hint": "Loại trừ ảnh có cả chiều rộng và chiều cao nhỏ hơn giá trị này",
       "excluded_folders": "Loại trừ thư mục",
-      "excluded_hint": "Chọn các thư mục con cấp một cần loại trừ, kể cả toàn bộ nội dung bên trong",
+      "excluded_hint": "Chọn các thư mục cần loại trừ, kể cả tất cả thư mục con và tệp bên trong",
       "search_folders": "Tìm thư mục",
       "loading_folders": "Đang tải thư mục…",
       "folders_unavailable": "Không thể truy cập thư mục. Các mục loại trừ đã lưu vẫn được giữ lại.",
-      "no_subfolders": "Không có thư mục con cấp một.",
+      "no_subfolders": "Không có thư mục con.",
       "save_update": "Lưu và cập nhật",
       "save_failed": "Không thể lưu cài đặt album. Vui lòng thử lại.",
       "file_types_hint": "Các loại tệp được chọn sẽ bị loại trừ khỏi album này",
@@ -137,8 +172,9 @@
       "group": "Nhóm",
       "sort": "Sắp xếp",
       "order": "Thứ tự",
-      "delete": "Xóa",
-      "delete_message": "Album thông minh “{name}” sẽ bị xóa.",
+      "delete": "Gỡ bỏ",
+      "remove_title": "Gỡ bỏ album thông minh",
+      "delete_message": "Album thông minh “{name}” sẽ bị gỡ bỏ.",
       "validation_name": "Nhập tên album thông minh.",
       "validation_rule": "Thêm ít nhất một quy tắc hoàn chỉnh.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Chỉ có trực tuyến — thông tin chưa đầy đủ",
     "original_unavailable": "Tệp gốc không khả dụng",
     "requires_original": "Cần tệp gốc. Hãy kết nối lại thiết bị lưu trữ để dùng thao tác này."
+  },
+  "file_transfer": {
+    "moving": "Đang di chuyển mục",
+    "copying": "Đang sao chép mục",
+    "progress": "{processed} / {total} mục"
   },
   "import_files": {
     "title": "Nhập tệp",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Chọn nhiều",
     "exit_multi_filter": "Thoát chọn nhiều",
-    "selected_files": "Đã chọn {count} tệp",
-    "no_selected_tags": "Không có thẻ nào được chọn",
-    "no_recent_tags": "Không có thẻ gần đây",
-    "show_selected_only": "Chỉ hiển thị các thẻ đã chọn",
-    "title": "Thẻ",
-    "delete_tag": "Xóa thẻ",
-    "edit_tag": "Sửa thẻ",
-    "not_found": "Không tìm thấy thẻ nào",
-    "name_exists": "Đã có thẻ trùng tên",
-    "name_save_failed": "Không thể lưu tên thẻ",
-    "move_failed": "Không thể di chuyển thẻ",
-    "delete_failed": "Không thể xóa thẻ",
-    "load_failed": "Không thể tải trạng thái thẻ. Vui lòng thử lại.",
-    "root": "Cấp gốc",
-    "add_child": "Thẻ con mới",
-    "invalid_name": "Tên thẻ không được chứa , ; hoặc {'|'}.",
-    "invalid_move": "Không thể di chuyển thẻ vào cây con của chính nó.",
-    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị xóa. Ảnh vẫn được giữ lại.",
     "selected_count": "Đã chọn {count}",
     "match_all_hint": "Khớp tất cả thẻ đã chọn (AND)",
     "match_any_hint": "Khớp bất kỳ thẻ nào đã chọn (OR)",
     "delete_selected": "Xóa các thẻ đã chọn",
     "delete_selected_title": "Xóa {count} thẻ đã chọn?",
     "delete_selected_message": "Các thẻ đã chọn sẽ bị xóa. Ảnh sẽ được giữ lại.",
-    "delete_selected_with_subtags": "Tổng cộng {total} thẻ gồm cả thẻ con sẽ bị xóa. Ảnh sẽ được giữ lại."
+    "delete_selected_with_subtags": "Tổng cộng {total} thẻ gồm cả thẻ con sẽ bị xóa. Ảnh sẽ được giữ lại.",
+    "selected_files": "Đã chọn {count} tệp",
+    "no_selected_tags": "Không có thẻ nào được chọn",
+    "no_recent_tags": "Không có thẻ gần đây",
+    "show_selected_only": "Chỉ hiển thị các thẻ đã chọn",
+    "title": "Thẻ",
+    "delete_tag": "Gỡ bỏ thẻ",
+    "edit_tag": "Sửa thẻ",
+    "not_found": "Không tìm thấy thẻ nào",
+    "name_exists": "Đã có thẻ trùng tên",
+    "name_save_failed": "Không thể lưu tên thẻ",
+    "move_failed": "Không thể di chuyển thẻ",
+    "delete_failed": "Không thể gỡ bỏ thẻ",
+    "load_failed": "Không thể tải trạng thái thẻ. Vui lòng thử lại.",
+    "root": "Cấp gốc",
+    "add_child": "Thẻ con mới",
+    "invalid_name": "Tên thẻ không được chứa , ; hoặc {'|'}.",
+    "invalid_move": "Không thể di chuyển thẻ vào cây con của chính nó.",
+    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị gỡ bỏ. Ảnh vẫn được giữ lại."
   },
   "subject": {
     "title": "Chủ đề",
@@ -446,6 +487,7 @@
       "tagged": "Có thẻ",
       "untagged": "Không có thẻ",
       "reset": "Đặt lại bộ lọc",
+      "no_filter": "Không có bộ lọc",
       "rated": "Đã đánh giá",
       "remove": "Xóa bộ lọc",
       "clear_all": "Xóa tất cả",
@@ -628,8 +670,8 @@
       "folders": "Không tìm thấy thư mục nào",
       "favorite_folders": "Không tìm thấy thư mục yêu thích nào",
       "favorite_folders_hint": "Đánh dấu yêu thích một thư mục trong Album để xem các tệp của nó, kể cả thư mục con",
-      "folder_hidden": "Thư mục này bị loại khỏi tìm kiếm",
-      "folder_hidden_hint": "Đưa thư mục này vào tìm kiếm qua menu ngữ cảnh để xem các tệp của nó ở đây",
+      "folder_hidden": "Thư mục này đang bị ẩn",
+      "folder_hidden_hint": "Hiện thư mục này qua menu ngữ cảnh để xem các mục của nó tại đây",
       "tag": "Không tìm thấy thẻ nào",
       "tag_hint": "Gắn thẻ cho tệp để xem chúng ở đây",
       "calendar": "Không tìm thấy mục lịch nào",
@@ -704,7 +746,7 @@
       "invert": "Đảo ngược lựa chọn"
     },
     "home": {
-      "delete": "Xóa"
+      "delete": "Gỡ bỏ"
     },
     "library": {
       "manage": "Quản lý thư viện..."
@@ -716,8 +758,8 @@
       "scan": "Quét album",
       "reorder": "Sắp xếp lại",
       "pause_scan": "Tạm dừng quét",
-      "unhide_folder": "Đưa vào tìm kiếm",
-      "hide_folder": "Loại khỏi tìm kiếm",
+      "unhide_folder": "Hiện thư mục",
+      "hide_folder": "Ẩn thư mục",
       "remove": "Gỡ bỏ",
       "delete_folder": "Xóa thư mục",
       "refresh_folders": "Làm mới thư mục"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Đổi tên",
-      "delete": "Xóa",
+      "delete": "Gỡ bỏ",
       "search": "Tìm thẻ",
       "clear_search": "Xóa tìm kiếm"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Đặt lại chỉ mục",
-      "content": "Bạn có chắc muốn xóa TOÀN BỘ dữ liệu khuôn mặt? Không thể hoàn tác thao tác này.",
+      "content": "Bạn có chắc muốn đặt lại TOÀN BỘ dữ liệu khuôn mặt? Không thể hoàn tác thao tác này.",
       "ok": "Đặt lại"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Xóa"
     },
     "delete_person": {
-      "title": "Xóa người",
-      "content": "Bạn có chắc muốn xóa “{person}”?",
-      "ok": "Xóa"
+      "title": "Gỡ bỏ người",
+      "content": "Bạn có chắc muốn gỡ bỏ “{person}”?",
+      "ok": "Gỡ bỏ"
     },
     "drop_import": {
       "title": "Không thể nhập tệp",
@@ -944,7 +986,7 @@
       "folder_content": "Thư mục “{folder}” sẽ được chuyển vào thùng rác.",
       "ok": "Chuyển vào thùng rác",
       "file_success": "Đã chuyển tệp “{file}” vào thùng rác.",
-      "files_success": "Đã chuyển {count} mục đã chọn vào thùng rác.",
+      "files_success": "Đã chuyển {count} tệp vào thùng rác.",
       "folder_success": "Đã chuyển thư mục “{folder}” vào thùng rác.",
       "files_error": "Không thể chuyển các mục đã chọn vào thùng rác.",
       "folder_error": "Không thể chuyển thư mục vào thùng rác."
@@ -955,12 +997,13 @@
       "removable_files_content": "Tất cả {count} mục có thể gỡ bỏ sẽ bị xóa vĩnh viễn.",
       "folder_content": "Thư mục “{folder}” sẽ bị xóa vĩnh viễn.",
       "file_success": "Đã xóa vĩnh viễn tệp “{file}”.",
-      "files_success": "Đã xóa vĩnh viễn {count} mục đã chọn.",
+      "files_success": "Đã xóa vĩnh viễn {count} tệp.",
       "folder_success": "Đã xóa vĩnh viễn thư mục “{folder}”.",
       "files_error": "Không thể xóa vĩnh viễn các mục đã chọn.",
       "folder_error": "Không thể xóa vĩnh viễn thư mục."
     },
     "trash_failed": {
+      "hint": "Dùng {shortcut} để xóa vĩnh viễn như một thao tác riêng.",
       "title": "Không thể chuyển vào thùng rác",
       "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác."
     },
@@ -973,8 +1016,8 @@
       "title": "Thẻ mới"
     },
     "delete_tag": {
-      "title": "Xóa “{tag}”?",
-      "ok": "Xóa"
+      "title": "Gỡ bỏ “{tag}”?",
+      "ok": "Gỡ bỏ"
     },
     "select_folder": {
       "error": "Không thể chọn thư mục."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Hiển thị tệp đã chọn trong chế độ xem hiện tại",
     "add_metadata": "Thêm {field}…",
     "metadata_placeholders": {
       "e_title": "Tiêu đề ngắn",
@@ -1270,8 +1314,7 @@
     "add_gps": "Thêm GPS…",
     "add_location": "Thêm vị trí…",
     "reset": "Đặt lại",
-    "reset_to_original_hint": "Khôi phục giá trị gốc từ tệp",
-    "reveal_selection": "Hiển thị tệp đã chọn trong chế độ xem hiện tại"
+    "reset_to_original_hint": "Khôi phục giá trị gốc từ tệp"
   },
   "map": {
     "zoom_in": "Phóng to",
@@ -1321,10 +1364,23 @@
       "unpin": "Bỏ ghim thanh công cụ",
       "close": "Đóng",
       "sync_viewport_on": "Liên kết thu phóng và di chuyển",
-      "sync_viewport_off": "Hủy liên kết thu phóng và di chuyển"
+      "sync_viewport_off": "Hủy liên kết thu phóng và di chuyển",
+      "show_histograms": "Hiện biểu đồ tần suất",
+      "hide_histograms": "Ẩn biểu đồ tần suất"
     }
   },
   "video": {
+    "controls": {
+      "play": "Phát",
+      "pause": "Tạm dừng",
+      "replay": "Phát lại",
+      "mute": "Tắt tiếng",
+      "unmute": "Bật tiếng",
+      "volume": "Mức âm lượng",
+      "progress": "Tiến độ phát",
+      "seek_backward": "Tua lùi video",
+      "seek_forward": "Tua nhanh video"
+    },
     "loading": "Đang tải video...",
     "loading_compatible": "Đang chuẩn bị phát ở chế độ tương thích...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "Chế độ xem trước RAW"
     },
     "metadata": {
+      "section_defaults": "Giá trị mặc định",
+      "default_creator": "Người tạo mặc định",
+      "default_copyright": "Bản quyền mặc định",
+      "defaults_hint": "Khi chỉnh sửa siêu dữ liệu, Lap tự động điền giá trị mặc định vào các trường Người tạo và Bản quyền còn trống",
+      "tasks_title": "Tác vụ lưu XMP",
+      "saved": "Đã lưu tất cả thay đổi.",
+      "more_failures": "Đang hiển thị {count} mục đầu tiên. Nhiều mục hơn sẽ xuất hiện khi chúng được xử lý.",
+      "section_write": "Lưu siêu dữ liệu",
+      "auto_write": "Tự động lưu vào XMP",
+      "auto_write_hint": "Lưu các thay đổi trong tương lai vào tệp XMP bên cạnh ảnh gốc",
+      "write_status": "Thư viện hiện tại: {pending} đang chờ, {failed} cần chú ý",
+      "conflict_hint": "Đọc XMP thay thế siêu dữ liệu trong Lap. Ghi đè XMP lưu các thay đổi của bạn từ Lap",
+      "retry": "Thử lại",
+      "read_external": "Đọc XMP",
+      "overwrite": "Ghi đè XMP",
+      "pending_short": "Đang lưu XMP · {count}",
+      "failed_short": "XMP · {count} chưa lưu",
       "title": "Siêu dữ liệu",
       "section_import": "Nhập siêu dữ liệu",
       "import": "Từ EXIF, IPTC và XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Đang hoàn tác…",
         "cancelled": "Đã hủy. Bộ nhớ đệm ban đầu được giữ nguyên.",
+        "new_location_label": "Vị trí mới",
         "new_location": "Vị trí mới: {path}",
         "migrating": "Đang di chuyển ảnh thu nhỏ…",
         "migration_hint": "Ảnh thu nhỏ của tất cả thư viện sẽ được di chuyển. Vị trí mới chỉ có hiệu lực sau khi di chuyển thành công. Nếu hủy, vị trí bộ nhớ đệm hiện tại sẽ được giữ nguyên",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Vị trí hiện tại",
+      "new_location_label": "Vị trí mới",
+      "start_move": "Bắt đầu",
       "section_storage": "Bảo trì dữ liệu thư viện",
       "current_location": "Thay đổi vị trí dữ liệu",
       "system_default": "Mặc định của hệ thống",
-      "change_location": "Thay đổi",
+      "change_location": "Thay đổi...",
       "change_location_confirm": "Chọn thư mục",
       "prechange_title": "Thay đổi vị trí dữ liệu",
       "prechange_message": "Dữ liệu thư viện lưu siêu dữ liệu, mục yêu thích, đánh giá, thẻ và các dữ liệu phân loại khác. Nên dùng vị trí mặc định của hệ thống. Nếu di chuyển, hãy dùng một thư mục cục bộ để có hiệu năng tốt hơn",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "Đã di chuyển dữ liệu thư viện, nhưng không thể xóa một số tệp cũ:",
       "change_success": "Đã di chuyển dữ liệu thư viện",
       "restore_default_success": "Đã chuyển dữ liệu thư viện về vị trí mặc định",
-      "backup": "Sao lưu",
+      "backup": "Sao lưu...",
       "backup_title": "Sao lưu thư viện",
       "backup_hint": "Lưu cơ sở dữ liệu của các thư viện đã chọn vào một tệp sao lưu ZIP",
       "backup_dialog_title": "Sao lưu thư viện",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Chọn tất cả",
       "backup_creating": "Đang tạo bản sao lưu...",
       "backup_success": "Đã lưu bản sao lưu vào {path} ({size})",
-      "restore": "Khôi phục",
+      "restore": "Khôi phục...",
       "restore_title": "Khôi phục từ bản sao lưu",
       "restore_hint": "Khôi phục thư viện từ tệp ZIP sao lưu",
       "restore_dialog_title": "Khôi phục từ bản sao lưu",

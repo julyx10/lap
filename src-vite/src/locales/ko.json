@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "사이드바 보이기",
+    "hide_sidebar": "사이드바 숨기기",
     "library": "라이브러리",
     "album": "앨범",
     "tag": "태그",
@@ -21,10 +23,10 @@
     "default_name": "컬렉션 {index}",
     "rename": "이름 변경",
     "reorder": "순서 변경",
-    "delete": "삭제",
-    "delete_confirm_title": "컬렉션 삭제",
-    "delete_confirm_message": "\"{name}\"을 삭제할까요? 컬렉션의 파일은 삭제되지 않습니다.",
-    "delete_confirm_ok": "삭제",
+    "delete": "제거",
+    "delete_confirm_title": "컬렉션 제거",
+    "delete_confirm_message": "\"{name}\"을 제거할까요? 컬렉션의 파일은 삭제되지 않습니다.",
+    "delete_confirm_ok": "제거",
     "empty_content": "컬렉션이 비어 있습니다",
     "drop_here": "여기에 파일 드롭",
     "drop_action": "추가",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "다른 라이브러리로 전환해 보세요"
   },
   "album": {
+    "folder_unscanned": "아직 스캔되지 않았습니다. 이 폴더를 열어 스캔하세요.",
+    "relink": {
+      "title": "앨범 다시 연결",
+      "action": "다시 연결",
+      "unavailable_hint": "현재 위치를 사용할 수 없습니다. 폴더가 이동한 경우 다시 연결을 사용하여 위치를 업데이트하세요",
+      "current": "현재 위치",
+      "summary": "{files} 파일 · {folders} 폴더 · {size} (카탈로그 레코드)",
+      "new_location": "새 위치",
+      "change": "변경…",
+      "choose": "폴더 선택…",
+      "errors": {
+        "changed": "앨범 위치가 변경되었습니다. 다시 연결 창을 열고 다시 시도하세요.",
+        "catalog": "앨범 기록을 읽을 수 없습니다. 다시 시도하세요.",
+        "unavailable": "선택한 폴더 또는 해당 폴더의 파일을 읽을 수 없습니다. 접근 권한을 확인하고 다시 시도하세요.",
+        "same": "다른 폴더를 선택하세요.",
+        "overlap": "이 위치는 다른 앨범과 겹칩니다. 다른 폴더를 선택하세요.",
+        "scan": "다시 연결하기 전에 앨범 스캔을 완료하거나 취소하세요.",
+        "cancelled": "확인이 취소되었습니다.",
+        "failed": "작업을 완료할 수 없습니다. 다시 시도하세요."
+      },
+      "comparison": "{matched}개 파일이 일치하고, {changed}개는 크기가 다르며, {missing}개가 누락되었고, {added}개가 새 항목입니다.",
+      "checking": "파일 {checked}개 확인됨…",
+      "zero": "일치하는 파일이 없습니다. 이해했으며 이 위치에 다시 연결하겠습니다.",
+      "hint": "이 앨범을 새 폴더에 다시 연결하면서 구성과 메타데이터를 유지합니다",
+      "saving": "다시 연결 중…",
+      "success": "앨범 위치가 업데이트되었습니다"
+    },
     "drop": {
       "add": "폴더를 드래그하여 추가",
       "separate": "파일과 폴더를 따로 드래그하세요.",
@@ -65,6 +94,8 @@
       "description": "저장 장치를 다시 연결하거나 폴더 위치를 확인하세요"
     },
     "edit": {
+      "scan_immediately": "추가한 직후 스캔",
+      "scan_immediately_hint": "선택하면 앨범을 추가한 직후 모든 파일을 스캔합니다. 그렇지 않으면 폴더를 열 때 해당 폴더만 스캔합니다. 전체 앨범은 나중에 스캔할 수도 있습니다",
       "title_add": "새 앨범",
       "title": "앨범 편집",
       "folder": "폴더",
@@ -75,16 +106,20 @@
       "images": "이미지",
       "videos": "비디오",
       "section_general": "일반",
+      "last_full_scan": "마지막 전체 스캔",
+      "not_fully_scanned": "아직 전체 스캔되지 않음",
+      "stats_unavailable": "통계를 사용할 수 없습니다",
       "section_scan": "스캔 상태",
-      "scanned_files": "스캔됨",
       "indexed_files": "인덱싱됨",
       "skipped_files": "건너뜀",
-      "merged_files": "페어 파일",
-      "merged_files_hint": "주 사진과 함께 표시되는 RAW 쌍 및 Live Photo의 동반 파일입니다",
+      "skipped_files_hint": "텍스트 파일, PDF 문서, 압축 파일 등 지원되지 않는 파일",
       "failed_files": "실패",
+      "pending_files": "대기 중",
       "files_to_scan": "스캔 대기",
       "scanning": "스캔 중",
-      "scanning_files": "{current}/{total} 파일 ({size})",
+      "items_count": "{count} 항목 ({size})",
+      "items_count_without_size": "{count} 항목",
+      "items_counting": "항목 수를 세는 중...",
       "files_count": "{count} 파일 ({size})",
       "files_count_without_size": "{count} 파일",
       "section_scan_preview": "스캔 미리보기",
@@ -103,11 +138,11 @@
       "filter_off": "끄기",
       "pixel_hint": "너비와 높이가 모두 이 값보다 작은 이미지를 제외합니다",
       "excluded_folders": "폴더 제외",
-      "excluded_hint": "제외할 최상위 하위 폴더를 선택하세요. 폴더 안의 모든 내용이 제외됩니다",
+      "excluded_hint": "제외할 폴더를 선택하세요. 해당 폴더 안의 모든 하위 폴더와 파일이 제외됩니다",
       "search_folders": "폴더 검색",
       "loading_folders": "폴더 불러오는 중…",
       "folders_unavailable": "폴더를 불러올 수 없습니다. 저장된 제외 설정은 유지됩니다.",
-      "no_subfolders": "최상위 하위 폴더가 없습니다.",
+      "no_subfolders": "하위 폴더가 없습니다.",
       "save_update": "저장 및 업데이트",
       "save_failed": "앨범 설정을 저장하지 못했습니다. 다시 시도하세요.",
       "file_types_hint": "선택한 파일 형식은 이 앨범에서 제외됩니다",
@@ -137,8 +172,9 @@
       "group": "그룹",
       "sort": "정렬",
       "order": "순서",
-      "delete": "삭제",
-      "delete_message": "스마트 앨범 “{name}”이 삭제됩니다.",
+      "delete": "제거",
+      "remove_title": "스마트 앨범 제거",
+      "delete_message": "스마트 앨범 “{name}”이 제거됩니다.",
       "validation_name": "스마트 앨범 이름을 입력하세요.",
       "validation_rule": "완성된 규칙을 하나 이상 추가하세요.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "온라인에서만 사용 가능 — 파일 정보 미완성",
     "original_unavailable": "원본 파일에 접근할 수 없습니다",
     "requires_original": "원본 파일이 필요합니다. 저장 장치를 다시 연결하세요."
+  },
+  "file_transfer": {
+    "moving": "항목 이동 중",
+    "copying": "항목 복사 중",
+    "progress": "{processed} / {total} 항목"
   },
   "import_files": {
     "title": "파일 가져오기",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "다중 선택",
     "exit_multi_filter": "다중 선택 종료",
-    "selected_files": "파일 {count}개 선택됨",
-    "no_selected_tags": "선택한 태그가 없습니다",
-    "no_recent_tags": "최근 태그가 없습니다",
-    "show_selected_only": "선택한 태그만 표시",
-    "title": "태그",
-    "delete_tag": "태그 삭제",
-    "edit_tag": "태그 편집",
-    "not_found": "태그를 찾을 수 없음",
-    "name_exists": "같은 이름의 태그가 이미 있습니다",
-    "name_save_failed": "태그 이름을 저장할 수 없습니다",
-    "move_failed": "태그를 이동할 수 없습니다",
-    "delete_failed": "태그를 삭제할 수 없습니다",
-    "load_failed": "태그 상태를 불러오지 못했습니다. 다시 시도하세요.",
-    "root": "최상위",
-    "add_child": "하위 태그 만들기",
-    "invalid_name": "태그 이름에 , ; {'|'} 문자를 사용할 수 없습니다.",
-    "invalid_move": "태그를 자신이나 하위 태그로 이동할 수 없습니다.",
-    "delete_tree": "이 태그와 하위 태그가 삭제됩니다. 이미지는 유지됩니다.",
     "selected_count": "{count}개 선택됨",
     "match_all_hint": "선택한 모든 태그 일치 (AND)",
     "match_any_hint": "선택한 태그 중 하나라도 일치 (OR)",
     "delete_selected": "선택한 태그 제거",
     "delete_selected_title": "선택한 태그 {count}개를 제거할까요?",
     "delete_selected_message": "선택한 태그가 제거됩니다. 이미지는 유지됩니다.",
-    "delete_selected_with_subtags": "하위 태그 포함 총 {total}개의 태그가 제거됩니다. 이미지는 유지됩니다."
+    "delete_selected_with_subtags": "하위 태그 포함 총 {total}개의 태그가 제거됩니다. 이미지는 유지됩니다.",
+    "selected_files": "파일 {count}개 선택됨",
+    "no_selected_tags": "선택한 태그가 없습니다",
+    "no_recent_tags": "최근 태그가 없습니다",
+    "show_selected_only": "선택한 태그만 표시",
+    "title": "태그",
+    "delete_tag": "태그 제거",
+    "edit_tag": "태그 편집",
+    "not_found": "태그를 찾을 수 없음",
+    "name_exists": "같은 이름의 태그가 이미 있습니다",
+    "name_save_failed": "태그 이름을 저장할 수 없습니다",
+    "move_failed": "태그를 이동할 수 없습니다",
+    "delete_failed": "태그를 제거할 수 없습니다",
+    "load_failed": "태그 상태를 불러오지 못했습니다. 다시 시도하세요.",
+    "root": "최상위",
+    "add_child": "하위 태그 만들기",
+    "invalid_name": "태그 이름에 , ; {'|'} 문자를 사용할 수 없습니다.",
+    "invalid_move": "태그를 자신이나 하위 태그로 이동할 수 없습니다.",
+    "delete_tree": "이 태그와 하위 태그가 제거됩니다. 이미지는 유지됩니다."
   },
   "subject": {
     "title": "주제",
@@ -446,6 +487,7 @@
       "tagged": "태그 있음",
       "untagged": "태그 없음",
       "reset": "필터 초기화",
+      "no_filter": "필터 없음",
       "rated": "평가됨",
       "remove": "필터 제거",
       "clear_all": "모두 지우기",
@@ -567,7 +609,7 @@
       "title": "중복",
       "tabs": {
         "exact": "정확히 일치",
-        "similar": "유사 이미지"
+        "similar": "유사"
       },
       "scanning": "중복 항목 스캔 중...",
       "error_title": "중복 항목을 스캔할 수 없습니다",
@@ -628,8 +670,8 @@
       "folders": "폴더를 찾을 수 없습니다",
       "favorite_folders": "즐겨찾기한 폴더를 찾을 수 없습니다",
       "favorite_folders_hint": "앨범에서 폴더를 즐겨찾기에 추가하면 여기에서 파일과 하위 폴더를 볼 수 있습니다",
-      "folder_hidden": "이 폴더는 검색에서 제외되었습니다",
-      "folder_hidden_hint": "컨텍스트 메뉴를 통해 이 폴더를 검색에 포함하면 여기에서 파일을 볼 수 있습니다",
+      "folder_hidden": "이 폴더는 숨겨져 있습니다",
+      "folder_hidden_hint": "컨텍스트 메뉴에서 이 폴더를 표시하면 여기에서 항목을 볼 수 있습니다",
       "tag": "태그를 찾을 수 없습니다",
       "tag_hint": "파일에 태그를 추가하면 여기에 표시됩니다",
       "calendar": "캘린더 항목을 찾을 수 없습니다",
@@ -704,7 +746,7 @@
       "invert": "선택 반전"
     },
     "home": {
-      "delete": "삭제"
+      "delete": "제거"
     },
     "library": {
       "manage": "라이브러리 관리..."
@@ -716,8 +758,8 @@
       "scan": "앨범 스캔",
       "reorder": "순서 변경",
       "pause_scan": "스캔 일시중지",
-      "unhide_folder": "검색에 포함",
-      "hide_folder": "검색에서 제외",
+      "unhide_folder": "폴더 표시",
+      "hide_folder": "폴더 숨기기",
       "remove": "제거",
       "delete_folder": "폴더 삭제",
       "refresh_folders": "폴더 새로고침"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "이름 변경",
-      "delete": "삭제",
+      "delete": "제거",
       "search": "태그 검색",
       "clear_search": "검색 지우기"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "인덱스 초기화",
-      "content": "모든 얼굴 데이터를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "content": "모든 얼굴 데이터를 초기화하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
       "ok": "초기화"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "지우기"
     },
     "delete_person": {
-      "title": "인물 삭제",
-      "content": "'{person}' 님을 삭제하시겠습니까?",
-      "ok": "삭제"
+      "title": "인물 제거",
+      "content": "'{person}' 님을 제거하시겠습니까?",
+      "ok": "제거"
     },
     "drop_import": {
       "title": "파일을 가져올 수 없습니다",
@@ -944,7 +986,7 @@
       "folder_content": "'{folder}'을(를) 휴지통으로 이동합니다.",
       "ok": "이동",
       "file_success": "'{file}'을(를) 휴지통으로 이동했습니다.",
-      "files_success": "선택한 {count}개 항목을 휴지통으로 이동했습니다.",
+      "files_success": "{count}개 파일을 휴지통으로 이동했습니다.",
       "folder_success": "'{folder}'을(를) 휴지통으로 이동했습니다.",
       "files_error": "선택한 항목을 휴지통으로 이동하지 못했습니다.",
       "folder_error": "폴더를 휴지통으로 이동하지 못했습니다."
@@ -955,12 +997,13 @@
       "removable_files_content": "삭제 가능한 {count}개 항목을 모두 영구 삭제합니다.",
       "folder_content": "'{folder}' 폴더를 영구 삭제합니다.",
       "file_success": "'{file}' 파일을 영구 삭제했습니다.",
-      "files_success": "선택한 {count}개 항목을 영구 삭제했습니다.",
+      "files_success": "{count}개 파일을 영구 삭제했습니다.",
       "folder_success": "'{folder}' 폴더를 영구 삭제했습니다.",
       "files_error": "선택한 항목을 영구 삭제하지 못했습니다.",
       "folder_error": "폴더를 영구 삭제하지 못했습니다."
     },
     "trash_failed": {
+      "hint": "영구 삭제하려면 별도 작업으로 {shortcut} 단축키를 사용하세요.",
       "title": "휴지통으로 이동하지 못했습니다",
       "folder_partial_warning": "이전 시도로 일부 내용이 휴지통으로 이동했을 수 있습니다."
     },
@@ -973,8 +1016,8 @@
       "title": "새 태그"
     },
     "delete_tag": {
-      "title": "“{tag}”을(를) 삭제할까요?",
-      "ok": "삭제"
+      "title": "“{tag}”을(를) 제거할까요?",
+      "ok": "제거"
     },
     "select_folder": {
       "error": "폴더 선택 실패."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "현재 보기에서 선택한 파일 표시",
     "add_metadata": "{field} 추가…",
     "metadata_placeholders": {
       "e_title": "짧은 제목",
@@ -1270,8 +1314,7 @@
     "add_gps": "GPS 추가…",
     "add_location": "위치 추가…",
     "reset": "초기화",
-    "reset_to_original_hint": "원본 파일에서 기본값 복원",
-    "reveal_selection": "현재 보기에서 선택한 파일 표시"
+    "reset_to_original_hint": "원본 파일에서 기본값 복원"
   },
   "map": {
     "zoom_in": "확대",
@@ -1321,10 +1364,23 @@
       "unpin": "고정 해제",
       "close": "닫기",
       "sync_viewport_on": "확대/축소 및 이동 연결",
-      "sync_viewport_off": "확대/축소 및 이동 연결 해제"
+      "sync_viewport_off": "확대/축소 및 이동 연결 해제",
+      "show_histograms": "히스토그램 표시",
+      "hide_histograms": "히스토그램 숨기기"
     }
   },
   "video": {
+    "controls": {
+      "play": "재생",
+      "pause": "일시정지",
+      "replay": "다시 재생",
+      "mute": "음소거",
+      "unmute": "음소거 해제",
+      "volume": "음량",
+      "progress": "재생 진행률",
+      "seek_backward": "동영상 되감기",
+      "seek_forward": "동영상 빨리 감기"
+    },
     "loading": "비디오 로딩 중...",
     "loading_compatible": "호환 재생을 준비 중...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "RAW 미리보기 모드"
     },
     "metadata": {
+      "section_defaults": "기본값",
+      "default_creator": "기본 작성자",
+      "default_copyright": "기본 저작권",
+      "defaults_hint": "메타데이터를 편집할 때 비어 있는 작성자 및 저작권 필드에 기본값이 자동으로 입력됩니다",
+      "tasks_title": "XMP 저장 작업",
+      "saved": "모든 변경 사항이 저장되었습니다.",
+      "more_failures": "처음 {count}개 항목을 표시하고 있습니다. 문제가 해결되면 더 보입니다.",
+      "section_write": "메타데이터 저장",
+      "auto_write": "XMP에 자동 저장",
+      "auto_write_hint": "향후 변경 사항을 원본 옆의 XMP 파일에 저장",
+      "write_status": "현재 라이브러리: {pending}개 대기 중, {failed}개 주의 필요",
+      "conflict_hint": "XMP 읽기는 Lap의 메타데이터를 대체합니다. XMP 덮어쓰기는 Lap의 변경 사항을 저장합니다",
+      "retry": "다시 시도",
+      "read_external": "XMP 읽기",
+      "overwrite": "XMP 덮어쓰기",
+      "pending_short": "XMP 저장 중 · {count}",
+      "failed_short": "XMP · {count}개 저장되지 않음",
       "title": "메타데이터",
       "section_import": "메타데이터 가져오기",
       "import": "EXIF, IPTC 및 XMP에서 가져오기",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "되돌리는 중…",
         "cancelled": "취소되었습니다. 기존 캐시가 유지됩니다.",
+        "new_location_label": "새 위치",
         "new_location": "새 위치: {path}",
         "migrating": "썸네일 이동 중…",
         "migration_hint": "모든 라이브러리의 썸네일을 이동합니다. 새 위치는 이동이 모두 완료된 후 적용됩니다. 취소하면 현재 캐시 위치가 유지됩니다",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "현재 위치",
+      "new_location_label": "새 위치",
+      "start_move": "시작",
       "section_storage": "라이브러리 데이터 관리",
       "current_location": "데이터 위치 변경",
       "system_default": "시스템 기본값",
-      "change_location": "변경",
+      "change_location": "변경...",
       "change_location_confirm": "폴더 선택",
       "prechange_title": "데이터 위치 변경",
       "prechange_message": "라이브러리 데이터에는 메타데이터, 즐겨찾기, 평점, 태그 및 기타 정리 정보가 포함됩니다. 기본 시스템 위치 사용을 권장합니다. 위치를 바꾸려면 성능을 위해 로컬 폴더를 사용하세요",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "라이브러리 데이터가 이동되었지만 일부 이전 파일을 삭제하지 못했습니다:",
       "change_success": "라이브러리 데이터가 성공적으로 이동되었습니다",
       "restore_default_success": "라이브러리 데이터가 기본 위치로 다시 이동되었습니다",
-      "backup": "백업",
+      "backup": "백업...",
       "backup_title": "라이브러리 백업",
       "backup_hint": "선택한 라이브러리 데이터베이스를 ZIP 파일로 저장",
       "backup_dialog_title": "라이브러리 백업",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "모두 선택",
       "backup_creating": "백업 생성 중...",
       "backup_success": "백업이 {path}에 저장되었습니다 ({size})",
-      "restore": "복원",
+      "restore": "복원...",
       "restore_title": "백업에서 복원",
       "restore_hint": "ZIP 백업 파일에서 라이브러리 복원",
       "restore_dialog_title": "백업에서 복원",

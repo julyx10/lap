@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Kenar çubuğunu göster",
+    "hide_sidebar": "Kenar çubuğunu gizle",
     "library": "Kitaplık",
     "album": "Albümler",
     "tag": "Etiketler",
@@ -21,10 +23,10 @@
     "default_name": "Koleksiyon {index}",
     "rename": "Yeniden adlandır",
     "reorder": "Yeniden sırala",
-    "delete": "Sil",
-    "delete_confirm_title": "Koleksiyonu sil",
-    "delete_confirm_message": "\"{name}\" silinsin mi? Koleksiyondaki dosyalar silinmeyecek.",
-    "delete_confirm_ok": "Sil",
+    "delete": "Kaldır",
+    "delete_confirm_title": "Koleksiyonu kaldır",
+    "delete_confirm_message": "\"{name}\" kaldırılsın mı? Koleksiyondaki dosyalar silinmeyecek.",
+    "delete_confirm_ok": "Kaldır",
     "empty_content": "Koleksiyon boş",
     "drop_here": "Dosyaları buraya bırakın",
     "drop_action": "Ekle",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Lütfen başka bir kitaplığa geçmeyi deneyin"
   },
   "album": {
+    "folder_unscanned": "Henüz taranmadı. Taramak için bu klasörü açın.",
+    "relink": {
+      "title": "Albümü yeniden bağla",
+      "action": "Yeniden bağla",
+      "unavailable_hint": "Geçerli konum kullanılamıyor. Klasör taşındıysa konumunu güncellemek için Yeniden bağla seçeneğini kullanın",
+      "current": "Geçerli konum",
+      "summary": "{files} dosya · {folders} klasör · {size} (katalog kayıtları)",
+      "new_location": "Yeni konum",
+      "change": "Değiştir…",
+      "choose": "Klasör seç…",
+      "errors": {
+        "changed": "Albüm konumu değişti. Yeniden bağla penceresini açıp tekrar deneyin.",
+        "catalog": "Albüm kayıtları okunamadı. Lütfen tekrar deneyin.",
+        "unavailable": "Seçilen klasör veya içindeki bir dosya okunamadı. Erişimi kontrol edip tekrar deneyin.",
+        "same": "Farklı bir klasör seçin.",
+        "overlap": "Bu konum başka bir albümle çakışıyor. Farklı bir klasör seçin.",
+        "scan": "Yeniden bağlamadan önce albüm taramasını bitirin veya iptal edin.",
+        "cancelled": "Kontrol iptal edildi.",
+        "failed": "İşlem tamamlanamadı. Lütfen tekrar deneyin."
+      },
+      "comparison": "{matched} dosya eşleşti, {changed} dosyanın boyutu farklı, {missing} dosya eksik ve {added} dosya yeni.",
+      "checking": "{checked} dosya kontrol edildi…",
+      "zero": "Hiçbir dosya eşleşmiyor. Anlıyorum ve bu konuma yeniden bağlamak istiyorum.",
+      "hint": "Düzenlemesini ve meta verilerini koruyarak bu albümü yeni bir klasöre yeniden bağlayın",
+      "saving": "Yeniden bağlanıyor…",
+      "success": "Albüm konumu güncellendi"
+    },
     "drop": {
       "add": "Eklemek için bir klasör sürükleyin",
       "separate": "Dosyaları ve klasörleri ayrı ayrı sürükleyin.",
@@ -65,6 +94,8 @@
       "description": "Depolama aygıtını yeniden bağlayın veya klasör konumunu kontrol edin"
     },
     "edit": {
+      "scan_immediately": "Ekleme sonrasında hemen tara",
+      "scan_immediately_hint": "İşaretlendiğinde, albüm eklendikten hemen sonra tüm dosyalar taranır. Aksi halde bir klasör açmak yalnızca o klasörü tarar. Albümün tamamını daha sonra da tarayabilirsiniz",
       "title_add": "Yeni albüm",
       "title": "Albümü düzenle",
       "folder": "Klasör",
@@ -75,16 +106,20 @@
       "images": "Fotoğraflar",
       "videos": "Videolar",
       "section_general": "Genel",
+      "last_full_scan": "Son tam tarama",
+      "not_fully_scanned": "Henüz tamamen taranmadı",
+      "stats_unavailable": "İstatistikler kullanılamıyor",
       "section_scan": "Tarama durumu",
-      "scanned_files": "Taranan",
       "indexed_files": "Dizine eklenen",
       "skipped_files": "Atlanan",
-      "merged_files": "Eşleştirilmiş dosyalar",
-      "merged_files_hint": "RAW çiftleri ve Live Photos için ana fotoğrafla birlikte gösterilen tamamlayıcı dosyalar",
+      "skipped_files_hint": "Desteklenmeyen dosyalar; metin dosyaları, PDF belgeleri ve arşivler gibi",
       "failed_files": "Başarısız",
+      "pending_files": "Bekliyor",
       "files_to_scan": "Taranacak",
       "scanning": "Taranıyor",
-      "scanning_files": "{current}/{total} dosya ({size})",
+      "items_count": "{count} öğe ({size})",
+      "items_count_without_size": "{count} öğe",
+      "items_counting": "Öğeler sayılıyor...",
       "files_count": "{count} dosya ({size})",
       "files_count_without_size": "{count} dosya",
       "section_scan_preview": "Tarama önizlemesi",
@@ -103,11 +138,11 @@
       "filter_off": "Kapalı",
       "pixel_hint": "Genişliği ve yüksekliği bu değerin altında olan fotoğrafları hariç tutar",
       "excluded_folders": "Klasörleri hariç tut",
-      "excluded_hint": "Tüm içerikleriyle birlikte hariç tutulacak birinci düzey alt klasörleri seçin",
+      "excluded_hint": "Tüm alt klasörleri ve içlerindeki dosyalarıyla birlikte hariç tutulacak klasörleri seçin",
       "search_folders": "Klasörlerde ara",
       "loading_folders": "Klasörler yükleniyor…",
       "folders_unavailable": "Klasörler kullanılamıyor. Kaydedilen hariç tutmalar korunur.",
-      "no_subfolders": "Birinci düzey alt klasör yok.",
+      "no_subfolders": "Alt klasör yok.",
       "save_update": "Kaydet ve güncelle",
       "save_failed": "Albüm ayarları kaydedilemedi. Lütfen tekrar deneyin.",
       "file_types_hint": "Seçilen dosya türleri bu albümden hariç tutulur",
@@ -137,8 +172,9 @@
       "group": "Gruplama",
       "sort": "Sıralama",
       "order": "Düzen",
-      "delete": "Sil",
-      "delete_message": "'{name}' akıllı albümü silinecek.",
+      "delete": "Kaldır",
+      "remove_title": "Akıllı albümü kaldır",
+      "delete_message": "'{name}' akıllı albümü kaldırılacak.",
       "validation_name": "Bir akıllı albüm adı girin.",
       "validation_rule": "En az bir tam kural ekleyin.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Yalnızca çevrimiçi kullanılabilir — bilgiler eksik",
     "original_unavailable": "Özgün dosya kullanılamıyor",
     "requires_original": "Özgün dosya gerekiyor. Bu işlemi kullanmak için depolama aygıtını yeniden bağlayın."
+  },
+  "file_transfer": {
+    "moving": "Öğeler taşınıyor",
+    "copying": "Öğeler kopyalanıyor",
+    "progress": "{processed} / {total} öğe"
   },
   "import_files": {
     "title": "Dosya içe aktar",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Çoklu seçim",
     "exit_multi_filter": "Çoklu seçimden çık",
-    "selected_files": "{count} seçili öğe",
-    "no_selected_tags": "Seçili etiket yok",
-    "no_recent_tags": "Son kullanılan etiket yok",
-    "show_selected_only": "Yalnızca seçili etiketleri göster",
-    "title": "Etiketler",
-    "delete_tag": "Etiketi sil",
-    "edit_tag": "Etiketleri düzenle",
-    "not_found": "Etiket bulunamadı",
-    "name_exists": "Bu adda bir etiket zaten var",
-    "name_save_failed": "Etiket adı kaydedilemedi",
-    "move_failed": "Etiket taşınamadı",
-    "delete_failed": "Etiket silinemedi",
-    "load_failed": "Etiket durumları yüklenemedi. Tekrar deneyin.",
-    "root": "Kök düzey",
-    "add_child": "Yeni alt etiket",
-    "invalid_name": "Etiket adları , ; veya {'|'} karakterlerini içeremez.",
-    "invalid_move": "Bir etiket kendi alt ağacına taşınamaz.",
-    "delete_tree": "Bu etiket ve alt etiketleri silinecek. Fotoğraflar korunacak.",
     "selected_count": "{count} seçildi",
     "match_all_hint": "Seçili tüm etiketlerle eşleş (AND)",
     "match_any_hint": "Seçili herhangi bir etiketle eşleş (OR)",
     "delete_selected": "Seçili etiketleri kaldır",
     "delete_selected_title": "Seçili {count} etiket kaldırılsın mı?",
     "delete_selected_message": "Seçili etiketler kaldırılacak. Görseller korunacaktır.",
-    "delete_selected_with_subtags": "Alt etiketler dahil toplam {total} etiket kaldırılacak. Görseller korunacaktır."
+    "delete_selected_with_subtags": "Alt etiketler dahil toplam {total} etiket kaldırılacak. Görseller korunacaktır.",
+    "selected_files": "{count} seçili öğe",
+    "no_selected_tags": "Seçili etiket yok",
+    "no_recent_tags": "Son kullanılan etiket yok",
+    "show_selected_only": "Yalnızca seçili etiketleri göster",
+    "title": "Etiketler",
+    "delete_tag": "Etiketi kaldır",
+    "edit_tag": "Etiketleri düzenle",
+    "not_found": "Etiket bulunamadı",
+    "name_exists": "Bu adda bir etiket zaten var",
+    "name_save_failed": "Etiket adı kaydedilemedi",
+    "move_failed": "Etiket taşınamadı",
+    "delete_failed": "Etiket kaldırılamadı",
+    "load_failed": "Etiket durumları yüklenemedi. Tekrar deneyin.",
+    "root": "Kök düzey",
+    "add_child": "Yeni alt etiket",
+    "invalid_name": "Etiket adları , ; veya {'|'} karakterlerini içeremez.",
+    "invalid_move": "Bir etiket kendi alt ağacına taşınamaz.",
+    "delete_tree": "Bu etiket ve alt etiketleri kaldırılacak. Fotoğraflar korunacak."
   },
   "subject": {
     "title": "Konular",
@@ -446,6 +487,7 @@
       "tagged": "Etiketli",
       "untagged": "Etiketsiz",
       "reset": "Filtreleri sıfırla",
+      "no_filter": "Filtre yok",
       "rated": "Derecelendirilmiş",
       "remove": "Filtreyi kaldır",
       "clear_all": "Tümünü temizle",
@@ -529,6 +571,8 @@
     "type_video": "Video",
     "type_videos": "Videolar",
     "select_title": "Seçim",
+    "bulk_actions": "Toplu işlemler",
+    "selected_items": "Seçili öğeler",
     "favorite_all": "Favorilere ekle",
     "unfavorite_all": "Favorilerden çıkar",
     "file_actions": "Dosya işlemleri",
@@ -536,9 +580,11 @@
     "organize": "Düzenle",
     "more_actions": "Diğer işlemler",
     "dedup": {
+      "trash_selected": "Seçilenleri çöp kutusuna taşı",
+      "delete_selected": "Seçilenleri sil",
       "keep_rules": {
+        "description": "Dosyalar aşağıdaki öncelik sırasına göre otomatik olarak korunur",
         "title": "Saklama kuralları",
-        "priority_order": "Öncelik sırası",
         "folders": "Tercih edilen klasörler",
         "subfolders": "Alt klasörleri içerir. Listede üstte olan kazanır",
         "folders_skipped": "Ayarlanmadı, atlandı",
@@ -596,7 +642,7 @@
       "trash_all": "Tümünü çöp kutusuna taşı",
       "delete_all": "Tümünü sil",
       "no_removable_files": "Çöp kutusuna taşınacak kaldırılabilir öğe yok",
-      "removable_copies_summary": "{count} kaldırılabilir kopya · {size}",
+      "removable_items_summary": "{count} kaldırılabilir öğe · {size}",
       "similar_items_summary": "{count} benzer öğe · {size}",
       "settings": {
         "matching": "Eşleştirme",
@@ -624,8 +670,8 @@
       "folders": "Klasör bulunamadı",
       "favorite_folders": "Favori klasör bulunamadı",
       "favorite_folders_hint": "Alt klasörler dahil öğelerini görmek için Albümler'de bir klasörü favorilere ekleyin",
-      "folder_hidden": "Bu klasör aramadan hariç tutuldu",
-      "folder_hidden_hint": "Öğelerini burada görmek için bağlam menüsünden bu klasörü dahil edin",
+      "folder_hidden": "Bu klasör gizli",
+      "folder_hidden_hint": "Öğelerini burada görmek için bağlam menüsünden bu klasörü gösterin",
       "tag": "Etiket bulunamadı",
       "tag_hint": "Burada görmek için öğelerinize etiket ekleyin",
       "calendar": "Takvim öğesi bulunamadı",
@@ -700,7 +746,7 @@
       "invert": "Seçimi tersine çevir"
     },
     "home": {
-      "delete": "Sil"
+      "delete": "Kaldır"
     },
     "library": {
       "manage": "Kitaplıkları yönet..."
@@ -712,8 +758,8 @@
       "scan": "Albümü tara",
       "reorder": "Yeniden sırala",
       "pause_scan": "Taramayı duraklat",
-      "unhide_folder": "Aramaya dahil et",
-      "hide_folder": "Aramadan hariç tut",
+      "unhide_folder": "Klasörü göster",
+      "hide_folder": "Klasörü gizle",
       "remove": "Kaldır",
       "delete_folder": "Klasörü sil",
       "refresh_folders": "Klasörleri yenile"
@@ -772,7 +818,7 @@
     },
     "tag": {
       "rename": "Yeniden adlandır",
-      "delete": "Sil",
+      "delete": "Kaldır",
       "search": "Etiketlerde ara",
       "clear_search": "Aramayı temizle"
     },
@@ -800,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Dizini sıfırla",
-      "content": "TÜM yüz verilerini silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+      "content": "TÜM yüz verilerini sıfırlamak istediğinizden emin misiniz? Bu işlem geri alınamaz.",
       "ok": "Sıfırla"
     },
     "clear_search_history": {
@@ -809,9 +855,9 @@
       "ok": "Temizle"
     },
     "delete_person": {
-      "title": "Kişiyi sil",
-      "content": "'{person}' kişisini silmek istediğinizden emin misiniz?",
-      "ok": "Sil"
+      "title": "Kişiyi kaldır",
+      "content": "'{person}' kişisini kaldırmak istediğinizden emin misiniz?",
+      "ok": "Kaldır"
     },
     "drop_import": {
       "title": "Dosyalar içe aktarılamıyor",
@@ -822,6 +868,9 @@
       "no_files": "Hiçbir dosya içe aktarılamadı. Desteklenen fotoğraf dosyaları bıraktığınızdan emin olun."
     },
     "manage_libraries": {
+      "items": "Öğeler",
+      "size": "Boyut",
+      "description": "İş, kişisel ve diğer fotoğraf ve videoları ayrı kitaplıklarda tutun",
       "title": "Kitaplıkları yönet",
       "libraries": "Kitaplıklar",
       "default": "Varsayılan",
@@ -898,6 +947,7 @@
       "error": "Dosya yeniden adlandırılamadı."
     },
     "batch_rename": {
+      "rename": "Yeniden adlandır",
       "title": "Toplu yeniden adlandırma",
       "name": "Ad",
       "placeholder": "Yeni ad",
@@ -936,7 +986,7 @@
       "folder_content": "'{folder}' klasörü çöp kutusuna taşınacak.",
       "ok": "Çöp kutusuna taşı",
       "file_success": "'{file}' dosyası çöp kutusuna taşındı.",
-      "files_success": "{count} seçili öğe çöp kutusuna taşındı.",
+      "files_success": "{count} dosya çöp kutusuna taşındı.",
       "folder_success": "'{folder}' klasörü çöp kutusuna taşındı.",
       "files_error": "Seçili öğeler çöp kutusuna taşınamadı.",
       "folder_error": "Klasör çöp kutusuna taşınamadı."
@@ -947,12 +997,13 @@
       "removable_files_content": "{count} kaldırılabilir öğenin tümü kalıcı olarak silinecek.",
       "folder_content": "'{folder}' klasörü kalıcı olarak silinecek.",
       "file_success": "'{file}' dosyası kalıcı olarak silindi.",
-      "files_success": "{count} seçili öğe kalıcı olarak silindi.",
+      "files_success": "{count} dosya kalıcı olarak silindi.",
       "folder_success": "'{folder}' klasörü kalıcı olarak silindi.",
       "files_error": "Seçili öğeler kalıcı olarak silinemedi.",
       "folder_error": "Klasör kalıcı olarak silinemedi."
     },
     "trash_failed": {
+      "hint": "Kalıcı olarak silmek için {shortcut} kısayolunu ayrı bir işlem olarak kullanın.",
       "title": "Çöp kutusuna taşıma başarısız",
       "folder_partial_warning": "Önceki deneme bazı içerikleri çöp kutusuna taşımış olabilir."
     },
@@ -965,8 +1016,8 @@
       "title": "Yeni etiket"
     },
     "delete_tag": {
-      "title": "“{tag}” silinsin mi?",
-      "ok": "Sil"
+      "title": "\"{tag}\" kaldırılsın mı?",
+      "ok": "Kaldır"
     },
     "select_folder": {
       "error": "Klasör seçilemedi."
@@ -1113,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Seçili dosyayı geçerli görünümde göster",
     "add_metadata": "{field} ekle…",
     "metadata_placeholders": {
       "e_title": "Kısa başlık",
@@ -1169,6 +1221,7 @@
     "capture": "Çekim",
     "source_metadata": "Diğer ayrıntılar",
     "detail_fields": {
+      "highlightCorrection": "Parlak alan düzeltmesi",
       "title": "Başlık",
       "headline": "Manşet",
       "creator": "Oluşturan",
@@ -1234,6 +1287,8 @@
     "true_north": "Gerçek kuzey",
     "magnetic_north": "Manyetik kuzey",
     "camera_settings": "Kamera ayarları",
+    "show_camera_parameters": "Kamera parametrelerini göster",
+    "camera_settings_hint": "Fotoğrafta kaydedilen kamera parametrelerini göster. Kullanılabilir alanlar üreticiye göre değişir",
     "all_brands": "Tümü",
     "clear": "Temizle",
     "edit_taken_at": "Çekim Tarihi…",
@@ -1259,8 +1314,7 @@
     "add_gps": "GPS ekle…",
     "add_location": "Konum ekle…",
     "reset": "Sıfırla",
-    "reset_to_original_hint": "Dosyadaki orijinal değeri geri yükle",
-    "reveal_selection": "Seçili dosyayı geçerli görünümde göster"
+    "reset_to_original_hint": "Dosyadaki orijinal değeri geri yükle"
   },
   "map": {
     "zoom_in": "Yakınlaştır",
@@ -1310,10 +1364,23 @@
       "unpin": "Araç çubuğu sabitlemesini kaldır",
       "close": "Kapat",
       "sync_viewport_on": "Yakınlaştırma ve kaydırmayı bağla",
-      "sync_viewport_off": "Yakınlaştırma ve kaydırma bağlantısını kes"
+      "sync_viewport_off": "Yakınlaştırma ve kaydırma bağlantısını kes",
+      "show_histograms": "Histogramları göster",
+      "hide_histograms": "Histogramları gizle"
     }
   },
   "video": {
+    "controls": {
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "replay": "Yeniden oynat",
+      "mute": "Sesi kapat",
+      "unmute": "Sesi aç",
+      "volume": "Ses düzeyi",
+      "progress": "Oynatma ilerlemesi",
+      "seek_backward": "Videoyu geri sar",
+      "seek_forward": "Videoyu ileri sar"
+    },
     "loading": "Video yükleniyor...",
     "loading_compatible": "Uyumlu oynatma hazırlanıyor...",
     "errors": {
@@ -1424,6 +1491,23 @@
       "preview_mode": "RAW önizleme modu"
     },
     "metadata": {
+      "section_defaults": "Varsayılan değerler",
+      "default_creator": "Varsayılan oluşturan",
+      "default_copyright": "Varsayılan telif hakkı",
+      "defaults_hint": "Meta veriler düzenlenirken boş Oluşturan ve Telif hakkı alanları varsayılan değerlerle otomatik olarak doldurulur",
+      "tasks_title": "XMP kaydetme görevleri",
+      "saved": "Tüm değişiklikler kaydedildi.",
+      "more_failures": "İlk {count} öğe gösteriliyor. Çözüldükçe daha fazlası görünecek.",
+      "section_write": "Meta verileri kaydet",
+      "auto_write": "XMP dosyalarına otomatik kaydet",
+      "auto_write_hint": "Gelecekteki değişiklikleri orijinallerinizin yanındaki XMP dosyalarına kaydet",
+      "write_status": "Geçerli kitaplık: {pending} bekliyor, {failed} dikkat gerektiriyor",
+      "conflict_hint": "XMP oku, Lap içindeki meta verilerin üzerine yazar. XMP üzerine yaz, Lap içindeki değişikliklerinizi kaydeder",
+      "retry": "Yeniden dene",
+      "read_external": "XMP oku",
+      "overwrite": "XMP üzerine yaz",
+      "pending_short": "XMP kaydediliyor · {count}",
+      "failed_short": "XMP · {count} kaydedilmedi",
       "title": "Meta veriler",
       "section_import": "Meta verileri içe aktar",
       "import": "EXIF, IPTC ve XMP'den",
@@ -1724,6 +1808,7 @@
         },
         "rolling_back": "Geri alınıyor…",
         "cancelled": "İptal edildi. Özgün önbellek korundu.",
+        "new_location_label": "Yeni konum",
         "new_location": "Yeni konum: {path}",
         "migrating": "Küçük resimler taşınıyor…",
         "migration_hint": "Tüm kitaplıkların küçük resimleri taşınacak. Yeni konum yalnızca taşıma başarılı olduktan sonra geçerli olur. İptal etmek geçerli önbellek konumunu korur",
@@ -1751,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Geçerli konum",
+      "new_location_label": "Yeni konum",
+      "start_move": "Başlat",
       "section_storage": "Kitaplık verisi bakımı",
       "current_location": "Veri konumunu değiştir",
       "system_default": "Sistem varsayılanı",
-      "change_location": "Değiştir",
+      "change_location": "Değiştir...",
       "change_location_confirm": "Klasör seç",
       "prechange_title": "Veri konumunu değiştir",
       "prechange_message": "Kitaplık verileri meta verileri, favorileri, derecelendirmeleri, etiketleri ve diğer düzenleme verilerini depolar. Sistem varsayılan konumu önerilir. Taşıyacaksanız daha iyi performans için yerel bir klasör kullanın",
@@ -1767,7 +1855,7 @@
       "cleanup_warning": "Kitaplık verileri taşındı ancak bazı eski dosyalar kaldırılamadı:",
       "change_success": "Kitaplık verileri başarıyla taşındı",
       "restore_default_success": "Kitaplık verileri varsayılan konuma geri taşındı",
-      "backup": "Yedekle",
+      "backup": "Yedekle...",
       "backup_title": "Kitaplıkları yedekle",
       "backup_hint": "Seçili kitaplık veritabanlarını bir ZIP yedek dosyasına kaydet",
       "backup_dialog_title": "Kitaplıkları yedekle",
@@ -1776,7 +1864,7 @@
       "backup_select_all": "Tümünü seç",
       "backup_creating": "Yedek oluşturuluyor...",
       "backup_success": "Yedek {path} konumuna kaydedildi ({size})",
-      "restore": "Geri yükle",
+      "restore": "Geri yükle...",
       "restore_title": "Yedekten geri yükle",
       "restore_hint": "Kitaplıkları bir ZIP yedek dosyasından geri yükle",
       "restore_dialog_title": "Yedekten geri yükle",
@@ -1814,6 +1902,8 @@
         "website": "Web sitesi",
         "github": "GitHub'da yıldız verin",
         "feedback": "Geri bildirim",
+        "sponsor": "Destek",
+        "sponsor_action": "Lap'in gelişmesine yardımcı olun",
         "privacy": "Gizlilik"
       },
       "section_updates": "Güncellemeler",

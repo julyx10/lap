@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Seitenleiste anzeigen",
+    "hide_sidebar": "Seitenleiste ausblenden",
     "library": "Bibliothek",
     "album": "Alben",
     "tag": "Tags",
@@ -21,10 +23,10 @@
     "default_name": "Sammlung {index}",
     "rename": "Umbenennen",
     "reorder": "Neu anordnen",
-    "delete": "Löschen",
-    "delete_confirm_title": "Sammlung löschen",
-    "delete_confirm_message": "\"{name}\" löschen? Dateien in der Sammlung werden nicht gelöscht.",
-    "delete_confirm_ok": "Löschen",
+    "delete": "Entfernen",
+    "delete_confirm_title": "Sammlung entfernen",
+    "delete_confirm_message": "\"{name}\" entfernen? Dateien in der Sammlung werden nicht gelöscht.",
+    "delete_confirm_ok": "Entfernen",
     "empty_content": "Sammlung ist leer",
     "drop_here": "Dateien hier ablegen",
     "drop_action": "Hinzufügen",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Bitte versuchen Sie, zu einer anderen Bibliothek zu wechseln"
   },
   "album": {
+    "folder_unscanned": "Noch nicht gescannt. Öffne diesen Ordner, um ihn zu scannen.",
+    "relink": {
+      "title": "Album neu verknüpfen",
+      "action": "Neu verknüpfen",
+      "unavailable_hint": "Der aktuelle Speicherort ist nicht verfügbar. Wenn der Ordner verschoben wurde, verwende „Neu verknüpfen“, um seinen Speicherort zu aktualisieren",
+      "current": "Aktueller Speicherort",
+      "summary": "{files} Dateien · {folders} Ordner · {size} (Katalogdatensätze)",
+      "new_location": "Neuer Speicherort",
+      "change": "Ändern…",
+      "choose": "Ordner wählen…",
+      "errors": {
+        "changed": "Der Album-Speicherort hat sich geändert. Öffne „Neu verknüpfen“ erneut und versuche es noch einmal.",
+        "catalog": "Die Albumdatensätze konnten nicht gelesen werden. Bitte versuche es erneut.",
+        "unavailable": "Der ausgewählte Ordner oder eine seiner Dateien konnte nicht gelesen werden. Prüfe den Zugriff und versuche es erneut.",
+        "same": "Wähle einen anderen Ordner.",
+        "overlap": "Dieser Speicherort überschneidet sich mit einem anderen Album. Wähle einen anderen Ordner.",
+        "scan": "Schließe den Album-Scan ab oder brich ihn ab, bevor du neu verknüpfst.",
+        "cancelled": "Die Prüfung wurde abgebrochen.",
+        "failed": "Der Vorgang konnte nicht abgeschlossen werden. Bitte versuche es erneut."
+      },
+      "comparison": "{matched} Dateien stimmen überein, {changed} haben eine andere Größe, {missing} fehlen und {added} sind neu.",
+      "checking": "{checked} Dateien geprüft…",
+      "zero": "Keine Dateien passen. Ich verstehe das und möchte das Album mit diesem Speicherort neu verknüpfen.",
+      "hint": "Dieses Album mit einem neuen Ordner neu verknüpfen und dabei Organisation und Metadaten beibehalten",
+      "saving": "Wird neu verknüpft…",
+      "success": "Album-Speicherort aktualisiert"
+    },
     "drop": {
       "add": "Ordner zum Hinzufügen hierherziehen",
       "separate": "Dateien und Ordner getrennt ziehen.",
@@ -65,6 +94,8 @@
       "description": "Verbinden Sie das Speichergerät erneut oder prüfen Sie den Ordnerpfad"
     },
     "edit": {
+      "scan_immediately": "Direkt nach dem Hinzufügen scannen",
+      "scan_immediately_hint": "Wenn aktiviert, werden alle Dateien direkt nach dem Hinzufügen des Albums gescannt. Andernfalls wird beim Öffnen eines Ordners nur dieser Ordner gescannt. Das gesamte Album kann auch später gescannt werden",
       "title_add": "Neues Album",
       "title": "Album bearbeiten",
       "folder": "Ordner",
@@ -75,16 +106,20 @@
       "images": "Bilder",
       "videos": "Videos",
       "section_general": "Allgemein",
+      "last_full_scan": "Letzter vollständiger Scan",
+      "not_fully_scanned": "Noch nicht vollständig gescannt",
+      "stats_unavailable": "Statistiken nicht verfügbar",
       "section_scan": "Scanstatus",
-      "scanned_files": "Gescannt",
       "indexed_files": "Indiziert",
       "skipped_files": "Übersprungen",
-      "merged_files": "Gekoppelte Dateien",
-      "merged_files_hint": "Begleitdateien von RAW-Paaren und Live Photos, die mit dem Hauptfoto angezeigt werden",
+      "skipped_files_hint": "Nicht unterstützte Dateien wie Textdateien, PDF-Dokumente und Archive",
       "failed_files": "Fehlgeschlagen",
+      "pending_files": "Ausstehend",
       "files_to_scan": "Zu scannen",
       "scanning": "Scannen",
-      "scanning_files": "{current}/{total} Dateien ({size})",
+      "items_count": "{count} Elemente ({size})",
+      "items_count_without_size": "{count} Elemente",
+      "items_counting": "Zähle Elemente...",
       "files_count": "{count} Dateien ({size})",
       "files_count_without_size": "{count} Dateien",
       "section_scan_preview": "Scanvorschau",
@@ -103,11 +138,11 @@
       "filter_off": "Aus",
       "pixel_hint": "Bilder ausschließen, deren Breite und Höhe beide unter diesem Wert liegen",
       "excluded_folders": "Ordner ausschließen",
-      "excluded_hint": "Unterordner direkt im Stammordner auswählen, die mit ihrem gesamten Inhalt ausgeschlossen werden sollen",
+      "excluded_hint": "Ordner auswählen, die mit allen Unterordnern und Dateien darin ausgeschlossen werden sollen",
       "search_folders": "Ordner suchen",
       "loading_folders": "Ordner werden geladen…",
       "folders_unavailable": "Ordner sind nicht verfügbar. Gespeicherte Ausschlüsse bleiben erhalten.",
-      "no_subfolders": "Keine direkten Unterordner.",
+      "no_subfolders": "Keine Unterordner.",
       "save_update": "Speichern und aktualisieren",
       "save_failed": "Albumeinstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
       "file_types_hint": "Ausgewählte Dateitypen werden aus diesem Album ausgeschlossen",
@@ -137,8 +172,9 @@
       "group": "Gruppierung",
       "sort": "Sortierung",
       "order": "Reihenfolge",
-      "delete": "Löschen",
-      "delete_message": "Das Smart-Album „{name}“ wird gelöscht.",
+      "delete": "Entfernen",
+      "remove_title": "Smart-Album entfernen",
+      "delete_message": "Das Smart-Album „{name}“ wird entfernt.",
       "validation_name": "Gib einen Namen für das Smart-Album ein.",
       "validation_rule": "Füge mindestens eine vollständige Regel hinzu.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Nur online verfügbar — Dateiinformationen unvollständig",
     "original_unavailable": "Originaldatei nicht verfügbar",
     "requires_original": "Benötigt die Originaldatei. Verbinden Sie das Speichergerät erneut."
+  },
+  "file_transfer": {
+    "moving": "Elemente werden verschoben",
+    "copying": "Elemente werden kopiert",
+    "progress": "{processed} / {total} Elemente"
   },
   "import_files": {
     "title": "Dateien importieren",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Mehrfachauswahl",
     "exit_multi_filter": "Mehrfachauswahl beenden",
-    "selected_files": "{count} ausgewählte Dateien",
-    "no_selected_tags": "Keine ausgewählten Tags",
-    "no_recent_tags": "Keine zuletzt verwendeten Tags",
-    "show_selected_only": "Nur ausgewählte Tags anzeigen",
-    "title": "Tags",
-    "delete_tag": "Tag löschen",
-    "edit_tag": "Tags bearbeiten",
-    "not_found": "Keine Tags gefunden",
-    "name_exists": "Ein Tag mit diesem Namen existiert bereits",
-    "name_save_failed": "Tag-Name konnte nicht gespeichert werden",
-    "move_failed": "Tag konnte nicht verschoben werden",
-    "delete_failed": "Tag konnte nicht gelöscht werden",
-    "load_failed": "Tag-Status konnte nicht geladen werden. Erneut versuchen.",
-    "root": "Oberste Ebene",
-    "add_child": "Neues Untertag",
-    "invalid_name": "Tag-Namen dürfen kein , ; oder {'|'} enthalten.",
-    "invalid_move": "Ein Tag kann nicht unter sich selbst verschoben werden.",
-    "delete_tree": "Dieses Tag und seine Untertags werden gelöscht. Bilder bleiben erhalten.",
     "selected_count": "{count} ausgewählt",
     "match_all_hint": "Alle ausgewählten Tags abgleichen (AND)",
     "match_any_hint": "Beliebigen ausgewählten Tag abgleichen (OR)",
     "delete_selected": "Ausgewählte Tags entfernen",
     "delete_selected_title": "{count} ausgewählte Tags entfernen?",
     "delete_selected_message": "Ausgewählte Tags werden entfernt. Bilder bleiben erhalten.",
-    "delete_selected_with_subtags": "Insgesamt werden {total} Tags einschließlich Untertags entfernt. Bilder bleiben erhalten."
+    "delete_selected_with_subtags": "Insgesamt werden {total} Tags einschließlich Untertags entfernt. Bilder bleiben erhalten.",
+    "selected_files": "{count} ausgewählte Dateien",
+    "no_selected_tags": "Keine ausgewählten Tags",
+    "no_recent_tags": "Keine zuletzt verwendeten Tags",
+    "show_selected_only": "Nur ausgewählte Tags anzeigen",
+    "title": "Tags",
+    "delete_tag": "Tag entfernen",
+    "edit_tag": "Tags bearbeiten",
+    "not_found": "Keine Tags gefunden",
+    "name_exists": "Ein Tag mit diesem Namen existiert bereits",
+    "name_save_failed": "Tag-Name konnte nicht gespeichert werden",
+    "move_failed": "Tag konnte nicht verschoben werden",
+    "delete_failed": "Tag konnte nicht entfernt werden",
+    "load_failed": "Tag-Status konnte nicht geladen werden. Erneut versuchen.",
+    "root": "Oberste Ebene",
+    "add_child": "Neues Untertag",
+    "invalid_name": "Tag-Namen dürfen kein , ; oder {'|'} enthalten.",
+    "invalid_move": "Ein Tag kann nicht unter sich selbst verschoben werden.",
+    "delete_tree": "Dieses Tag und seine Untertags werden entfernt. Bilder bleiben erhalten."
   },
   "subject": {
     "title": "Motive",
@@ -446,6 +487,7 @@
       "tagged": "Mit Tags",
       "untagged": "Ohne Tags",
       "reset": "Filter zurücksetzen",
+      "no_filter": "Kein Filter",
       "rated": "Bewertet",
       "remove": "Filter entfernen",
       "clear_all": "Alle löschen",
@@ -628,8 +670,8 @@
       "folders": "Keine Ordner gefunden",
       "favorite_folders": "Keine Favoritenordner gefunden",
       "favorite_folders_hint": "Favorisieren Sie einen Ordner in Alben, um hier seine Dateien und Unterordner zu sehen",
-      "folder_hidden": "Dieser Ordner ist von der Suche ausgeschlossen",
-      "folder_hidden_hint": "Schließen Sie diesen Ordner über das Kontextmenü in die Suche ein, um seine Dateien hier zu sehen",
+      "folder_hidden": "Dieser Ordner ist ausgeblendet",
+      "folder_hidden_hint": "Blenden Sie diesen Ordner über das Kontextmenü ein, um seine Elemente hier zu sehen",
       "tag": "Keine Tags gefunden",
       "tag_hint": "Fügen Sie Ihren Dateien Tags hinzu, damit sie hier angezeigt werden",
       "calendar": "Keine Kalendereinträge gefunden",
@@ -704,7 +746,7 @@
       "invert": "Auswahl umkehren"
     },
     "home": {
-      "delete": "Löschen"
+      "delete": "Entfernen"
     },
     "library": {
       "manage": "Bibliotheken verwalten..."
@@ -716,8 +758,8 @@
       "scan": "Album scannen",
       "reorder": "Neu anordnen",
       "pause_scan": "Scannen pausieren",
-      "unhide_folder": "In Suche einbeziehen",
-      "hide_folder": "Vom Suchen ausschließen",
+      "unhide_folder": "Ordner einblenden",
+      "hide_folder": "Ordner ausblenden",
       "remove": "Entfernen",
       "delete_folder": "Ordner löschen",
       "refresh_folders": "Ordner aktualisieren"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Umbenennen",
-      "delete": "Löschen",
+      "delete": "Entfernen",
       "search": "Tags suchen",
       "clear_search": "Suche leeren"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Index zurücksetzen",
-      "content": "Alle Gesichtsdaten löschen? Kann nicht rückgängig gemacht werden.",
+      "content": "Alle Gesichtsdaten zurücksetzen? Kann nicht rückgängig gemacht werden.",
       "ok": "Zurücksetzen"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Löschen"
     },
     "delete_person": {
-      "title": "Person löschen",
-      "content": "Sicher, dass Sie '{person}' löschen wollen?",
-      "ok": "Löschen"
+      "title": "Person entfernen",
+      "content": "Sicher, dass Sie '{person}' entfernen wollen?",
+      "ok": "Entfernen"
     },
     "drop_import": {
       "title": "Import nicht möglich",
@@ -944,7 +986,7 @@
       "folder_content": "Der Ordner '{folder}' wird in den Papierkorb verschoben.",
       "ok": "In Papierkorb",
       "file_success": "Die Datei '{file}' wurde in den Papierkorb verschoben.",
-      "files_success": "{count} ausgewählte Elemente wurden in den Papierkorb verschoben.",
+      "files_success": "{count} Dateien wurden in den Papierkorb verschoben.",
       "folder_success": "Der Ordner '{folder}' wurde in den Papierkorb verschoben.",
       "files_error": "Ausgewählte Elemente konnten nicht in den Papierkorb verschoben werden.",
       "folder_error": "Ordner konnte nicht in den Papierkorb verschoben werden."
@@ -955,12 +997,13 @@
       "removable_files_content": "Alle {count} entfernbaren Elemente werden endgültig gelöscht.",
       "folder_content": "Der Ordner '{folder}' wird endgültig gelöscht.",
       "file_success": "Die Datei '{file}' wurde endgültig gelöscht.",
-      "files_success": "{count} ausgewählte Elemente wurden endgültig gelöscht.",
+      "files_success": "{count} Dateien wurden endgültig gelöscht.",
       "folder_success": "Der Ordner '{folder}' wurde endgültig gelöscht.",
       "files_error": "Ausgewählte Elemente konnten nicht endgültig gelöscht werden.",
       "folder_error": "Ordner konnte nicht endgültig gelöscht werden."
     },
     "trash_failed": {
+      "hint": "Zum endgültigen Löschen {shortcut} als separate Aktion verwenden.",
       "title": "Verschieben in den Papierkorb fehlgeschlagen",
       "folder_partial_warning": "Beim vorherigen Versuch wurden möglicherweise einige Inhalte in den Papierkorb verschoben."
     },
@@ -973,8 +1016,8 @@
       "title": "Neuer Tag"
     },
     "delete_tag": {
-      "title": "„{tag}“ löschen?",
-      "ok": "Löschen"
+      "title": "„{tag}“ entfernen?",
+      "ok": "Entfernen"
     },
     "select_folder": {
       "error": "Ordnerauswahl fehlgeschlagen."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Ausgewählte Datei in der aktuellen Ansicht anzeigen",
     "add_metadata": "{field} hinzufügen…",
     "metadata_placeholders": {
       "e_title": "Kurzer Titel",
@@ -1270,8 +1314,7 @@
     "add_gps": "GPS hinzufügen…",
     "add_location": "Standort hinzufügen…",
     "reset": "Zurücksetzen",
-    "reset_to_original_hint": "Ursprünglichen Wert aus der Datei wiederherstellen",
-    "reveal_selection": "Ausgewählte Datei in der aktuellen Ansicht anzeigen"
+    "reset_to_original_hint": "Ursprünglichen Wert aus der Datei wiederherstellen"
   },
   "map": {
     "zoom_in": "Zoom +",
@@ -1321,10 +1364,23 @@
       "unpin": "Leiste lösen",
       "close": "Schließen",
       "sync_viewport_on": "Zoom und Verschieben koppeln",
-      "sync_viewport_off": "Zoom und Verschieben entkoppeln"
+      "sync_viewport_off": "Zoom und Verschieben entkoppeln",
+      "show_histograms": "Histogramme anzeigen",
+      "hide_histograms": "Histogramme ausblenden"
     }
   },
   "video": {
+    "controls": {
+      "play": "Abspielen",
+      "pause": "Pause",
+      "replay": "Erneut abspielen",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "volume": "Lautstärke",
+      "progress": "Wiedergabefortschritt",
+      "seek_backward": "Video zurückspulen",
+      "seek_forward": "Video vorspulen"
+    },
     "loading": "Lade Video...",
     "loading_compatible": "Kompatible Wiedergabe wird vorbereitet...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "RAW-Vorschaumodus"
     },
     "metadata": {
+      "section_defaults": "Standardwerte",
+      "default_creator": "Standard-Urheber",
+      "default_copyright": "Standard-Copyright",
+      "defaults_hint": "Leere Felder „Urheber“ und „Copyright“ beim Bearbeiten von Metadaten ausfüllen",
+      "tasks_title": "XMP-Speicheraufgaben",
+      "saved": "Alle Änderungen gespeichert.",
+      "more_failures": "Die ersten {count} Elemente werden angezeigt. Weitere erscheinen, sobald diese behoben sind.",
+      "section_write": "Metadaten speichern",
+      "auto_write": "Automatisch in XMP speichern",
+      "auto_write_hint": "Künftige Änderungen in XMP-Dateien neben den Originalen speichern",
+      "write_status": "Aktuelle Bibliothek: {pending} ausstehend, {failed} benötigen Aufmerksamkeit",
+      "conflict_hint": "XMP lesen ersetzt die Metadaten in Lap. XMP überschreiben speichert Ihre Änderungen aus Lap",
+      "retry": "Erneut versuchen",
+      "read_external": "XMP lesen",
+      "overwrite": "XMP überschreiben",
+      "pending_short": "XMP wird gespeichert · {count}",
+      "failed_short": "XMP · {count} nicht gespeichert",
       "title": "Metadaten",
       "section_import": "Metadaten importieren",
       "import": "Aus EXIF, IPTC und XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Änderungen werden zurückgenommen…",
         "cancelled": "Abgebrochen. Der ursprüngliche Cache bleibt erhalten.",
+        "new_location_label": "Neuer Speicherort",
         "new_location": "Neuer Speicherort: {path}",
         "migrating": "Miniaturansichten werden verschoben…",
         "migration_hint": "Die Miniaturansichten aller Bibliotheken werden verschoben. Der neue Speicherort gilt erst nach erfolgreichem Abschluss. Beim Abbrechen bleibt der bisherige Speicherort erhalten",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Aktueller Speicherort",
+      "new_location_label": "Neuer Speicherort",
+      "start_move": "Starten",
       "section_storage": "Bibliotheksdatenverwaltung",
       "current_location": "Datenort ändern",
       "system_default": "Systemstandard",
-      "change_location": "Ändern",
+      "change_location": "Ändern...",
       "change_location_confirm": "Ordner wählen",
       "prechange_title": "Datenort ändern",
       "prechange_message": "Bibliotheksdaten enthalten Metadaten, Favoriten, Bewertungen, Tags und andere Organisationsdaten. Der Standardspeicherort wird empfohlen. Wenn Sie ihn ändern, verwenden Sie für beste Leistung einen lokalen Ordner",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "Die Bibliotheksdaten wurden verschoben, aber einige alte Dateien konnten nicht entfernt werden:",
       "change_success": "Bibliotheksdaten wurden erfolgreich verschoben",
       "restore_default_success": "Bibliotheksdaten wurden an den Standardspeicherort zurückverschoben",
-      "backup": "Backup",
+      "backup": "Backup...",
       "backup_title": "Bibliotheken sichern",
       "backup_hint": "Ausgewählte Bibliotheksdatenbanken als ZIP-Datei speichern",
       "backup_dialog_title": "Bibliotheken sichern",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Alle auswählen",
       "backup_creating": "Backup wird erstellt...",
       "backup_success": "Backup gespeichert unter {path} ({size})",
-      "restore": "Wiederherstellen",
+      "restore": "Wiederherstellen...",
       "restore_title": "Aus Backup wiederherstellen",
       "restore_hint": "Bibliotheken aus einer ZIP-Backupdatei wiederherstellen",
       "restore_dialog_title": "Aus Backup wiederherstellen",

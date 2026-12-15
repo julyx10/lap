@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "Mostra barra laterale",
+    "hide_sidebar": "Nascondi barra laterale",
     "library": "Libreria",
     "album": "Album",
     "tag": "Tag",
@@ -21,10 +23,10 @@
     "default_name": "Raccolta {index}",
     "rename": "Rinomina",
     "reorder": "Riordina",
-    "delete": "Elimina",
-    "delete_confirm_title": "Elimina raccolta",
-    "delete_confirm_message": "Eliminare \"{name}\"? I file nella raccolta non verranno eliminati.",
-    "delete_confirm_ok": "Elimina",
+    "delete": "Rimuovi",
+    "delete_confirm_title": "Rimuovi raccolta",
+    "delete_confirm_message": "Rimuovere \"{name}\"? I file nella raccolta non verranno eliminati.",
+    "delete_confirm_ok": "Rimuovi",
     "empty_content": "La raccolta è vuota",
     "drop_here": "Trascina qui i file",
     "drop_action": "Aggiungi",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Prova a passare a un'altra libreria"
   },
   "album": {
+    "folder_unscanned": "Non ancora scansionato. Apri questa cartella per scansionarla.",
+    "relink": {
+      "title": "Ricollega album",
+      "action": "Ricollega",
+      "unavailable_hint": "La posizione attuale non è disponibile. Se la cartella è stata spostata, usa Ricollega per aggiornarne la posizione",
+      "current": "Posizione attuale",
+      "summary": "{files} file · {folders} cartelle · {size} (record del catalogo)",
+      "new_location": "Nuova posizione",
+      "change": "Cambia…",
+      "choose": "Scegli cartella…",
+      "errors": {
+        "changed": "La posizione dell'album è cambiata. Riapri la finestra Ricollega e riprova.",
+        "catalog": "Impossibile leggere i record dell'album. Riprova.",
+        "unavailable": "Impossibile leggere la cartella selezionata o uno dei suoi file. Controlla l'accesso e riprova.",
+        "same": "Scegli una cartella diversa.",
+        "overlap": "Questa posizione si sovrappone a un altro album. Scegli una cartella diversa.",
+        "scan": "Termina o annulla la scansione dell'album prima di ricollegarlo.",
+        "cancelled": "Il controllo è stato annullato.",
+        "failed": "Impossibile completare l'operazione. Riprova."
+      },
+      "comparison": "{matched} file corrispondono, {changed} hanno dimensioni diverse, {missing} mancano e {added} sono nuovi.",
+      "checking": "{checked} file controllati…",
+      "zero": "Nessun file corrisponde. Ho capito e voglio ricollegare a questa posizione.",
+      "hint": "Ricollega questo album a una nuova cartella mantenendo l'organizzazione e i metadati",
+      "saving": "Ricollegamento…",
+      "success": "Posizione dell'album aggiornata"
+    },
     "drop": {
       "add": "Trascina una cartella per aggiungerla",
       "separate": "Trascina file e cartelle separatamente.",
@@ -65,6 +94,8 @@
       "description": "Ricollega il dispositivo di archiviazione o verifica il percorso della cartella"
     },
     "edit": {
+      "scan_immediately": "Scansiona subito dopo l'aggiunta",
+      "scan_immediately_hint": "Se attivato, tutti i file vengono scansionati subito dopo l'aggiunta dell'album. In caso contrario, aprendo una cartella viene scansionata solo quella cartella. Puoi anche scansionare l'intero album in seguito",
       "title_add": "Nuovo album",
       "title": "Modifica album",
       "folder": "Cartella",
@@ -75,16 +106,20 @@
       "images": "Immagini",
       "videos": "Video",
       "section_general": "Generali",
+      "last_full_scan": "Ultima scansione completa",
+      "not_fully_scanned": "Non ancora scansionato completamente",
+      "stats_unavailable": "Statistiche non disponibili",
       "section_scan": "Stato scansione",
-      "scanned_files": "Scansionati",
       "indexed_files": "Indicizzati",
       "skipped_files": "Ignorati",
-      "merged_files": "File abbinati",
-      "merged_files_hint": "File associati alle coppie RAW e alle Live Photos, mostrati con la foto principale",
+      "skipped_files_hint": "File non supportati, come file di testo, documenti PDF e archivi",
       "failed_files": "Non riusciti",
+      "pending_files": "In attesa",
       "files_to_scan": "Da scansionare",
       "scanning": "Scansione",
-      "scanning_files": "{current}/{total} file ({size})",
+      "items_count": "{count} elementi ({size})",
+      "items_count_without_size": "{count} elementi",
+      "items_counting": "Conteggio degli elementi...",
       "files_count": "{count} file ({size})",
       "files_count_without_size": "{count} file",
       "section_scan_preview": "Anteprima scansione",
@@ -103,11 +138,11 @@
       "filter_off": "Disattivo",
       "pixel_hint": "Escludi le immagini con larghezza e altezza entrambe inferiori a questo valore",
       "excluded_folders": "Escludi cartelle",
-      "excluded_hint": "Seleziona le sottocartelle di primo livello da escludere, inclusi tutti i loro contenuti",
+      "excluded_hint": "Seleziona le cartelle da escludere, incluse tutte le sottocartelle e i file al loro interno",
       "search_folders": "Cerca cartelle",
       "loading_folders": "Caricamento cartelle…",
       "folders_unavailable": "Le cartelle non sono disponibili. Le esclusioni salvate vengono mantenute.",
-      "no_subfolders": "Nessuna sottocartella di primo livello.",
+      "no_subfolders": "Nessuna sottocartella.",
       "save_update": "Salva e aggiorna",
       "save_failed": "Impossibile salvare le impostazioni dell'album. Riprova.",
       "file_types_hint": "I tipi di file selezionati sono esclusi da questo album",
@@ -137,8 +172,9 @@
       "group": "Gruppo",
       "sort": "Ordina",
       "order": "Ordine",
-      "delete": "Elimina",
-      "delete_message": "L'album intelligente '{name}' verrà eliminato.",
+      "delete": "Rimuovi",
+      "remove_title": "Rimuovi album intelligente",
+      "delete_message": "L'album intelligente '{name}' verrà rimosso.",
       "validation_name": "Inserisci un nome per l'album intelligente.",
       "validation_rule": "Aggiungi almeno una regola completa.",
       "fields": {
@@ -226,6 +262,11 @@
     "cloud_only_pending": "Disponibile solo online — informazioni incomplete",
     "original_unavailable": "Il file originale non è disponibile",
     "requires_original": "Richiede il file originale. Ricollega il dispositivo di archiviazione."
+  },
+  "file_transfer": {
+    "moving": "Spostamento degli elementi",
+    "copying": "Copia degli elementi",
+    "progress": "{processed} / {total} elementi"
   },
   "import_files": {
     "title": "Importa file",
@@ -344,31 +385,31 @@
   "tag": {
     "multi_filter": "Selezione multipla",
     "exit_multi_filter": "Esci dalla selezione multipla",
-    "selected_files": "{count} file selezionati",
-    "no_selected_tags": "Nessun tag selezionato",
-    "no_recent_tags": "Nessun tag recente",
-    "show_selected_only": "Mostra solo i tag selezionati",
-    "title": "Tag",
-    "delete_tag": "Elimina tag",
-    "edit_tag": "Modifica tag",
-    "not_found": "Nessun tag trovato",
-    "name_exists": "Esiste già un tag con questo nome",
-    "name_save_failed": "Impossibile salvare il nome del tag",
-    "move_failed": "Impossibile spostare il tag",
-    "delete_failed": "Impossibile eliminare il tag",
-    "load_failed": "Impossibile caricare lo stato dei tag. Riprova.",
-    "root": "Livello principale",
-    "add_child": "Nuovo tag figlio",
-    "invalid_name": "I nomi dei tag non possono contenere , ; o {'|'}.",
-    "invalid_move": "Un tag non può essere spostato nel proprio sottoalbero.",
-    "delete_tree": "Questo tag e i suoi tag secondari verranno eliminati. Le immagini verranno conservate.",
     "selected_count": "{count} selezionati",
     "match_all_hint": "Corrispondi a tutti i tag selezionati (AND)",
     "match_any_hint": "Corrispondi a qualsiasi tag selezionato (OR)",
     "delete_selected": "Rimuovi tag selezionati",
     "delete_selected_title": "Rimuovere {count} tag selezionati?",
     "delete_selected_message": "I tag selezionati verranno rimossi. Le immagini saranno mantenute.",
-    "delete_selected_with_subtags": "Verranno rimossi {total} tag in totale inclusi i sottotag. Le immagini saranno mantenute."
+    "delete_selected_with_subtags": "Verranno rimossi {total} tag in totale inclusi i sottotag. Le immagini saranno mantenute.",
+    "selected_files": "{count} file selezionati",
+    "no_selected_tags": "Nessun tag selezionato",
+    "no_recent_tags": "Nessun tag recente",
+    "show_selected_only": "Mostra solo i tag selezionati",
+    "title": "Tag",
+    "delete_tag": "Rimuovi tag",
+    "edit_tag": "Modifica tag",
+    "not_found": "Nessun tag trovato",
+    "name_exists": "Esiste già un tag con questo nome",
+    "name_save_failed": "Impossibile salvare il nome del tag",
+    "move_failed": "Impossibile spostare il tag",
+    "delete_failed": "Impossibile rimuovere il tag",
+    "load_failed": "Impossibile caricare lo stato dei tag. Riprova.",
+    "root": "Livello principale",
+    "add_child": "Nuovo tag figlio",
+    "invalid_name": "I nomi dei tag non possono contenere , ; o {'|'}.",
+    "invalid_move": "Un tag non può essere spostato nel proprio sottoalbero.",
+    "delete_tree": "Questo tag e i suoi tag secondari verranno rimossi. Le immagini verranno conservate."
   },
   "subject": {
     "title": "Soggetti",
@@ -446,6 +487,7 @@
       "tagged": "Con tag",
       "untagged": "Senza tag",
       "reset": "Reimposta filtri",
+      "no_filter": "Nessun filtro",
       "rated": "Valutate",
       "remove": "Rimuovi filtro",
       "clear_all": "Cancella tutto",
@@ -628,8 +670,8 @@
       "folders": "Nessuna cartella trovata",
       "favorite_folders": "Nessuna cartella preferita trovata",
       "favorite_folders_hint": "Aggiungi una cartella ai preferiti negli Album per vedere i suoi file, incluse le sottocartelle",
-      "folder_hidden": "Questa cartella è esclusa dalla ricerca",
-      "folder_hidden_hint": "Includi questa cartella dal menu contestuale per vedere qui i suoi file",
+      "folder_hidden": "Questa cartella è nascosta",
+      "folder_hidden_hint": "Mostra questa cartella dal menu contestuale per vedere qui i suoi elementi",
       "tag": "Nessun tag trovato",
       "tag_hint": "Aggiungi tag ai tuoi file per vederli qui",
       "calendar": "Nessun elemento del calendario trovato",
@@ -704,7 +746,7 @@
       "invert": "Inverti selezione"
     },
     "home": {
-      "delete": "Elimina"
+      "delete": "Rimuovi"
     },
     "library": {
       "manage": "Gestisci librerie..."
@@ -716,8 +758,8 @@
       "scan": "Scansiona album",
       "reorder": "Riordina",
       "pause_scan": "Pausa scansione",
-      "unhide_folder": "Includi nella ricerca",
-      "hide_folder": "Escludi dalla ricerca",
+      "unhide_folder": "Mostra cartella",
+      "hide_folder": "Nascondi cartella",
       "remove": "Rimuovi",
       "delete_folder": "Elimina cartella",
       "refresh_folders": "Aggiorna cartelle"
@@ -776,7 +818,7 @@
     },
     "tag": {
       "rename": "Rinomina",
-      "delete": "Elimina",
+      "delete": "Rimuovi",
       "search": "Cerca tag",
       "clear_search": "Cancella ricerca"
     },
@@ -804,7 +846,7 @@
     },
     "reset_faces": {
       "title": "Reimposta indice",
-      "content": "Vuoi davvero eliminare TUTTI i dati dei volti? L'operazione non può essere annullata.",
+      "content": "Vuoi davvero reimpostare TUTTI i dati dei volti? L'operazione non può essere annullata.",
       "ok": "Reimposta"
     },
     "clear_search_history": {
@@ -813,9 +855,9 @@
       "ok": "Cancella"
     },
     "delete_person": {
-      "title": "Elimina persona",
-      "content": "Vuoi davvero eliminare '{person}'?",
-      "ok": "Elimina"
+      "title": "Rimuovi persona",
+      "content": "Vuoi davvero rimuovere '{person}'?",
+      "ok": "Rimuovi"
     },
     "drop_import": {
       "title": "Impossibile importare i file",
@@ -944,7 +986,7 @@
       "folder_content": "La cartella '{folder}' verrà spostata nel cestino.",
       "ok": "Cestino",
       "file_success": "Il file '{file}' è stato spostato nel cestino.",
-      "files_success": "{count} elementi selezionati sono stati spostati nel cestino.",
+      "files_success": "{count} file sono stati spostati nel cestino.",
       "folder_success": "La cartella '{folder}' è stata spostata nel cestino.",
       "files_error": "Impossibile spostare gli elementi selezionati nel cestino.",
       "folder_error": "Impossibile spostare la cartella nel cestino."
@@ -955,12 +997,13 @@
       "removable_files_content": "Tutti i {count} elementi rimovibili verranno eliminati definitivamente.",
       "folder_content": "La cartella '{folder}' verrà eliminata definitivamente.",
       "file_success": "Il file '{file}' è stato eliminato definitivamente.",
-      "files_success": "{count} elementi selezionati sono stati eliminati definitivamente.",
+      "files_success": "{count} file sono stati eliminati definitivamente.",
       "folder_success": "La cartella '{folder}' è stata eliminata definitivamente.",
       "files_error": "Impossibile eliminare definitivamente gli elementi selezionati.",
       "folder_error": "Impossibile eliminare definitivamente la cartella."
     },
     "trash_failed": {
+      "hint": "Usa {shortcut} per eliminare definitivamente come azione separata.",
       "title": "Spostamento nel cestino non riuscito",
       "folder_partial_warning": "Il tentativo precedente potrebbe aver spostato parte del contenuto nel cestino."
     },
@@ -973,8 +1016,8 @@
       "title": "Nuovo tag"
     },
     "delete_tag": {
-      "title": "Eliminare “{tag}”?",
-      "ok": "Elimina"
+      "title": "Rimuovere “{tag}”?",
+      "ok": "Rimuovi"
     },
     "select_folder": {
       "error": "Impossibile selezionare la cartella."
@@ -1121,6 +1164,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Mostra il file selezionato nella vista corrente",
     "add_metadata": "Aggiungi {field}…",
     "metadata_placeholders": {
       "e_title": "Titolo breve",
@@ -1270,8 +1314,7 @@
     "add_gps": "Aggiungi GPS…",
     "add_location": "Aggiungi posizione…",
     "reset": "Ripristina",
-    "reset_to_original_hint": "Ripristina il valore originale dal file",
-    "reveal_selection": "Mostra il file selezionato nella vista corrente"
+    "reset_to_original_hint": "Ripristina il valore originale dal file"
   },
   "map": {
     "zoom_in": "Ingrandisci",
@@ -1321,10 +1364,23 @@
       "unpin": "Sblocca la barra",
       "close": "Chiudi",
       "sync_viewport_on": "Collega zoom e spostamento",
-      "sync_viewport_off": "Scollega zoom e spostamento"
+      "sync_viewport_off": "Scollega zoom e spostamento",
+      "show_histograms": "Mostra istogrammi",
+      "hide_histograms": "Nascondi istogrammi"
     }
   },
   "video": {
+    "controls": {
+      "play": "Riproduci",
+      "pause": "Pausa",
+      "replay": "Riproduci di nuovo",
+      "mute": "Disattiva audio",
+      "unmute": "Attiva audio",
+      "volume": "Livello del volume",
+      "progress": "Avanzamento della riproduzione",
+      "seek_backward": "Riavvolgi video",
+      "seek_forward": "Avanzamento rapido del video"
+    },
     "loading": "Caricamento video...",
     "loading_compatible": "Preparazione della riproduzione compatibile...",
     "errors": {
@@ -1435,6 +1491,23 @@
       "preview_mode": "Modalità anteprima RAW"
     },
     "metadata": {
+      "section_defaults": "Valori predefiniti",
+      "default_creator": "Autore predefinito",
+      "default_copyright": "Copyright predefinito",
+      "defaults_hint": "Quando modifichi i metadati, i campi Autore e Copyright vuoti vengono compilati automaticamente con i valori predefiniti",
+      "tasks_title": "Attività di salvataggio XMP",
+      "saved": "Tutte le modifiche salvate.",
+      "more_failures": "Mostrando i primi {count} elementi. Ne appariranno altri man mano che vengono risolti.",
+      "section_write": "Salva metadati",
+      "auto_write": "Salva automaticamente in XMP",
+      "auto_write_hint": "Salva le modifiche future nei file XMP accanto agli originali",
+      "write_status": "Libreria attuale: {pending} in attesa, {failed} da verificare",
+      "conflict_hint": "Leggi XMP sostituisce i metadati in Lap. Sovrascrivi XMP salva le modifiche da Lap",
+      "retry": "Riprova",
+      "read_external": "Leggi XMP",
+      "overwrite": "Sovrascrivi XMP",
+      "pending_short": "Salvataggio XMP · {count}",
+      "failed_short": "XMP · {count} non salvati",
       "title": "Metadati",
       "section_import": "Importa metadati",
       "import": "Da EXIF, IPTC e XMP",
@@ -1735,6 +1808,7 @@
         },
         "rolling_back": "Ripristino…",
         "cancelled": "Annullato. La cache originale è stata mantenuta.",
+        "new_location_label": "Nuova posizione",
         "new_location": "Nuova posizione: {path}",
         "migrating": "Migrazione delle miniature…",
         "migration_hint": "Verranno spostate le miniature di tutte le librerie. La nuova posizione sarà usata solo al termine della migrazione. Annullando si mantiene la posizione attuale",
@@ -1762,10 +1836,13 @@
       }
     },
     "database": {
+      "current_location_label": "Posizione attuale",
+      "new_location_label": "Nuova posizione",
+      "start_move": "Avvia",
       "section_storage": "Manutenzione dei dati della libreria",
       "current_location": "Cambia posizione dei dati",
       "system_default": "Predefinita di sistema",
-      "change_location": "Cambia",
+      "change_location": "Cambia...",
       "change_location_confirm": "Scegli cartella",
       "prechange_title": "Cambia posizione dei dati",
       "prechange_message": "I dati della libreria memorizzano metadati, preferiti, valutazioni, tag e altri dati di organizzazione. È consigliata la posizione predefinita di sistema. Se la sposti, usa una cartella locale per prestazioni migliori",
@@ -1778,7 +1855,7 @@
       "cleanup_warning": "I dati della libreria sono stati spostati, ma alcuni vecchi file non possono essere rimossi:",
       "change_success": "I dati della libreria sono stati spostati correttamente",
       "restore_default_success": "I dati della libreria sono stati spostati di nuovo nella posizione predefinita",
-      "backup": "Backup",
+      "backup": "Backup...",
       "backup_title": "Backup delle librerie",
       "backup_hint": "Salva i database delle librerie selezionate in un file di backup ZIP",
       "backup_dialog_title": "Backup delle librerie",
@@ -1787,7 +1864,7 @@
       "backup_select_all": "Seleziona tutto",
       "backup_creating": "Creazione del backup...",
       "backup_success": "Backup salvato in {path} ({size})",
-      "restore": "Ripristina",
+      "restore": "Ripristina...",
       "restore_title": "Ripristina da backup",
       "restore_hint": "Ripristina le librerie da un file di backup ZIP",
       "restore_dialog_title": "Ripristina da backup",
