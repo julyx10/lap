@@ -13575,7 +13575,7 @@ mod command_blocking_handoff_tests {
         for index in 0..3 {
             let path = dir.join(format!("image-{index}.jpg"));
             image::RgbImage::new(2, 2).save(&path).unwrap();
-            let mut file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
+            let file = AFile::new(folder.id.unwrap(), path.to_str().unwrap(), 1).unwrap();
             file.insert().unwrap();
             // AFile::new leaves id unset; the row id only exists after insert.
             ids.push(AFile::fetch(folder.id.unwrap(), path.to_str().unwrap()).unwrap().unwrap().id.unwrap());
