@@ -11936,7 +11936,7 @@ pub(crate) fn isolate_test_db(module: &str, name: &str) -> bool {
 
 impl Drop for PooledConn {
     fn drop(&mut self) {
-        if let Some((path, _)) = &self.0 {
+        if let Some((path, _, _)) = &self.0 {
             self.2.returned(path);
         }
         #[cfg(test)]
@@ -12027,7 +12027,7 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
         let mut conn = Connection::open(&path).map_err(|e| e.to_string())?;
         setup_conn(&mut conn)?;
         let identity = database_identity(&path);
-        return Ok(PooledConn(Some((path, conn, identity)), lease));
+        return Ok(PooledConn::new((path, conn, identity), lease));
     }
     let current_path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
@@ -12035,7 +12035,7 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
         return Err(DB_CORRUPTED_MSG.to_string());
     }
     if let Some(entry) = take_pooled_conn(&current_path) {
-        return Ok(PooledConn(Some(entry), lease));
+        return Ok(PooledConn::new(entry, lease));
     }
     Ok(PooledConn::new(create_conn()?, lease))
 }

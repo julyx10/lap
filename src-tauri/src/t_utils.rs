@@ -5695,7 +5695,7 @@ pub async fn index_album_worker(
                         .ok()
                         .and_then(|folder| folder.id);
                     if let Some(folder_id) = folder_id {
-                        scan_folder_ids.insert(parent_path, folder_id);
+                        scan_folder_ids.insert(parent_path.clone(), folder_id);
                     }
                     folder_id
                 };
