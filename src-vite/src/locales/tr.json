@@ -562,8 +562,8 @@
       },
       "title": "Yinelenenler",
       "tabs": {
-        "exact": "Yinelenenler",
-        "similar": "Benzer fotoğraflar"
+        "exact": "Tam",
+        "similar": "Benzer"
       },
       "scanning": "Yinelenenler taranıyor...",
       "error_title": "Yinelenenler taranamıyor",
@@ -597,7 +597,15 @@
       "delete_all": "Tümünü sil",
       "no_removable_files": "Çöp kutusuna taşınacak kaldırılabilir öğe yok",
       "removable_copies_summary": "{count} kaldırılabilir kopya · {size}",
-      "similar_items_summary": "{count} benzer öğe · {size}"
+      "similar_items_summary": "{count} benzer öğe · {size}",
+      "settings": {
+        "matching": "Eşleştirme",
+        "ignore_jpeg_metadata": "JPEG meta verilerini yoksay",
+        "ignore_jpeg_metadata_hint": "EXIF veya XMP meta verileri farklı olsa bile görüntü verileri aynı olan JPEG dosyalarını eşleştir",
+        "exact_title": "Tam eşleşme ayarları",
+        "similar_title": "Benzer görsel ayarları"
+      },
+      "metadata_differs": "Meta veriler farklı"
     }
   },
   "tooltip": {
@@ -1251,7 +1259,8 @@
     "add_gps": "GPS ekle…",
     "add_location": "Konum ekle…",
     "reset": "Sıfırla",
-    "reset_to_original_hint": "Dosyadaki orijinal değeri geri yükle"
+    "reset_to_original_hint": "Dosyadaki orijinal değeri geri yükle",
+    "reveal_selection": "Seçili dosyayı geçerli görünümde göster"
   },
   "map": {
     "zoom_in": "Yakınlaştır",
@@ -1418,7 +1427,8 @@
       "title": "Meta veriler",
       "section_import": "Meta verileri içe aktar",
       "import": "EXIF, IPTC ve XMP'den",
-      "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur"
+      "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur",
+      "section_xmp": "XMP yan dosyaları"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",
@@ -1442,8 +1452,8 @@
       ]
     },
     "grid": {
-      "title": "Düzen",
-      "section_grid": "Izgara",
+      "title": "Tarayıcı",
+      "section_grid": "Küçük resimler",
       "style": "Stil",
       "style_options": [
         "Kart görünümü",
@@ -1669,7 +1679,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Dosya silme",
+      "file_delete_section": "Davranış",
       "file_delete_behavior": "Dosyalar silinirken",
       "file_delete_trash_hint": "Tek dosyayı onaylamadan çöp kutusuna taşı",
       "file_delete_permanent_hint": "Kalıcı silmeden önce her zaman onayla",

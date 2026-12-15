@@ -83,7 +83,7 @@ if (isMainWindow) {
       void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
     }, 150);
   })
-  watch(() => config.dedup.keepRules, () => {
+  watch(() => [config.dedup.keepRules, config.dedup.ignoreJpegMetadata], () => {
     void emit('dedup-config-changed', JSON.parse(JSON.stringify(config.dedup)))
   }, { deep: true })
 } else {

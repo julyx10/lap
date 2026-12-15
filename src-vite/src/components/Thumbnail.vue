@@ -684,7 +684,7 @@ function handleContextMenu(event: MouseEvent) {
   if (!props.isSelected) {
     emit('clicked', false);
   }
-  contextMenuRef.value?.open?.(event.clientX, event.clientY);
+  contextMenuRef.value?.open?.(event.clientX, event.clientY, event);
 }
 
 

@@ -1,7 +1,29 @@
 <template>
-  <ModalDialog class="w-130" :title="$t('info_panel.dedup.keep_rules.title')" :subtitle="$t('info_panel.dedup.keep_rules.description')" position-key="dedup-keep-rules" @cancel="emit('cancel')">
-    <div class="space-y-2 max-h-[65vh] overflow-y-auto">
-      <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="p-2 space-y-3">
+  <ModalDialog
+    class="w-130"
+    :title="$t(isSimilar ? 'info_panel.dedup.settings.similar_title' : 'info_panel.dedup.settings.exact_title')"
+    position-key="dedup-keep-rules"
+    @cancel="emit('cancel')"
+  >
+    <div class="space-y-3 max-h-[65vh] overflow-y-auto py-1">
+      <section v-if="!isSimilar" :aria-label="$t('info_panel.dedup.settings.matching')" class="ui-section">
+        <div class="ui-section-header">
+          <span>{{ $t('info_panel.dedup.settings.matching') }}</span>
+        </div>
+        <label class="ui-section-row gap-4 cursor-pointer">
+          <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+            <span>{{ $t('info_panel.dedup.settings.ignore_jpeg_metadata') }}</span>
+            <span class="ui-section-label-desp">{{ $t('info_panel.dedup.settings.ignore_jpeg_metadata_hint') }}</span>
+          </span>
+          <input v-model="ignoreJpegMetadata" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
+        </label>
+      </section>
+
+      <section :aria-label="$t('info_panel.dedup.keep_rules.title')" class="ui-section space-y-3">
+        <div class="py-2 flex flex-col gap-0.5 border-b border-base-content/10">
+          <span class="text-sm text-base-content/70">{{ $t('info_panel.dedup.keep_rules.title') }}</span>
+          <span class="text-xs text-base-content/50">{{ $t('info_panel.dedup.keep_rules.description') }}</span>
+        </div>
         <div class="space-y-2">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0 flex items-start gap-1.5 ui-section-label">
@@ -84,13 +106,10 @@
             </div>
           </div>
         </div>
-        <label class="flex items-center justify-between gap-3">
+        <label v-if="isSimilar" class="flex items-center justify-between gap-3">
           <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
             <span class="shrink-0" aria-hidden="true">②</span>
-            <span class="min-w-0 flex flex-wrap items-center gap-x-2">
-              <span>{{ $t('info_panel.dedup.keep_rules.format') }}</span>
-              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
-            </span>
+            <span>{{ $t('info_panel.dedup.keep_rules.format') }}</span>
           </span>
           <select v-model="rules.preferFormat" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
             <option value="ignore">{{ $t('info_panel.dedup.keep_rules.ignore') }}</option>
@@ -98,13 +117,10 @@
             <option value="jpegHeic">{{ $t('info_panel.dedup.keep_rules.jpeg_heic_first') }}</option>
           </select>
         </label>
-        <label class="flex items-center justify-between gap-3">
+        <label v-if="isSimilar" class="flex items-center justify-between gap-3">
           <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
             <span class="shrink-0" aria-hidden="true">③</span>
-            <span class="min-w-0 flex flex-wrap items-center gap-x-2">
-              <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
-              <span :class="ruleBadgeClass">{{ $t('info_panel.dedup.keep_rules.similar_only') }}</span>
-            </span>
+            <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
           </span>
           <select v-model="rules.preferredSize" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
             <option value="ignore">{{ $t('info_panel.dedup.keep_rules.ignore') }}</option>
@@ -114,9 +130,20 @@
             <option value="smallestFileSize">{{ $t('info_panel.dedup.keep_rules.smallest_file_size') }}</option>
           </select>
         </label>
+        <label v-else-if="ignoreJpegMetadata" class="flex items-center justify-between gap-3">
+          <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
+            <span class="shrink-0" aria-hidden="true">②</span>
+            <span>{{ $t('info_panel.dedup.keep_rules.size') }}</span>
+          </span>
+          <select v-model="exactPreferredSize" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
+            <option value="ignore">{{ $t('info_panel.dedup.keep_rules.ignore') }}</option>
+            <option value="largestFileSize">{{ $t('info_panel.dedup.keep_rules.largest_file_size') }}</option>
+            <option value="smallestFileSize">{{ $t('info_panel.dedup.keep_rules.smallest_file_size') }}</option>
+          </select>
+        </label>
         <label class="flex items-center justify-between gap-3">
           <span class="min-w-0 flex items-center gap-1.5 ui-section-label">
-            <span class="shrink-0" aria-hidden="true">④</span>
+            <span class="shrink-0" aria-hidden="true">{{ dateRuleStep }}</span>
             {{ $t('info_panel.dedup.keep_rules.time') }}
           </span>
           <select v-model="rules.preferredDate" class="select select-bordered select-sm w-auto max-w-[65%] shrink-0">
@@ -152,9 +179,28 @@ import TButton from './TButton.vue';
 
 const setReorderDragging = useReorderCursor();
 
+const props = withDefaults(defineProps<{
+  mode?: 'exact' | 'similar';
+}>(), {
+  mode: 'exact',
+});
+
 const emit = defineEmits<{ cancel: [] }>();
 const uiStore = useUIStore();
+const isSimilar = computed(() => props.mode === 'similar');
 const rules = computed(() => config.dedup.keepRules);
+const ignoreJpegMetadata = computed<boolean>({
+  get: () => Boolean(config.dedup.ignoreJpegMetadata),
+  set: value => { config.dedup.ignoreJpegMetadata = value; },
+});
+const exactPreferredSize = computed<string>({
+  get: () => {
+    const val = rules.value.preferredSize;
+    return val === 'largestFileSize' || val === 'smallestFileSize' ? val : 'ignore';
+  },
+  set: value => { rules.value.preferredSize = value; },
+});
+const dateRuleStep = computed(() => (isSimilar.value ? '④' : (ignoreJpegMetadata.value ? '③' : '②')));
 const showFolderPicker = ref(false);
 const selectedFolder = ref<number | null>(null);
 const folderPaths = ref(new Map<number, string>());

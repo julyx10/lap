@@ -528,3 +528,22 @@ test("dedup preview failure reports a loading error without a permanent-delete h
   await run("1", [1]);
   assert.deepEqual(messages, ["info_panel.selection_load_failed"]);
 });
+
+test("Option/Alt switches Move to trash menu items to permanent Delete when trash is default", async () => {
+  const [contextMenuSource, fileMenuSource, imageViewerSource, albumFolderSource] = await Promise.all([
+    readFile(new URL("../src/components/ContextMenu.vue", import.meta.url), "utf8"),
+    readFile(new URL("../src/common/fileMenu.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/views/ImageViewer.vue", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/AlbumFolder.vue", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(contextMenuSource, /const isAltPressed = ref\(false\)/);
+  assert.match(contextMenuSource, /useAlternate && item\.alternate/);
+  assert.match(fileMenuSource, /alternate: config\.settings\.fileDeleteBehavior === 'permanent' \? undefined : \{/);
+  assert.match(fileMenuSource, /label: translate\('menu\.file\.delete'\)/);
+  assert.match(fileMenuSource, /action: createAction\('delete-permanently'\)/);
+  assert.match(contentSource, /'delete-permanently': \(\) => openFileDeletion\('permanent'\)/);
+  assert.match(imageViewerSource, /case 'delete-permanently':\s*requestDelete\(pane, true\);/);
+  assert.match(albumFolderSource, /alternate: config\.settings\.fileDeleteBehavior === 'permanent' \? undefined : \{/);
+  assert.match(albumFolderSource, /startDeleteFolder\(folder, true\)/);
+});

@@ -566,8 +566,8 @@
       },
       "title": "Duplikátumok",
       "tabs": {
-        "exact": "Duplikátumok",
-        "similar": "Hasonló képek"
+        "exact": "Pontos",
+        "similar": "Hasonló"
       },
       "scanning": "Duplikátumok keresése...",
       "error_title": "A duplikátumok nem kereshetők",
@@ -601,7 +601,15 @@
       "delete_all": "Összes törlése",
       "no_removable_files": "Nincs kukába helyezhető eltávolítható elem",
       "removable_items_summary": "{count} törölhető elem · {size}",
-      "similar_items_summary": "{count} hasonló elem · {size}"
+      "similar_items_summary": "{count} hasonló elem · {size}",
+      "settings": {
+        "matching": "Egyezés",
+        "ignore_jpeg_metadata": "JPEG metaadatok figyelmen kívül hagyása",
+        "ignore_jpeg_metadata_hint": "Azonos képadatú JPEG fájlok egyeztetése akkor is, ha az EXIF vagy XMP metaadatok eltérnek",
+        "exact_title": "Pontos duplikátum beállítások",
+        "similar_title": "Hasonló képek beállításai"
+      },
+      "metadata_differs": "Eltérő metaadatok"
     }
   },
   "tooltip": {
@@ -1262,7 +1270,8 @@
     "add_gps": "GPS hozzáadása…",
     "add_location": "Hely hozzáadása…",
     "reset": "Visszaállítás",
-    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból"
+    "reset_to_original_hint": "Eredeti érték visszaállítása a fájlból",
+    "reveal_selection": "Kijelölt fájl megjelenítése az aktuális nézetben"
   },
   "map": {
     "zoom_in": "Nagyítás",
@@ -1429,7 +1438,8 @@
       "title": "Metaadatok",
       "section_import": "Metaadatok importálása",
       "import": "EXIF-, IPTC- és XMP-adatokból",
-      "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével"
+      "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével",
+      "section_xmp": "XMP kísérőfájlok"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",
@@ -1453,8 +1463,8 @@
       ]
     },
     "grid": {
-      "title": "Elrendezés",
-      "section_grid": "Rács",
+      "title": "Böngésző",
+      "section_grid": "Bélyegképek",
       "style": "Stílus",
       "style_options": [
         "Kártyanézet",
@@ -1544,7 +1554,7 @@
         "Nagy (320 px)",
         "Nagyon nagy (400 px)"
       ],
-      "section_view": "Nézet",
+      "section_view": "Megjelenítés",
       "view_background": "Háttér",
       "view_background_hint": "A néző háttérszínének kiválasztása",
       "view_background_options": [
@@ -1680,7 +1690,7 @@
       }
     },
     "advanced": {
-      "file_delete_section": "Fájlok törlése",
+      "file_delete_section": "Viselkedés",
       "file_delete_behavior": "Fájlok törlésekor",
       "file_delete_trash_hint": "Egyetlen fájl megerősítés nélkül a kukába kerül",
       "file_delete_permanent_hint": "A végleges törléshez mindig megerősítés szükséges",

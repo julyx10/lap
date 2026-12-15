@@ -1084,6 +1084,7 @@ async function openViewerMoreMenu(event: MouseEvent) {
   await viewerContextMenuRef.value?.open(
     rect?.left ?? event.clientX,
     rect?.bottom ?? event.clientY,
+    event,
   );
 }
 
@@ -1099,7 +1100,7 @@ async function openViewerContextMenu(event: MouseEvent) {
   if (!file) return;
   contextMenuFile.value = file;
   await nextTick();
-  await viewerContextMenuRef.value?.open(event.clientX, event.clientY);
+  await viewerContextMenuRef.value?.open(event.clientX, event.clientY, event);
 }
 
 // Handle keyboard shortcuts
@@ -2418,6 +2419,9 @@ const handleItemAction = async (payload: { action: string }) => {
       break;
     case 'trash':
       requestDelete(pane, config.settings.fileDeleteBehavior === 'permanent');
+      break;
+    case 'delete-permanently':
+      requestDelete(pane, true);
       break;
     case 'favorite':
       await toggleFavorite(pane);

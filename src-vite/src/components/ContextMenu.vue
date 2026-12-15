@@ -9,7 +9,7 @@
         :buttonSize="smallIcon ? 'small' : 'medium'"
         :disabled="disabled"
         :tooltip="tooltip"
-        @click="toggleDropdown" 
+        @click="toggleDropdown($event)"
         @dblclick.stop
       />
     </slot>
@@ -22,7 +22,7 @@
           :style="menuStyle"
         >
           <!-- menu items -->
-          <template v-for="(item, index) in resolvedMenuItems">
+          <template v-for="(item, index) in displayMenuItems">
             <div
               v-if="!item.hidden"
               :key="index"
@@ -69,14 +69,14 @@
     <teleport to="body">
       <transition name="fade">
         <div
-          v-if="activeSubmenuItem?.children?.length"
+          v-if="activeSubmenuChildren.length"
           ref="submenu"
           class="menu select-none fixed ui-popover min-w-max z-1010"
           :style="submenuStyle"
           @mouseenter="cancelSubmenuClose"
           @mouseleave="scheduleSubmenuClose(activeSubmenuIndex)"
         >
-          <template v-for="(child, childIndex) in activeSubmenuItem.children">
+          <template v-for="(child, childIndex) in activeSubmenuChildren">
             <div
               v-if="!child.hidden"
               :key="childIndex"
@@ -92,7 +92,7 @@
                   child.disabled ? 'text-base-content/30' : 'hover:bg-base-100/30 hover:text-base-content hover:rounded-box cursor-pointer',
                 ]"
                 :aria-disabled="!!child.disabled"
-                @click="handleLeafClick(child)"
+                @click="handleLeafClick(child, $event)"
               >
                 <div class="w-full flex items-center">
                   <div class="w-5">
@@ -148,6 +148,23 @@ const rawIconMenu = computed(() => (props.iconMenu ? markRaw(props.iconMenu) : n
 // Resolved menu items (computed on demand)
 // Use shallowRef to avoid making icon components reactive
 const resolvedMenuItems = shallowRef([]);
+const isAltPressed = ref(false);
+
+const resolveMenuItem = (item, useAlternate = isAltPressed.value) => {
+  if (!item) return item;
+  const resolved = useAlternate && item.alternate
+    ? { ...item, ...item.alternate }
+    : item;
+  if (!resolved.children?.length) return resolved;
+  return {
+    ...resolved,
+    children: resolved.children.map((child) => resolveMenuItem(child, useAlternate)),
+  };
+};
+
+const displayMenuItems = computed(() =>
+  resolvedMenuItems.value.map((item) => resolveMenuItem(item, isAltPressed.value))
+);
 
 // Emits
 const emit = defineEmits(['open-change']);
@@ -161,6 +178,9 @@ const menuStyle = ref({});
 const submenuStyle = ref({});
 const activeSubmenuIndex = ref(null);
 const activeSubmenuItem = ref(null);
+const activeSubmenuChildren = computed(() =>
+  resolveMenuItem(activeSubmenuItem.value, isAltPressed.value)?.children || []
+);
 let submenuCloseTimeout = null;
 let submenuOpenTimeout = null;
 let openRequestId = 0;
@@ -170,6 +190,9 @@ onBeforeUnmount(() => {
   openRequestId++;
   document.removeEventListener('mousedown', handleClickOutside, { capture: true });
   document.removeEventListener('keydown', handleKeyDown);
+  document.removeEventListener('keyup', handleKeyUp);
+  document.removeEventListener('mousemove', handlePointerModifier);
+  window.removeEventListener('blur', handleWindowBlur);
   cancelSubmenuClose();
   cancelSubmenuOpen();
 });
@@ -180,9 +203,16 @@ watch(isDropDown, (val) => {
   if (val) {
     document.addEventListener('mousedown', handleClickOutside, { capture: true });
     document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keyup', handleKeyUp);
+    document.addEventListener('mousemove', handlePointerModifier, { passive: true });
+    window.addEventListener('blur', handleWindowBlur);
   } else {
     document.removeEventListener('mousedown', handleClickOutside, { capture: true });
     document.removeEventListener('keydown', handleKeyDown);
+    document.removeEventListener('keyup', handleKeyUp);
+    document.removeEventListener('mousemove', handlePointerModifier);
+    window.removeEventListener('blur', handleWindowBlur);
+    isAltPressed.value = false;
     activeSubmenuIndex.value = null;
     activeSubmenuItem.value = null;
     cancelSubmenuClose();
@@ -190,17 +220,36 @@ watch(isDropDown, (val) => {
   }
 });
 
-// Handle Escape key press
+// Handle Escape and Option/Alt modifier key press
 const handleKeyDown = (event) => {
   if (isDropDown.value && event.key === 'Escape') {
     event.stopPropagation();
     isDropDown.value = false;
+    return;
+  }
+  if (event.key === 'Alt' || event.altKey) {
+    isAltPressed.value = true;
   }
 };
 
+const handleKeyUp = (event) => {
+  isAltPressed.value = event.key === 'Alt' ? false : Boolean(event.altKey);
+};
+
+const handlePointerModifier = (event) => {
+  if (typeof event.altKey === 'boolean') {
+    isAltPressed.value = event.altKey;
+  }
+};
+
+const handleWindowBlur = () => {
+  isAltPressed.value = false;
+};
+
 // Open dropdown menu at specific coordinates or relative to the trigger
-const open = async (x, y) => {
+const open = async (x, y, triggerEvent) => {
   if (props.disabled) return;
+  isAltPressed.value = Boolean(triggerEvent?.altKey);
 
   const requestId = ++openRequestId;
   const cancelPendingOpen = () => {
@@ -274,11 +323,11 @@ const open = async (x, y) => {
 };
 
 // Toggle dropdown menu
-const toggleDropdown = async () => {
+const toggleDropdown = async (event) => {
   if (isDropDown.value) {
     isDropDown.value = false;
   } else {
-    open();
+    open(undefined, undefined, event);
   }
 };
 
@@ -405,9 +454,10 @@ const cancelSubmenuOpen = () => {
   }
 };
 
-const handleLeafClick = (item) => {
-  if (!item.disabled && item.action && typeof item.action === 'function') {
-    item.action();
+const handleLeafClick = (item, event) => {
+  const effectiveItem = resolveMenuItem(item, isAltPressed.value || Boolean(event?.altKey));
+  if (!effectiveItem.disabled && effectiveItem.action && typeof effectiveItem.action === 'function') {
+    effectiveItem.action();
     activeSubmenuItem.value = null;
     isDropDown.value = false;
   }
@@ -424,7 +474,7 @@ const handleMainItemClick = (index, item, event) => {
     void positionSubmenu(target);
     return;
   }
-  handleLeafClick(item);
+  handleLeafClick(item, event);
 };
 
 defineExpose({

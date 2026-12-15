@@ -129,15 +129,26 @@
                     @navigate="emit('navigator-navigate', $event)"
                     @zoom="emit('navigator-zoom', $event)"
                     @toggle-fit="emit('navigator-toggle-fit')"
+                    @activate="revealSelection"
                   />
-                  <img
+                  <component
                     v-else-if="fileInfo?.thumbnail"
-                    :src="fileInfo.thumbnail"
-                    @load="onPreviewImageLoad"
-                    class="h-full w-full object-contain"
-                    :style="previewImageStyle"
-                    draggable="false"
-                  />
+                    :is="canRevealSelection ? 'button' : 'div'"
+                    :type="canRevealSelection ? 'button' : undefined"
+                    class="block h-full w-full"
+                    :class="{ 'cursor-pointer': canRevealSelection }"
+                    :aria-label="canRevealSelection ? $t('file_info.reveal_selection', 'Show selected file in current view') : undefined"
+                    @click.stop="revealSelection"
+                  >
+                    <img
+                      :src="fileInfo.thumbnail"
+                      @load="onPreviewImageLoad"
+                      class="h-full w-full object-contain"
+                      :style="previewImageStyle"
+                      alt=""
+                      draggable="false"
+                    />
+                  </component>
                   <video
                     v-if="showVideoPreview"
                     ref="previewVideoRef"
@@ -967,6 +978,7 @@ const MapView = defineAsyncComponent(() => import('@/components/MapView.vue'));
 const props = defineProps({
   empty: { type: Boolean, default: false },
   navigatorViewport: { type: Object, default: null },
+  canRevealSelection: Boolean,
   refreshFile: { type: Function, default: null },
   changeThumbnail: { type: Function, default: null },
   fileInfo: {
@@ -984,6 +996,7 @@ const emit = defineEmits([
   'navigator-navigate',
   'navigator-zoom',
   'navigator-toggle-fit',
+  'reveal-selection',
   'close',
   'success',
   'toggleFavorite',
@@ -999,6 +1012,10 @@ const emit = defineEmits([
   'navigateMetadata',
   'navigatePerson',
 ]);
+
+function revealSelection() {
+  if (props.canRevealSelection) emit('reveal-selection');
+}
 
 const showFieldSettings = ref(false);
 const visibleFields = computed(() => new Set(normalizeFileInfoFields(config.infoPanel.fields)));

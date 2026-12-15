@@ -86,7 +86,6 @@ test('dialogs use action title + target subtitle while standalone windows keep s
     '../src/components/EditMetadataDialog.vue',
     '../src/components/RenameFileDialog.vue',
     '../src/components/BatchRenameDialog.vue',
-    '../src/components/FileDeleteDialog.vue',
     '../src/components/RefreshFileInfoDialog.vue',
     '../src/components/AlbumFolder.vue',
     '../src/components/Content.vue',
@@ -101,6 +100,11 @@ test('dialogs use action title + target subtitle while standalone windows keep s
     assert.ok(!src.includes('msgbox.copy_to.title'), `${rel} should not use legacy Copy '{source}' title`);
   }
 
+  const fileDeleteSrc = await fs.readFile(new URL('../src/components/FileDeleteDialog.vue', import.meta.url), 'utf8');
+  assert.ok(!fileDeleteSrc.includes(':subtitle='), 'FileDeleteDialog.vue should not render a header subtitle');
+  const albumFolderSrc = await fs.readFile(new URL('../src/components/AlbumFolder.vue', import.meta.url), 'utf8');
+  assert.ok(!albumFolderSrc.includes('trashFolderDialogHeader'), 'AlbumFolder.vue folder-delete MessageBox should not render a header subtitle');
+
   for (const rel of ['../src/views/Montage.vue', '../src/views/ImageEditor.vue']) {
     const src = await fs.readFile(new URL(rel, import.meta.url), 'utf8');
     assert.ok(src.includes('formatSelectionTitle('), `${rel} should use formatSelectionTitle`);
@@ -113,7 +117,6 @@ test('dialogs use action title + target subtitle while standalone windows keep s
 
   for (const rel of [
     '../src/components/ManageLibraries.vue',
-    '../src/components/DedupSettings.vue',
     '../src/components/AlbumRelinkDialog.vue',
     '../src/components/BackupDialog.vue',
     '../src/components/ExternalAppsDialog.vue',
