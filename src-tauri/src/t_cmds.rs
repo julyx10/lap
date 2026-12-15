@@ -3753,6 +3753,9 @@ mod raw_pair_delete_tests {
 
     #[test]
     fn raw_pair_scope_only_removes_selected_files_and_orphaned_sidecars() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "raw_pair_scope_only_removes_selected_files_and_orphaned_sidecars") {
+            return;
+        }
         for (scope, expected) in [
             (RawPairDeleteScope::Raw, &[1, 3][..]),
             (RawPairDeleteScope::Companion, &[2, 3][..]),
@@ -3840,6 +3843,9 @@ mod raw_pair_delete_tests {
 
     #[test]
     fn shared_aae_is_kept_for_an_unselected_cloud_only_owner() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "shared_aae_is_kept_for_an_unselected_cloud_only_owner") {
+            return;
+        }
         struct TestLibrary(std::path::PathBuf);
         impl Drop for TestLibrary {
             fn drop(&mut self) {
@@ -4565,6 +4571,52 @@ pub async fn check_file_accessibility(file_path: String) -> bool {
         .unwrap_or(false)
 }
 
+fn check_paths_accessibility(file_paths: &[String]) -> Vec<bool> {
+    let worker_count = file_paths.len().min(8);
+    if worker_count == 0 {
+        return Vec::new();
+    }
+
+    let next_index = std::sync::atomic::AtomicUsize::new(0);
+    let indexed_results = std::thread::scope(|scope| {
+        let workers = (0..worker_count)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local_results = Vec::new();
+                    loop {
+                        let index = next_index.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(path) = file_paths.get(index) else {
+                            break;
+                        };
+                        local_results.push((index, t_utils::file_accessible(path)));
+                    }
+                    local_results
+                })
+            })
+            .collect::<Vec<_>>();
+        workers
+            .into_iter()
+            .filter_map(|worker| worker.join().ok())
+            .flatten()
+            .collect::<Vec<_>>()
+    });
+
+    let mut results = vec![false; file_paths.len()];
+    for (index, accessible) in indexed_results {
+        results[index] = accessible;
+    }
+    results
+}
+
+/// Check multiple original paths with bounded filesystem concurrency, preserving input order.
+#[tauri::command]
+pub async fn check_files_accessibility(file_paths: Vec<String>) -> Vec<bool> {
+    let result_count = file_paths.len();
+    tauri::async_runtime::spawn_blocking(move || check_paths_accessibility(&file_paths))
+        .await
+        .unwrap_or_else(|_| vec![false; result_count])
+}
+
 /// set a file's rotate status
 #[tauri::command]
 pub fn set_file_rotate(file_id: i64, rotate: i32) -> Result<usize, String> {
@@ -5025,8 +5077,15 @@ pub fn similar_list_groups(scope_key: String, limit: i64, offset: i64) -> Result
 }
 
 #[tauri::command]
-pub fn similar_get_overview(scope_key: String, group_raw_pairs: bool) -> Result<serde_json::Value, String> {
-    t_similar::get_overview(&scope_key, group_raw_pairs)
+pub async fn similar_get_overview(
+    scope_key: String,
+    group_raw_pairs: bool,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_similar::get_overview(&scope_key, group_raw_pairs)
+    })
+    .await
+    .map_err(|error| format!("Failed to get similar overview: {error}"))?
 }
 
 #[tauri::command]
@@ -5424,6 +5483,9 @@ mod culling_persistence_tests {
 
     #[test]
     fn set_file_culling_flag_rejects_missing_id_and_persists_valid_updates() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "set_file_culling_flag_rejects_missing_id_and_persists_valid_updates") {
+            return;
+        }
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -5460,5 +5522,38 @@ mod culling_persistence_tests {
             .unwrap();
         assert_eq!(rating, 5);
         assert!(favorite);
+    }
+}
+
+#[cfg(test)]
+mod file_accessibility_batch_tests {
+    use super::check_paths_accessibility;
+
+    #[test]
+    fn batch_accessibility_preserves_input_order_and_handles_missing_paths() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("lap-file-accessibility-{unique}"));
+        std::fs::create_dir(&dir).unwrap();
+        let existing = dir.join("available.jpg");
+        std::fs::write(&existing, b"test").unwrap();
+        let missing = dir.join("missing.jpg");
+        let second_existing = dir.join("also-available.jpg");
+        std::fs::write(&second_existing, b"test").unwrap();
+        let paths = vec![
+            existing.to_string_lossy().into_owned(),
+            missing.to_string_lossy().into_owned(),
+            second_existing.to_string_lossy().into_owned(),
+        ];
+
+        assert_eq!(check_paths_accessibility(&paths), vec![true, false, true]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn empty_accessibility_batch_returns_no_results() {
+        assert!(check_paths_accessibility(&[]).is_empty());
     }
 }

@@ -1,12 +1,12 @@
 use crate::t_sqlite::{AFile, QueryParams};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Emitter;
 
 // ----------------------------------------------------------------------------
@@ -90,7 +90,8 @@ struct KeepCandidate {
     created_at: i64,
 }
 
-const LIVE_PHOTO_MEMBER_SQL: &str = "(a.media_subtype IS 'live_photo' AND a.live_photo_video_id IS NOT NULL)
+const LIVE_PHOTO_MEMBER_SQL: &str =
+    "(a.media_subtype IS 'live_photo' AND a.live_photo_video_id IS NOT NULL)
     OR EXISTS (SELECT 1 FROM afiles still WHERE still.media_subtype = 'live_photo'
                AND still.live_photo_video_id = a.id)";
 
@@ -207,14 +208,22 @@ fn scan_and_hash_files(
     };
 
     if has_scope {
-        let companion_ids = files_to_check.iter().filter_map(|file| {
-            let subtype = file.media_subtype.as_deref();
-            (subtype == Some("live_photo") || (group_raw_pairs && subtype == Some("raw_jpeg_pair")))
-                .then_some(file.live_photo_video_id).flatten()
-        }).collect::<Vec<_>>();
+        let companion_ids = files_to_check
+            .iter()
+            .filter_map(|file| {
+                let subtype = file.media_subtype.as_deref();
+                (subtype == Some("live_photo")
+                    || (group_raw_pairs && subtype == Some("raw_jpeg_pair")))
+                .then_some(file.live_photo_video_id)
+                .flatten()
+            })
+            .collect::<Vec<_>>();
         let mut seen_ids: HashSet<_> = files_to_check.iter().filter_map(|file| file.id).collect();
-        files_to_check.extend(AFile::get_files_by_ids(&companion_ids)?
-            .into_iter().filter(|file| file.id.is_some_and(|id| seen_ids.insert(id))));
+        files_to_check.extend(
+            AFile::get_files_by_ids(&companion_ids)?
+                .into_iter()
+                .filter(|file| file.id.is_some_and(|id| seen_ids.insert(id))),
+        );
     }
     let files_to_check = filter_suspicious_files(files_to_check);
     let scoped_file_ids = if has_scope {
@@ -243,6 +252,8 @@ fn scan_and_hash_files(
     // Step 3: Hash them
     let mut processed = 0;
     let mut skipped = 0u64;
+    let mut progress_throttle =
+        crate::t_common::ProgressThrottle::new(0, 10, Duration::from_millis(100));
 
     // We do batch inserts to speed up DB operations
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -260,51 +271,69 @@ fn scan_and_hash_files(
                 if crate::t_utils::is_cloud_only_path(path) {
                     // Hashing reads the whole file; Lap must not trigger a download.
                     // A hash from before a remote change would still group the file as a duplicate.
-                    tx.execute("DELETE FROM file_hashes WHERE file_id = ?1", params![file.id.unwrap()])
-                        .map_err(|e| e.to_string())?;
+                    tx.execute(
+                        "DELETE FROM file_hashes WHERE file_id = ?1",
+                        params![file.id.unwrap()],
+                    )
+                    .map_err(|e| e.to_string())?;
                     skipped += 1;
                 } else {
-                match compute_blake3_hash(path) {
-                    Ok(hash) => {
-                        let now = SystemTime::now()
-                            .duration_since(UNIX_EPOCH)
-                            .unwrap()
-                            .as_secs() as i64;
-                        let mtime = file.modified_at.unwrap_or(0);
+                    match compute_blake3_hash(path) {
+                        Ok(hash) => {
+                            let now = SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .unwrap()
+                                .as_secs() as i64;
+                            let mtime = file.modified_at.unwrap_or(0);
 
-                        tx.execute(
+                            tx.execute(
                             "INSERT OR REPLACE INTO file_hashes (file_id, hash, file_size, mtime, computed_at)
                              VALUES (?1, ?2, ?3, ?4, ?5)",
                             params![file.id.unwrap(), hash, file.size, mtime, now],
                         ).map_err(|e| e.to_string())?;
-                    }
-                    Err(e) => {
-                        tx.execute("DELETE FROM file_hashes WHERE file_id = ?1", params![file.id.unwrap()])
+                        }
+                        Err(e) => {
+                            tx.execute(
+                                "DELETE FROM file_hashes WHERE file_id = ?1",
+                                params![file.id.unwrap()],
+                            )
                             .map_err(|e| e.to_string())?;
-                        skipped += 1;
-                        eprintln!("Failed to hash file {}: {}", path, e);
+                            skipped += 1;
+                            eprintln!("Failed to hash file {}: {}", path, e);
+                        }
                     }
-                }
                 }
             }
         }
 
         processed += 1;
-        if processed % 10 == 0 {
-            {
-                let mut status = status_mutex.lock().unwrap();
-                status.processed = processed;
-            }
+        if progress_throttle.should_emit(processed, false) {
+            let mut status = status_mutex.lock().unwrap();
+            status.processed = processed;
+            drop(status);
             let _ = app_handle.emit("dedup-scan-progress", status_mutex.lock().unwrap().clone());
         }
     }
 
     tx.commit().map_err(|e| e.to_string())?;
-    status_mutex.lock().unwrap().skipped = skipped;
+    {
+        let mut status = status_mutex.lock().unwrap();
+        status.skipped = skipped;
+        status.processed = processed;
+    }
+    // Flush the final partial batch on cancellation as well as normal completion.
+    if progress_throttle.should_emit(processed, true) {
+        let _ = app_handle.emit("dedup-scan-progress", status_mutex.lock().unwrap().clone());
+    }
 
     // Step 4: Rebuild duplicate groups
     if !cancel_flag.load(Ordering::SeqCst) {
-        rebuild_duplicate_groups(&mut conn, scoped_file_ids.as_deref(), keep_rules, group_raw_pairs)?;
+        rebuild_duplicate_groups(
+            &mut conn,
+            scoped_file_ids.as_deref(),
+            keep_rules,
+            group_raw_pairs,
+        )?;
 
         // Count total groups
         let groups_count: i64 = conn
@@ -555,7 +584,8 @@ fn rebuild_duplicate_groups(
              file_id INTEGER PRIMARY KEY REFERENCES afiles(id) ON DELETE CASCADE
          );
          DELETE FROM dedup_component_matches;",
-    ).map_err(|error| error.to_string())?;
+    )
+    .map_err(|error| error.to_string())?;
     tx.execute("DELETE FROM duplicate_group_items", [])
         .map_err(|e| e.to_string())?;
     tx.execute("DELETE FROM duplicate_groups", [])
@@ -688,14 +718,22 @@ fn rebuild_duplicate_groups(
     drop(stmt);
 
     // Keep the component match visible after splitting groups into safe deletion sets.
-    tx.execute(&format!(
-        "INSERT OR IGNORE INTO dedup_component_matches(file_id)
+    tx.execute(
+        &format!(
+            "INSERT OR IGNORE INTO dedup_component_matches(file_id)
          SELECT i.file_id FROM duplicate_group_items i WHERE i.group_id IN (
              SELECT member.group_id FROM duplicate_group_items member
              JOIN afiles a ON a.id = member.file_id WHERE {pair_sql}
          )",
-    ), []).map_err(|error| error.to_string())?;
-    let pair_types = if group_raw_pairs { "'live_photo', 'raw_jpeg_pair'" } else { "'live_photo'" };
+        ),
+        [],
+    )
+    .map_err(|error| error.to_string())?;
+    let pair_types = if group_raw_pairs {
+        "'live_photo', 'raw_jpeg_pair'"
+    } else {
+        "'live_photo'"
+    };
     split_pair_groups(&tx, pair_types)?;
     if let Some(rules) = keep_rules {
         apply_keep_rules(&tx, None, rules, group_raw_pairs)?;
@@ -707,8 +745,9 @@ fn rebuild_duplicate_groups(
 
 /// Split primary-file matches by the type and verified content of their companions.
 fn split_pair_groups(conn: &Connection, pair_types: &str) -> Result<(), String> {
-    let mut stmt = conn.prepare(&format!(
-        "SELECT i.group_id, i.file_id, companion.id, h.hash, a.media_subtype
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT i.group_id, i.file_id, companion.id, h.hash, a.media_subtype
          FROM duplicate_group_items i
          JOIN afiles a ON a.id = i.file_id
          LEFT JOIN afiles companion ON a.media_subtype IN ({pair_types})
@@ -720,15 +759,26 @@ fn split_pair_groups(conn: &Connection, pair_types: &str) -> Result<(), String> 
              WHERE p.group_id = i.group_id AND raw.media_subtype IN ({pair_types})
          )
          ORDER BY i.group_id, i.score DESC",
-    )).map_err(|e| e.to_string())?;
+        ))
+        .map_err(|e| e.to_string())?;
     let mut groups = std::collections::BTreeMap::<i64, Vec<_>>::new();
-    let rows = stmt.query_map([], |row| Ok((
-        row.get::<_, i64>(0)?, row.get::<_, i64>(1)?,
-        row.get::<_, Option<i64>>(2)?, row.get::<_, Option<String>>(3)?, row.get::<_, Option<String>>(4)?,
-    ))).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
     for row in rows {
         let (group, file, companion, hash, subtype) = row.map_err(|e| e.to_string())?;
-        groups.entry(group).or_default().push((file, companion, hash, subtype));
+        groups
+            .entry(group)
+            .or_default()
+            .push((file, companion, hash, subtype));
     }
     for (group, members) in groups {
         let mut partitions = Vec::<Vec<i64>>::new();
@@ -863,20 +913,26 @@ pub fn get_overview(group_raw_pairs: bool) -> Result<DedupOverview, String> {
         .transaction_with_behavior(rusqlite::TransactionBehavior::Deferred)
         .map_err(|error| error.to_string())?;
     let conn = &tx;
-    let total_groups = conn.query_row(
-        "SELECT COUNT(*) FROM (
+    let total_groups = conn
+        .query_row(
+            "SELECT COUNT(*) FROM (
             SELECT group_id FROM duplicate_group_items GROUP BY group_id HAVING COUNT(*) > 1
         )",
-        [],
-        |row| row.get(0),
-    ).map_err(|error| error.to_string())?;
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
     let candidates = bulk_duplicate_candidates(conn)?;
     let files = safe_dedup_delete_candidates(conn, candidates, group_raw_pairs, false)?;
     let total_files = files.len() as i64;
-    let ids = files.into_iter().map(|file| file.file_id).collect::<Vec<_>>();
+    let ids = files
+        .into_iter()
+        .map(|file| file.file_id)
+        .collect::<Vec<_>>();
     let ids = serde_json::to_string(&ids).map_err(|error| error.to_string())?;
-    let total_reclaimable_bytes = conn.query_row(
-        "WITH selected AS (SELECT value AS id FROM json_each(?1)),
+    let total_reclaimable_bytes = conn
+        .query_row(
+            "WITH selected AS (SELECT value AS id FROM json_each(?1)),
          physical AS (
              SELECT id FROM selected
              UNION
@@ -886,15 +942,18 @@ pub fn get_overview(group_raw_pairs: bool) -> Result<DedupOverview, String> {
              WHERE ?2 OR a.media_subtype IS NOT 'raw_jpeg_pair'
          )
          SELECT COALESCE(SUM(a.size), 0) FROM physical p JOIN afiles a ON a.id = p.id",
-        params![ids, group_raw_pairs],
-        |row| row.get(0),
-    ).map_err(|error| error.to_string())?;
+            params![ids, group_raw_pairs],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
 
-    let has_pair_matches: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'dedup_component_matches')",
-        [],
-        |row| row.get(0),
-    ).map_err(|error| error.to_string())?;
+    let has_pair_matches: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'dedup_component_matches')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
     let pair_match_ids = if has_pair_matches {
         let mut stmt = conn.prepare(
             "WITH eligible AS (
@@ -913,8 +972,11 @@ pub fn get_overview(group_raw_pairs: bool) -> Result<DedupOverview, String> {
              SELECT a.id FROM matched m JOIN afiles a ON a.live_photo_video_id = m.file_id
              WHERE a.media_subtype IN ('live_photo', 'raw_jpeg_pair')",
         ).map_err(|error| error.to_string())?;
-        let rows = stmt.query_map([], |row| row.get(0)).map_err(|error| error.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?
+        let rows = stmt
+            .query_map([], |row| row.get(0))
+            .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?
     } else {
         Vec::new()
     };
@@ -1047,22 +1109,56 @@ fn get_group_items(
         })
         .map_err(|e| e.to_string())?;
 
-    let mut items = Vec::new();
-    for it in iter {
-        if let Ok(mut item) = it {
-            if let Ok(Some(file_info)) = AFile::get_file_info(item.file_id) {
-                let subtype = file_info.media_subtype.as_deref();
-                let grouped = subtype == Some("live_photo")
-                    || (group_raw_pairs && subtype == Some("raw_jpeg_pair"));
-                item.can_delete = !protected_ids.contains(&item.file_id)
-                    && (!grouped || pair_has_exact_keep(conn, item.file_id, group_raw_pairs, false)?);
-                if keep_locked && grouped {
-                    item.can_set_keep = pair_can_replace_keep(conn, group_id, item.file_id, group_raw_pairs)?;
-                }
-                item.file = Some(file_info);
-            }
-            items.push(item);
+    let items = iter.filter_map(Result::ok).collect();
+    populate_group_item_files(
+        conn,
+        items,
+        group_id,
+        group_raw_pairs,
+        keep_locked,
+        protected_ids,
+        AFile::get_files_by_ids,
+    )
+}
+
+fn populate_group_item_files<F>(
+    conn: &Connection,
+    mut items: Vec<DedupGroupItem>,
+    group_id: i64,
+    group_raw_pairs: bool,
+    keep_locked: bool,
+    protected_ids: &HashSet<i64>,
+    file_lookup: F,
+) -> Result<Vec<DedupGroupItem>, String>
+where
+    F: FnOnce(&[i64]) -> Result<Vec<AFile>, String>,
+{
+    let ids = items.iter().map(|item| item.file_id).collect::<Vec<_>>();
+    let Ok(files) = file_lookup(&ids) else {
+        // Preserve the previous best-effort behavior: metadata errors leave the
+        // group rows present with their default file/deletion state.
+        return Ok(items);
+    };
+    let mut files_by_id = files
+        .into_iter()
+        .filter_map(|file| file.id.map(|id| (id, file)))
+        .collect::<HashMap<_, _>>();
+
+    for item in &mut items {
+        let Some(file_info) = files_by_id.remove(&item.file_id) else {
+            // A stale group reference does not prevent other files from loading.
+            continue;
+        };
+        let subtype = file_info.media_subtype.as_deref();
+        let grouped =
+            subtype == Some("live_photo") || (group_raw_pairs && subtype == Some("raw_jpeg_pair"));
+        item.can_delete = !protected_ids.contains(&item.file_id)
+            && (!grouped || pair_has_exact_keep(conn, item.file_id, group_raw_pairs, false)?);
+        if keep_locked && grouped {
+            item.can_set_keep =
+                pair_can_replace_keep(conn, group_id, item.file_id, group_raw_pairs)?;
         }
+        item.file = Some(file_info);
     }
 
     Ok(items)
@@ -1101,9 +1197,10 @@ impl PreferredSize {
     fn sort_key(&self, candidate: &RuleCandidate) -> (bool, i64) {
         let amount = match self {
             Self::Ignore => return (false, 0),
-            Self::LargestDimensions | Self::SmallestDimensions => {
-                candidate.width.max(0).saturating_mul(candidate.height.max(0))
-            }
+            Self::LargestDimensions | Self::SmallestDimensions => candidate
+                .width
+                .max(0)
+                .saturating_mul(candidate.height.max(0)),
             Self::LargestFileSize | Self::SmallestFileSize => candidate.file_size,
         };
         if amount <= 0 {
@@ -1163,14 +1260,19 @@ impl RuleCandidate {
         match format {
             PreferredFormat::Ignore => false,
             PreferredFormat::Raw => self.file_type == 3,
-            PreferredFormat::JpegHeic if self.file_type == 1 => match self.format_label.as_deref() {
-                Some(label) if !label.is_empty() => ["JPG", "JPEG", "JPE", "JFIF", "HEIC", "HEIF", "HIF"]
-                    .iter()
-                    .any(|format| label.eq_ignore_ascii_case(format)),
-                _ => {
-                    crate::t_image::is_jpeg_path(&self.path) || crate::t_image::is_heic_path(&self.path)
+            PreferredFormat::JpegHeic if self.file_type == 1 => {
+                match self.format_label.as_deref() {
+                    Some(label) if !label.is_empty() => {
+                        ["JPG", "JPEG", "JPE", "JFIF", "HEIC", "HEIF", "HIF"]
+                            .iter()
+                            .any(|format| label.eq_ignore_ascii_case(format))
+                    }
+                    _ => {
+                        crate::t_image::is_jpeg_path(&self.path)
+                            || crate::t_image::is_heic_path(&self.path)
+                    }
                 }
-            },
+            }
             PreferredFormat::JpegHeic => false,
         }
     }
@@ -1304,7 +1406,8 @@ pub(crate) fn apply_keep_rules(
         };
         candidates.sort_by_cached_key(rank);
         let best_rank = rank(&candidates[0]);
-        let tied = &candidates[..candidates.partition_point(|candidate| rank(candidate) == best_rank)];
+        let tied =
+            &candidates[..candidates.partition_point(|candidate| rank(candidate) == best_rank)];
         // The preferred date only breaks ties; files without a usable timestamp
         // rank last instead of disabling the rule for the whole tie.
         let winner = tied
@@ -1335,13 +1438,22 @@ pub(crate) fn apply_keep_rules(
     Ok(changed)
 }
 
-fn pair_keep_locked(conn: &Connection, group_id: i64, group_raw_pairs: bool) -> Result<bool, String> {
-    conn.query_row(&format!(
-        "SELECT EXISTS (SELECT 1 FROM duplicate_group_items i JOIN afiles a ON a.id = i.file_id
+fn pair_keep_locked(
+    conn: &Connection,
+    group_id: i64,
+    group_raw_pairs: bool,
+) -> Result<bool, String> {
+    conn.query_row(
+        &format!(
+            "SELECT EXISTS (SELECT 1 FROM duplicate_group_items i JOIN afiles a ON a.id = i.file_id
          WHERE i.group_id = ?1 AND i.is_keep = 1 AND (({LIVE_PHOTO_MEMBER_SQL})
             OR (?2 AND a.media_subtype IS 'raw_jpeg_pair' AND EXISTS
                 (SELECT 1 FROM afiles jpeg WHERE jpeg.id = a.live_photo_video_id))))"
-    ), params![group_id, group_raw_pairs], |row| row.get(0)).map_err(|e| e.to_string())
+        ),
+        params![group_id, group_raw_pairs],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn set_keep(group_id: i64, file_id: i64, group_raw_pairs: bool) -> Result<(), String> {
@@ -1400,8 +1512,11 @@ fn raw_pair_protected_delete_ids(conn: &Connection) -> Result<HashSet<i64>, Stri
              WHERE raw.media_subtype = 'raw_jpeg_pair' AND still.media_subtype = 'live_photo'",
         )
         .map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| e.to_string())?;
-    rows.collect::<Result<HashSet<_>, _>>().map_err(|e| e.to_string())
+    let rows = stmt
+        .query_map([], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashSet<_>, _>>()
+        .map_err(|e| e.to_string())
 }
 
 // Without the hint the planner scans the whole afiles table (hundreds of MB) to
@@ -1411,16 +1526,21 @@ const LIVE_PHOTO_COMPANION_IDS_SQL: &str = "SELECT live_photo_video_id FROM afil
      INDEXED BY idx_afiles_live_photo_video_id
      WHERE media_subtype = 'live_photo' AND live_photo_video_id IS NOT NULL";
 
-fn protected_pair_delete_ids(conn: &Connection, group_raw_pairs: bool) -> Result<HashSet<i64>, String> {
+fn protected_pair_delete_ids(
+    conn: &Connection,
+    group_raw_pairs: bool,
+) -> Result<HashSet<i64>, String> {
     let mut protected_ids = if group_raw_pairs {
         raw_pair_protected_delete_ids(conn)?
     } else {
         HashSet::new()
     };
     {
-        let mut stmt = conn.prepare(LIVE_PHOTO_COMPANION_IDS_SQL)
+        let mut stmt = conn
+            .prepare(LIVE_PHOTO_COMPANION_IDS_SQL)
             .map_err(|error| error.to_string())?;
-        let rows = stmt.query_map([], |row| row.get::<_, i64>(0))
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
             .map_err(|error| error.to_string())?;
         for id in rows {
             protected_ids.insert(id.map_err(|error| error.to_string())?);
@@ -1429,21 +1549,36 @@ fn protected_pair_delete_ids(conn: &Connection, group_raw_pairs: bool) -> Result
     Ok(protected_ids)
 }
 
-fn pair_has_exact_keep(conn: &Connection, file_id: i64, raw_pairs: bool, similar: bool) -> Result<bool, String> {
+fn pair_has_exact_keep(
+    conn: &Connection,
+    file_id: i64,
+    raw_pairs: bool,
+    similar: bool,
+) -> Result<bool, String> {
     pair_has_exact_keep_in_group(conn, file_id, raw_pairs, similar, None)
 }
 
-fn pair_can_replace_keep(conn: &Connection, group_id: i64, file_id: i64, raw_pairs: bool) -> Result<bool, String> {
+fn pair_can_replace_keep(
+    conn: &Connection,
+    group_id: i64,
+    file_id: i64,
+    raw_pairs: bool,
+) -> Result<bool, String> {
     let complete_pair: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM afiles a JOIN afiles companion ON companion.id=a.live_photo_video_id
           WHERE a.id=?1 AND (a.media_subtype='live_photo' OR (?2 AND a.media_subtype='raw_jpeg_pair')))",
         params![file_id, raw_pairs], |row| row.get(0),
     ).map_err(|e| e.to_string())?;
-    Ok(complete_pair && pair_has_exact_keep_in_group(conn, file_id, raw_pairs, false, Some(group_id))?)
+    Ok(complete_pair
+        && pair_has_exact_keep_in_group(conn, file_id, raw_pairs, false, Some(group_id))?)
 }
 
 fn pair_has_exact_keep_in_group(
-    conn: &Connection, file_id: i64, raw_pairs: bool, similar: bool, group_id: Option<i64>,
+    conn: &Connection,
+    file_id: i64,
+    raw_pairs: bool,
+    similar: bool,
+    group_id: Option<i64>,
 ) -> Result<bool, String> {
     let mut stmt = conn.prepare_cached(
         "SELECT NOT EXISTS (
@@ -1469,7 +1604,10 @@ fn pair_has_exact_keep_in_group(
                )
          )",
     ).map_err(|e| e.to_string())?;
-    stmt.query_row(params![file_id, raw_pairs, similar, group_id], |row| row.get(0)).map_err(|e| e.to_string())
+    stmt.query_row(params![file_id, raw_pairs, similar, group_id], |row| {
+        row.get(0)
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -1477,21 +1615,30 @@ fn raw_pair_has_exact_keep(conn: &Connection, file_id: i64) -> Result<bool, Stri
     pair_has_exact_keep(conn, file_id, true, false)
 }
 
-fn bulk_duplicate_candidates(conn: &Connection) -> Result<Vec<crate::t_cmds::BatchDeleteFile>, String> {
-    let mut stmt = conn.prepare(
-        "SELECT a.id, f.path || '/' || a.name
+fn bulk_duplicate_candidates(
+    conn: &Connection,
+) -> Result<Vec<crate::t_cmds::BatchDeleteFile>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.id, f.path || '/' || a.name
          FROM duplicate_group_items dgi
          JOIN afiles a ON dgi.file_id = a.id
          JOIN afolders f ON a.folder_id = f.id
          WHERE dgi.is_keep = 0
            AND EXISTS (SELECT 1 FROM duplicate_group_items k
                        WHERE k.group_id = dgi.group_id AND k.is_keep = 1)",
-    ).map_err(|error| error.to_string())?;
-    let rows = stmt.query_map([], |row| Ok(crate::t_cmds::BatchDeleteFile {
-        file_id: row.get(0)?,
-        file_path: row.get(1)?,
-    })).map_err(|error| error.to_string())?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(crate::t_cmds::BatchDeleteFile {
+                file_id: row.get(0)?,
+                file_path: row.get(1)?,
+            })
+        })
+        .map_err(|error| error.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn safe_dedup_delete_candidates(
@@ -1502,7 +1649,9 @@ pub(crate) fn safe_dedup_delete_candidates(
 ) -> Result<Vec<crate::t_cmds::BatchDeleteFile>, String> {
     files.sort_unstable_by_key(|file| file.file_id);
     files.dedup_by_key(|file| file.file_id);
-    if files.is_empty() { return Ok(files); }
+    if files.is_empty() {
+        return Ok(files);
+    }
     let protected_ids = protected_pair_delete_ids(conn, group_raw_pairs)?;
     let ids = files.iter().map(|file| file.file_id).collect::<Vec<_>>();
     let ids = serde_json::to_string(&ids).map_err(|error| error.to_string())?;
@@ -1510,13 +1659,19 @@ pub(crate) fn safe_dedup_delete_candidates(
         "SELECT a.id FROM json_each(?1) s JOIN afiles a ON a.id = s.value
          WHERE a.media_subtype = 'live_photo' OR (?2 AND NOT ?3 AND a.media_subtype = 'raw_jpeg_pair')",
     ).map_err(|error| error.to_string())?;
-    let rows = stmt.query_map(params![ids, group_raw_pairs, similar], |row| row.get::<_, i64>(0))
+    let rows = stmt
+        .query_map(params![ids, group_raw_pairs, similar], |row| {
+            row.get::<_, i64>(0)
+        })
         .map_err(|error| error.to_string())?;
-    let primaries = rows.collect::<Result<HashSet<_>, _>>().map_err(|error| error.to_string())?;
+    let primaries = rows
+        .collect::<Result<HashSet<_>, _>>()
+        .map_err(|error| error.to_string())?;
     let mut safe = Vec::with_capacity(files.len());
     for file in files {
-        if !protected_ids.contains(&file.file_id) && (!primaries.contains(&file.file_id)
-            || pair_has_exact_keep(conn, file.file_id, group_raw_pairs, similar)?)
+        if !protected_ids.contains(&file.file_id)
+            && (!primaries.contains(&file.file_id)
+                || pair_has_exact_keep(conn, file.file_id, group_raw_pairs, similar)?)
         {
             safe.push(file);
         }
@@ -1529,13 +1684,15 @@ fn delete_preview(
     files: &[crate::t_cmds::BatchDeleteFile],
     group_raw_pairs: bool,
 ) -> Result<(DedupDeletePreview, HashMap<i64, Vec<(i64, String)>>), String> {
-    let mut stmt = conn.prepare(
-        "SELECT a.size, a.media_subtype, c.id, f.path || '/' || c.name, c.size
+    let mut stmt = conn
+        .prepare(
+            "SELECT a.size, a.media_subtype, c.id, f.path || '/' || c.name, c.size
          FROM afiles a
          LEFT JOIN afiles c ON c.id = a.live_photo_video_id
          LEFT JOIN afolders f ON f.id = c.folder_id
          WHERE a.id = ?1",
-    ).map_err(|e| e.to_string())?;
+        )
+        .map_err(|e| e.to_string())?;
     let mut components = HashMap::new();
     let mut bytes = 0i64;
     let mut raw_companion_count = 0;
@@ -1544,11 +1701,17 @@ fn delete_preview(
     let primary_ids: HashSet<_> = files.iter().map(|file| file.file_id).collect();
     let mut seen_components = HashSet::new();
     for file in files {
-        let (size, subtype, id, path, companion_size) = stmt.query_row([file.file_id], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?,
-                row.get::<_, Option<i64>>(2)?, row.get::<_, Option<String>>(3)?,
-                row.get::<_, Option<i64>>(4)?))
-        }).map_err(|e| e.to_string())?;
+        let (size, subtype, id, path, companion_size) = stmt
+            .query_row([file.file_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<i64>>(4)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
         bytes = bytes.saturating_add(size);
         hasher.update(&[0]);
         hasher.update(&file.file_id.to_le_bytes());
@@ -1556,7 +1719,10 @@ fn delete_preview(
         hasher.update(blake3::hash(file.file_path.as_bytes()).as_bytes());
         let is_raw_pair = subtype.as_deref() == Some("raw_jpeg_pair");
         if let (Some(id), Some(path)) = (id, path) {
-            if (!is_raw_pair || group_raw_pairs) && !primary_ids.contains(&id) && seen_components.insert(id) {
+            if (!is_raw_pair || group_raw_pairs)
+                && !primary_ids.contains(&id)
+                && seen_components.insert(id)
+            {
                 hasher.update(&[1]);
                 hasher.update(&id.to_le_bytes());
                 hasher.update(&companion_size.unwrap_or(0).to_le_bytes());
@@ -1567,14 +1733,17 @@ fn delete_preview(
             }
         }
     }
-    Ok((DedupDeletePreview {
-        token: hasher.finalize().to_hex().to_string(),
-        item_count: files.len(),
-        raw_companion_count,
-        file_count: files.len() + components.values().map(Vec::len).sum::<usize>(),
-        preview_file_ids: files.iter().take(5).map(|file| file.file_id).collect(),
-        bytes,
-    }, components))
+    Ok((
+        DedupDeletePreview {
+            token: hasher.finalize().to_hex().to_string(),
+            item_count: files.len(),
+            raw_companion_count,
+            file_count: files.len() + components.values().map(Vec::len).sum::<usize>(),
+            preview_file_ids: files.iter().take(5).map(|file| file.file_id).collect(),
+            bytes,
+        },
+        components,
+    ))
 }
 
 pub(crate) fn similar_delete_candidates(
@@ -1632,7 +1801,10 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
         if request.delete_all || request.group_ids.is_some() {
             return Err("Invalid similar dedup delete request".to_string());
         }
-        let ids = request.file_ids.as_deref().ok_or("Missing similar dedup file IDs")?;
+        let ids = request
+            .file_ids
+            .as_deref()
+            .ok_or("Missing similar dedup file IDs")?;
         similar_requested_count = Some(ids.iter().collect::<HashSet<_>>().len());
         files_to_delete = similar_delete_candidates(&tx, group_id, ids, request.group_raw_pairs)?;
     } else if request.delete_all {
@@ -1701,7 +1873,10 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
     files_to_delete.dedup_by_key(|file| file.file_id);
     let requested_count = similar_requested_count.unwrap_or(files_to_delete.len());
     let files_to_delete = safe_dedup_delete_candidates(
-        &tx, files_to_delete, request.group_raw_pairs, request.similar_group_id.is_some(),
+        &tx,
+        files_to_delete,
+        request.group_raw_pairs,
+        request.similar_group_id.is_some(),
     )?;
     let skipped_count = requested_count - files_to_delete.len();
     let (preview, components) = delete_preview(&tx, &files_to_delete, request.group_raw_pairs)?;
@@ -1730,7 +1905,12 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
                 .map(|(folder, _)| (file.file_id, folder.to_string()))
         })
         .collect();
-    let delete_result = crate::t_cmds::delete_files_with_components(files_to_delete, request.permanently, request.group_raw_pairs, Some(components))?;
+    let delete_result = crate::t_cmds::delete_files_with_components(
+        files_to_delete,
+        request.permanently,
+        request.group_raw_pairs,
+        Some(components),
+    )?;
     let deleted_ids: HashSet<i64> = delete_result.deleted_file_ids.iter().copied().collect();
     let affected_folder_paths = source_folders
         .into_iter()
@@ -1783,6 +1963,29 @@ mod keep_rules_tests {
     use super::*;
 
     #[test]
+    fn delete_preview_token_changes_when_a_paired_component_changes() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("\
+            CREATE TABLE afolders(id INTEGER PRIMARY KEY, path TEXT);\
+            INSERT INTO afolders VALUES(1, '/photos');\
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT,\
+                size INTEGER, media_subtype TEXT, live_photo_video_id INTEGER);\
+            INSERT INTO afiles VALUES(1, 1, 'a.raw', 100, 'raw_jpeg_pair', 2),\
+                (2, 1, 'a.jpg', 20, NULL, NULL);\
+        ").unwrap();
+        let files = [crate::t_cmds::BatchDeleteFile {
+            file_id: 1,
+            file_path: "/photos/a.raw".into(),
+        }];
+        let preview = delete_preview(&conn, &files, true).unwrap().0;
+        assert_eq!(preview.file_count, 2);
+        conn.execute("UPDATE afiles SET name = 'renamed.jpg' WHERE id = 2", []).unwrap();
+        let updated = delete_preview(&conn, &files, true).unwrap().0;
+        assert_ne!(preview.token, updated.token);
+        assert_eq!(updated.file_count, 2);
+    }
+
+    #[test]
     fn paired_companions_are_deleted_only_through_a_raw_without_a_keep_companion() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("
@@ -1806,17 +2009,23 @@ mod keep_rules_tests {
             CREATE INDEX idx_afiles_live_photo_video_id ON afiles(live_photo_video_id);
             INSERT INTO afiles VALUES (1,'live_photo',2),(2,NULL,NULL),(3,'live_photo',NULL),(4,NULL,NULL);
         ").unwrap();
-        assert_eq!(protected_pair_delete_ids(&conn, false).unwrap(), HashSet::from([2]));
+        assert_eq!(
+            protected_pair_delete_ids(&conn, false).unwrap(),
+            HashSet::from([2])
+        );
 
         let plan: Vec<String> = conn
-            .prepare(&format!("EXPLAIN QUERY PLAN {LIVE_PHOTO_COMPANION_IDS_SQL}"))
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN {LIVE_PHOTO_COMPANION_IDS_SQL}"
+            ))
             .unwrap()
             .query_map([], |row| row.get::<_, String>(3))
             .unwrap()
             .filter_map(Result::ok)
             .collect();
         assert!(
-            plan.iter().any(|step| step.contains("idx_afiles_live_photo_video_id")),
+            plan.iter()
+                .any(|step| step.contains("idx_afiles_live_photo_video_id")),
             "expected the live photo companion index, got: {plan:?}"
         );
     }
@@ -1840,7 +2049,11 @@ mod keep_rules_tests {
         let files = similar_delete_candidates(&conn, 10, &[1, 2, 3, 3, 5, 99], true).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].file_id, 3);
-        assert!(similar_delete_candidates(&conn, 30, &[3], true).unwrap().is_empty());
+        assert!(
+            similar_delete_candidates(&conn, 30, &[3], true)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1863,9 +2076,14 @@ mod keep_rules_tests {
         ).unwrap();
         split_pair_groups(&conn, "'live_photo'").unwrap();
         retain_companion_group_keeper(&conn, "'live_photo'").unwrap();
-        let mut stmt = conn.prepare("SELECT file_id FROM duplicate_group_items ORDER BY file_id").unwrap();
-        let files = stmt.query_map([], |row| row.get::<_, i64>(0)).unwrap()
-            .collect::<Result<Vec<_>, _>>().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT file_id FROM duplicate_group_items ORDER BY file_id")
+            .unwrap();
+        let files = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
         assert_eq!(files, [1, 3]);
     }
 
@@ -1883,10 +2101,12 @@ mod keep_rules_tests {
              CREATE TABLE file_hashes(file_id INTEGER, hash TEXT, file_size INTEGER, mtime INTEGER);
              INSERT INTO file_hashes VALUES
                 (1,'still',100,1),(2,'video-a',200,1),(3,'still',100,1),(4,'video-b',200,1);",
-        ).unwrap();
+        )
+        .unwrap();
         assert!(!pair_has_exact_keep(&conn, 3, false, false).unwrap());
         assert!(!pair_has_exact_keep(&conn, 3, false, true).unwrap());
-        conn.execute("UPDATE file_hashes SET hash='video-a' WHERE file_id=4", []).unwrap();
+        conn.execute("UPDATE file_hashes SET hash='video-a' WHERE file_id=4", [])
+            .unwrap();
         assert!(pair_has_exact_keep(&conn, 3, false, false).unwrap());
     }
 
@@ -1932,22 +2152,45 @@ mod keep_rules_tests {
             preferred_size: PreferredSize::LargestDimensions,
         };
         rebuild_duplicate_groups(&mut conn, None, Some(rules), true).unwrap();
-        let mut stmt = conn.prepare("SELECT file_id, is_keep FROM duplicate_group_items ORDER BY file_id").unwrap();
-        let results = stmt.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
-            .unwrap().collect::<Result<Vec<_>, _>>().unwrap();
-        assert_eq!(results, vec![(1,1),(2,1),(5,0),(7,0),(8,0),(9,1),(11,0)]);
+        let mut stmt = conn
+            .prepare("SELECT file_id, is_keep FROM duplicate_group_items ORDER BY file_id")
+            .unwrap();
+        let results = stmt
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            results,
+            vec![(1, 1), (2, 1), (5, 0), (7, 0), (8, 0), (9, 1), (11, 0)]
+        );
         assert!(raw_pair_has_exact_keep(&conn, 5).unwrap());
         assert!(!raw_pair_has_exact_keep(&conn, 3).unwrap());
-        let group = conn.query_row("SELECT group_id FROM duplicate_group_items WHERE file_id=5", [], |row| row.get(0)).unwrap();
+        let group = conn
+            .query_row(
+                "SELECT group_id FROM duplicate_group_items WHERE file_id=5",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert!(pair_keep_locked(&conn, group, true).unwrap());
         assert!(pair_can_replace_keep(&conn, group, 5, true).unwrap());
-        let jpeg_group = conn.query_row("SELECT group_id FROM duplicate_group_items WHERE file_id=2", [], |row| row.get(0)).unwrap();
+        let jpeg_group = conn
+            .query_row(
+                "SELECT group_id FROM duplicate_group_items WHERE file_id=2",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert!(!pair_keep_locked(&conn, jpeg_group, true).unwrap());
         assert!(raw_pair_protected_delete_ids(&conn).unwrap().contains(&2));
         assert!(!pair_can_replace_keep(&conn, group, 7, true).unwrap());
         assert!(!pair_can_replace_keep(&conn, group, 11, true).unwrap());
 
-        let files = [crate::t_cmds::BatchDeleteFile { file_id: 5, file_path: "/photos/c.raw".into() }];
+        let files = [crate::t_cmds::BatchDeleteFile {
+            file_id: 5,
+            file_path: "/photos/c.raw".into(),
+        }];
         let (enabled, components) = delete_preview(&conn, &files, true).unwrap();
         assert_eq!(enabled.raw_companion_count, 1);
         assert_eq!(enabled.bytes, 120);
@@ -1975,7 +2218,12 @@ mod keep_rules_tests {
             CREATE TABLE duplicate_groups(id INTEGER PRIMARY KEY,hash TEXT,file_size INTEGER,file_count INTEGER,total_size INTEGER,updated_at INTEGER);
             CREATE TABLE duplicate_group_items(group_id INTEGER,file_id INTEGER,is_keep INTEGER,is_selected INTEGER,score REAL);").unwrap();
         let winner = |conn: &Connection| {
-            conn.query_row("SELECT file_id FROM duplicate_group_items WHERE is_keep=1", [], |row| row.get::<_, i64>(0)).unwrap()
+            conn.query_row(
+                "SELECT file_id FROM duplicate_group_items WHERE is_keep=1",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
         };
         rebuild_duplicate_groups(&mut conn, None, None, true).unwrap();
         assert_eq!(winner(&conn), 2);
@@ -1988,7 +2236,8 @@ mod keep_rules_tests {
             preferred_date: PreferredDate::CreatedEarliest,
             preferred_size: PreferredSize::LargestDimensions,
         };
-        conn.execute("UPDATE afolders SET path = '/renamed' WHERE id = 1", []).unwrap();
+        conn.execute("UPDATE afolders SET path = '/renamed' WHERE id = 1", [])
+            .unwrap();
         rebuild_duplicate_groups(&mut conn, None, Some(rules(vec![999, 1])), true).unwrap();
         assert_eq!(winner(&conn), 2);
         apply_keep_rules_on(&conn, None, rules(vec![])).unwrap();
@@ -2027,14 +2276,27 @@ mod keep_rules_tests {
             preferred_size: PreferredSize::LargestDimensions,
         };
         assert_eq!(
-            apply_keep_rules_on(&conn, None, rule(vec![], PreferredFormat::Raw, PreferredDate::ModifiedEarliest)).unwrap(),
+            apply_keep_rules_on(
+                &conn,
+                None,
+                rule(
+                    vec![],
+                    PreferredFormat::Raw,
+                    PreferredDate::ModifiedEarliest
+                )
+            )
+            .unwrap(),
             0
         );
         assert_eq!(
             apply_keep_rules_on(
                 &conn,
                 None,
-                rule(vec![1], PreferredFormat::JpegHeic, PreferredDate::ModifiedEarliest)
+                rule(
+                    vec![1],
+                    PreferredFormat::JpegHeic,
+                    PreferredDate::ModifiedEarliest
+                )
             )
             .unwrap(),
             1
@@ -2043,7 +2305,11 @@ mod keep_rules_tests {
             apply_keep_rules_on(
                 &conn,
                 Some("active"),
-                rule(vec![], PreferredFormat::Raw, PreferredDate::ModifiedEarliest)
+                rule(
+                    vec![],
+                    PreferredFormat::Raw,
+                    PreferredDate::ModifiedEarliest
+                )
             )
             .unwrap(),
             1
@@ -2061,13 +2327,21 @@ mod keep_rules_tests {
         apply_keep_rules_on(
             &conn,
             Some("active"),
-            rule(vec![], PreferredFormat::JpegHeic, PreferredDate::ModifiedEarliest),
+            rule(
+                vec![],
+                PreferredFormat::JpegHeic,
+                PreferredDate::ModifiedEarliest,
+            ),
         )
         .unwrap();
         assert_eq!(winner(&conn, 1), 4);
         let dates_only = KeepRules {
             preferred_size: PreferredSize::Ignore,
-            ..rule(vec![], PreferredFormat::Ignore, PreferredDate::ModifiedEarliest)
+            ..rule(
+                vec![],
+                PreferredFormat::Ignore,
+                PreferredDate::ModifiedEarliest,
+            )
         };
         apply_keep_rules_on(&conn, Some("active"), dates_only).unwrap();
         assert_eq!(winner(&conn, 1), 2);
@@ -2079,7 +2353,11 @@ mod keep_rules_tests {
         ] {
             let rules = KeepRules {
                 preferred_size,
-                ..rule(vec![], PreferredFormat::JpegHeic, PreferredDate::ModifiedEarliest)
+                ..rule(
+                    vec![],
+                    PreferredFormat::JpegHeic,
+                    PreferredDate::ModifiedEarliest,
+                )
             };
             apply_keep_rules_on(&conn, Some("active"), rules).unwrap();
             assert_eq!(winner(&conn, 1), expected);
@@ -2089,23 +2367,49 @@ mod keep_rules_tests {
         apply_keep_rules_on(
             &conn,
             Some("active"),
-            rule(vec![], PreferredFormat::JpegHeic, PreferredDate::CreatedEarliest),
+            rule(
+                vec![],
+                PreferredFormat::JpegHeic,
+                PreferredDate::CreatedEarliest,
+            ),
         )
         .unwrap();
         assert_eq!(winner(&conn, 1), 1);
         apply_keep_rules_on(
             &conn,
             Some("active"),
-            rule(vec![], PreferredFormat::JpegHeic, PreferredDate::CreatedLatest),
+            rule(
+                vec![],
+                PreferredFormat::JpegHeic,
+                PreferredDate::CreatedLatest,
+            ),
         )
         .unwrap();
         assert_eq!(winner(&conn, 1), 4);
-        for (preferred_date, expected) in [(PreferredDate::ModifiedLatest, 1), (PreferredDate::ModifiedEarliest, 4)] {
-            apply_keep_rules_on(&conn, Some("active"), rule(vec![], PreferredFormat::JpegHeic, preferred_date)).unwrap();
+        for (preferred_date, expected) in [
+            (PreferredDate::ModifiedLatest, 1),
+            (PreferredDate::ModifiedEarliest, 4),
+        ] {
+            apply_keep_rules_on(
+                &conn,
+                Some("active"),
+                rule(vec![], PreferredFormat::JpegHeic, preferred_date),
+            )
+            .unwrap();
             assert_eq!(winner(&conn, 1), expected);
         }
-        conn.execute("UPDATE afiles SET modified_at=NULL WHERE id=4", []).unwrap();
-        apply_keep_rules_on(&conn, Some("active"), rule(vec![], PreferredFormat::JpegHeic, PreferredDate::ModifiedLatest)).unwrap();
+        conn.execute("UPDATE afiles SET modified_at=NULL WHERE id=4", [])
+            .unwrap();
+        apply_keep_rules_on(
+            &conn,
+            Some("active"),
+            rule(
+                vec![],
+                PreferredFormat::JpegHeic,
+                PreferredDate::ModifiedLatest,
+            ),
+        )
+        .unwrap();
         // A missing timestamp ranks last: the tied file that still has one wins.
         assert_eq!(winner(&conn, 1), 1);
     }
@@ -2139,7 +2443,8 @@ mod keep_rules_tests {
         };
         apply_keep_rules_on(&conn, None, rules()).unwrap();
         assert_eq!(winner(&conn), 2);
-        conn.execute("UPDATE afiles SET modified_at=NULL", []).unwrap();
+        conn.execute("UPDATE afiles SET modified_at=NULL", [])
+            .unwrap();
         apply_keep_rules_on(&conn, None, rules()).unwrap();
         assert_eq!(winner(&conn), 2);
     }
@@ -2461,15 +2766,29 @@ mod keep_rules_tests {
                     );
                 }
             }
-            let (preview, components) = delete_preview(&conn, &removed, case.group_raw_pairs).unwrap();
+            let (preview, components) =
+                delete_preview(&conn, &removed, case.group_raw_pairs).unwrap();
             let mut component_ids = components
                 .iter()
                 .flat_map(|(&primary, members)| members.iter().map(move |(id, _)| (primary, *id)))
                 .collect::<Vec<_>>();
             component_ids.sort_unstable();
-            assert_eq!(preview.file_count, removed.len() + component_ids.len(), "{}", case.name);
-            assert_eq!(preview.preview_file_ids,
-                removed.iter().take(5).map(|file| file.file_id).collect::<Vec<_>>(), "{}", case.name);
+            assert_eq!(
+                preview.file_count,
+                removed.len() + component_ids.len(),
+                "{}",
+                case.name
+            );
+            assert_eq!(
+                preview.preview_file_ids,
+                removed
+                    .iter()
+                    .take(5)
+                    .map(|file| file.file_id)
+                    .collect::<Vec<_>>(),
+                "{}",
+                case.name
+            );
             assert_eq!(
                 preview.item_count,
                 removed.len(),
@@ -2508,5 +2827,85 @@ mod keep_rules_tests {
             }
             println!("PASS {}", case.name);
         }
+    }
+}
+
+#[cfg(test)]
+mod group_item_file_batch_tests {
+    use super::*;
+
+    fn item(file_id: i64) -> DedupGroupItem {
+        DedupGroupItem {
+            group_id: 7,
+            file_id,
+            is_keep: 0,
+            is_selected: 0,
+            score: 0.0,
+            can_set_keep: true,
+            can_delete: false,
+            is_live_photo_companion: false,
+            raw_pair_primary_id: None,
+            file: None,
+        }
+    }
+
+    fn file(id: i64) -> AFile {
+        AFile {
+            id: Some(id),
+            name: format!("file-{id}.jpg"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn group_items_load_files_once_and_skip_only_missing_ids() {
+        let conn = Connection::open_in_memory().unwrap();
+        let items = vec![item(11), item(22), item(33)];
+        let protected_ids = HashSet::new();
+        let mut calls = 0;
+
+        let result =
+            populate_group_item_files(&conn, items, 7, false, false, &protected_ids, |ids| {
+                calls += 1;
+                assert_eq!(ids, [11, 22, 33]);
+                Ok(vec![file(33), file(11)])
+            })
+            .unwrap();
+
+        assert_eq!(calls, 1, "file metadata must be fetched in one batch");
+        assert_eq!(
+            result.iter().map(|item| item.file_id).collect::<Vec<_>>(),
+            [11, 22, 33]
+        );
+        assert_eq!(result[0].file.as_ref().and_then(|file| file.id), Some(11));
+        assert!(
+            result[1].file.is_none(),
+            "a missing catalog row only skips its own file"
+        );
+        assert_eq!(result[2].file.as_ref().and_then(|file| file.id), Some(33));
+        assert_eq!(
+            result
+                .iter()
+                .map(|item| item.can_delete)
+                .collect::<Vec<_>>(),
+            [true, false, true]
+        );
+    }
+
+    #[test]
+    fn group_items_keep_default_state_when_batch_lookup_fails() {
+        let conn = Connection::open_in_memory().unwrap();
+        let items = vec![item(11), item(22)];
+        let protected_ids = HashSet::new();
+
+        let result =
+            populate_group_item_files(&conn, items, 7, false, false, &protected_ids, |_| {
+                Err("database unavailable".into())
+            })
+            .unwrap();
+
+        assert!(result.iter().all(|item| item.file.is_none()));
+        assert!(result.iter().all(|item| !item.can_delete));
+        assert!(result.iter().all(|item| item.can_set_keep));
     }
 }

@@ -312,10 +312,10 @@ test('RAW grouping reconciles catalog pairs before refreshing the current view',
 
 test('complete RAW pairs use the file clipboard format without a single-image preview', () => {
   const config = { settings: { groupRawJpegPairs: true } };
-  const resolve = new Function('config', 'getClipboardItemPaths',
-    extractFunction(contentSource, 'const getClipboardFilePaths =', 'async function clickCopyFilePaths')
-    + '; return getClipboardFilePaths;'
-  )(config, getClipboardItemPaths);
+  const fileActions = fs.readFileSync(new URL('../src/common/fileActions.ts', import.meta.url), 'utf8');
+  const body = fileActions.slice(fileActions.indexOf('export function getClipboardFilePaths('), fileActions.indexOf('export interface CopyFilesResult'));
+  const getPaths = new Function('getClipboardItemPaths', ts.transpile(body.replace('export function', 'function')) + '; return getClipboardFilePaths;')(getClipboardItemPaths);
+  const resolve = (files, limit) => getPaths(files, config.settings.groupRawJpegPairs, limit);
   const pair = { file_path: '/photos/a.nef', media_subtype: 'raw_jpeg_pair', live_photo_video_path: '/photos/a.jpg' };
   assert.deepEqual(resolve([pair]), { paths: ['/photos/a.nef', '/photos/a.jpg'], filesOnly: true });
   assert.deepEqual(resolve([pair], 1), { paths: [], filesOnly: false });
@@ -383,7 +383,10 @@ test('image viewer copy action follows RAW grouping for the active file', async 
   const deps = {
     getActiveFilePane: () => 'right',
     getFileInfoByPane: pane => { assert.equal(pane, 'right'); return file; },
-    isOriginalStorageUnavailable: () => false, getClipboardItemPaths,
+    copyFilesToClipboard: async (files, options) => {
+      calls.push(['copy', getClipboardItemPaths(files[0], options.groupRawJpegPairs)]);
+      return { copiedCount: 1 };
+    },
     config: { settings: { groupRawJpegPairs: false } },
     checkFileAccessibility: async path => { calls.push(['check', path]); return true; },
     copyImages: async paths => { calls.push(['copy', paths]); return paths.length; },
@@ -391,12 +394,12 @@ test('image viewer copy action follows RAW grouping for the active file', async 
     t: key => key,
   };
   const handle = new Function(...Object.keys(deps),
-    extractFunction(viewer, 'async function copyActiveFiles(', '// Handle keyboard shortcuts')
+    extractFunction(viewer, 'async function copyActiveFiles(', 'const viewerContextMenuItems =')
     + extractFunction(viewer, 'const handleItemAction =', '</script>')
     + '; return handleItemAction;'
   )(...Object.values(deps));
   await handle({ action: 'copy' });
-  assert.deepEqual(calls, [['check', '/photos/active.nef'], ['copy', ['/photos/active.nef']]]);
+  assert.deepEqual(calls, [['copy', ['/photos/active.nef']]]);
 });
 
 test('clipboard paste distinguishes an unavailable destination from an empty clipboard', async () => {
@@ -442,19 +445,131 @@ test('dedup detects missing files, skips offline albums and ignores responses fr
   ];
   const checked = [];
   const states = [];
-  const refresh = new Function('libConfig', 'checkFileAccessibility', 'setFileAccessibility',
+  const refresh = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility',
     extractFunction(dedupSource, 'async function refreshFileAccess(', 'async function hydrateSimilarThumbnails') + '; return refreshFileAccess;'
-  )(libConfig, async path => { checked.push(path); return false; }, (...args) => states.push(args));
+  )(libConfig, async paths => { checked.push(paths); return paths.map(() => false); }, (...args) => states.push(args));
   await refresh(files);
-  assert.deepEqual(checked, ['/dedup-missing.jpg']);
+  assert.deepEqual(checked, [['/dedup-missing.jpg']]);
   assert.deepEqual(states, [['/dedup-missing.jpg', false]]);
+
+  checked.length = 0;
+  states.length = 0;
+  await refresh(Array.from({ length: 300 }, (_, index) => ({ file_path: `/dedup-${index}.jpg` })));
+  assert.deepEqual(checked.map(batch => batch.length), [256, 44]);
+  assert.equal(states.length, 300);
+
   const library = { _libraryId: 'first' };
   const staleStates = [];
-  const staleRefresh = new Function('libConfig', 'checkFileAccessibility', 'setFileAccessibility',
+  const staleRefresh = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility',
     extractFunction(dedupSource, 'async function refreshFileAccess(', 'async function hydrateSimilarThumbnails') + '; return refreshFileAccess;'
-  )(library, async () => { library._libraryId = 'second'; return false; }, (...args) => staleStates.push(args));
+  )(library, async paths => { library._libraryId = 'second'; return paths.map(() => false); }, (...args) => staleStates.push(args));
   await staleRefresh(files);
   assert.deepEqual(staleStates, []);
+});
+
+test('selected-file hydration fetches missing IDs once and restores requested order', async () => {
+  const contentSource = fs.readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const loaded = { id: 2, file_path: '/loaded.jpg', isSelected: true };
+  const selectedIds = new Set([3, 2, 1]);
+  const calls = [];
+  const library = { _libraryId: 'first' };
+  const hydrate = new Function('selectedFileIds', 'getActionableSelectedItems', 'getFilesByIds', 'libConfig',
+    'isProcessing', 'currentContentRequestId', 'totalFileCount', 'selectionChunkSize', 'getCurrentQueryFiles',
+    extractFunction(contentSource, 'async function hydrateSelectedFilesByIds()', 'async function getActionableSelectedItemsForAction')
+      + '; return hydrateSelectedFilesByIds;'
+  )(selectedIds, () => [loaded], async ids => {
+    calls.push(ids);
+    return [{ id: 1, file_path: '/one.jpg' }, { id: 3, file_path: '/three.jpg' }];
+  }, library, { value: false }, 1, { value: 100_000 }, { value: 200 }, async () => {
+    throw new Error('must not traverse the virtualized query');
+  });
+
+  const items = await hydrate();
+  assert.deepEqual(calls, [[3, 1]]);
+  assert.deepEqual(items.map(file => file.id), [2, 3, 1]);
+  assert.equal(items[1].isSelected, true);
+  assert.equal(items[2].isSelected, true);
+
+  const failedProcessing = { value: false };
+  const missing = new Function('selectedFileIds', 'getActionableSelectedItems', 'getFilesByIds', 'libConfig',
+    'isProcessing', 'currentContentRequestId', 'totalFileCount', 'selectionChunkSize', 'getCurrentQueryFiles',
+    extractFunction(contentSource, 'async function hydrateSelectedFilesByIds()', 'async function getActionableSelectedItemsForAction')
+      + '; return hydrateSelectedFilesByIds;'
+  )(selectedIds, () => [loaded], async () => [{ id: 3 }], library, failedProcessing, 1,
+    { value: 100_000 }, { value: 200 }, async () => { throw new Error('query traversal should not run'); });
+  assert.equal(await missing(), null, 'a deleted/missing selected row must fail the operation');
+  assert.equal(failedProcessing.value, false, 'processing state must clear on every path');
+
+  const switchedLibrary = { _libraryId: 'first' };
+  const stale = new Function('selectedFileIds', 'getActionableSelectedItems', 'getFilesByIds', 'libConfig',
+    'isProcessing', 'currentContentRequestId', 'totalFileCount', 'selectionChunkSize', 'getCurrentQueryFiles',
+    extractFunction(contentSource, 'async function hydrateSelectedFilesByIds()', 'async function getActionableSelectedItemsForAction')
+      + '; return hydrateSelectedFilesByIds;'
+  )(selectedIds, () => [loaded], async () => {
+    switchedLibrary._libraryId = 'second';
+    return [{ id: 1 }, { id: 3 }];
+  }, switchedLibrary, { value: false }, 1, { value: 100_000 }, { value: 200 }, async () => {
+    throw new Error('query traversal should not run');
+  });
+  assert.equal(await stale(), null, 'results from a previous library must not be used');
+});
+
+test('bulk original-file preflight checks all paths through one batch and keeps library scoping', async () => {
+  const contentSource = fs.readFileSync(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
+  const calls = [];
+  const states = [];
+  const library = { _libraryId: 'first' };
+  const toastCalls = [];
+  const run = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility', 'toast', 't', 'isOriginalUnavailable',
+    extractFunction(contentSource, 'async function requireOriginalFiles(files: any[])', 'async function requireCurrentOriginals')
+      + '; return requireOriginalFiles;'
+  )(library, async paths => { calls.push(paths); return paths.map(() => true); },
+    (...args) => states.push(args), { warning: key => toastCalls.push(key) }, key => key, () => false);
+  const files = Array.from({ length: 11 }, (_, index) => ({ file_path: `/image-${index}.jpg` }));
+  const available = await run(files);
+  assert.equal(available, true);
+  assert.deepEqual(calls, [files.map(file => file.file_path)]);
+  assert.deepEqual(states, files.map(file => [file.file_path, true]));
+  assert.deepEqual(toastCalls, []);
+
+  calls.length = 0;
+  states.length = 0;
+  const batched = await run(Array.from({ length: 513 }, (_, index) => ({ file_path: `/large-${index}.jpg` })));
+  assert.equal(batched, true);
+  assert.deepEqual(calls.map(batch => batch.length), [256, 256, 1]);
+  assert.equal(states.length, 513);
+
+  calls.length = 0;
+  states.length = 0;
+  toastCalls.length = 0;
+  const failedPreflight = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility', 'toast', 't', 'isOriginalUnavailable',
+    extractFunction(contentSource, 'async function requireOriginalFiles(files: any[])', 'async function requireCurrentOriginals')
+      + '; return requireOriginalFiles;'
+  )(library, async paths => { calls.push(paths); return null; },
+    (...args) => states.push(args), { warning: key => toastCalls.push(key) }, key => key, () => false);
+  assert.equal(await failedPreflight(files.slice(0, 2)), false);
+  assert.deepEqual(states, [], 'an IPC failure must not poison cached accessibility state');
+  assert.deepEqual(toastCalls, ['offline.requires_original']);
+
+  states.length = 0;
+  toastCalls.length = 0;
+  const unavailablePreflight = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility', 'toast', 't', 'isOriginalUnavailable',
+    extractFunction(contentSource, 'async function requireOriginalFiles(files: any[])', 'async function requireCurrentOriginals')
+      + '; return requireOriginalFiles;'
+  )(library, async paths => paths.map((_, index) => index !== 0),
+    (...args) => states.push(args), { warning: key => toastCalls.push(key) }, key => key, () => false);
+  assert.equal(await unavailablePreflight(files.slice(0, 2)), false);
+  assert.deepEqual(states, [['/image-0.jpg', false]], 'a confirmed missing original should update its cached state');
+  assert.deepEqual(toastCalls, ['offline.requires_original']);
+
+  const staleStates = [];
+  const stale = new Function('libConfig', 'checkFilesAccessibility', 'setFileAccessibility', 'toast', 't', 'isOriginalUnavailable',
+    extractFunction(contentSource, 'async function requireOriginalFiles(files: any[])', 'async function requireCurrentOriginals')
+      + '; return requireOriginalFiles;'
+  )(library, async paths => { library._libraryId = 'second'; return paths.map(() => true); },
+    (...args) => staleStates.push(args), { warning() {} }, key => key, () => false);
+  assert.equal(await stale(files.slice(0, 1)), false);
+  assert.deepEqual(staleStates, [], 'stale library results must not update accessibility state');
 });
 
 test('ordinary deletion stays behind the originals-available guard', async () => {
@@ -562,6 +677,7 @@ test('album recovery preserves similar pagination and selection while refreshing
   const deps = {
     libConfig, rawGroups: ref([]), similarGroups: groups, activeTab: ref('similar'),
     selectedSimilarGroupId: selected, selectedGroupId: ref(1),
+    markSimilarCandidatesChanged: () => calls.push('invalidated'),
     hydrateSimilarThumbnails: async (list, id) => calls.push([list, id]),
     hydrateGroupThumbnails: () => { throw new Error('Inactive panel must not be reloaded'); },
   };
@@ -571,7 +687,8 @@ test('album recovery preserves similar pagination and selection while refreshing
   assert.equal(groups.value, original);
   assert.equal(selected.value, 50);
   assert.equal(groups.value[0].items[0].file.album_accessible, true);
-  assert.equal(calls[0][1], 50);
+  assert.equal(calls[0], 'invalidated');
+  assert.equal(calls[1][1], 50);
 });
 
 test('rechecking one album preserves unavailable state in unrelated albums', () => {
@@ -626,12 +743,12 @@ test('oversized drag selection skips native preview and hydration while keeping 
 });
 
 
-test('cloud indexing menu falls back to English when the locale has no new label', () => {
+test('cloud-only selections cannot start actions that require local image data', () => {
   const menu = useFileMenuItems(ref(null), ref({ menu: { file: {}, meta: {} }, rating: words(), culling: words() }), true, key => key, () => {}, {
-    selectMode: ref(true), selectionCount: ref(1), selectionHasCloudOnly: ref(true),
+    selectMode: ref(true), selectionCount: ref(2), selectionMediaKind: ref('image'), selectionHasCloudOnly: ref(true),
   });
-  assert.equal(action(menu.value, 'index-cloud-files').label, 'Download, index, then free up space');
-  assert.equal(action(menu.value, 'index-cloud-files').disabled, false);
+  assert.equal(action(menu.value, 'compare-selected-images').disabled, true);
+  assert.equal(action(menu.value, 'create-montage').disabled, true);
 });
 
 const warmupBody = ts.transpile(imageSource.slice(imageSource.indexOf('let warmImageRequest ='), imageSource.indexOf('function clearStalePreloadEntries')), { target: ts.ScriptTarget.ES2022 });
@@ -660,6 +777,13 @@ test('neighbor warmup reads local files but never reads cloud-only originals', a
     await fixture.flush();
     assert.deepEqual(fixture.reads, cloud ? [] : ['/next.jpg']);
   }
+});
+
+test('neighbor warmup skips the original when its cloud status cannot be checked', async () => {
+  const fixture = warmupFixture(async () => { throw new Error('attribute lookup failed'); });
+  fixture.warmImage('/next.jpg');
+  await fixture.flush();
+  assert.deepEqual(fixture.reads, []);
 });
 
 test('cancelled or superseded warmup cannot read an original after the attribute check resolves', async () => {

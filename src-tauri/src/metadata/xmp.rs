@@ -1852,6 +1852,9 @@ mod import_tests {
 
     #[test]
     fn catalog_tag_delete_and_rename_control_automatic_xmp_import() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "catalog_tag_delete_and_rename_control_automatic_xmp_import") {
+            return;
+        }
         use crate::t_sqlite::{ATag, TEST_DB_PATH, open_conn};
 
         struct TestLibrary(PathBuf);
@@ -2392,6 +2395,7 @@ mod import_tests {
     }
     #[test]
     fn new_scan_rebuilds_index_without_directory_timestamp() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "new_scan_rebuilds_index_without_directory_timestamp") { return; }
         let dir = create_temp_test_dir("generation");
         let image = dir.join("photo.RAF");
         {
@@ -2404,6 +2408,17 @@ mod import_tests {
             let _scan = sidecar_scan(102);
             assert!(find_xmp_sidecar(&image).is_some());
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn sidecar_change_on_another_thread_invalidates_scan_cache() {
+        let dir = create_temp_test_dir("cross_thread_revision");
+        let image = dir.join("photo.RAF");
+        let _scan = sidecar_scan(103);
+        assert!(find_xmp_sidecar(&image).is_none());
+        fs::write(dir.join("photo.Xmp"), "").unwrap();
+        std::thread::spawn(|| sidecars_changed(&[PathBuf::from("/unrelated/fixture.xmp")])).join().unwrap();
+        assert!(find_xmp_sidecar(&image).is_some());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

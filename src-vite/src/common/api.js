@@ -1482,6 +1482,16 @@ export async function checkFileAccessibility(filePath) {
   return invoke('check_file_accessibility', { filePath });
 }
 
+export async function checkFilesAccessibility(filePaths) {
+  try {
+    const result = await invoke('check_files_accessibility', { filePaths });
+    return Array.isArray(result) && result.length === filePaths.length ? result : null;
+  } catch (error) {
+    console.error('checkFilesAccessibility error:', error);
+    return null;
+  }
+}
+
 // Live check: reading an online-only file would make the cloud provider download it.
 export async function isCloudOnlyFile(filePath) {
   return invoke('is_cloud_only_file', { filePath }).catch(() => true);

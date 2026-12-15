@@ -900,10 +900,15 @@ function warmImage(filePath?: string) {
     warmImageTimeout = null;
     if (props.nextFilePath !== filePath || filePath === props.filePath) return;
 
-    const runWarmup = () => {
+    const runWarmup = async () => {
       warmImageIdleId = null;
       if (props.nextFilePath !== filePath || filePath === props.filePath) return;
 
+      // Reading a cloud placeholder can download the original as a side effect.
+      // Treat a failed attribute check as unavailable and recheck the request
+      // after the asynchronous lookup before starting any read.
+      const cloudOnly = await isCloudOnlyFile(filePath).catch(() => true);
+      if (cloudOnly) return;
       if (request !== warmImageRequest || props.nextFilePath !== filePath || filePath === props.filePath) return;
       void loadImageResource(filePath).catch(() => {
         // Ignore preload failures and let the main load path surface errors.

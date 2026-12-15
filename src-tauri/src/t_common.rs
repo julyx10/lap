@@ -1,6 +1,7 @@
 /**
  * Common constants and shared types
  */
+use std::time::{Duration, Instant};
 
 // Image support
 pub const NORMAL_IMGS: &[&str] = &[
@@ -152,3 +153,85 @@ pub const MIN_BLUR_SCORE: f32 = 200.0; // Standard Laplacian variance threshold.
 // Clustering Constants
 pub const K_NEIGHBORS: usize = 80; // Prune edges to Top-K (K-NN)
 pub const MIN_SAMPLES: usize = 1; // Minimum samples per cluster
+
+/// Reduces high-frequency progress IPC while preserving a final/cancelled update.
+pub(crate) struct ProgressThrottle {
+    min_items: u64,
+    min_interval: Duration,
+    last_count: u64,
+    last_emitted_at: Instant,
+}
+
+impl ProgressThrottle {
+    pub(crate) fn new(start_count: u64, min_items: u64, min_interval: Duration) -> Self {
+        Self {
+            min_items,
+            min_interval,
+            last_count: start_count,
+            last_emitted_at: Instant::now(),
+        }
+    }
+
+    pub(crate) fn should_emit(&mut self, current_count: u64, force: bool) -> bool {
+        self.should_emit_at(current_count, Instant::now(), force)
+    }
+
+    fn should_emit_at(&mut self, current_count: u64, now: Instant, force: bool) -> bool {
+        if force {
+            self.last_count = current_count;
+            self.last_emitted_at = now;
+            return true;
+        }
+        if current_count <= self.last_count {
+            return false;
+        }
+        let count_ready = current_count.saturating_sub(self.last_count) >= self.min_items;
+        let time_ready = now.saturating_duration_since(self.last_emitted_at) >= self.min_interval;
+        if count_ready || time_ready {
+            self.last_count = current_count;
+            self.last_emitted_at = now;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod progress_throttle_tests {
+    use super::*;
+
+    #[test]
+    fn progress_flushes_on_count_or_time_and_terminal_flush_is_unconditional() {
+        let start = Instant::now();
+        let mut count_gate = ProgressThrottle {
+            min_items: 10,
+            min_interval: Duration::from_secs(60),
+            last_count: 0,
+            last_emitted_at: start,
+        };
+        assert!(
+            count_gate.should_emit_at(10, start, false),
+            "count threshold alone should flush"
+        );
+
+        let mut time_gate = ProgressThrottle {
+            min_items: 10,
+            min_interval: Duration::from_millis(100),
+            last_count: 10,
+            last_emitted_at: start,
+        };
+        assert!(
+            time_gate.should_emit_at(11, start + Duration::from_millis(100), false),
+            "time threshold alone should flush"
+        );
+        assert!(
+            !time_gate.should_emit_at(11, start + Duration::from_secs(1), false),
+            "unchanged progress must not be re-emitted"
+        );
+        assert!(
+            time_gate.should_emit_at(11, start + Duration::from_secs(1), true),
+            "terminal state must flush even without a count change"
+        );
+    }
+}

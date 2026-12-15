@@ -94,7 +94,7 @@ sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 jxl-oxide = { version = "0.12.5", features = ["image"] }
 libc = "0.2"
-hnsw_rs = "0.3.4"
+hnsw_rs = { version = "0.3.4", path = "vendor/hnsw_rs" }
 tauri-utils = "2"
 percent-encoding = "2.3.1"
 

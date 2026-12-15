@@ -743,7 +743,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, healMissingThumbnails, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFilesAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, fetchFolder, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
@@ -751,6 +751,7 @@ import { sameTagFilter } from '@/common/tagFilter';
 import { subtreeIds } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
+import { createBatchedRefresh } from '@/common/dedupRefresh';
 import {
   gridSizeFromPosition,
   gridSizePositionFromGridSize,
@@ -4317,6 +4318,7 @@ onBeforeUnmount(() => {
   if (unlistenImageEditor) unlistenImageEditor();
   if (unlistenLibraryTotalRefreshed) unlistenLibraryTotalRefreshed();
   if (unlistenImportFilesAdded) unlistenImportFilesAdded();
+  groupedDeleteRefresh.dispose();
 });
 
 async function refreshImportedAlbumContent(albumId: number) {
@@ -4740,19 +4742,36 @@ async function requireOriginalFiles(files: any[]) {
     return false;
   }
   const libraryId = libConfig._libraryId;
-  for (let i = 0; i < files.length; i += 8) {
-    const results = await Promise.all(files.slice(i, i + 8).map(async file => {
-      if (!file?.file_path) return false;
-      try {
-        const available = await checkFileAccessibility(file.file_path);
-        if (libraryId === libConfig._libraryId) setFileAccessibility(file.file_path, available);
-        return available;
-      } catch { return false; }
-    }));
+  const batchSize = 256;
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize);
+    const paths = batch.map(file => String(file?.file_path || ''));
+    const checkedPaths = paths.filter(Boolean);
+    const checked = await checkFilesAccessibility(checkedPaths);
     if (libraryId !== libConfig._libraryId) return false;
-    if (results.some(available => !available)) {
+    if (!Array.isArray(checked) || checked.length !== checkedPaths.length) {
       toast.warning(t('offline.requires_original'));
       return false;
+    }
+    const results = checked;
+    let resultIndex = 0;
+    const availableByPath = new Map<string, boolean>();
+    for (const path of paths) {
+      if (!path) continue;
+      availableByPath.set(path, Boolean(results[resultIndex++]));
+    }
+    for (const file of batch) {
+      const path = String(file?.file_path || '');
+      if (!path) {
+        toast.warning(t('offline.requires_original'));
+        return false;
+      }
+      const available = availableByPath.get(path) === true;
+      setFileAccessibility(path, available);
+      if (!available) {
+        toast.warning(t('offline.requires_original'));
+        return false;
+      }
     }
   }
   return true;
@@ -6583,15 +6602,21 @@ onMounted( async() => {
       // Pick up the new modified_at value before rebuilding URLs; it is the
       // persistent cache version for this file's contents.
       let sizeDelta = 0;
-      await Promise.all(loadedFiles.map(async (file: any) => {
-        const refreshed = await getFileInfo(Number(file.id));
-        if (refreshed && eventLibrary === libConfig._libraryId && fileList.value.includes(file)) {
+      const refreshedFiles = await getFilesByIds(loadedFiles.map((file: any) => Number(file.id))) || [];
+      if (eventLibrary !== libConfig._libraryId) return;
+      const refreshedById = new Map(
+        refreshedFiles
+          .filter((file: any) => Number(file?.id) > 0)
+          .map((file: any) => [Number(file.id), file])
+      );
+      for (const file of loadedFiles) {
+        const refreshed = refreshedById.get(Number(file.id));
+        if (refreshed && fileList.value.includes(file)) {
           sizeDelta += getMediaItemSize(refreshed) - getMediaItemSize(file);
           Object.assign(file, refreshed);
         }
-      }));
+      }
 
-      if (eventLibrary !== libConfig._libraryId) return;
       refreshFileGeometryLayout();
       totalFileSize.value += sizeDelta;
       fileInfoRevision.value++;
@@ -7678,7 +7703,11 @@ function applyGroupedRows(rows: any[], rowOffset: number) {
   return filesToFetch;
 }
 
-async function initializeGroupedFileList(requestId: number, retainedFiles?: Map<number, any>) {
+async function initializeGroupedFileList(
+  requestId: number,
+  retainedFiles?: Map<number, any>,
+  shouldApply: () => boolean = () => true,
+) {
   if (!isGroupingSupportedForCurrentView()) {
     resetGroupingState();
     return false;
@@ -7686,12 +7715,13 @@ async function initializeGroupedFileList(requestId: number, retainedFiles?: Map<
 
   if (effectiveGroupBy.value === GROUP.FOLDER) {
     await ensureFolderGroupRoots();
+    if (!shouldApply()) return true;
   }
 
   let rowOffset = retainedFiles ? Math.max(0, lastVisibleRange.start) : 0;
   const rowLimit = Math.max(selectionChunkSize.value, retainedFiles ? lastVisibleRange.end - rowOffset + 1 : 0);
   let groupedResult = await getCurrentGroupedQueryRows(rowOffset, rowLimit);
-  if (requestId !== currentContentRequestId) return true;
+  if (requestId !== currentContentRequestId || !shouldApply()) return true;
   if (!groupedResult) {
     resetGroupingState();
     return false;
@@ -7701,7 +7731,7 @@ async function initializeGroupedFileList(requestId: number, retainedFiles?: Map<
   if (rowOffset >= normalized.totalRowCount && normalized.totalRowCount > 0) {
     rowOffset = Math.max(0, normalized.totalRowCount - rowLimit);
     groupedResult = await getCurrentGroupedQueryRows(rowOffset, rowLimit);
-    if (requestId !== currentContentRequestId || !groupedResult) return true;
+    if (requestId !== currentContentRequestId || !shouldApply() || !groupedResult) return true;
     Object.assign(normalized, normalizeGroupedRowsResult(groupedResult));
   }
   // Invalidate the old viewport before replacing rows, so an unchanged range
@@ -7758,7 +7788,7 @@ async function initializeGroupedFileList(requestId: number, retainedFiles?: Map<
     await getFileListThumb(initialFiles);
   }
   await nextTick();
-  if (requestId !== currentContentRequestId) return true;
+  if (requestId !== currentContentRequestId || !shouldApply()) return true;
   gridViewRef.value?.refreshLayout?.();
   markDedupSourceUpdated(requestId);
   if (!retainedFiles) restoreInitialSelectionIfNeeded();
@@ -7829,6 +7859,8 @@ async function hydrateRangeForSelection(startIndex: number, endIndex: number) {
 async function hydrateSelectedFilesByIds() {
   if (selectedFileIds.size === 0) return getActionableSelectedItems();
 
+  const requestId = currentContentRequestId;
+  const libraryId = libConfig._libraryId;
   const loadedSelectedItems = getActionableSelectedItems();
   const loadedIds = new Set(
     loadedSelectedItems
@@ -7839,26 +7871,27 @@ async function hydrateSelectedFilesByIds() {
   if (missingIds.length === 0) return loadedSelectedItems;
 
   const hydratedItems: any[] = [...loadedSelectedItems];
-  const missingIdSet = new Set(missingIds);
-  const chunkSize = Math.max(1, selectionChunkSize.value);
   isProcessing.value = true;
   try {
-    for (let start = 0; start < totalFileCount.value && missingIdSet.size > 0; start += chunkSize) {
-      const files = await getCurrentQueryFiles(start, chunkSize);
-      if (!Array.isArray(files)) return null;
+    const files = await getFilesByIds(missingIds);
+    if (requestId !== currentContentRequestId || libraryId !== libConfig._libraryId) return null;
+    if (!Array.isArray(files)) return null;
 
-      for (const file of files) {
-        const fileId = Number(file?.id || 0);
-        if (fileId <= 0 || !missingIdSet.has(fileId)) continue;
-        hydratedItems.push({
-          ...file,
-          isSelected: true,
-          rotate: file.rotate || 0,
-        });
-        missingIdSet.delete(fileId);
-      }
+    const filesById = new Map<number, any>();
+    for (const file of files) {
+      const fileId = Number(file?.id || 0);
+      if (fileId > 0) filesById.set(fileId, file);
     }
-    return missingIdSet.size === 0 ? hydratedItems : null;
+    for (const fileId of missingIds) {
+      const file = filesById.get(fileId);
+      if (!file) return null;
+      hydratedItems.push({
+        ...file,
+        isSelected: true,
+        rotate: file.rotate || 0,
+      });
+    }
+    return hydratedItems;
   } catch (err) {
     console.error('hydrateSelectedFilesByIds error:', err);
     return null;
@@ -10228,16 +10261,34 @@ const onTrashDedupFiles = async (retryToken?: string) => {
         throw new Error(`Failed to ${permanently ? 'permanently delete' : 'trash'} dedup files`);
       }
 
-      const deletedIdSet = new Set(deletedFileIds);
-      fileList.value = fileList.value.filter((f) => !deletedIdSet.has(Number(f?.id)));
-      totalFileCount.value = fileList.value.length;
-      totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
-      selectedItemIndex.value = fileList.value.length > 0 ? Math.min(selectedItemIndex.value, fileList.value.length - 1) : -1;
+      // A grouped virtual list may have 100k+ slots. Filtering it here copies
+      // every placeholder and shifts file indexes; the coalesced grouped query
+      // below will rebuild it once after a burst of deletes.
+      if (!groupedModeActive.value) {
+        const deletedIdSet = new Set(deletedFileIds);
+        fileList.value = fileList.value.filter((f) => !deletedIdSet.has(Number(f?.id)));
+        totalFileCount.value = fileList.value.length;
+        totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
+        selectedItemIndex.value = fileList.value.length > 0 ? Math.min(selectedItemIndex.value, fileList.value.length - 1) : -1;
+      }
     }
-    await refreshGroupedRowsAfterDelete(deletedFileIds);
-    await refreshFolderSidebarCounts([...affectedFolderPaths]);
-    await refreshAffectedAlbums(Array.from(affectedAlbumIds));
-    await refreshLibraryTotalCount();
+    if (shouldUpdateDedup && deletedFileIds.length > 0) {
+      if (isSimilarDedupTrash) {
+        dedupPaneRef.value?.applyDeletedSimilarFiles(currentDedupGroupId, deletedFileIds);
+      } else {
+        dedupPaneRef.value?.applyDeletedFiles(currentDedupGroupId, deletedFileIds);
+      }
+    }
+    if (groupedModeActive.value && deletedFileIds.length > 0) {
+      groupedDeleteRefresh.schedule(deletedFileIds);
+    } else {
+      await refreshGroupedRowsAfterDelete(deletedFileIds);
+    }
+    void Promise.all([
+      refreshFolderSidebarCounts([...affectedFolderPaths]),
+      refreshAffectedAlbums(Array.from(affectedAlbumIds)),
+      refreshLibraryTotalCount(),
+    ]).catch(error => console.error('Failed to refresh after dedup deletion:', error));
 
     // Search results keep their relevance order and never use date groups.
     if (isSearchLikeView.value || tempViewMode.value === 'similar') {
@@ -10278,14 +10329,6 @@ const onTrashDedupFiles = async (retryToken?: string) => {
 
     closeTrashMsgbox();
     updateSelectedImage(selectedItemIndex.value);
-
-    if (shouldUpdateDedup && deletedFileIds.length > 0) {
-      if (isSimilarDedupTrash) {
-        dedupPaneRef.value?.applyDeletedSimilarFiles(currentDedupGroupId, deletedFileIds);
-      } else {
-        dedupPaneRef.value?.applyDeletedFiles(currentDedupGroupId, deletedFileIds);
-      }
-    }
   } catch (error) {
     console.error(`Failed to ${permanently ? 'permanently delete' : 'trash'} file(s):`, error);
     if (String(error).startsWith('dedup_plan_changed:')) {
@@ -10327,13 +10370,18 @@ function removeFromFileList(index: number = 0) {
   }
 }
 
-async function refreshGroupedRowsAfterDelete(fileIds: number[]) {
-  if (!groupedModeActive.value || fileIds.length === 0) return;
+const groupedDeleteRefresh = createBatchedRefresh(async (fileIds, isCurrent) => {
+  await refreshGroupedRowsAfterDelete(fileIds, isCurrent);
+}, 250);
+
+async function refreshGroupedRowsAfterDelete(fileIds: number[], isCurrent: () => boolean = () => true) {
+  if (!groupedModeActive.value || fileIds.length === 0 || !isCurrent()) return;
 
   // Search builds its filename and visual-match groups client-side. The generic
   // grouping query deliberately excludes Search, so rebuild the unified result
   // after a deletion instead of resetting those groups.
   if (currentQuerySource.value === 'search' && libConfig.search.searchText) {
+    if (!isCurrent()) return;
     await updateContent(true);
     return;
   }
@@ -10350,7 +10398,9 @@ async function refreshGroupedRowsAfterDelete(fileIds: number[]) {
 
   pendingRestoreScrollTop.value = gridViewRef.value?.getScrollTop() ?? null;
   captureSelectionForFileListRefresh();
-  await initializeGroupedFileList(currentContentRequestId, retainedFiles);
+  if (isCurrent()) {
+    await initializeGroupedFileList(currentContentRequestId, retainedFiles, isCurrent);
+  }
 }
 
 const changeVideoThumbnailFromPanel = async (file: any) => {
