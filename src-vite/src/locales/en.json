@@ -383,6 +383,16 @@
     "title": "Assign tags"
   },
   "tag": {
+    "suggest_keywords": "Suggest keywords",
+    "keyword_progress": "Analyzing photo {current} of {total}",
+    "keyword_processed": "Analyzed {count} of {total} photos",
+    "save_ready_tags": "Stop and save ready tags",
+    "stop_keywords": "Stop after this photo",
+    "stopping_keywords": "Finishing photo {current} of {total}",
+    "save_selected_tags": "Save tags",
+    "keyword_analysis_failed": "Could not analyze {count} selected photos.",
+    "keyword_save_failed": "Could not save tags. Try again.",
+    "no_keyword_matches": "No matching keywords.",
     "multi_filter": "Multi-select",
     "exit_multi_filter": "Exit multi-select",
     "selected_count": "{count} selected",

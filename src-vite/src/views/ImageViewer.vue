@@ -241,6 +241,7 @@
       v-if="showTaggingDialog"
       position-key="edit-tag"
       :fileIds="taggingFileIds"
+      :photo="[1, 3].includes(Number(activeFileInfo?.file_type))"
       :file-name="activeFileInfo?.name || ''"
       @ok="updateFileHasTags"
       @states-changed="syncTagStates"

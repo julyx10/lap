@@ -644,7 +644,9 @@
   <TaggingDialog 
     v-if="showTaggingDialog"
     :fileIds="fileIdsToTag"
-    :file-name="fileList.find(file => file?.id === fileIdsToTag[0])?.name || ''"
+    :batch-photo-ids="photoIdsToTag"
+    :photo="[1, 3].includes(Number(firstFileToTag?.file_type))"
+    :file-name="firstFileToTag?.name || ''"
     position-key="edit-tag"
     @ok="updateFileHasTags"
     @states-changed="syncTagStates"
@@ -3014,6 +3016,8 @@ const trashMsgboxMessage = computed(() => {
 // tagging dialog
 const showTaggingDialog = ref(false);
 const fileIdsToTag = ref<number[]>([]);
+const photoIdsToTag = ref<number[]>([]);
+const firstFileToTag = computed(() => fileList.value.find(file => file?.id === fileIdsToTag.value[0]));
 const showAddToCollectionDialog = ref(false);
 const fileIdsToAddToCollection = ref<number[]>([]);
 
@@ -11344,7 +11348,11 @@ const clickTag = async (singleFile = false) => {
     const fileIds = items.map(file => file.id);
     if (!await confirmLargeBatch(fileIds.length)) return;
     fileIdsToTag.value = fileIds;
+    photoIdsToTag.value = fileIds.length > 1
+      ? items.filter(file => [1, 3].includes(Number(file.file_type))).map(file => Number(file.id))
+      : [];
   } else if (selectedItemIndex.value >= 0) {
+    photoIdsToTag.value = [];
     fileIdsToTag.value = [fileList.value[selectedItemIndex.value].id];
   } else {
     fileIdsToTag.value = [];

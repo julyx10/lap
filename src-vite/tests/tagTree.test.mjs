@@ -438,6 +438,8 @@ test('TaggingDialog recent quick filter keeps assigned order, composes with sele
   const tagSearch = ref('');
   const isApplyingTags = ref(false);
   const applyCalls = [];
+  const keywordChoices = ref(new Map());
+  const generating = ref(false);
   const tagChanges = ref(new Map([[2, 'add'], [4, 'add']]));
   const canEditTags = computed(() => true);
   const emits = [];
@@ -450,8 +452,8 @@ test('TaggingDialog recent quick filter keeps assigned order, composes with sele
     'ref', 'computed', 'allTags', 'libConfig', 'selectedTags', 'intermediateTags',
     'editor', 'collapsed', 'tagRows', 'formatTagBreadcrumb',
     'showRecentOnly', 'showSelectedOnly', 'tagSearch', 'MAX_RECENT_TAGS',
-    'isApplyingTags', 'tagChanges', 'canEditTags', 'props', 'subtreeIds', 'applyTagsToFiles', 'emit', 'disposed',
-    ts.transpile(dialog.slice(start, end) + '\n' + dialog.slice(okStart, okEnd), { target: ts.ScriptTarget.ES2022 })
+    'isApplyingTags', 'tagChanges', 'canEditTags', 'props', 'subtreeIds', 'applyTagsToFiles', 'emit', 'disposed', 'generating', 'hasKeywordChoices', 'getKeywordsByFile', 'keywordSaveFailed',
+    ts.transpile('let keywordRequest = 0;\n' + dialog.slice(start, end) + '\n' + dialog.slice(okStart, okEnd), { target: ts.ScriptTarget.ES2022 })
       + '; return { filteredTags, emptyTagMessageKey, clickOk };',
   )(
     ref, computed, allTags, libConfig, selectedTags, intermediateTags,
@@ -462,7 +464,7 @@ test('TaggingDialog recent quick filter keeps assigned order, composes with sele
       applyCalls.push(args);
       return [{ file_id: 10, has_tags: true }];
     },
-    (...args) => emits.push(args), false,
+    (...args) => emits.push(args), false, generating, computed(() => !!keywordChoices.value.size), () => keywordChoices.value, ref(false),
   );
 
   showRecentOnly.value = true;
@@ -494,6 +496,17 @@ test('TaggingDialog recent quick filter keeps assigned order, composes with sele
   await clickOk();
   assert.equal(applyCalls.length, 1);
   assert.equal(emits[1][0], 'cancel');
+
+  generating.value = true;
+  await clickOk();
+  assert.equal(applyCalls.length, 1);
+  assert.equal(generating.value, true);
+  keywordChoices.value = new Map([[10, ['bird']]]);
+  await clickOk();
+  assert.equal(generating.value, false);
+  assert.deepEqual(applyCalls[1], [[10], [], [], {
+    libraryId: libConfig._libraryId, keywordsByFile: { 10: ['bird'] },
+  }]);
 
   // Keyboard flow in TaggingDialog: ArrowUp/ArrowDown from search, Enter on search/checkbox, and Space on checkbox
   const keyStart = dialog.indexOf('function handleKeyDown(');
@@ -612,11 +625,14 @@ test('shared tag menu action respects selection mode and single-file mode', asyn
   const start = content.indexOf('const clickTag = async'), end = content.indexOf('const clickAddToCollection', start);
   const action = content.match(/'tag': (.+),/)[1];
   const deps = { selectMode:ref(true), selectedCount:ref(3), selectedItemIndex:ref(0),
-    fileList:ref([{id:101},{id:102},{id:103}]), fileIdsToTag:ref([]), showTaggingDialog:ref(false),
-    getActionableSelectedItemsForAction:async()=>[{id:101},{id:102},{id:103}], confirmLargeBatch:async()=>true };
+    fileList:ref([{id:101},{id:102},{id:103}]), fileIdsToTag:ref([]), photoIdsToTag:ref([]), showTaggingDialog:ref(false),
+    getActionableSelectedItemsForAction:async()=>[
+      {id:101,file_type:1,name:'First.jpg'}, {id:102,file_type:2,name:'Video.mp4'}, {id:103,file_type:3,name:'Third.heic'},
+    ], confirmLargeBatch:async()=>true };
   const dispatch = new Function(...Object.keys(deps),ts.transpile(content.slice(start,end),{target:ts.ScriptTarget.ES2022})+`;return ${action};`)(...Object.values(deps));
   await dispatch();
   assert.deepEqual(deps.fileIdsToTag.value,[101,102,103]);
+  assert.deepEqual(deps.photoIdsToTag.value,[101,103]);
   assert.equal(deps.showTaggingDialog.value,true);
   deps.selectMode.value=false; deps.selectedItemIndex.value=1;
   await dispatch();
@@ -827,4 +843,39 @@ test('Tag panel drag tracks a container-bounded ghost and clears cursor state cl
   assert.equal(dragPreview.value, null);
   assert.equal(classList.has('tag-dragging'), false);
   assert.deepEqual(moves, [[2, 3]]);
+});
+
+test('combined keyword suggestions retain their photo assignments and share exclusions', async () => {
+  const dialog = await readFile(new URL('../src/components/TaggingDialog.vue', import.meta.url), 'utf8');
+  const props = { fileIds: [10, 20], batchPhotoIds: [10, 20] };
+  const keywordSources = ref(new Map());
+  const generating = ref(false);
+  const code = ['toggleKeyword', 'getKeywordsByFile', 'clearKeywords', 'generateKeywords']
+    .map(name => componentFunction(dialog, name)).join('\n');
+  const setup = new Function(
+    'props', 'keywordSources', 'excludedKeywords', 'processedPhotos', 'keywordErrors', 'generating', 'stopAfterPhoto', 'keywordSaveFailed',
+    'libConfig', 'config', 'SMART_TAG_CATEGORIES', 'invoke',
+    'let keywordRequest = 0, disposed = false;\n'
+      + ts.transpile(code, { target: ts.ScriptTarget.ES2022 })
+      + '\nreturn { generateKeywords, toggleKeyword, getKeywordsByFile };',
+  );
+  const { generateKeywords, toggleKeyword, getKeywordsByFile } = setup(
+    props, keywordSources, ref(new Set()), ref(0), ref([]), generating, ref(false), ref(false),
+    { _libraryId: 'library' }, { smartTagSearchThreshold: 0.25 }, [],
+    async (_, { fileId }) => fileId === 10 ? ['bird', 'water'] : ['boat', 'water'],
+  );
+  await generateKeywords();
+  assert.deepEqual([...keywordSources.value.keys()], ['bird', 'water', 'boat']);
+  assert.deepEqual(getKeywordsByFile(), new Map([[10, ['bird', 'water']], [20, ['water', 'boat']]]));
+  toggleKeyword('water');
+  assert.deepEqual(getKeywordsByFile(), new Map([[10, ['bird']], [20, ['boat']]]));
+  assert.equal(generating.value, false);
+
+  props.fileIds = [10];
+  props.batchPhotoIds = [];
+  await generateKeywords();
+  assert.deepEqual(getKeywordsByFile(), new Map([[10, ['bird', 'water']]]));
+  toggleKeyword('bird');
+  toggleKeyword('water');
+  assert.equal(getKeywordsByFile().size, 0);
 });

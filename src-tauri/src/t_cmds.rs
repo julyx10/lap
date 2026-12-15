@@ -5289,9 +5289,16 @@ pub fn apply_tags_to_files(
     file_ids: Vec<i64>,
     add_tag_ids: Vec<i64>,
     remove_tag_ids: Vec<i64>,
+    library_id: Option<String>,
+    keywords_by_file: Option<HashMap<i64, Vec<String>>>,
 ) -> Result<Vec<ATagFileState>, String> {
-    ATag::apply_to_files(&file_ids, &add_tag_ids, &remove_tag_ids)
-        .map_err(|e| format!("Error while applying tags to files: {}", e))
+    let library_id = library_id.unwrap_or(t_config::current_library_id()?);
+    with_current_library(&library_id, || {
+        ATag::apply_to_files(
+            &file_ids, &add_tag_ids, &remove_tag_ids, &keywords_by_file.unwrap_or_default(),
+        )
+    })
+    .map_err(|e| format!("Error while applying tags to files: {}", e))
 }
 
 // calendar
@@ -5421,6 +5428,45 @@ pub async fn generate_embedding(
         with_current_library(&library_id, || {
             AFile::generate_embedding(&app_handle.state::<t_ai::AiState>(), file_id)
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(serde::Deserialize)]
+pub struct KeywordSubject {
+    name: String,
+    prompt: String,
+    threshold: f32,
+}
+
+#[tauri::command]
+pub async fn generate_keywords(
+    app_handle: AppHandle,
+    library_id: String,
+    file_id: i64,
+    subjects: Vec<KeywordSubject>,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::t_startup::ensure_ai(&app_handle, None)?;
+        let state = app_handle.state::<t_ai::AiState>();
+        let image = with_current_library(&library_id, || {
+            AFile::generate_embedding(&state, file_id)?;
+            AFile::get_embedding_by_id(file_id)
+        })?;
+        let bytes: Vec<u8> = image.into_iter().flat_map(f32::to_le_bytes).collect();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let mut matches = Vec::new();
+        for subject in subjects {
+            let query = engine.encode_text(&subject.prompt)?;
+            let norm = query.iter().map(|x| x * x).sum::<f32>().sqrt();
+            let score = AFile::cosine_similarity_blob(&query, norm, &bytes);
+            if score > subject.threshold {
+                matches.push((score, subject.name));
+            }
+        }
+        matches.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(matches.into_iter().take(12).map(|(_, name)| name).collect())
     })
     .await
     .map_err(|e| e.to_string())?
