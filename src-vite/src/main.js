@@ -72,7 +72,7 @@ listen('af-area-display-changed', (event) => {
 })
 
 // Resolve Regional Format before components first render dates.
-await getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
+const systemLocaleReady = getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 
 if (isMainWindow) {
   // Cross-window settings sync. Debounced (trailing): bursty mutations — splitter drags,
@@ -106,19 +106,21 @@ if (isMainWindow) {
 }
 
 // Load only the active language and English before components read messages.
-if (!config.settings.languageInitialized) {
-  const systemLanguage = await getSystemLanguage().catch(() => null)
-  if (!config.settings.languageInitialized) config.settings.language = resolveSystemLanguage(systemLanguage)
-}
-const initialLanguage = config.settings.language
-const loadedLanguage = await initializeLanguage(initialLanguage)
-if (config.settings.language === initialLanguage) {
-  config.settings.language = loadedLanguage
-  config.settings.languageInitialized = true
-}
-else i18n.global.locale.value = config.settings.language
-performance.mark('startup-language-ready')
-if (isMainWindow) void invoke('record_startup_stage', { stage: 'language-ready' }).catch(console.error)
+const initialLanguageReady = (async () => {
+  if (!config.settings.languageInitialized) {
+    const systemLanguage = await getSystemLanguage().catch(() => null)
+    if (!config.settings.languageInitialized) config.settings.language = resolveSystemLanguage(systemLanguage)
+  }
+  const initialLanguage = config.settings.language
+  const loadedLanguage = await initializeLanguage(initialLanguage)
+  if (config.settings.language === initialLanguage) {
+    config.settings.language = loadedLanguage
+    config.settings.languageInitialized = true
+  }
+  else i18n.global.locale.value = config.settings.language
+  performance.mark('startup-language-ready')
+  if (isMainWindow) void invoke('record_startup_stage', { stage: 'language-ready' }).catch(console.error)
+})()
 
 // Set up global properties
 app.config.globalProperties.$invoke = invoke
@@ -127,8 +129,8 @@ app.config.globalProperties.$invoke = invoke
 app.use(router)
 app.use(i18n)
 
-// Mount the app
-const originalMediaAvailable = await originalMediaReady
+// Mount once the three independent pre-render round-trips have landed.
+const [, , originalMediaAvailable] = await Promise.all([systemLocaleReady, initialLanguageReady, originalMediaReady])
 app.mount('#app')
 if (!originalMediaAvailable && isMainWindow) {
   void message(i18n.global.t('image_viewer.media_server_unavailable'), { title: 'Lap', kind: 'error' }).catch(console.error)

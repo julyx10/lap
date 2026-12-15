@@ -30,13 +30,16 @@ export async function loadLanguage(language) {
 }
 
 export async function initializeLanguage(language) {
-  await loadLanguage('en');
   try {
-    await loadLanguage(language);
+    // English is the fallback locale; fetching it alongside the target instead
+    // of first halves the two-file wait before the UI can mount. Both loaders
+    // start synchronously, so 'en' still resolves (and is recorded) first.
+    await Promise.all([loadLanguage('en'), loadLanguage(language)]);
     i18n.global.locale.value = language;
     return language;
   } catch (error) {
     console.error('Failed to load language:', error);
+    await loadLanguage('en');
     i18n.global.locale.value = 'en';
     return 'en';
   }
