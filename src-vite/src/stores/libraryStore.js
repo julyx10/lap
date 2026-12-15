@@ -242,7 +242,19 @@ export const useLibraryStore = defineStore('libraryStore', {
       }
     },
 
+    // Auto-save is debounced (trailing): keystrokes and index progress mutate the store
+    // many times per second, and each mutation would otherwise stringify the full state
+    // and invoke the backend. Explicit pre-close/pre-switch calls use save.now().
     async save() {
+      clearTimeout(this._saveTimer);
+      return new Promise((resolve, reject) => {
+        this._saveTimer = setTimeout(() => {
+          this.save.now().then(resolve, reject);
+        }, 300);
+      });
+    },
+
+    async saveNow() {
       const libraryId = this._libraryId;
       if (libraryId && this._initialized) {
         try {

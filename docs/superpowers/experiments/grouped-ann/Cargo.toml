@@ -1,0 +1,7 @@
+[package]
+name = "lap-grouped-ann-study"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+hnsw_rs = { path = "../../../../src-tauri/vendor/hnsw_rs" }

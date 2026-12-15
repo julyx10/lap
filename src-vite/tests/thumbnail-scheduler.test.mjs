@@ -441,6 +441,47 @@ test('thumbnail-only repair clears frontend caches without fetching file info or
 });
 
 
+test('thumbnail invalidation fetches changed file metadata with one batched lookup', async () => {
+  const anchor = source.indexOf("unlistenThumbnailReady = await listen('thumbnail_ready'");
+  const start = source.indexOf('async (event:', anchor);
+  const end = source.indexOf('\n  });', start);
+  assert.ok(anchor >= 0 && start > anchor && end > start);
+  const callback = ts.transpile(`const handler = ${source.slice(start, end + 4)}; return handler;`,
+    { target: ts.ScriptTarget.ES2022 });
+  const files = [
+    { id: 1, file_path: '/one.jpg', thumbnail: 'old-1', size: 10, media_subtype: 'normal' },
+    { id: 2, file_path: '/two.jpg', thumbnail: 'old-2', size: 20, media_subtype: 'normal' },
+  ];
+  const loaded = [];
+  const lookups = [];
+  const deps = {
+    libConfig: { _libraryId: 'library' }, config: { settings: { thumbnailSize: 512 } },
+    fileList: { value: files }, selectedItemIndex: { value: -1 },
+    totalFileSize: { value: 30 }, fileInfoRevision: { value: 0 },
+    clearCachedThumbnailDataUrl() {}, refreshFileGeometryLayout() {}, nextTick: async () => {},
+    getFileListThumb: (...args) => loaded.push(args),
+    getFilesByIds: async ids => {
+      lookups.push(ids);
+      return [
+        { id: 2, file_path: '/two.jpg', size: 25, modified_at: 2 },
+        { id: 1, file_path: '/one.jpg', size: 15, modified_at: 2 },
+      ];
+    },
+    getMediaItemSize: file => Number(file.size || 0),
+  };
+  const handler = new Function(...Object.keys(deps), callback)(...Object.values(deps));
+  await handler({ payload: { library_id: 'library', file_ids: [1, 2], invalidate: true, metadata_changed: true } });
+
+  assert.deepEqual(lookups, [[1, 2]], 'the invalidation should cross IPC once for all visible files');
+  assert.equal(files[0].modified_at, 2);
+  assert.equal(files[1].modified_at, 2);
+  assert.equal(deps.totalFileSize.value, 40);
+  assert.equal(deps.fileInfoRevision.value, 1);
+  assert.equal(loaded.length, 1);
+  assert.deepEqual(loaded[0][0], files);
+  assert.deepEqual(loaded[0][1], { bustCache: true });
+});
+
 test('single-file Refresh rereads an already displayed thumbnail without regenerating it', async () => {
   const policies = [];
   const grid = gridFixture(false, (requests, io, options) => {

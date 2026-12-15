@@ -12,6 +12,7 @@ use ort::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 // cancellation token for face indexing
@@ -69,6 +70,34 @@ struct Anchor {
 pub struct FaceEngine {
     detection_model: Option<Session>, // RetinaFace
     embedding_model: Option<Session>, // MobileFaceNet
+}
+
+fn emit_face_index_progress(
+    app_handle: &AppHandle,
+    progress_token: &Arc<Mutex<FaceIndexProgress>>,
+    throttle: &mut crate::t_common::ProgressThrottle,
+    current: usize,
+    total: usize,
+    faces_found: usize,
+    force: bool,
+) {
+    if !throttle.should_emit(current as u64, force) {
+        return;
+    }
+    {
+        let mut progress = progress_token.lock().unwrap();
+        progress.current = current;
+        progress.faces_found = faces_found;
+    }
+    let _ = app_handle.emit(
+        "face_index_progress",
+        serde_json::json!({
+            "current": current,
+            "total": total,
+            "faces_found": faces_found,
+            "phase": "indexing"
+        }),
+    );
 }
 
 impl FaceEngine {
@@ -723,6 +752,11 @@ pub fn run_face_indexing(
 
         // 3. Image Processing Loop
         let mut cancelled = false;
+        let mut progress_throttle = crate::t_common::ProgressThrottle::new(
+            current as u64,
+            10,
+            Duration::from_millis(100),
+        );
         let db_conn = match t_sqlite::open_conn() {
             Ok(conn) => conn,
             Err(e) => {
@@ -753,7 +787,18 @@ pub fn run_face_indexing(
             // We need to know if we used a thumbnail to scale the bbox
             let thumb = t_sqlite::AThumb::fetch(file_id);
             // Reading the online-only original would download it; retry once it is local.
-            if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some()) && crate::t_utils::is_cloud_only_path(&file_path) {
+            if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some())
+                && crate::t_utils::is_cloud_only_path(&file_path)
+            {
+                emit_face_index_progress(
+                    &app_handle,
+                    &progress_token,
+                    &mut progress_throttle,
+                    current,
+                    total_files,
+                    total_faces,
+                    current == total_files,
+                );
                 continue;
             }
             let mut engine = face_state.0.lock().unwrap();
@@ -822,7 +867,18 @@ pub fn run_face_indexing(
                     }
                 }
                 Err(e) => {
-                    if !crate::t_utils::content_readable(&file_path) { continue; }
+                    if !crate::t_utils::content_readable(&file_path) {
+                        emit_face_index_progress(
+                            &app_handle,
+                            &progress_token,
+                            &mut progress_throttle,
+                            current,
+                            total_files,
+                            total_faces,
+                            current == total_files,
+                        );
+                        continue;
+                    }
                     eprintln!("Failed to process image {}: {}", file_path, e);
                     // Do not retry files the decoder cannot read on every resume.
                     // Status 2 means the image was processed without a face result.
@@ -832,27 +888,28 @@ pub fn run_face_indexing(
                 }
             }
 
-            // Periodic progress update (every 10 files or at end)
-            if current % 10 == 0 || current == total_files {
-                {
-                    let mut progress = progress_token.lock().unwrap();
-                    progress.current = current;
-                    progress.faces_found = total_faces;
-                }
-
-                let _ = app_handle.emit(
-                    "face_index_progress",
-                    serde_json::json!({
-                        "current": current,
-                        "total": total_files,
-                        "faces_found": total_faces,
-                        "phase": "indexing"
-                    }),
-                );
-            }
+            // Flush after the count threshold or elapsed interval; force at the end.
+            emit_face_index_progress(
+                &app_handle,
+                &progress_token,
+                &mut progress_throttle,
+                current,
+                total_files,
+                total_faces,
+                current == total_files,
+            );
         }
 
         if cancelled {
+            emit_face_index_progress(
+                &app_handle,
+                &progress_token,
+                &mut progress_throttle,
+                current,
+                total_files,
+                total_faces,
+                true,
+            );
             let _ = app_handle.emit(
                 "face_index_finished",
                 serde_json::json!({

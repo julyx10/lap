@@ -36,6 +36,8 @@ watch(() => libConfig.$state, () => {
     libConfig.save();
   }
 }, { deep: true });
+// Flush pending debounced saves before the window goes away or the library switches.
+const flushLibrarySave = () => libConfig.saveNow();
 
 watch(
   () => Number(config.settings.scale || 1),
@@ -65,6 +67,19 @@ onMounted(async () => {
     if (import.meta.env.PROD) {
       window.addEventListener('contextmenu', handleContextMenu);
     }
+  }
+
+  // Show the themed loading screen while library and first-content loading run.
+  if (isMainWindow) {
+    await nextTick();
+    await win.show();
+    performance.mark('startup-window-shown');
+    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
+  }
+
+  // The close-handler registration costs an IPC round-trip; doing it after
+  // show() keeps the window's first paint from queueing behind it.
+  if (win.label === 'main') {
     if (typeof win.onCloseRequested === 'function') {
       unlistenMainCloseRequested = await win.onCloseRequested(async (event) => {
         if (isHandlingMainClose) return;
@@ -82,7 +97,7 @@ onMounted(async () => {
 
           try {
             if (libConfig._initialized) {
-              await libConfig.save();
+              await flushLibrarySave();
             }
           } finally {
             await win.close();
@@ -96,18 +111,10 @@ onMounted(async () => {
         if (isMac) {
           await win.hide();
         } else if (libConfig._initialized) {
-          await libConfig.save();
+          await flushLibrarySave();
         }
       });
     }
-  }
-
-  // Show the themed loading screen while library and first-content loading run.
-  if (isMainWindow) {
-    await nextTick();
-    await win.show();
-    performance.mark('startup-window-shown');
-    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
   }
 
   // Initialize library state from backend

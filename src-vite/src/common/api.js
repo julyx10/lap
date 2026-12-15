@@ -1508,6 +1508,16 @@ export async function checkFileAccessibility(filePath) {
   return invoke('check_file_accessibility', { filePath });
 }
 
+export async function checkFilesAccessibility(filePaths) {
+  try {
+    const result = await invoke('check_files_accessibility', { filePaths });
+    return Array.isArray(result) && result.length === filePaths.length ? result : null;
+  } catch (error) {
+    console.error('checkFilesAccessibility error:', error);
+    return null;
+  }
+}
+
 // Live check: reading an online-only file would make the cloud provider download it.
 export async function isCloudOnlyFile(filePath) {
   return invoke('is_cloud_only_file', { filePath }).catch(() => true);
@@ -2005,6 +2015,25 @@ export async function indexAlbum(albumId, skipFilePath = null) {
     });
   } catch (error) {
     console.error('indexAlbum error:', error);
+  }
+}
+
+// Heal cataloged files that never got a thumbnail row.
+// A thumbnail insert dropped by SQLITE_BUSY used to be unrecoverable: the rescan only
+// re-processes entries whose stat changed, so the blank gap was permanent. Bounded per
+// call and deduped by (file, size) in the backend, so running it after each scan is cheap.
+// The limit only bounds queued tasks (~200 bytes each); actual concurrency is capped by the
+// bulk generation permit pool, so a large value cannot overload the machine or the UI.
+export async function healMissingThumbnails(limit = 20000) {
+  try {
+    return await invoke('heal_missing_thumbnails', {
+      thumbnailSize: config.settings.thumbnailSize || 512,
+      rawDisplayOptions: getRawDisplayOptions(),
+      limit,
+    });
+  } catch (error) {
+    console.error('healMissingThumbnails error:', error);
+    return 0;
   }
 }
 

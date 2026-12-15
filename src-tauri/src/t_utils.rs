@@ -21,7 +21,7 @@ use std::os::windows::process::CommandExt;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
 use tokio::sync::Semaphore;
@@ -67,39 +67,15 @@ pub fn trash_path(path: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn finder_script_safe_path(path: &str) -> bool {
-    // trash 3.3.1's Finder backend interpolates the path into AppleScript
-    // without escaping. Do not pass quotes, backslashes or control characters
-    // to it; use NSFileManager for those names instead.
-    !path.chars().any(|c| c == '"' || c == '\\' || c.is_control())
-}
-
-#[cfg(target_os = "macos")]
-fn finder_trash_path(path: &Path) -> Option<PathBuf> {
-    let canonical = path.parent()?.canonicalize().ok()?.join(path.file_name()?);
-    canonical.to_str().is_some_and(finder_script_safe_path).then_some(canonical)
-}
-
-#[cfg(target_os = "macos")]
 pub(crate) fn move_to_trash(path: &str) -> Result<(), trash::Error> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
 
-    // Finder records the original location for Put Back. NSFileManager is a
-    // safe fallback when Automation is denied or the filename cannot be safely
-    // interpolated into Finder's AppleScript.
-    if let Some(canonical) = finder_trash_path(Path::new(path)) {
-        let mut finder = trash::TrashContext::default();
-        finder.set_delete_method(DeleteMethod::Finder);
-        if finder.delete(canonical).is_ok() && !path_exists(path) {
-            return Ok(());
-        }
-    }
-    if !path_exists(path) {
-        return Ok(());
-    }
-    let mut fallback = trash::TrashContext::default();
-    fallback.set_delete_method(DeleteMethod::NsFileManager);
-    fallback.delete(path)
+    // NSFileManager instead of asking Finder over an osascript: the Finder route
+    // costs ~1s per file and its only advantage is the Trash "Put Back" record,
+    // which is not needed here.
+    let mut context = trash::TrashContext::default();
+    context.set_delete_method(DeleteMethod::NsFileManager);
+    context.delete(path)
 }
 
 #[cfg(all(not(target_os = "macos")))]
@@ -653,17 +629,13 @@ fn is_dotfile(name: &std::ffi::OsStr) -> bool {
     name.to_str().map(|s| s.starts_with('.')).unwrap_or(false)
 }
 
-/// True on Windows when `FILE_ATTRIBUTE_HIDDEN` is set; always false on other platforms.
+/// True on Windows when `FILE_ATTRIBUTE_HIDDEN` is set. Only reachable from the
+/// `cfg(windows)` branches of `is_hidden` / `is_fs_entry_hidden`.
 #[cfg(target_os = "windows")]
 fn has_hidden_attribute(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
     (metadata.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0
-}
-
-#[cfg(not(target_os = "windows"))]
-fn has_hidden_attribute(_metadata: &std::fs::Metadata) -> bool {
-    false
 }
 
 /// True on Windows for a cloud-only placeholder (OneDrive Files On-Demand):
@@ -723,11 +695,36 @@ pub(crate) fn open_local_content(path: &Path) -> std::io::Result<fs::File> {
 }
 
 pub fn is_hidden(entry: &walkdir::DirEntry) -> bool {
-    is_dotfile(entry.file_name())
-        || entry
-            .metadata()
-            .ok()
-            .map_or(false, |m| has_hidden_attribute(&m))
+    if is_dotfile(entry.file_name()) {
+        return true;
+    }
+    // The hidden attribute only exists on Windows. Elsewhere the stat would be a pure
+    // cost per walked entry, always returning false.
+    #[cfg(windows)]
+    {
+        entry.metadata().ok().map_or(false, |m| has_hidden_attribute(&m))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Vendor junk directories that only ever contain derived copies or metadata, never a
+/// user's originals. Inside a scan they masquerade as photos: Synology's `@eaDir` holds
+/// downscaled JPEGs of every sibling file, so indexing one turns each NAS photo into a
+/// duplicate pair that poisons dedup. This list is deliberately narrower than "anything
+/// that looks generated" — `node_modules` etc. can genuinely hold images a user wants,
+/// so those stay behind the album's own excluded_folders setting.
+const JUNK_DIR_NAMES: &[&str] = &["@eaDir", "#recycle", "__MACOSX", ".@__thumb"];
+
+/// Library bundles macOS treats as one document; their internals are metadata, not photos.
+const JUNK_DIR_SUFFIXES: &[&str] = &[".photoslibrary"];
+
+fn is_junk_dir_name(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    JUNK_DIR_NAMES.iter().any(|junk| name == *junk)
+        || JUNK_DIR_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
 }
 
 /// Predicate for `WalkDir::filter_entry`. Always keeps the walk root (depth 0)
@@ -735,17 +732,30 @@ pub fn is_hidden(entry: &walkdir::DirEntry) -> bool {
 /// `Hidden | System` attributes — is still traversed. Hidden filtering applies
 /// only below the root.
 pub fn is_visible_or_root(entry: &walkdir::DirEntry) -> bool {
-    entry.depth() == 0 || !is_hidden(entry)
+    entry.depth() == 0 || (!is_hidden(entry) && !is_junk_dir_name(entry.file_name()))
 }
 
 /// Hidden-file check for `std::fs::DirEntry` (used by fs::read_dir callers).
 /// Note: `file_name()` returns an owned `OsString` (unlike `walkdir::DirEntry`'s `&OsStr`).
 pub fn is_fs_entry_hidden(entry: &std::fs::DirEntry) -> bool {
-    is_dotfile(&entry.file_name())
-        || entry
-            .metadata()
-            .ok()
-            .map_or(false, |m| has_hidden_attribute(&m))
+    if is_dotfile(&entry.file_name()) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        entry.metadata().ok().map_or(false, |m| has_hidden_attribute(&m))
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Same visibility rule as the WalkDir walkers, for `fs::read_dir` callers that decide
+/// whether a folder has (or lists) real children — keeps `@eaDir` from showing up as an
+/// expandable subtree in the folder tree.
+pub fn is_unwanted_child_entry(entry: &std::fs::DirEntry) -> bool {
+    is_fs_entry_hidden(entry) || is_junk_dir_name(&entry.file_name())
 }
 
 /// Detect whether a directory contains a visible direct subdirectory.
@@ -757,7 +767,7 @@ pub fn detect_visible_subfolder(path: &Path) -> std::io::Result<bool> {
             .file_type()
             .map(|file_type| file_type.is_dir())
             .unwrap_or(false)
-            && !is_fs_entry_hidden(&entry)
+            && !is_unwanted_child_entry(&entry)
         {
             return Ok(true);
         }
@@ -3090,7 +3100,7 @@ fn scan_new_child_folders(
 
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
-        if is_fs_entry_hidden(&entry) {
+        if is_unwanted_child_entry(&entry) {
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
@@ -3941,6 +3951,9 @@ mod folder_refresh_tests {
 
     #[test]
     fn manual_refresh_detects_a_same_name_edit_when_folder_mtime_is_unchanged() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "manual_refresh_detects_a_same_name_edit_when_folder_mtime_is_unchanged") {
+            return;
+        }
         let root = Fixture(std::env::temp_dir().join(format!("lap-folder-refresh-{}", uuid::Uuid::new_v4())));
         fs::create_dir(&root.0).unwrap();
         let folder = root.0.join("photos");
@@ -3971,6 +3984,9 @@ mod folder_refresh_tests {
 
     #[test]
     fn excluded_replacement_reports_a_change_only_when_dimensions_change() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "excluded_replacement_reports_a_change_only_when_dimensions_change") {
+            return;
+        }
         let root = Fixture(std::env::temp_dir().join(format!("lap-folder-exclusion-{}", uuid::Uuid::new_v4())));
         fs::create_dir(&root.0).unwrap();
         let path = root.0.join("image.png");
@@ -4014,6 +4030,13 @@ where
 
 fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFileTask) {
     tauri::async_runtime::spawn(async move {
+        // A folder sync queues one task per changed file, so it draws from the bulk pool like
+        // the indexing pipeline does instead of starting an unbounded number of decodes.
+        let Ok(_generation_permit) =
+            crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
+        else {
+            return;
+        };
         let thumb_result = retry_busy_library_work(|| {
             let task = task.clone();
             async move {
@@ -4041,12 +4064,18 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
         if !matches!(thumb_result, Ok(Some(_))) || album_removal_pending(task.album_id) {
             return;
         }
-        let _ = app_handle.emit("thumbnail_ready", serde_json::json!({
-            "library_id": task.library_id, "album_id": task.album_id,
-            "file_ids": [task.file_id], "invalidate": task.invalidate_thumbnail,
-        }));
-        if !matches!(task.file_type, 1 | 3) { return; }
+        queue_thumbnail_ready(
+            &app_handle,
+            task.library_id.clone(),
+            task.album_id,
+            task.file_id,
+            task.invalidate_thumbnail,
+            None,
+        );
 
+        if !matches!(task.file_type, 1 | 3) {
+            return;
+        }
         let result = retry_busy_library_work(|| {
             let task = task.clone();
             let app_handle = app_handle.clone();
@@ -4557,12 +4586,91 @@ struct FinishedPayload {
     metadata_failed: u64,
 }
 
-#[derive(serde::Serialize, Clone)]
-struct ThumbnailReadyPayload {
+/// A scan emits one thumbnail_ready per file; at six-figure libraries that is
+/// six-figure IPC messages. Coalesce them per (library, album, invalidate,
+/// payload-shape) and flush on a short timer. The delay is invisible: the
+/// streaming list is already fetching first-paint thumbnails, and invalidation
+/// only drops cache entries.
+const THUMBNAIL_READY_FLUSH_DELAY: Duration = Duration::from_millis(100);
+const THUMBNAIL_READY_BATCH_LIMIT: usize = 256;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ThumbnailReadyBatchKey {
     library_id: String,
     album_id: i64,
-    file_ids: Vec<i64>,
     invalidate: bool,
+    // `None` mirrors the struct payload that omits the field; the frontend
+    // defaults a missing field to `true` while the json! sites send an explicit
+    // `false`, so the two shapes must not share a batch.
+    metadata_changed: Option<bool>,
+}
+
+struct ThumbnailReadyBatch {
+    file_ids: Vec<i64>,
+    flush_scheduled: bool,
+    app_handle: tauri::AppHandle,
+}
+
+static THUMBNAIL_READY_BATCHER: Lazy<Mutex<HashMap<ThumbnailReadyBatchKey, ThumbnailReadyBatch>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn lock_thumbnail_ready_pending() -> std::sync::MutexGuard<'static, HashMap<ThumbnailReadyBatchKey, ThumbnailReadyBatch>> {
+    match THUMBNAIL_READY_BATCHER.lock() {
+        Ok(pending) => pending,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn flush_thumbnail_ready_batch(key: ThumbnailReadyBatchKey) {
+    let entry = lock_thumbnail_ready_pending().remove(&key);
+    let Some(entry) = entry else { return };
+    let payload = match key.metadata_changed {
+        Some(value) => serde_json::json!({
+            "library_id": key.library_id, "album_id": key.album_id,
+            "file_ids": entry.file_ids, "invalidate": key.invalidate,
+            "metadata_changed": value,
+        }),
+        None => serde_json::json!({
+            "library_id": key.library_id, "album_id": key.album_id,
+            "file_ids": entry.file_ids, "invalidate": key.invalidate,
+        }),
+    };
+    let _ = entry.app_handle.emit("thumbnail_ready", payload);
+}
+
+pub fn queue_thumbnail_ready(
+    app_handle: &tauri::AppHandle,
+    library_id: String,
+    album_id: i64,
+    file_id: i64,
+    invalidate: bool,
+    metadata_changed: Option<bool>,
+) {
+    let key = ThumbnailReadyBatchKey { library_id, album_id, invalidate, metadata_changed };
+    let batch_full = {
+        let mut pending = lock_thumbnail_ready_pending();
+        let entry = pending.entry(key.clone()).or_insert_with(|| ThumbnailReadyBatch {
+            file_ids: Vec::new(),
+            flush_scheduled: false,
+            app_handle: app_handle.clone(),
+        });
+        if entry.file_ids.contains(&file_id) {
+            return;
+        }
+        entry.file_ids.push(file_id);
+        if !entry.flush_scheduled && entry.file_ids.len() < THUMBNAIL_READY_BATCH_LIMIT {
+            entry.flush_scheduled = true;
+            let timer_key = key.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(THUMBNAIL_READY_FLUSH_DELAY).await;
+                flush_thumbnail_ready_batch(timer_key);
+            });
+        }
+        entry.file_ids.len() >= THUMBNAIL_READY_BATCH_LIMIT
+    };
+    if batch_full {
+        flush_thumbnail_ready_batch(key);
+    }
 }
 
 pub fn file_accessible(path: &str) -> bool {
@@ -4682,6 +4790,188 @@ struct ThumbnailTask {
     force_regenerate: bool,
 }
 
+#[derive(Default)]
+struct ScanStageTimes {
+    traversal_ns: AtomicU64,
+    thumbnail_join_ns: AtomicU64,
+    mark_sweep_ns: AtomicU64,
+    live_photo_pairing_ns: AtomicU64,
+    raw_jpeg_pairing_ns: AtomicU64,
+    recount_ns: AtomicU64,
+    embedding_drain_ns: AtomicU64,
+}
+
+#[derive(Default)]
+struct ScanDiagnostics {
+    thumbnail_spawned: AtomicU64,
+    thumbnail_joined: AtomicU64,
+    thumbnail_succeeded: AtomicU64,
+    thumbnail_failed: AtomicU64,
+    embedding_spawned: AtomicU64,
+    embedding_joined: AtomicU64,
+    embedding_succeeded: AtomicU64,
+    embedding_failed: AtomicU64,
+    thumbnail_normal_wait_ns: AtomicU64,
+    thumbnail_heavy_wait_ns: AtomicU64,
+    thumbnail_global_wait_ns: AtomicU64,
+    embedding_wait_ns: AtomicU64,
+    thumbnail_work_ns: AtomicU64,
+    embedding_work_ns: AtomicU64,
+    stages: ScanStageTimes,
+}
+
+#[derive(Clone, Copy, Default)]
+struct ScanDiagnosticsSnapshot {
+    thumbnail_spawned: u64,
+    thumbnail_joined: u64,
+    thumbnail_succeeded: u64,
+    thumbnail_failed: u64,
+    embedding_spawned: u64,
+    embedding_joined: u64,
+    embedding_succeeded: u64,
+    embedding_failed: u64,
+    thumbnail_normal_wait_ns: u64,
+    thumbnail_heavy_wait_ns: u64,
+    thumbnail_global_wait_ns: u64,
+    embedding_wait_ns: u64,
+    thumbnail_work_ns: u64,
+    embedding_work_ns: u64,
+    traversal_ns: u64,
+    thumbnail_join_ns: u64,
+    mark_sweep_ns: u64,
+    live_photo_pairing_ns: u64,
+    raw_jpeg_pairing_ns: u64,
+    recount_ns: u64,
+    embedding_drain_ns: u64,
+}
+
+fn duration_ns(duration: Duration) -> u64 {
+    duration.as_nanos().min(u64::MAX as u128) as u64
+}
+
+impl ScanDiagnostics {
+    fn snapshot(&self) -> ScanDiagnosticsSnapshot {
+        ScanDiagnosticsSnapshot {
+            thumbnail_spawned: self.thumbnail_spawned.load(Ordering::Relaxed),
+            thumbnail_joined: self.thumbnail_joined.load(Ordering::Relaxed),
+            thumbnail_succeeded: self.thumbnail_succeeded.load(Ordering::Relaxed),
+            thumbnail_failed: self.thumbnail_failed.load(Ordering::Relaxed),
+            embedding_spawned: self.embedding_spawned.load(Ordering::Relaxed),
+            embedding_joined: self.embedding_joined.load(Ordering::Relaxed),
+            embedding_succeeded: self.embedding_succeeded.load(Ordering::Relaxed),
+            embedding_failed: self.embedding_failed.load(Ordering::Relaxed),
+            thumbnail_normal_wait_ns: self.thumbnail_normal_wait_ns.load(Ordering::Relaxed),
+            thumbnail_heavy_wait_ns: self.thumbnail_heavy_wait_ns.load(Ordering::Relaxed),
+            thumbnail_global_wait_ns: self.thumbnail_global_wait_ns.load(Ordering::Relaxed),
+            embedding_wait_ns: self.embedding_wait_ns.load(Ordering::Relaxed),
+            thumbnail_work_ns: self.thumbnail_work_ns.load(Ordering::Relaxed),
+            embedding_work_ns: self.embedding_work_ns.load(Ordering::Relaxed),
+            traversal_ns: self.stages.traversal_ns.load(Ordering::Relaxed),
+            thumbnail_join_ns: self.stages.thumbnail_join_ns.load(Ordering::Relaxed),
+            mark_sweep_ns: self.stages.mark_sweep_ns.load(Ordering::Relaxed),
+            live_photo_pairing_ns: self.stages.live_photo_pairing_ns.load(Ordering::Relaxed),
+            raw_jpeg_pairing_ns: self.stages.raw_jpeg_pairing_ns.load(Ordering::Relaxed),
+            recount_ns: self.stages.recount_ns.load(Ordering::Relaxed),
+            embedding_drain_ns: self.stages.embedding_drain_ns.load(Ordering::Relaxed),
+        }
+    }
+
+    fn record_thumbnail_spawn(&self) {
+        self.thumbnail_spawned.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn record_thumbnail_join(&self, success: bool) {
+        self.thumbnail_joined.fetch_add(1, Ordering::Relaxed);
+        let counter = if success { &self.thumbnail_succeeded } else { &self.thumbnail_failed };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn record_embedding_spawn(&self) {
+        self.embedding_spawned.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn record_embedding_join(&self, success: bool) {
+        self.embedding_joined.fetch_add(1, Ordering::Relaxed);
+        let counter = if success { &self.embedding_succeeded } else { &self.embedding_failed };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn record_thumbnail_lane_wait(&self, heavy: bool, duration: Duration) {
+        let counter = if heavy {
+            &self.thumbnail_heavy_wait_ns
+        } else {
+            &self.thumbnail_normal_wait_ns
+        };
+        counter.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_thumbnail_global_wait(&self, duration: Duration) {
+        self.thumbnail_global_wait_ns
+            .fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_embedding_wait(&self, duration: Duration) {
+        self.embedding_wait_ns
+            .fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_thumbnail_work(&self, duration: Duration) {
+        self.thumbnail_work_ns
+            .fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_embedding_work(&self, duration: Duration) {
+        self.embedding_work_ns
+            .fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_traversal(&self, duration: Duration) {
+        self.stages.traversal_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_thumbnail_join_stage(&self, duration: Duration) {
+        self.stages.thumbnail_join_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_mark_sweep(&self, duration: Duration) {
+        self.stages.mark_sweep_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_live_photo_pairing(&self, duration: Duration) {
+        self.stages.live_photo_pairing_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_raw_jpeg_pairing(&self, duration: Duration) {
+        self.stages.raw_jpeg_pairing_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_recount(&self, duration: Duration) {
+        self.stages.recount_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+
+    fn record_embedding_drain(&self, duration: Duration) {
+        self.stages.embedding_drain_ns.fetch_add(duration_ns(duration), Ordering::Relaxed);
+    }
+}
+
+impl ScanDiagnosticsSnapshot {
+    fn seconds(ns: u64) -> f64 {
+        ns as f64 / 1_000_000_000.0
+    }
+
+    fn accounting_status(&self, cancelled: bool) -> &'static str {
+        if cancelled {
+            "cancelled"
+        } else if self.thumbnail_spawned != self.thumbnail_joined
+            || self.embedding_spawned != self.embedding_joined
+        {
+            "mismatch"
+        } else {
+            "ok"
+        }
+    }
+}
+
 struct FileIndexOutcome {
     excluded: bool,
     task: Option<ThumbnailTask>,
@@ -4696,18 +4986,27 @@ struct ProcessingBudget {
     embedding: Arc<Semaphore>,
 }
 
+/// How much thumbnail generation this machine is sized for. Bulk generation draws its permit
+/// count from here so the pipeline budget and the queue cap cannot drift apart.
+pub(crate) fn thumb_generation_capacity() -> usize {
+    let logical_cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    ((logical_cores as f64) * 0.7).floor().max(1.0) as usize
+}
+
 impl ProcessingBudget {
     fn new() -> Self {
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let total_budget = ((logical_cores as f64) * 0.7).floor().max(1.0) as usize;
+        let total_budget = thumb_generation_capacity();
         let heavy_budget = if logical_cores <= 8 { 1 } else { 2 }.min(total_budget);
         let normal_budget = total_budget.saturating_sub(heavy_budget).max(1);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),
-            embedding: Arc::new(Semaphore::new(1)),
+            embedding: Arc::new(Semaphore::new(crate::t_ai::vision_slot_count())),
         }
     }
 }
@@ -4879,90 +5178,143 @@ fn should_use_heavy_lane(
     pixel_count >= 40_000_000 || width >= 8000 || height >= 8000
 }
 
+/// Identity of one catalog row for album-scan rename detection: the inode stored at insert
+/// time together with the row's current folder and name.
+#[derive(Clone, Debug)]
+pub struct AlbumInode {
+    pub file_id: i64,
+    pub folder_id: i64,
+    pub name: String,
+}
+
+/// Detect a renamed/moved file by inode and update its existing row, so tags, favorites,
+/// faces and thumbnails survive (a name-miss would CASCADE-delete all of them via the
+/// unseen sweep and re-index from scratch). Returns the updated row when the disk inode
+/// matches a catalog row under a different name. Mirrors the folder-sync detection.
+fn resolve_renamed_file(
+    folder_id: i64,
+    path_str: &str,
+    last_scan_time: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
+) -> Option<crate::t_sqlite::AFile> {
+    let ino = file_id(Path::new(path_str))?;
+    let entry = inode_map.get(&ino)?;
+    let new_name = get_file_name(path_str);
+    if entry.name == new_name {
+        return None;
+    }
+    let updated = if content_readable(path_str) {
+        crate::t_sqlite::AFile::update_file_info(entry.file_id, path_str, last_scan_time)
+    } else {
+        crate::t_sqlite::AFile::update_path(entry.file_id, path_str, last_scan_time)
+    };
+    match updated {
+        Ok(Some(file)) => {
+            // The file may also have moved between directories inside the album.
+            if folder_id != entry.folder_id
+                && let Err(error) = crate::t_sqlite::AFile::move_to_folder(entry.file_id, folder_id)
+            {
+                eprintln!("Failed to move renamed file to its new folder: {error}");
+            }
+            eprintln!(
+                "[album-scan] rename detected: {} -> {} (file_id {} kept)",
+                entry.name, new_name, entry.file_id
+            );
+            Some(file)
+        }
+        result => {
+            let error = result.err().unwrap_or_else(|| "Catalog row not found".into());
+            eprintln!("Album scan rename update failed for {path_str}: {error}");
+            None
+        }
+    }
+}
+
 fn index_single_file(
-    album_path: &str,
-    album_id: i64,
+    folder_id: i64,
     path_str: &str,
     ftype: i64,
     thumbnail_size: u32,
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     last_scan_time: i64,
     small_image_filter: i64,
+    inode_map: &HashMap<u64, AlbumInode>,
 ) -> Option<FileIndexOutcome> {
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
-        let parent_path = Path::new(path_str)
-            .parent()
-            .unwrap_or(Path::new(album_path))
-            .to_string_lossy()
-            .to_string();
-
-        if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
-            if let Some(folder_id) = folder.id {
-                if let Ok((file, _)) =
-                    crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
-                {
-                    if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
-                        return Some(FileIndexOutcome { excluded: true, task: None,
-                            processed_immediately: false, search_ready_immediately: false });
-                    }
-                    if let Some(file_id) = file.id {
-                        let has_thumbnail = file.has_thumbnail.unwrap_or(false);
-                        let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
-                            &file, thumbnail_size, prefer_embedded_raw_thumbnail,
-                        ).unwrap_or(true);
-                        let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
-                        let has_embedding = file.has_embedding.unwrap_or(false);
-                        let processed_immediately = thumbnail_ready;
-                        let search_ready_immediately = match ftype {
-                            1 | 3 => thumbnail_ready && has_embedding,
-                            _ => false,
-                        };
-                        let fully_indexed = match ftype {
-                            1 | 3 => search_ready_immediately,
-                            2 => processed_immediately,
-                            _ => false,
-                        };
-
-                        let task = if fully_indexed || file.cloud_only {
-                            None
-                        } else {
-                            Some(ThumbnailTask {
-                                library_id: crate::t_config::current_library_id().unwrap_or_default(),
-                                file_id,
-                                file_path: path_str.to_string(),
-                                file_type: ftype,
-                                thumbnail_size,
-                                prefer_embedded_raw_thumbnail,
-                                file_size: file.size.max(0) as u64,
-                                is_heavy: should_use_heavy_lane(
-                                    ftype,
-                                    path_str,
-                                    file.size.max(0) as u64,
-                                    file.width.unwrap_or(0),
-                                    file.height.unwrap_or(0),
-                                ),
-                                processed_already_ready: thumbnail_ready,
-                                force_regenerate: needs_thumbnail_regeneration,
-                            })
-                        };
-
-                        return Some(FileIndexOutcome {
-                            excluded: false,
-                            task,
-                            processed_immediately,
-                            search_ready_immediately,
-                        });
-                    } else {
-                        eprintln!(
-                            "Indexed file has no id, skipping follow-up tasks: {}",
-                            path_str
-                        );
-                    }
-                }
-            } else {
-                eprintln!("Indexed folder has no id, skipping file: {}", parent_path);
+        let file = resolve_renamed_file(folder_id, path_str, last_scan_time, inode_map)
+            .map(|file| (file, 0))
+            .or_else(|| crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time).ok());
+        if let Some((file, _)) = file {
+            if dimensions_excluded(
+                ftype,
+                file.width.unwrap_or(0),
+                file.height.unwrap_or(0),
+                small_image_filter,
+            ) {
+                return Some(FileIndexOutcome {
+                    excluded: true,
+                    task: None,
+                    processed_immediately: false,
+                    search_ready_immediately: false,
+                });
             }
+            if let Some(file_id) = file.id {
+                let has_thumbnail = file.has_thumbnail.unwrap_or(false);
+                let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
+                    &file,
+                    thumbnail_size,
+                    prefer_embedded_raw_thumbnail,
+                )
+                .unwrap_or(true);
+                let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
+                let has_embedding = file.has_embedding.unwrap_or(false);
+                let processed_immediately = thumbnail_ready;
+                let search_ready_immediately = match ftype {
+                    1 | 3 => thumbnail_ready && has_embedding,
+                    _ => false,
+                };
+                let fully_indexed = match ftype {
+                    1 | 3 => search_ready_immediately,
+                    2 => processed_immediately,
+                    _ => false,
+                };
+
+                let task = if fully_indexed || file.cloud_only {
+                    None
+                } else {
+                    Some(ThumbnailTask {
+                        library_id: crate::t_config::current_library_id().unwrap_or_default(),
+                        file_id,
+                        file_path: path_str.to_string(),
+                        file_type: ftype,
+                        thumbnail_size,
+                        prefer_embedded_raw_thumbnail,
+                        file_size: file.size.max(0) as u64,
+                        is_heavy: should_use_heavy_lane(
+                            ftype,
+                            path_str,
+                            file.size.max(0) as u64,
+                            file.width.unwrap_or(0),
+                            file.height.unwrap_or(0),
+                        ),
+                        processed_already_ready: thumbnail_ready,
+                        force_regenerate: needs_thumbnail_regeneration,
+                    })
+                };
+
+                return Some(FileIndexOutcome {
+                    excluded: false,
+                    task,
+                    processed_immediately,
+                    search_ready_immediately,
+                });
+            }
+            eprintln!(
+                "Indexed file has no id, skipping follow-up tasks: {}",
+                path_str
+            );
         }
+        eprintln!("Indexed file has no catalog row, skipping follow-up tasks: {}", path_str);
         None
     }));
 
@@ -4980,6 +5332,7 @@ async fn process_thumbnail_task(
     task: ThumbnailTask,
     budget: ProcessingBudget,
     tracker: Arc<Mutex<ProgressTracker>>,
+    diagnostics: Arc<ScanDiagnostics>,
 ) -> Result<bool, String> {
     let thumb_semaphore = if task.is_heavy {
         budget.heavy_thumb.clone()
@@ -4987,14 +5340,19 @@ async fn process_thumbnail_task(
         budget.normal_thumb.clone()
     };
 
+    let thumb_wait_started = Instant::now();
     let _thumb_permit = thumb_semaphore
         .acquire()
         .await
         .map_err(|e| format!("Failed to acquire thumbnail permit: {}", e))?;
+    diagnostics.record_thumbnail_lane_wait(task.is_heavy, thumb_wait_started.elapsed());
 
-    let _global_thumb_permit = crate::t_sqlite::thumb_background_generation_permits().acquire_owned().await
+    let global_wait_started = Instant::now();
+    let _global_thumb_permit = crate::t_sqlite::thumb_bulk_generation_permits().acquire_owned().await
         .map_err(|e| e.to_string())?;
+    diagnostics.record_thumbnail_global_wait(global_wait_started.elapsed());
     let task_for_thumb = task.clone();
+    let work_started = Instant::now();
     let thumb_ok = tauri::async_runtime::spawn_blocking(move || {
         let generated = crate::t_cmds::with_current_library(&task_for_thumb.library_id, || {
             crate::t_sqlite::AThumb::refresh_file_and_thumbnail(task_for_thumb.file_id,
@@ -5010,6 +5368,7 @@ async fn process_thumbnail_task(
     })
     .await
     .map_err(|e| format!("Thumbnail task failed: {}", e))?;
+    diagnostics.record_thumbnail_work(work_started.elapsed());
 
     drop(_global_thumb_permit);
     drop(_thumb_permit);
@@ -5019,14 +5378,13 @@ async fn process_thumbnail_task(
         return Ok(false);
     }
 
-    let _ = app_handle.emit(
-        "thumbnail_ready",
-        ThumbnailReadyPayload {
-            library_id: task.library_id.clone(),
-            album_id: with_progress_tracker(&tracker, |tracker| tracker.album_id),
-            file_ids: vec![task.file_id],
-            invalidate: task.force_regenerate,
-        },
+    queue_thumbnail_ready(
+        &app_handle,
+        task.library_id.clone(),
+        with_progress_tracker(&tracker, |tracker| tracker.album_id),
+        task.file_id,
+        task.force_regenerate,
+        None,
     );
 
     if !task.processed_already_ready {
@@ -5038,19 +5396,37 @@ async fn process_thumbnail_task(
         });
     }
 
-    if !matches!(task.file_type, 1 | 3) {
-        return Ok(true);
-    }
+    Ok(thumb_ok)
+}
 
+/// File types whose pipeline includes an AI embedding step after the thumbnail.
+fn file_type_needs_embedding(file_type: i64) -> bool {
+    matches!(file_type, 1 | 3)
+}
+
+/// Embedding-only task. Decoupled from the thumbnail task so the scan's
+/// thumbnail join (and therefore the `[scan]` completion line and
+/// `index_finished`) never waits on AI throughput; embeddings drain in their
+/// own JoinSet after the album is already usable.
+async fn process_embedding_task(
+    app_handle: tauri::AppHandle,
+    task: ThumbnailTask,
+    budget: ProcessingBudget,
+    tracker: Arc<Mutex<ProgressTracker>>,
+    diagnostics: Arc<ScanDiagnostics>,
+) -> Result<bool, String> {
+    let wait_started = Instant::now();
     let _embedding_permit = budget
         .embedding
         .acquire()
         .await
         .map_err(|e| format!("Failed to acquire embedding permit: {}", e))?;
+    diagnostics.record_embedding_wait(wait_started.elapsed());
 
     let app_handle_for_embedding = app_handle.clone();
     let file_id = task.file_id;
     let file_path = task.file_path.clone();
+    let work_started = Instant::now();
     let embedding_ok = tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = crate::t_startup::ensure_ai(&app_handle_for_embedding, None) {
             eprintln!("Failed to initialize AI for embedding: {}", error);
@@ -5067,6 +5443,7 @@ async fn process_thumbnail_task(
     })
     .await
     .map_err(|e| format!("Embedding task failed: {}", e))?;
+    diagnostics.record_embedding_work(work_started.elapsed());
 
     if embedding_ok {
         with_progress_tracker(&tracker, |tracker| {
@@ -5190,7 +5567,26 @@ pub async fn index_album_worker(
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
+    // A folder lookup used to run once per file. Cache the catalog id for the
+    // duration of this traversal so each directory pays that DB round-trip only
+    // once, while preserving the existing per-file AFile transaction path.
+    let mut scan_folder_ids: HashMap<String, i64> = HashMap::new();
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    // Embeddings drain in their own set so the thumbnail join (scan completion)
+    // never serializes behind AI throughput (scan-end stall investigation).
+    let mut embedding_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    let diagnostics = Arc::new(ScanDiagnostics::default());
+    let mut thumb_tasks_spawned: u64 = 0;
+    let mut embedding_tasks_spawned: u64 = 0;
+    let scan_walk_started = std::time::Instant::now();
+    // inode → catalog row, so a renamed file updates its existing row instead of being
+    // re-inserted as a brand-new identity (which would CASCADE-drop tags, favorites,
+    // faces and thumbnails from the swept old row).
+    let album_inodes: HashMap<u64, AlbumInode> = crate::t_cmds::with_current_library(&scan_library_id, || {
+        crate::t_sqlite::AFile::get_inode_map_by_album(album_id)
+            .map(|map| map.into_iter().map(|(ino, (id, folder, name))| (ino, AlbumInode { file_id: id, folder_id: folder, name })).collect())
+    })
+    .unwrap_or_default();
     for entry in WalkDir::new(&album.path)
         .into_iter()
         .filter_entry(|entry| is_visible_or_root(entry) && !album.excludes_path(entry.path()))
@@ -5200,6 +5596,7 @@ pub async fn index_album_worker(
             println!("Indexing cancelled for album {}", album_id);
             is_cancelled = true;
             thumbnail_join_set.abort_all();
+            embedding_join_set.abort_all();
             break;
         }
 
@@ -5209,6 +5606,7 @@ pub async fn index_album_worker(
                 eprintln!("Album traversal failed for {}: {}", album.path, error);
                 traversal_failed = true;
                 thumbnail_join_set.abort_all();
+                embedding_join_set.abort_all();
                 break;
             }
         };
@@ -5285,16 +5683,34 @@ pub async fn index_album_worker(
                 if let Some(marker) = &index_marker {
                     marker.record_file(&path_str);
                 }
-                if let Some(outcome) = index_single_file(
-                    &album.path,
-                    album_id,
-                    &path_str,
-                    ftype,
-                    thumbnail_size,
-                    prefer_embedded_raw_thumbnail,
-                    current_scan_time,
-                    album.small_image_filter,
-                ) {
+                let parent_path = Path::new(&path_str)
+                    .parent()
+                    .unwrap_or(Path::new(&album.path))
+                    .to_string_lossy()
+                    .to_string();
+                let folder_id = if let Some(folder_id) = scan_folder_ids.get(&parent_path) {
+                    Some(*folder_id)
+                } else {
+                    let folder_id = AFolder::add_to_db(album_id, &parent_path)
+                        .ok()
+                        .and_then(|folder| folder.id);
+                    if let Some(folder_id) = folder_id {
+                        scan_folder_ids.insert(parent_path.clone(), folder_id);
+                    }
+                    folder_id
+                };
+                if let Some(folder_id) = folder_id
+                    && let Some(outcome) = index_single_file(
+                        folder_id,
+                        &path_str,
+                        ftype,
+                        thumbnail_size,
+                        prefer_embedded_raw_thumbnail,
+                        current_scan_time,
+                        album.small_image_filter,
+                        &album_inodes,
+                    )
+                {
                     let file_size = outcome
                         .task
                         .as_ref()
@@ -5317,12 +5733,27 @@ pub async fn index_album_worker(
                         continue;
                     }
                     if let Some(task) = outcome.task {
+                        let needs_embedding = file_type_needs_embedding(task.file_type);
                         thumbnail_join_set.spawn(process_thumbnail_task(
                             app_handle.clone(),
-                            task,
+                            task.clone(),
                             processing_budget.clone(),
                             tracker.clone(),
+                            diagnostics.clone(),
                         ));
+                        thumb_tasks_spawned += 1;
+                        diagnostics.record_thumbnail_spawn();
+                        if needs_embedding {
+                            embedding_join_set.spawn(process_embedding_task(
+                                app_handle.clone(),
+                                task,
+                                processing_budget.clone(),
+                                tracker.clone(),
+                                diagnostics.clone(),
+                            ));
+                            embedding_tasks_spawned += 1;
+                            diagnostics.record_embedding_spawn();
+                        }
                     }
                     with_progress_tracker(&tracker, |tracker| {
                         tracker.modify(|snapshot| {
@@ -5370,7 +5801,21 @@ pub async fn index_album_worker(
         }
     }
 
+    // Walk done: log spawn/join accounting so a scan-end stall between "all
+    // countable work complete" and the `[scan]` line localizes immediately.
+    let walk_duration = scan_walk_started.elapsed();
+    diagnostics.record_traversal(walk_duration);
+    let walk_elapsed = walk_duration.as_secs_f64();
+    println!(
+        "[scan-thumbs] walk_done spawned={} embeds_spawned={} walk_s={:.1}",
+        thumb_tasks_spawned, embedding_tasks_spawned, walk_elapsed
+    );
+    let thumbs_join_started = std::time::Instant::now();
+    let mut thumb_tasks_joined: u64 = 0;
     while let Some(result) = thumbnail_join_set.join_next().await {
+        thumb_tasks_joined += 1;
+        let success = matches!(&result, Ok(Ok(true)));
+        diagnostics.record_thumbnail_join(success);
         match result {
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
@@ -5382,6 +5827,19 @@ pub async fn index_album_worker(
                 }
             }
         }
+    }
+    diagnostics.record_thumbnail_join_stage(thumbs_join_started.elapsed());
+    println!(
+        "[scan-thumbs] joined={} spawned={} join_s={:.1}",
+        thumb_tasks_joined,
+        thumb_tasks_spawned,
+        thumbs_join_started.elapsed().as_secs_f64()
+    );
+    if thumb_tasks_joined != thumb_tasks_spawned {
+        eprintln!(
+            "[scan-thumbs] MISMATCH joined={} spawned={} — tasks vanished without completing",
+            thumb_tasks_joined, thumb_tasks_spawned
+        );
     }
 
     with_progress_tracker(&tracker, |tracker| tracker.emit_now());
@@ -5401,6 +5859,7 @@ pub async fn index_album_worker(
     }
 
     // Delete files that are in DB but not in file system (Mark-and-Sweep)
+    let cleanup_started = std::time::Instant::now();
     if scan_complete {
         if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
             eprintln!(
@@ -5408,12 +5867,14 @@ pub async fn index_album_worker(
                 album_id, error
             );
         }
+        let mark_sweep_started = Instant::now();
         if let Err(error) = AFolder::delete_unseen_in_album(
             album_id,
             &folder_subfolder_states,
         ) {
             eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
         }
+        diagnostics.record_mark_sweep(mark_sweep_started.elapsed());
 
         let folders = AFolder::get_in_album(album_id)?;
         if let Err(error) = FolderScanState::save_counts(folders.iter()
@@ -5427,12 +5888,15 @@ pub async fn index_album_worker(
             println!("Deleted {} stale records from DB.", deleted_count);
         }
 
+        let live_pair_started = Instant::now();
         if let Err(error) = pair_live_photos_after_album_index(album_id) {
             eprintln!(
                 "Failed to pair Live Photos after indexing album {}: {}",
                 album_id, error
             );
         }
+        diagnostics.record_live_photo_pairing(live_pair_started.elapsed());
+        let raw_pair_started = Instant::now();
         if let Err(error) = reconcile_raw_jpeg_pairs_after_album_index(
             album_id,
             group_raw_jpeg_pairs,
@@ -5442,6 +5906,7 @@ pub async fn index_album_worker(
                 album_id, error
             );
         }
+        diagnostics.record_raw_jpeg_pairing(raw_pair_started.elapsed());
     }
 
     let (merged_count, merged_size) = if scan_complete {
@@ -5471,7 +5936,9 @@ pub async fn index_album_worker(
 
         // Recount only after a complete traversal so an offline disk cannot
         // replace the existing album totals with a partial result.
+        let recount_started = Instant::now();
         let _ = Album::recount_album(album_id);
+        diagnostics.record_recount(recount_started.elapsed());
     }
 
     // Record the final indexed count after recounting the visible files.
@@ -5491,14 +5958,16 @@ pub async fn index_album_worker(
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();
     println!(
-        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} time={:.1}s",
+        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} embedded={} time={:.1}s cleanup_s={:.1}",
         album_id,
         album.path,
         final_snapshot.processed,
         final_snapshot.skipped,
         merged_count,
         final_snapshot.failed,
-        elapsed
+        final_snapshot.search_ready,
+        elapsed,
+        cleanup_started.elapsed().as_secs_f64()
     );
 
     // 6. Emit finished
@@ -5537,7 +6006,131 @@ pub async fn index_album_worker(
         )
         .map_err(|e| e.to_string())?;
 
+    // 7. Drain embeddings in the background. The album is already usable
+    // (index_finished emitted); this only tracks the AI tail to completion.
+    if embedding_tasks_spawned > 0 {
+        let embeds_started = std::time::Instant::now();
+        let mut embeds_joined: u64 = 0;
+        let mut embeds_failed: u64 = 0;
+        while let Some(result) = embedding_join_set.join_next().await {
+            embeds_joined += 1;
+            let success = matches!(&result, Ok(Ok(true)));
+            diagnostics.record_embedding_join(success);
+            match result {
+                Ok(Ok(false)) => embeds_failed += 1,
+                Ok(Err(_)) => embeds_failed += 1,
+                Err(e) => {
+                    if !e.is_cancelled() {
+                        embeds_failed += 1;
+                        eprintln!("Embedding task join failed: {}", e);
+                    }
+                }
+                Ok(Ok(true)) => {}
+            }
+        }
+        println!(
+            "[scan-embeds] album={} joined={} spawned={} failed={} tail_s={:.1}",
+            album_id,
+            embeds_joined,
+            embedding_tasks_spawned,
+            embeds_failed,
+            embeds_started.elapsed().as_secs_f64()
+        );
+        diagnostics.record_embedding_drain(embeds_started.elapsed());
+        // Final search-ready progress so listeners see the completed counts.
+        with_progress_tracker(&tracker, |tracker| tracker.emit_now());
+    }
+
+    let diagnostics_snapshot = diagnostics.snapshot();
+    println!(
+        "[scan-diag] album={} thumb_spawned={} thumb_joined={} thumb_ok={} thumb_failed={} embed_spawned={} embed_joined={} embed_ok={} embed_failed={} thumb_normal_wait_s={:.3} thumb_heavy_wait_s={:.3} thumb_global_wait_s={:.3} embed_wait_s={:.3} thumb_work_s={:.3} embed_work_s={:.3} traversal_s={:.3} thumb_join_s={:.3} mark_sweep_s={:.3} live_pair_s={:.3} raw_pair_s={:.3} recount_s={:.3} embed_drain_s={:.3} accounting={}",
+        album_id,
+        diagnostics_snapshot.thumbnail_spawned,
+        diagnostics_snapshot.thumbnail_joined,
+        diagnostics_snapshot.thumbnail_succeeded,
+        diagnostics_snapshot.thumbnail_failed,
+        diagnostics_snapshot.embedding_spawned,
+        diagnostics_snapshot.embedding_joined,
+        diagnostics_snapshot.embedding_succeeded,
+        diagnostics_snapshot.embedding_failed,
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.thumbnail_normal_wait_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.thumbnail_heavy_wait_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.thumbnail_global_wait_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.embedding_wait_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.thumbnail_work_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.embedding_work_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.traversal_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.thumbnail_join_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.mark_sweep_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.live_photo_pairing_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.raw_jpeg_pairing_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.recount_ns),
+        ScanDiagnosticsSnapshot::seconds(diagnostics_snapshot.embedding_drain_ns),
+        diagnostics_snapshot.accounting_status(is_cancelled || scan_failed),
+    );
+
     Ok(())
+}
+
+#[cfg(test)]
+mod scan_diagnostics_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn empty_diagnostics_are_consistent() {
+        let diagnostics = ScanDiagnostics::default();
+        let snapshot = diagnostics.snapshot();
+
+        assert_eq!(snapshot.thumbnail_spawned, 0);
+        assert_eq!(snapshot.thumbnail_joined, 0);
+        assert_eq!(snapshot.embedding_spawned, 0);
+        assert_eq!(snapshot.embedding_joined, 0);
+        assert_eq!(snapshot.accounting_status(false), "ok");
+    }
+
+    #[test]
+    fn matching_join_counts_are_consistent() {
+        let diagnostics = ScanDiagnostics::default();
+        diagnostics.record_thumbnail_spawn();
+        diagnostics.record_thumbnail_join(true);
+        diagnostics.record_embedding_spawn();
+        diagnostics.record_embedding_join(true);
+
+        let snapshot = diagnostics.snapshot();
+        assert_eq!(snapshot.accounting_status(false), "ok");
+    }
+
+    #[test]
+    fn missing_join_is_reported_as_mismatch() {
+        let diagnostics = ScanDiagnostics::default();
+        diagnostics.record_thumbnail_spawn();
+        diagnostics.record_embedding_spawn();
+        diagnostics.record_embedding_join(true);
+
+        let snapshot = diagnostics.snapshot();
+        assert_eq!(snapshot.accounting_status(false), "mismatch");
+        assert_eq!(snapshot.accounting_status(true), "cancelled");
+    }
+
+    #[test]
+    fn waits_and_work_are_accumulated_independently() {
+        let diagnostics = ScanDiagnostics::default();
+        diagnostics.record_thumbnail_lane_wait(false, Duration::from_millis(3));
+        diagnostics.record_thumbnail_lane_wait(true, Duration::from_millis(5));
+        diagnostics.record_thumbnail_global_wait(Duration::from_millis(7));
+        diagnostics.record_embedding_wait(Duration::from_millis(11));
+        diagnostics.record_thumbnail_work(Duration::from_millis(13));
+        diagnostics.record_embedding_work(Duration::from_millis(17));
+
+        let snapshot = diagnostics.snapshot();
+        assert_eq!(snapshot.thumbnail_normal_wait_ns, 3_000_000);
+        assert_eq!(snapshot.thumbnail_heavy_wait_ns, 5_000_000);
+        assert_eq!(snapshot.thumbnail_global_wait_ns, 7_000_000);
+        assert_eq!(snapshot.embedding_wait_ns, 11_000_000);
+        assert_eq!(snapshot.thumbnail_work_ns, 13_000_000);
+        assert_eq!(snapshot.embedding_work_ns, 17_000_000);
+    }
 }
 
 #[cfg(test)]
@@ -5939,20 +6532,6 @@ mod import_file_concurrency_tests {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
-#[test]
-fn finder_path_validation_rejects_unsafe_names_and_accepts_safe_names() {
-    let root = std::env::temp_dir().join(format!("lap-finder-path-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&root).unwrap();
-    let safe = root.join("safe.jpg");
-    let unsafe_name = root.join("unsafe\"name.jpg");
-    std::fs::write(&safe, b"x").unwrap();
-    std::fs::write(&unsafe_name, b"x").unwrap();
-
-    assert!(finder_trash_path(&safe).is_some());
-    assert!(finder_trash_path(&unsafe_name).is_none());
-    let _ = std::fs::remove_dir_all(root);
-}
 
 
 #[cfg(test)]
@@ -6110,5 +6689,49 @@ mod relink_comparison_tests {
         let paris_tx = geocoder.search_by_name("paris texas", 5);
         assert_eq!(paris_tx.len(), 1);
         assert_eq!(paris_tx[0].cc, "US");
+    }
+}
+
+#[cfg(test)]
+mod junk_dir_tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn junk_names_match_vendors_and_reject_real_folders() {
+        assert!(is_junk_dir_name(OsStr::new("@eaDir")));
+        assert!(is_junk_dir_name(OsStr::new("#recycle")));
+        assert!(is_junk_dir_name(OsStr::new("__MACOSX")));
+        assert!(is_junk_dir_name(OsStr::new(".@__thumb")));
+        assert!(is_junk_dir_name(OsStr::new("My Library.photoslibrary")));
+        assert!(!is_junk_dir_name(OsStr::new("eaDir")));
+        assert!(!is_junk_dir_name(OsStr::new("@eaDirx")));
+        assert!(!is_junk_dir_name(OsStr::new("photos")));
+        assert!(!is_junk_dir_name(OsStr::new("node_modules")));
+    }
+
+    #[test]
+    fn walker_prunes_junk_dirs_at_every_depth() {
+        let root = std::env::temp_dir().join(format!("lap-junk-walk-{}", uuid::Uuid::new_v4()));
+        let album = root.join("X");
+        fs::create_dir_all(album.join("@eaDir")).unwrap();
+        fs::create_dir_all(album.join("sub/@eaDir")).unwrap();
+        fs::create_dir_all(album.join("#recycle")).unwrap();
+        fs::write(album.join("photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("@eaDir/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("#recycle/photo_1.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/photo_2.jpg"), b"x").unwrap();
+        fs::write(album.join("sub/@eaDir/photo_2.jpg"), b"x").unwrap();
+
+        let mut files: Vec<String> = WalkDir::new(&album)
+            .into_iter()
+            .filter_entry(is_visible_or_root)
+            .flatten()
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| entry.path().strip_prefix(&album).unwrap().to_string_lossy().into_owned())
+            .collect();
+        files.sort();
+        assert_eq!(files, vec!["photo_1.jpg".to_string(), "sub/photo_2.jpg".to_string()]);
+        let _ = fs::remove_dir_all(&root);
     }
 }

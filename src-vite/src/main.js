@@ -2,7 +2,8 @@ import { createApp, watch } from 'vue'
 import { i18n, initializeLanguage, resolveSystemLanguage } from '@/common/i18n'
 import { locale as getSystemLanguage } from '@tauri-apps/plugin-os'
 import { createPinia } from 'pinia'
-import piniaPersistedState from 'pinia-plugin-persistedstate'
+import { createPersistedState } from 'pinia-plugin-persistedstate'
+import { debouncedLocalStorage } from '@/common/debouncedStorage'
 import { emit, listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
@@ -22,7 +23,7 @@ const app = createApp(App)
 
 // Create Pinia store and use the persisted state plugin
 const pinia = createPinia()
-pinia.use(piniaPersistedState)
+pinia.use(createPersistedState({ storage: debouncedLocalStorage }))
 app.use(pinia) // Use Pinia
 const config = useConfigStore() // Use the config store
 const currentWindowLabel = getCurrentWebviewWindow().label
@@ -70,11 +71,17 @@ listen('af-area-display-changed', (event) => {
 })
 
 // Resolve Regional Format before components first render dates.
-await getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
+const systemLocaleReady = getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 
 if (isMainWindow) {
+  // Cross-window settings sync. Debounced (trailing): bursty mutations — splitter drags,
+  // index progress, typing — otherwise stringify and emit the whole settings object per frame.
+  let settingsSyncTimer = null;
   config.$subscribe((_mutation, state) => {
-    void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
+    clearTimeout(settingsSyncTimer);
+    settingsSyncTimer = setTimeout(() => {
+      void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
+    }, 150);
   })
   watch(() => [config.dedup.keepRules, config.dedup.ignoreJpegMetadata], () => {
     void emit('dedup-config-changed', JSON.parse(JSON.stringify(config.dedup)))
@@ -98,19 +105,21 @@ if (isMainWindow) {
 }
 
 // Load only the active language and English before components read messages.
-if (!config.settings.languageInitialized) {
-  const systemLanguage = await getSystemLanguage().catch(() => null)
-  if (!config.settings.languageInitialized) config.settings.language = resolveSystemLanguage(systemLanguage)
-}
-const initialLanguage = config.settings.language
-const loadedLanguage = await initializeLanguage(initialLanguage)
-if (config.settings.language === initialLanguage) {
-  config.settings.language = loadedLanguage
-  config.settings.languageInitialized = true
-}
-else i18n.global.locale.value = config.settings.language
-performance.mark('startup-language-ready')
-if (isMainWindow) void invoke('record_startup_stage', { stage: 'language-ready' }).catch(console.error)
+const initialLanguageReady = (async () => {
+  if (!config.settings.languageInitialized) {
+    const systemLanguage = await getSystemLanguage().catch(() => null)
+    if (!config.settings.languageInitialized) config.settings.language = resolveSystemLanguage(systemLanguage)
+  }
+  const initialLanguage = config.settings.language
+  const loadedLanguage = await initializeLanguage(initialLanguage)
+  if (config.settings.language === initialLanguage) {
+    config.settings.language = loadedLanguage
+    config.settings.languageInitialized = true
+  }
+  else i18n.global.locale.value = config.settings.language
+  performance.mark('startup-language-ready')
+  if (isMainWindow) void invoke('record_startup_stage', { stage: 'language-ready' }).catch(console.error)
+})()
 
 // Set up global properties
 app.config.globalProperties.$invoke = invoke
@@ -119,8 +128,8 @@ app.config.globalProperties.$invoke = invoke
 app.use(router)
 app.use(i18n)
 
-// Mount the app
-const originalMediaAvailable = await originalMediaReady
+// Mount once the three independent pre-render round-trips have landed.
+const [, , originalMediaAvailable] = await Promise.all([systemLocaleReady, initialLanguageReady, originalMediaReady])
 app.mount('#app')
 if (!originalMediaAvailable && isMainWindow) {
   void message(i18n.global.t('image_viewer.media_server_unavailable'), { title: 'Lap', kind: 'error' }).catch(console.error)

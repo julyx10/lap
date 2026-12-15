@@ -1,5 +1,5 @@
 use crate::t_common;
-use crate::t_sqlite::{Face, Person};
+use crate::t_sqlite::{Face, Person, open_conn};
 use rand::seq::SliceRandom;
 use std::collections::HashMap;
 
@@ -257,27 +257,21 @@ where
 
     let total_clusters = valid_clusters.len();
 
-    // 8. Assign faces to persons
-    let mut total_assigned = 0;
-
-    for (cluster_idx, (_, cluster_face_indices)) in valid_clusters.into_iter().enumerate() {
-        if is_cancelled_fn() {
-            return Ok(total_assigned);
-        }
-
-        progress_fn(ClusterProgress {
-            phase: "assign".to_string(),
-            current: cluster_idx + 1,
-            total: total_clusters,
-        });
-
-        let person_name = format!("Person {}", cluster_idx + 1);
-        let person_id = Person::create(Some(&person_name))?;
-
-        for face_idx in cluster_face_indices {
-            Face::assign_to_person(slim_faces[face_idx].0, person_id)?;
-            total_assigned += 1;
-        }
+    // 8. Assign faces to persons in one transaction. The old implementation
+    // opened and committed a connection for every person and face, which made
+    // clustering pay the connection/transaction overhead repeatedly. Cancellation
+    // still preserves the old partial-result contract: stop before the next cluster,
+    // commit completed assignments, and skip thumbnail generation.
+    let conn = open_conn()?;
+    let (total_assigned, cancelled) = assign_cluster_assignments(
+        &conn,
+        &slim_faces,
+        &valid_clusters,
+        &mut progress_fn,
+        &is_cancelled_fn,
+    )?;
+    if cancelled {
+        return Ok(total_assigned);
     }
 
     drop(slim_faces);
@@ -298,4 +292,100 @@ where
     });
 
     Ok(total_assigned)
+}
+
+fn assign_cluster_assignments<F, C>(
+    conn: &rusqlite::Connection,
+    faces: &[(i64, i64, Option<Vec<u8>>)],
+    clusters: &[(usize, Vec<usize>)],
+    mut progress_fn: F,
+    is_cancelled_fn: C,
+) -> Result<(usize, bool), String>
+where
+    F: FnMut(ClusterProgress),
+    C: Fn() -> bool,
+{
+    let mut total_assigned = 0;
+    let mut cancelled = false;
+
+    for (cluster_idx, (_, cluster_face_indices)) in clusters.iter().enumerate() {
+        if is_cancelled_fn() {
+            cancelled = true;
+            break;
+        }
+
+        progress_fn(ClusterProgress {
+            phase: "assign".to_string(),
+            current: cluster_idx + 1,
+            total: clusters.len(),
+        });
+
+        // Keep each transaction bounded to one cluster. This still replaces one
+        // connection + one commit per face with one commit per person, without
+        // holding SQLite's writer lock for the entire result set.
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let person_name = format!("Person {}", cluster_idx + 1);
+        let person_id = Person::create_on(&tx, Some(&person_name))?;
+        for &face_idx in cluster_face_indices {
+            Face::assign_to_person_on(&tx, faces[face_idx].0, person_id)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        total_assigned += cluster_face_indices.len();
+    }
+
+    // Cancellation used to return after independently committed writes. With a
+    // per-cluster transaction, all completed clusters remain committed already.
+    Ok((total_assigned, cancelled))
+}
+
+#[cfg(test)]
+mod assignment_transaction_tests {
+    use super::*;
+    use rusqlite::Connection;
+    use std::cell::Cell;
+
+    #[test]
+    fn cancellation_commits_completed_clusters_without_creating_next_person() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE persons (id INTEGER PRIMARY KEY, name TEXT, created_at INTEGER NOT NULL);
+             CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INTEGER);
+             INSERT INTO faces (id) VALUES (10), (20);",
+        )
+        .unwrap();
+        let faces = vec![(10, 100, None), (20, 200, None)];
+        let clusters = vec![(0, vec![0]), (1, vec![1])];
+        let checks = Cell::new(0);
+
+        let (assigned, cancelled) = assign_cluster_assignments(
+            &conn,
+            &faces,
+            &clusters,
+            |_: ClusterProgress| {},
+            || {
+                let current = checks.get();
+                checks.set(current + 1);
+                current == 1
+            },
+        )
+        .unwrap();
+
+        assert!(cancelled);
+        assert_eq!(assigned, 1);
+        let (people, assigned_faces): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM persons), (SELECT COUNT(*) FROM faces WHERE person_id IS NOT NULL)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            people, 1,
+            "the cluster reached after cancellation must not be created"
+        );
+        assert_eq!(
+            assigned_faces, 1,
+            "completed cluster assignments must be committed"
+        );
+    }
 }

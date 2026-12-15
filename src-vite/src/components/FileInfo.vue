@@ -904,7 +904,7 @@ import { editableMetadataFields, normalizeFileInfoFields, cameraSettingsSelectio
 import ImageNavigator from '@/components/ImageNavigator.vue';
 import { invoke } from '@tauri-apps/api/core';
 import { navigatorLayout } from '@/common/imageNavigator';
-import { h, ref, nextTick, computed, watch, onBeforeUnmount, onMounted } from 'vue';
+import { h, ref, nextTick, computed, watch, onBeforeUnmount, onMounted, defineAsyncComponent } from 'vue';
 import { listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
@@ -972,7 +972,8 @@ import DatePicker from '@/components/DatePicker.vue';
 import TButton from '@/components/TButton.vue';
 import FavoriteRatingControl from '@/components/FavoriteRatingControl.vue';
 import ImageHistogram from '@/components/ImageHistogram.vue';
-import MapView from '@/components/MapView.vue';
+// Async: MapView pulls the full leaflet bundle (152KB) into the first-screen graph.
+const MapView = defineAsyncComponent(() => import('@/components/MapView.vue'));
 
 const props = defineProps({
   empty: { type: Boolean, default: false },

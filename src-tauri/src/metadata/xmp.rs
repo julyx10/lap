@@ -1929,8 +1929,11 @@ fn encode_xmp_text<'a>(text: &'a str, original: Option<&[u8]>) -> std::borrow::C
 }
 
 fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic: Option<(i64, i32)>) -> Result<(), String> {
-    // Capture the queued revision and catalog values in the same snapshot.
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // Capture the queued revision and catalog values in the same snapshot. The snapshot only
+    // reads and commits before any file work, so Deferred avoids the write lock that the
+    // connection-level Immediate default would otherwise grab on every export.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Deferred)
+        .map_err(|e| e.to_string())?;
     let queued = tx.query_row("SELECT revision, mask FROM axmp_write_queue WHERE file_id=?1", [file_id],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?))).optional().map_err(|e| e.to_string())?;
     if automatic.is_some() && automatic != queued { return Ok(()); }
@@ -2251,6 +2254,9 @@ mod import_tests {
 
     #[test]
     fn catalog_tag_delete_and_rename_control_automatic_xmp_import() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "catalog_tag_delete_and_rename_control_automatic_xmp_import") {
+            return;
+        }
         use crate::t_sqlite::{ATag, TEST_DB_PATH, open_conn};
 
         struct TestLibrary(PathBuf);
@@ -2812,6 +2818,7 @@ mod import_tests {
 
     #[test]
     fn new_scan_rebuilds_index_without_directory_timestamp() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "new_scan_rebuilds_index_without_directory_timestamp") { return; }
         let dir = create_temp_test_dir("generation");
         let image = dir.join("photo.RAF");
         {
@@ -2823,6 +2830,17 @@ mod import_tests {
             let _scan = sidecar_scan(102);
             assert!(find_xmp_sidecar(&image).is_some());
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn sidecar_change_on_another_thread_invalidates_scan_cache() {
+        let dir = create_temp_test_dir("cross_thread_revision");
+        let image = dir.join("photo.RAF");
+        let _scan = sidecar_scan(103);
+        assert!(find_xmp_sidecar(&image).is_none());
+        fs::write(dir.join("photo.Xmp"), "").unwrap();
+        std::thread::spawn(|| sidecars_changed(&[PathBuf::from("/unrelated/fixture.xmp")])).join().unwrap();
+        assert!(find_xmp_sidecar(&image).is_some());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

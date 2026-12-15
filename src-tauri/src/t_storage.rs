@@ -92,12 +92,12 @@ pub(crate) fn get_library_db_path_from_config(config: &AppConfig, library_id: &s
 }
 
 pub fn get_db_storage_dir() -> Result<String, String> {
-    let config = t_config::load_app_config()?;
+    let config = t_config::app_config()?;
     get_db_storage_dir_from_config(&config).map(|p| p.to_string_lossy().into_owned())
 }
 
 pub fn is_using_custom_db_storage() -> Result<bool, String> {
-    let config = t_config::load_app_config()?;
+    let config = t_config::app_config()?;
     Ok(config.db_storage_dir.is_some())
 }
 
@@ -110,7 +110,7 @@ pub fn get_library_db_path(library_id: &str) -> Result<String, String> {
     if is_db_migration_in_progress() {
         return Err("Database storage migration is in progress.".to_string());
     }
-    let config = t_config::load_app_config()?;
+    let config = t_config::app_config()?;
     get_library_db_path_from_config(&config, library_id)
 }
 
@@ -119,7 +119,7 @@ pub fn get_current_db_path() -> Result<String, String> {
     if is_db_migration_in_progress() {
         return Err("Database storage migration is in progress.".to_string());
     }
-    let config = t_config::load_app_config()?;
+    let config = t_config::app_config()?;
     get_library_db_path_from_config(&config, &config.current_library_id)
 }
 
@@ -597,6 +597,33 @@ mod migration_tests {
 
     #[test]
     fn migration_waits_for_connections_and_reopens_admission() {
+        // This test deliberately closes process-wide database admission for
+        // five seconds. Run the real guard in a separate test process so other
+        // database tests can execute concurrently without seeing that state.
+        const CHILD_ENV: &str = "LAP_TEST_ISOLATED_DB_MIGRATION";
+        if std::env::var_os(CHILD_ENV).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "t_storage::migration_tests::migration_waits_for_connections_and_reopens_admission",
+                    "--nocapture",
+                ])
+                .env(CHILD_ENV, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "isolated migration test failed:\n{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("1 passed; 0 failed"),
+                "isolated migration test did not run exactly once: {}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
         let lease = DbConnectionLease::acquire().unwrap();
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
         let (finish_tx, finish_rx) = std::sync::mpsc::channel();

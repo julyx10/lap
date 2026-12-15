@@ -94,7 +94,7 @@
           <div ref="similarSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
           <div
             class="ui-section min-h-0 shrink-0 flex flex-col"
-            :style="{ height: `${config.dedup.duplicateSetsHeight}%` }"
+            :style="{ height: `${duplicateSetsHeight}%` }"
           >
               <div class="ui-section-header">
                 <span >{{ $t('info_panel.dedup.similar.groups_title') }}</span>
@@ -317,7 +317,7 @@
       <div ref="dedupSplitPaneRef" class="flex min-h-0 flex-1 flex-col">
         <div
           class="ui-section min-h-0 shrink-0 flex flex-col"
-          :style="{ height: `${config.dedup.duplicateSetsHeight}%` }"
+          :style="{ height: `${duplicateSetsHeight}%` }"
         >
           <div class="ui-section-header">
             <span >{{ $t('info_panel.dedup.groups_title') }}</span>
@@ -547,7 +547,7 @@ import {
   dedupGetGroupItems,
   getAlbum,
   getFileThumb,
-  checkFileAccessibility,
+  checkFilesAccessibility,
   similarStartScan,
   similarGetScanStatus,
   similarCancelScan,
@@ -561,6 +561,7 @@ import {
   setFileCullingFlag,
 } from '@/common/api';
 import { config, libConfig } from '@/common/config';
+import { createBatchedRefresh } from '@/common/dedupRefresh';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
 import { SIMILAR_SCAN, DEDUP_THUMBNAIL_PAGE_SIZE } from '@/common/constants';
 
@@ -658,6 +659,7 @@ const similarPhotoCount = ref(0);
 const similarPhotoBytes = ref(0);
 const isLoadingMoreSimilarGroups = ref(false);
 const selectedSimilarGroupId = ref<number | null>(null);
+const activeSimilarFileId = ref<number | null>(null);
 const similarEligibleCountLoading = ref(false);
 const similarHasScanned = ref(false);
 const similarError = ref(false);
@@ -739,6 +741,10 @@ const similarThumbnailColumns = ref(1);
 const dedupSplitPaneRef = ref<HTMLElement | null>(null);
 const similarSplitPaneRef = ref<HTMLElement | null>(null);
 const isDraggingDuplicateSplitter = ref(false);
+// Live height during splitter drag; config (and its triple serialization) is written once on pointerup.
+const duplicateSetsLiveHeight = ref<number | null>(null);
+const duplicateSetsHeight = computed(() =>
+  duplicateSetsLiveHeight.value ?? Number(config.dedup.duplicateSetsHeight || 20));
 const isLoadingMoreDuplicateThumbnails = ref(false);
 let dedupScanReady = false;
 
@@ -936,15 +942,21 @@ function trashSelectedSimilar(groupId: number) {
   if (fileIds.length > 0) emit('trash-selected-similar', String(groupId), fileIds);
 }
 
+// The duplicates tab follows the file list selection; the similar tab owns its
+// current row so choosing a group never has to locate the photo in the list.
+const dedupActiveFileId = computed(() => activeTab.value === 'similar'
+  ? activeSimilarFileId.value
+  : Number(props.selectedFileId));
+
 function keepActionClass(fileId: number) {
-  const isActive = Number(props.selectedFileId) === Number(fileId);
+  const isActive = Number(dedupActiveFileId.value) === Number(fileId);
   return isActive
     ? 'opacity-100'
     : 'opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto';
 }
 
 function getDedupItemClass(fileId: number, isDuplicateSelected = false, rawPrimaryId?: number) {
-  const selectedId = Number(props.selectedFileId);
+  const selectedId = Number(dedupActiveFileId.value);
   const isActive = selectedId === Number(fileId)
     || (config.settings.groupRawJpegPairs && !!rawPrimaryId && selectedId === Number(rawPrimaryId));
   // if (isDuplicateSelected) {
@@ -970,7 +982,7 @@ function handleDuplicateSelection(item: { file_id: number; raw_pair_primary_id?:
 }
 
 function handleSimilarSelection(fileId: number, preview = false) {
-  emit('select-file', fileId);
+  activeSimilarFileId.value = Number(fileId);
   if (preview) emit('preview-file', fileId);
 }
 
@@ -983,14 +995,18 @@ async function refreshFileAccess(files: any[]) {
   const libraryId = libConfig._libraryId;
   const unique = [...new Map(files.filter(file => file?.file_path && file.album_accessible !== false)
     .map(file => [file.file_path, file])).values()];
-  for (let i = 0; i < unique.length; i += 8) {
-    await Promise.all(unique.slice(i, i + 8).map(async file => {
-      try {
-        const available = await checkFileAccessibility(file.file_path);
-        if (libraryId === libConfig._libraryId) setFileAccessibility(file.file_path, available);
-      } catch { /* Keep the last known state on IPC errors. */ }
-    }));
+  for (let i = 0; i < unique.length; i += 256) {
+    const batch = unique.slice(i, i + 256);
+    const paths = batch.map(file => file.file_path);
+    const checked = await checkFilesAccessibility(paths);
     if (libraryId !== libConfig._libraryId) return;
+    if (!Array.isArray(checked) || checked.length !== batch.length) {
+      // Keep the last known state on IPC errors or malformed responses.
+      continue;
+    }
+    for (let index = 0; index < batch.length; index++) {
+      setFileAccessibility(batch[index].file_path, Boolean(checked[index]));
+    }
   }
 }
 
@@ -1052,6 +1068,7 @@ async function fetchSimilarGroups(append = false) {
       if (scopeKey !== props.similarScanKey) return;
       Object.assign(firstGroup, detail);
       selectSimilarDuplicatesByDefault(firstGroup);
+      activeSimilarFileId.value = similarGroupActiveFileId(firstGroup);
     }
   }
   await hydrateSimilarThumbnails(similarGroups.value, selectedSimilarGroupId.value);
@@ -1072,6 +1089,10 @@ async function refreshSimilarOverview(scopeKey = props.similarScanKey) {
     console.error('refreshSimilarOverview error:', error);
   }
 }
+
+const similarOverviewRefresh = createBatchedRefresh(async ([scopeKey]) => {
+  if (scopeKey === props.similarScanKey) await refreshSimilarOverview(scopeKey);
+}, 200);
 
 async function loadMoreSimilarGroups(event: Event) {
   const target = event.currentTarget as HTMLElement;
@@ -1128,6 +1149,7 @@ function resetSimilarResults() {
   similarPhotoBytes.value = 0;
   selectedSimilarIdsByGroup.value.clear();
   selectedSimilarGroupId.value = null;
+  activeSimilarFileId.value = null;
   similarHasScanned.value = false;
   similarError.value = false;
   similarLoadedScope.value = '';
@@ -1221,13 +1243,19 @@ async function cancelSimilar() {
   try { await similarCancelScan(); }
   catch (error) { console.error('cancelSimilar error:', error); similarLoading.value = false; similarError.value = true; }
 }
+function similarGroupActiveFileId(group: any): number | null {
+  const items = group?.items || [];
+  const keepFileId = Number(items.find((item: any) => item.is_keep === 1)?.file_id || 0);
+  return keepFileId || Number(group?.representative?.id || 0) || Number(items[0]?.file_id || 0) || null;
+}
+
 async function selectSimilarGroup(group: any) {
   selectedSimilarGroupId.value = Number(group.id);
   try { Object.assign(group, await similarGetGroup(group.id, props.similarScanKey)); }
   catch (error) { console.error('getSimilarGroup error:', error); similarError.value = true; return; }
   selectSimilarDuplicatesByDefault(group);
   await hydrateSimilarThumbnails(similarGroups.value, selectedSimilarGroupId.value);
-  if (group.representative?.id) emit('select-file', group.representative.id);
+  activeSimilarFileId.value = similarGroupActiveFileId(group);
 }
 
 function selectDuplicateGroup(group: any) {
@@ -1318,7 +1346,7 @@ async function setSimilarKeep(groupId: number, fileId: number) {
   const selected = getSimilarSelectedSet(groupId);
   selected.delete(fileId);
   if (previousKeepId > 0 && previousKeepId !== fileId) selected.add(previousKeepId);
-  emit('select-file', fileId);
+  activeSimilarFileId.value = Number(fileId);
 }
 
 function selectGroupDuplicates(groupId: number, keepFileId: number) {
@@ -1416,7 +1444,7 @@ function applyDeletedSimilarFiles(groupId: number, deletedFileIds: number[]) {
   const items = (group.items || []).filter((item: any) => !deleted.has(Number(item.file_id)));
   const selected = selectedSimilarIdsByGroup.value.get(groupId);
   deleted.forEach(fileId => selected?.delete(fileId));
-  void refreshSimilarOverview();
+  similarOverviewRefresh.schedule([props.similarScanKey]);
   if (items.length < 2) {
     similarGroups.value.splice(index, 1);
     selectedSimilarIdsByGroup.value.delete(groupId);
@@ -1428,6 +1456,9 @@ function applyDeletedSimilarFiles(groupId: number, deletedFileIds: number[]) {
     return;
   }
   similarGroups.value[index] = { ...group, items, file_count: items.length };
+  if (deleted.has(Number(activeSimilarFileId.value))) {
+    activeSimilarFileId.value = similarGroupActiveFileId({ items, representative: group.representative });
+  }
 }
 
 function isDedupLivePhoto(item: any): boolean {
@@ -1641,11 +1672,15 @@ function handleDuplicateSplitterMouseMove(event: PointerEvent) {
   if (!isDraggingDuplicateSplitter.value || !container) return;
   const rect = container.getBoundingClientRect();
   const nextHeight = ((event.clientY - rect.top) / rect.height) * 100;
-  config.dedup.duplicateSetsHeight = Math.max(20, Math.min(nextHeight, 80));
+  duplicateSetsLiveHeight.value = Math.max(20, Math.min(nextHeight, 80));
 }
 
 function stopDraggingDuplicateSplitter() {
   isDraggingDuplicateSplitter.value = false;
+  if (duplicateSetsLiveHeight.value !== null) {
+    config.dedup.duplicateSetsHeight = duplicateSetsLiveHeight.value;
+    duplicateSetsLiveHeight.value = null;
+  }
   document.removeEventListener('pointermove', handleDuplicateSplitterMouseMove);
   document.removeEventListener('pointerup', stopDraggingDuplicateSplitter);
   document.removeEventListener('pointercancel', stopDraggingDuplicateSplitter);
@@ -1860,6 +1895,7 @@ watch(
     isLoadingMoreSimilarGroups.value = false;
     selectedSimilarIdsByGroup.value.clear();
     selectedSimilarGroupId.value = null;
+    activeSimilarFileId.value = null;
     similarHasScanned.value = false;
     similarError.value = false;
     similarLoadedScope.value = '';
@@ -1880,11 +1916,6 @@ watch(selectedGroupId, async (groupId, prevGroupId) => {
   if (keepId) {
     emit('select-file', keepId);
   }
-});
-
-watch(selectedSimilarGroupId, async (groupId, prevGroupId) => {
-  if (!groupId || groupId === prevGroupId) return;
-  await hydrateSimilarThumbnails(similarGroups.value, groupId);
 });
 
 
@@ -1988,6 +2019,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  similarOverviewRefresh.dispose();
   invalidateSimilarCount();
   unlistenAlbumAccessChanged?.();
   stopDedupStatusPolling();
