@@ -507,21 +507,28 @@ pub fn list_groups(scope_key: &str, limit: i64, offset: i64) -> Result<serde_jso
     Ok(serde_json::json!({"items": out, "total": total}))
 }
 
+const SIMILAR_OVERVIEW_SQL: &str = "SELECT
+    COUNT(*),
+    COALESCE(SUM(a.size + COALESCE(companion.size, 0)), 0)
+ FROM similarity_group_items i
+ JOIN similarity_groups g ON g.id = i.group_id
+ JOIN similarity_scans s ON s.id = g.scan_id
+ JOIN (SELECT i2.group_id FROM similarity_group_items i2
+       JOIN similarity_groups g2 ON g2.id = i2.group_id
+       JOIN similarity_scans s2 ON s2.id = g2.scan_id
+       WHERE s2.scope_key = ?1
+       GROUP BY i2.group_id HAVING COUNT(*) > 1) eligible
+   ON eligible.group_id = i.group_id
+ JOIN afiles a ON a.id = i.file_id
+ LEFT JOIN afiles companion ON companion.id = a.live_photo_video_id
+   AND (a.media_subtype = 'live_photo' OR (?2 AND a.media_subtype = 'raw_jpeg_pair'))
+ WHERE s.scope_key = ?1";
+
 pub fn get_overview(scope_key: &str, group_raw_pairs: bool) -> Result<serde_json::Value, String> {
     let conn = get_db_conn()?;
     let (total_files, total_size) = conn
         .query_row(
-            "SELECT
-                COUNT(*),
-                COALESCE(SUM(a.size + COALESCE(companion.size, 0)), 0)
-             FROM similarity_group_items i
-             JOIN similarity_groups g ON g.id = i.group_id
-             JOIN similarity_scans s ON s.id = g.scan_id
-             JOIN afiles a ON a.id = i.file_id
-             LEFT JOIN afiles companion ON companion.id = a.live_photo_video_id
-               AND (a.media_subtype = 'live_photo' OR (?2 AND a.media_subtype = 'raw_jpeg_pair'))
-             WHERE s.scope_key = ?1
-               AND (SELECT COUNT(*) FROM similarity_group_items WHERE group_id = i.group_id) > 1",
+            SIMILAR_OVERVIEW_SQL,
             params![scope_key, group_raw_pairs],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
         )
@@ -610,4 +617,45 @@ pub fn has_scan(scope_key: &str) -> Result<bool, String> {
         |row| row.get(0),
     )
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod overview_tests {
+    use super::SIMILAR_OVERVIEW_SQL;
+    use rusqlite::{params, Connection};
+
+    #[test]
+    fn overview_counts_only_multi_item_groups_and_includes_live_photo_bytes() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE similarity_group_items(group_id INTEGER, file_id INTEGER);
+            CREATE TABLE similarity_groups(id INTEGER PRIMARY KEY, scan_id INTEGER);
+            CREATE TABLE similarity_scans(id INTEGER PRIMARY KEY, scope_key TEXT);
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY, size INTEGER, live_photo_video_id INTEGER, media_subtype TEXT);
+            INSERT INTO similarity_scans VALUES (1, 'scope-a'), (2, 'scope-b');
+            INSERT INTO similarity_groups VALUES (10, 1), (20, 1), (30, 2);
+            INSERT INTO similarity_group_items VALUES (10, 1), (10, 3), (20, 4), (30, 5), (30, 6);
+            INSERT INTO afiles VALUES (1, 100, 2, 'live_photo'), (2, 20, NULL, NULL),
+                (3, 50, NULL, NULL), (4, 999, NULL, NULL), (5, 700, NULL, NULL), (6, 800, NULL, NULL);")
+            .unwrap();
+        let result = conn
+            .query_row(SIMILAR_OVERVIEW_SQL, params!["scope-a", false], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+            })
+            .unwrap();
+        assert_eq!(result, (2, 170));
+
+        let plan = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {SIMILAR_OVERVIEW_SQL}"))
+            .unwrap()
+            .query_map(params!["scope-a", false], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert!(
+            !plan
+                .iter()
+                .any(|step| step.contains("CORRELATED SCALAR SUBQUERY")),
+            "overview should count eligible groups once, not once per result row: {plan:?}"
+        );
+    }
 }

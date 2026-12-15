@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{Emitter, State};
+use tauri::State;
 use tokio::sync::Semaphore;
 use walkdir::WalkDir;
 
@@ -708,10 +708,12 @@ impl Album {
 
     /// delete an album from the db
     pub fn delete_from_db(id: i64) -> Result<usize, String> {
+        let _index_change = EmbeddingWriteEpoch::begin();
         let conn = open_conn()?;
         let result = conn
             .execute("DELETE FROM albums WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        if result != 0 { crate::t_embedding_index::invalidate_global(); }
         Ok(result)
     }
 
@@ -1184,7 +1186,9 @@ impl AFolder {
             return Ok(());
         }
 
+        let _index_change = EmbeddingWriteEpoch::begin();
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut removed = 0usize;
         let mut temporary_moves = moves
             .iter()
             .enumerate()
@@ -1211,7 +1215,7 @@ impl AFolder {
             .map_err(|e| e.to_string())?;
         }
         for (_, new_path, temporary_path) in &temporary_moves {
-            tx.execute(
+            removed += tx.execute(
                 "DELETE FROM afolders
                  WHERE album_id = ?1
                    AND (path = ?2 OR SUBSTR(path, 1, LENGTH(?2) + 1) = ?2 || ?3)",
@@ -1238,6 +1242,7 @@ impl AFolder {
             tx.execute("UPDATE albums SET path=?3 WHERE id=?1 AND path=?2", params![album_id, old_path, new_path]).map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
+        if removed != 0 { crate::t_embedding_index::invalidate_global(); }
         Ok(())
     }
 
@@ -1573,8 +1578,10 @@ impl AFolder {
         new_album_id: i64,
         new_path: &str,
     ) -> Result<usize, String> {
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut removed_files = 0usize;
         let destination_pattern = subtree_like_pattern(new_path);
 
         let destination_folder_ids: Vec<i64> = {
@@ -1588,7 +1595,7 @@ impl AFolder {
         };
 
         for folder_id in destination_folder_ids {
-            tx.execute(
+            removed_files += tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
             )
@@ -1614,13 +1621,16 @@ impl AFolder {
             )
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+        if removed_files != 0 { crate::t_embedding_index::invalidate_global(); }
         Ok(result)
     }
 
     pub fn replace_copied_folder(album_id: i64, folder_path: &str) -> Result<Self, String> {
         let folder = Self::new(album_id, folder_path)?;
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut removed_files = 0usize;
         let destination_pattern = subtree_like_pattern(folder_path);
 
         let destination_folder_ids: Vec<i64> = {
@@ -1633,7 +1643,7 @@ impl AFolder {
             rows.filter_map(|row| row.ok()).collect()
         };
         for folder_id in destination_folder_ids {
-            tx.execute(
+            removed_files += tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
             )
@@ -1660,14 +1670,17 @@ impl AFolder {
         )
         .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+        if removed_files != 0 { crate::t_embedding_index::invalidate_global(); }
         Self::fetch(folder_path)?
             .ok_or_else(|| format!("Copied folder missing from DB: {}", folder_path))
     }
 
     /// delete a folder and all its child folders and files from db
     pub fn delete_folder(folder_path: &str) -> Result<usize, String> {
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut removed_files = 0usize;
 
         // First, get all folder IDs that will be deleted (the folder itself and all children)
         let folder_ids: Vec<i64> = {
@@ -1685,7 +1698,7 @@ impl AFolder {
 
         // Delete all files in those folders
         for folder_id in &folder_ids {
-            tx.execute(
+            removed_files += tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
             )
@@ -1702,6 +1715,7 @@ impl AFolder {
             .map_err(|e| e.to_string())?;
 
         tx.commit().map_err(|e| e.to_string())?;
+        if removed_files != 0 { crate::t_embedding_index::invalidate_global(); }
         Ok(result)
     }
 
@@ -2851,9 +2865,27 @@ impl AFile {
     }
 
     fn get_library_visible_counts_on(conn: &Connection) -> Result<LibraryVisibleCounts, String> {
+        Self::get_library_visible_counts_with_filter(conn, true)
+    }
+
+    fn get_library_visible_counts_with_filter(conn: &Connection, materialized: bool) -> Result<LibraryVisibleCounts, String> {
         let today = chrono::Local::now().format("%m-%d").to_string();
+        let cte = if materialized {
+            format!("WITH visible_folders AS MATERIALIZED (
+                SELECT folder.id AS folder_id, album.file_types,
+                    COALESCE(album.small_image_filter, 0) AS small_image_filter
+                FROM afolders folder JOIN albums album ON album.id=folder.album_id
+                WHERE folder.id NOT IN (
+                    SELECT excluded_folder.id FROM afolders excluded_folder
+                    JOIN albums excluded_album ON excluded_album.id=excluded_folder.album_id
+                    WHERE excluded_album.excluded_folders != '[]' AND {})) ",
+                Self::album_folder_excluded_predicate("excluded_folder", "excluded_album"))
+        } else { String::new() };
+        let album_filter = if materialized {
+            format!(" AND EXISTS (SELECT 1 FROM visible_folders vf WHERE vf.folder_id=a.folder_id AND {})", Self::album_media_predicate("a", "vf"))
+        } else { Self::album_filter_sql("a") };
         let query = format!(
-            "SELECT COUNT(*),
+            "{}SELECT COUNT(*),
                 COALESCE(SUM(a.is_favorite=1),0),
                 COALESCE(SUM(strftime('%m-%d',a.taken_date,'unixepoch','localtime')=?1),0),
                 COALESCE(SUM(a.rating>0),0),
@@ -2869,9 +2901,10 @@ impl AFile {
                 COALESCE(SUM(a.added_at >= ?2),0)
              FROM afiles a JOIN afolders b ON b.id=a.folder_id
              WHERE {} AND {}{}",
+            cte,
             Self::search_exclusion_condition("b"),
             Self::live_photo_companion_exclusion_condition(),
-            Self::album_filter_sql("a")
+            album_filter
         );
         conn.query_row(
             &query,
@@ -3959,6 +3992,12 @@ impl AFile {
 
     // delete a file from db
     pub fn delete(id: i64) -> Result<usize, String> {
+        Self::delete_with_hook(id, || {})
+    }
+
+    fn delete_with_hook(id: i64, after_commit: impl FnOnce()) -> Result<usize, String> {
+        let _locks = embedding_write_locks(&[id]);
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM athumbs WHERE file_id = ?1", params![id])
@@ -3967,6 +4006,10 @@ impl AFile {
             .execute("DELETE FROM afiles WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+        after_commit();
+        if result != 0 {
+            notify_direct_embedding_deletions(&conn, &[id]);
+        }
         Ok(result)
     }
 
@@ -3975,9 +4018,11 @@ impl AFile {
             return Ok(0);
         }
 
+        let _locks = embedding_write_locks(ids);
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        let mut deleted = 0;
+        let mut deleted_ids = Vec::new();
         {
             let mut thumb_stmt = tx
                 .prepare_cached("DELETE FROM athumbs WHERE file_id = ?1")
@@ -3992,11 +4037,14 @@ impl AFile {
             for id in ids {
                 unpair_stmt.execute(params![id]).map_err(|e| e.to_string())?;
                 thumb_stmt.execute(params![id]).map_err(|e| e.to_string())?;
-                deleted += file_stmt.execute(params![id]).map_err(|e| e.to_string())?;
+                if file_stmt.execute(params![id]).map_err(|e| e.to_string())? != 0 { deleted_ids.push(*id); }
             }
         }
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(deleted)
+        if !deleted_ids.is_empty() {
+            notify_direct_embedding_deletions(&conn, &deleted_ids);
+        }
+        Ok(deleted_ids.len())
     }
 
     pub fn update_moved_file_group(
@@ -4014,6 +4062,7 @@ impl AFile {
         replaced_file_ids: &[i64],
         new_folder_id: i64,
     ) -> Result<usize, String> {
+        let _index_change = EmbeddingWriteEpoch::begin();
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut updated = 0usize;
 
@@ -4047,6 +4096,7 @@ impl AFile {
         }
 
         tx.commit().map_err(|e| e.to_string())?;
+        if !replaced_file_ids.is_empty() { crate::t_embedding_index::invalidate_global(); }
         Ok(updated)
     }
 
@@ -4918,6 +4968,10 @@ impl AFile {
 
     pub fn get_files_by_ids(file_ids: &[i64]) -> Result<Vec<Self>, String> {
         let conn = open_conn()?;
+        Self::get_files_by_ids_on(&conn, file_ids)
+    }
+
+    fn get_files_by_ids_on(conn: &Connection, file_ids: &[i64]) -> Result<Vec<Self>, String> {
         let valid_ids = file_ids
             .iter()
             .copied()
@@ -5370,7 +5424,7 @@ impl AFile {
             || old_file_info.e_orientation != new_file_info.e_orientation {
             AThumb::mark_stale(file_id)?;
         }
-        if content_changed { Self::update_column(file_id, "embeds", &Option::<Vec<u8>>::None)?; }
+        if content_changed { Self::clear_embedding(file_id)?; }
         Ok((Self::get_file_info(file_id)?, import_error))
     }
 
@@ -5431,6 +5485,9 @@ impl AFile {
         column: &str,
         value: &dyn rusqlite::ToSql,
     ) -> Result<usize, String> {
+        if column.eq_ignore_ascii_case("embeds") {
+            return Err("Embedding writes must use the dedicated embedding update methods".into());
+        }
         let query = format!("UPDATE afiles SET {} = ?1 WHERE id = ?2", column);
         conn.execute(&query, params![value, file_id])
             .map_err(|e| e.to_string())
@@ -6115,6 +6172,7 @@ impl AFile {
 
     /// delete unseen files in an album (database only)
     pub fn delete_unseen_in_album(album_id: i64, current_scan_time: i64) -> Result<usize, String> {
+        let _index_change = EmbeddingWriteEpoch::begin();
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let query = format!("DELETE FROM afiles AS a
@@ -6125,6 +6183,7 @@ impl AFile {
             .execute(&query, params![current_scan_time, album_id])
             .map_err(|e| e.to_string())?;
         tx.commit().map_err(|e| e.to_string())?;
+        if result != 0 { crate::t_embedding_index::invalidate_global(); }
         Ok(result)
     }
 
@@ -8269,28 +8328,54 @@ impl AFile {
     }
 
     /// Update embedding for a file
+    fn clear_embedding(file_id: i64) -> Result<usize, String> {
+        Self::clear_embedding_with_hook(file_id, || {})
+    }
+
+    fn clear_embedding_with_hook(file_id: i64, after_write: impl FnOnce()) -> Result<usize, String> {
+        let _guard = embedding_write_locks(&[file_id]);
+        let _write_epoch = EmbeddingWriteEpoch::begin();
+        let conn = open_conn()?;
+        let result = conn.execute("UPDATE afiles SET embeds = NULL WHERE id = ?1 AND embeds IS NOT NULL", [file_id])
+            .map_err(|e| e.to_string())?;
+        after_write();
+        if result != 0 { notify_direct_embedding_deletions(&conn, &[file_id]); }
+        Ok(result)
+    }
+
     pub fn update_embedding(file_id: i64, embedding: Vec<f32>) -> Result<usize, String> {
-        // Convert Vec<f32> to Vec<u8>
+        Self::update_embedding_with_hook(file_id, embedding, || {})
+    }
+
+    fn update_embedding_with_hook(
+        file_id: i64, embedding: Vec<f32>, after_write: impl FnOnce(),
+    ) -> Result<usize, String> {
+        // Keep a file's committed writes and index notifications in the same
+        // order. Stripes avoid allocating a lock per file and preserve most
+        // parallelism across unrelated files.
+        let _guard = embedding_write_locks(&[file_id]);
+        let _write_epoch = EmbeddingWriteEpoch::begin();
         let mut bytes = Vec::with_capacity(embedding.len() * 4);
         for val in &embedding {
             bytes.extend_from_slice(&val.to_le_bytes());
         }
-
         let conn = open_conn()?;
-        let result = conn
-            .execute(
-                "UPDATE afiles SET embeds = ?1 WHERE id = ?2",
-                params![bytes, file_id],
-            )
-            .map_err(|e| e.to_string())?;
-        // Keep the in-memory index (3.1) in step with the DB. Ordering: only after
-        // the DB write succeeded, so the index never lags behind committed rows.
-        crate::t_embedding_index::global().upsert(file_id, &embedding);
+        let result = conn.execute(
+            "UPDATE afiles SET embeds = ?1 WHERE id = ?2", params![bytes, file_id],
+        ).map_err(|e| e.to_string())?;
+        after_write();
+        if result != 0 {
+            crate::t_embedding_index::global().upsert_for_identity(conn.database_path(), conn.database_identity(), file_id, &embedding);
+        }
         Ok(result)
     }
 
     pub fn get_embedding_by_id(file_id: i64) -> Result<Vec<f32>, String> {
         let conn = open_conn()?;
+        Self::get_embedding_by_id_on(&conn, file_id)
+    }
+
+    fn get_embedding_by_id_on(conn: &Connection, file_id: i64) -> Result<Vec<f32>, String> {
         let embeds_blob: Vec<u8> = conn
             .query_row(
                 "SELECT embeds FROM afiles WHERE id = ?1 AND embeds IS NOT NULL",
@@ -8309,6 +8394,85 @@ impl AFile {
         Ok(embedding)
     }
 
+    /// Materialize album visibility once per search transaction.
+    ///
+    /// The file-level query otherwise evaluates the same album and folder rules
+    /// for every embedding row. Only the connection's temp database is changed;
+    /// the tables are dropped before the search transaction ends.
+    fn prepare_search_visibility(conn: &Connection) -> Result<bool, String> {
+        conn.execute_batch("DROP TABLE IF EXISTS temp.search_excluded_folders; DROP TABLE IF EXISTS temp.search_visible_folders;")
+            .map_err(|e| e.to_string())?;
+        conn.execute(
+            "CREATE TEMP TABLE search_excluded_folders(album_id INTEGER NOT NULL, path TEXT NOT NULL)",
+            [],
+        ).map_err(|e| e.to_string())?;
+        conn.execute(
+            "INSERT INTO temp.search_excluded_folders
+             SELECT album_id, path FROM afolders WHERE is_excluded_from_search = 1",
+            [],
+        ).map_err(|e| e.to_string())?;
+        conn.execute(
+            "CREATE INDEX temp.search_excluded_folders_album ON search_excluded_folders(album_id)",
+            [],
+        ).map_err(|e| e.to_string())?;
+        conn.execute(
+            "CREATE TEMP TABLE search_visible_folders(folder_id INTEGER PRIMARY KEY, file_types INTEGER, small_image_filter INTEGER NOT NULL)",
+            [],
+        ).map_err(|e| e.to_string())?;
+        // Keep exactly the current bulk-query visibility: folders excluded by
+        // album path rules are omitted, while search-level subtree exclusions
+        // remain evaluated per row from the materialized excluded folders.
+        conn.execute(
+            &format!("INSERT INTO temp.search_visible_folders
+             SELECT folder.id, album.file_types, COALESCE(album.small_image_filter, 0)
+             FROM afolders folder
+             JOIN albums album ON album.id = folder.album_id
+             WHERE folder.id NOT IN (
+                SELECT excluded_folder.id FROM afolders excluded_folder
+                JOIN albums excluded_album ON excluded_album.id = excluded_folder.album_id
+                WHERE excluded_album.excluded_folders != '[]' AND {})",
+                Self::album_folder_excluded_predicate("excluded_folder", "excluded_album")),
+            [],
+        ).map_err(|e| e.to_string())?;
+        // When nothing is excluded from search the per-row exclusion predicate
+        // is constantly true, so the caller can drop it together with the
+        // afolders join it needs.
+        let has_exclusions = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM temp.search_excluded_folders)", [], |row| row.get::<_, bool>(0))
+            .map_err(|e| e.to_string())?;
+        Ok(has_exclusions)
+    }
+
+    fn drop_search_visibility(conn: &Connection) {
+        let _ = conn.execute_batch("DROP TABLE IF EXISTS temp.search_excluded_folders; DROP TABLE IF EXISTS temp.search_visible_folders;");
+    }
+
+    fn search_exclusion_condition_fast(folder_alias: &str) -> String {
+        let sep = std::path::MAIN_SEPARATOR.to_string().replace('\'', "''");
+        format!(
+            "(CASE
+                WHEN NOT EXISTS (SELECT 1 FROM temp.search_excluded_folders) THEN 1
+                ELSE NOT EXISTS (
+                    SELECT 1 FROM temp.search_excluded_folders xf
+                    WHERE xf.album_id = {folder_alias}.album_id
+                    AND (
+                        {folder_alias}.path = xf.path
+                        OR instr({folder_alias}.path, xf.path || '{}') = 1
+                    )
+                )
+            END)",
+            sep
+        )
+    }
+
+    fn album_filter_sql_fast(alias: &str) -> String {
+        format!(
+            " AND EXISTS (SELECT 1 FROM temp.search_visible_folders vf
+                WHERE vf.folder_id = {alias}.folder_id AND {})",
+            Self::album_media_predicate(alias, "vf"),
+        )
+    }
+
     fn image_search_scope_condition(scope_file_ids: Option<&[i64]>) -> Result<(String, Option<String>), String> {
         let scope_json = scope_file_ids
             .map(|ids| serde_json::to_string(ids).map_err(|error| error.to_string()))
@@ -8319,6 +8483,17 @@ impl AFile {
             String::new()
         };
         Ok((clause, scope_json))
+    }
+
+    // A cache result is usable only when no embedding write overlapped the read.
+    fn embedding_read_epoch() -> Option<u64> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let epoch = EMBEDDING_EPOCH.load(SeqCst);
+        (EMBEDDING_WRITERS.load(SeqCst) == 0 && EMBEDDING_EPOCH.load(SeqCst) == epoch).then_some(epoch)
+    }
+
+    fn embedding_read_epoch_is_current(epoch: u64) -> bool {
+        Self::embedding_read_epoch() == Some(epoch)
     }
 
     /// search similar images
@@ -8332,47 +8507,103 @@ impl AFile {
         let embedding =
             embedding_opt.ok_or_else(|| "No file_id or search_text provided".to_string())?;
 
+        Self::search_with_embedding(params, embedding)
+    }
+
+    fn search_with_embedding(params: ImageSearchParams, embedding: Vec<f32>) -> Result<Vec<Self>, String> {
+        Self::search_with_embedding_hook(params, embedding, || {})
+    }
+
+    fn search_with_embedding_hook(params: ImageSearchParams, embedding: Vec<f32>, after_snapshot: impl FnOnce()) -> Result<Vec<Self>, String> {
+        if params.scope_file_ids.as_ref().is_some_and(Vec::is_empty) { return Ok(Vec::new()); }
         // 2. Perform Vector Search
         let search_started = std::time::Instant::now();
         let threshold = params.threshold.clamp(0.0, 1.0);
-        let query_norm = embedding
-            .iter()
-            .map(|value| value * value)
-            .sum::<f32>()
-            .sqrt();
-
         // 3.1: prefer the in-memory index — exact scoring, no 2KB-blob transfer
         // (arm E: the blob read dominates at scale, not the cosine). The legacy
         // SQL path below stays as the fallback for the not-yet-loaded window.
         let index = crate::t_embedding_index::global();
-        let snapshot = match index.try_snapshot() {
+        let db_conn = open_conn()?;
+        let database_path = db_conn.database_path().to_owned();
+        let database_identity = db_conn.database_identity();
+        if database_identity.is_some() && database_identity != crate::t_sqlite::database_identity(&database_path) {
+            return Err("Database file changed while opening search; retry the operation.".into());
+        }
+        let conn = rusqlite::Transaction::new_unchecked(&db_conn, rusqlite::TransactionBehavior::Deferred)
+            .map_err(|e| e.to_string())?;
+        // Capture the write epoch before the first read establishes the SQLite
+        // snapshot. A concurrent cache update then forces SQL scoring against
+        // that same snapshot rather than a newer in-memory index.
+        let epoch = Self::embedding_read_epoch();
+        let embedding = if params.search_text.is_empty() {
+            match params.file_id.filter(|&id| id > 0) {
+                Some(id) => Self::get_embedding_by_id_on(&conn, id)?,
+                None => embedding,
+            }
+        } else { embedding };
+        let query_norm = embedding.iter().map(|value| value * value).sum::<f32>().sqrt();
+        if database_identity.is_some() && database_identity != crate::t_sqlite::database_identity(&database_path) {
+            return Err("Database file changed while opening search; retry the operation.".into());
+        }
+        let snapshot = match epoch.and_then(|_| database_identity.and_then(|_| index.try_snapshot())) {
+            Some(snapshot) if !snapshot.matches_database_identity(&database_path, database_identity) => {
+                drop(snapshot);
+                index.ensure_loaded();
+                None
+            }
+            // Small explicit scopes are cheaper to read directly from SQLite:
+            // the cache path's whole-library drift count otherwise dominates.
+            Some(snapshot) if params.scope_file_ids.as_ref().is_some_and(|ids| {
+                ids.len() <= 4096 && ids.len().saturating_mul(100) <= snapshot.segment_count()
+            }) => None,
             Some(snapshot) if snapshot.segment_count() > 0 => Some(snapshot),
             _ => None,
         };
 
-        if let Some(snapshot) = snapshot {
-            // Deletions cannot hook the index; a COUNT(*) is ~free, drift beyond
-            // 1%/64 rows schedules a background reload. Ghosts of freshly deleted
-            // files are dropped by the detail stage below anyway.
-            let conn = open_conn()?;
+        if let (Some(snapshot), Some(epoch)) = (snapshot, epoch) {
+            #[cfg(test)]
+            let count_started = std::time::Instant::now();
+            // Supplement explicit invalidation with a count drift check.
             if let Ok(count) =
-                conn.query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL", [], |row| {
+                conn.query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", [], |row| {
                     row.get::<_, i64>(0)
                 }) {
-                index.check_drift(count.max(0) as usize);
+                index.check_drift(count.max(0) as usize, snapshot.live_count());
             }
+            #[cfg(test)]
+            let count_done = std::time::Instant::now();
 
             let query_started = std::time::Instant::now();
+            // The isolated benchmark can compare the materialized visibility
+            // tables with the original per-row predicates in the same binary.
+            let legacy_filter = cfg!(test)
+                && std::env::var_os("LAP_TEST_SEARCH_LEGACY_FILTER").is_some();
+            let mut has_exclusions = true;
+            if !legacy_filter {
+                has_exclusions = Self::prepare_search_visibility(&conn)?;
+            }
+            #[cfg(test)]
+            let visibility_done = std::time::Instant::now();
             // SQL pre-filter, id-only: identical WHERE to the legacy blob query
             // (exclusions + album filter + file type + scope), minus the blobs.
-            let mut id_query = "SELECT a.id
-                FROM afiles a
-                LEFT JOIN afolders b ON a.folder_id = b.id
-                WHERE a.embeds IS NOT NULL"
-                .to_string();
-            id_query.push_str(" AND ");
-            id_query.push_str(&Self::search_exclusion_condition("b"));
-            id_query.push_str(&Self::album_filter_sql("a"));
+            let mut id_query = format!("SELECT a.id
+                FROM afiles a{}
+                WHERE a.embeds IS NOT NULL",
+                (legacy_filter || has_exclusions).then_some(" LEFT JOIN afolders b ON a.folder_id = b.id").unwrap_or(""));
+            // album_filter_sql_fast carries its own leading AND; the exclusion
+            // predicate does not, so it needs one.
+            if legacy_filter || has_exclusions {
+                id_query.push_str(" AND ");
+            }
+            if legacy_filter {
+                id_query.push_str(&Self::search_exclusion_condition("b"));
+                id_query.push_str(&Self::album_filter_sql("a"));
+            } else {
+                if has_exclusions {
+                    id_query.push_str(&Self::search_exclusion_condition_fast("b"));
+                }
+                id_query.push_str(&Self::album_filter_sql_fast("a"));
+            }
             if let Some(ft_condition) = Self::build_browser_file_type_condition(params.file_type) {
                 id_query.push_str(" AND ");
                 id_query.push_str(&ft_condition);
@@ -8381,12 +8612,25 @@ impl AFile {
                 Self::image_search_scope_condition(params.scope_file_ids.as_deref())?;
             id_query.push_str(&scope_clause);
             let mut stmt = conn.prepare(&id_query).map_err(|e| e.to_string())?;
-            let allowed: std::collections::HashSet<i64> = stmt
+            let ids: Vec<i64> = stmt
                 .query_map(rusqlite::params_from_iter(scope_json.iter()), |row| row.get(0))
                 .map_err(|e| e.to_string())?
-                .filter_map(|row| row.ok())
-                .collect();
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?;
+            #[cfg(test)]
+            let rows_done_sql = std::time::Instant::now();
+            // Size the set from the collected ids so inserting every visible id
+            // does not rehash repeatedly.
+            let mut allowed = std::collections::HashSet::with_capacity(ids.len());
+            allowed.extend(ids);
 
+            #[cfg(test)]
+            let filter_done = std::time::Instant::now();
+            if !legacy_filter {
+                Self::drop_search_visibility(&conn);
+            }
+
+            after_snapshot();
             let use_ann = (params.ann == Some(true)
                 || std::env::var("LAP_SEARCH_ANN").as_deref() == Ok("1"))
                 && snapshot.hnsw().is_some();
@@ -8408,46 +8652,69 @@ impl AFile {
                 )
             };
             let rows_done = std::time::Instant::now();
+            if Self::embedding_read_epoch_is_current(epoch) {
+                scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
 
-            scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                #[cfg(test)]
+                let sort_done = std::time::Instant::now();
 
-            let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
-            let files = Self::get_files_by_ids(&result_ids)?;
-            let mut files_by_id = files
-                .into_iter()
-                .filter_map(|file| file.id.map(|id| (id, file)))
-                .collect::<HashMap<_, _>>();
-            let results = result_ids
-                .into_iter()
-                .filter_map(|id| files_by_id.remove(&id))
-                .collect::<Vec<_>>();
+                let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+                let files = Self::get_files_by_ids_on(&conn, &result_ids)?;
+                let mut files_by_id = files
+                    .into_iter()
+                    .filter_map(|file| file.id.map(|id| (id, file)))
+                    .collect::<HashMap<_, _>>();
+                let results = result_ids
+                    .into_iter()
+                    .filter_map(|id| files_by_id.remove(&id))
+                    .collect::<Vec<_>>();
 
-            println!(
-                "[similar-search] mode={} rows={} allowed={} matched={} sql+cos={:?} cos-only={:?} detail={:?} total={:?}",
-                if use_ann { "ann" } else { "exact" },
-                snapshot.segment_count(),
-                allowed.len(),
-                scores.len(),
-                rows_done - search_started,
-                rows_done - query_started,
-                search_started.elapsed() - (rows_done - search_started),
-                search_started.elapsed(),
-            );
-            return Ok(results);
+                #[cfg(test)]
+                if std::env::var_os("LAP_TEST_SEARCH_STAGES").is_some() {
+                    eprintln!("SEARCH_STAGES rows={} allowed={} matched={} count_us={} visibility_us={} sql_us={} set_us={} filter_us={} score_us={} sort_us={} detail_us={}", snapshot.segment_count(), allowed.len(), scores.len(), (count_done-count_started).as_micros(), (visibility_done-count_done).as_micros(), (rows_done_sql-visibility_done).as_micros(), (filter_done-rows_done_sql).as_micros(), (filter_done-count_done).as_micros(), (rows_done-filter_done).as_micros(), (sort_done-rows_done).as_micros(), sort_done.elapsed().as_micros());
+                }
+
+                println!(
+                    "[similar-search] mode={} rows={} allowed={} matched={} sql+cos={:?} cos-only={:?} detail={:?} total={:?}",
+                    if use_ann { "ann" } else { "exact" },
+                    snapshot.segment_count(),
+                    allowed.len(),
+                    scores.len(),
+                    rows_done - search_started,
+                    rows_done - query_started,
+                    search_started.elapsed() - (rows_done - search_started),
+                    search_started.elapsed(),
+                );
+                return Ok(results);
+            }
+            // The transaction has a stable SQLite snapshot, but the cache may
+            // straddle a committed write. Drop its read lock before SQL scoring.
+            drop(snapshot);
         }
 
-        let conn = open_conn()?;
+        let legacy_filter = cfg!(test)
+            && std::env::var_os("LAP_TEST_SEARCH_LEGACY_FILTER").is_some();
+        let mut has_exclusions = true;
+        if !legacy_filter {
+            has_exclusions = Self::prepare_search_visibility(&conn)?;
+        }
+        let mut query = format!("SELECT a.id, a.embeds
+            FROM afiles a{}
+            WHERE a.embeds IS NOT NULL",
+            (legacy_filter || has_exclusions).then_some(" LEFT JOIN afolders b ON a.folder_id = b.id").unwrap_or(""));
 
-        let mut query = "SELECT a.id, a.embeds
-            FROM afiles a
-            LEFT JOIN afolders b ON a.folder_id = b.id
-            WHERE a.embeds IS NOT NULL"
-            .to_string();
-
-        query.push_str(" AND ");
-        query.push_str(&Self::search_exclusion_condition("b"));
-
-        query.push_str(&Self::album_filter_sql("a"));
+        if legacy_filter || has_exclusions {
+            query.push_str(" AND ");
+        }
+        if legacy_filter {
+            query.push_str(&Self::search_exclusion_condition("b"));
+            query.push_str(&Self::album_filter_sql("a"));
+        } else {
+            if has_exclusions {
+                query.push_str(&Self::search_exclusion_condition_fast("b"));
+            }
+            query.push_str(&Self::album_filter_sql_fast("a"));
+        }
 
         if let Some(ft_condition) = Self::build_browser_file_type_condition(params.file_type) {
             query.push_str(" AND ");
@@ -8495,13 +8762,16 @@ impl AFile {
             scores.extend(Self::score_batch(&embedding, query_norm, threshold, &mut batch));
         }
         let rows_done = std::time::Instant::now();
+        if !legacy_filter {
+            Self::drop_search_visibility(&conn);
+        }
 
         // Sort by score descending
-        scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        scores.sort_unstable_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
 
         // Fetch full file info in batches, then restore similarity order.
         let result_ids = scores.iter().map(|(id, _)| *id).collect::<Vec<_>>();
-        let files = Self::get_files_by_ids(&result_ids)?;
+        let files = Self::get_files_by_ids_on(&conn, &result_ids)?;
         let mut files_by_id = files
             .into_iter()
             .filter_map(|file| file.id.map(|id| (id, file)))
@@ -9769,9 +10039,14 @@ impl AThumb {
             .await;
             if let Ok(Ok((_, had_cache))) = generated {
                 if album_id > 0 {
-                    let _ = app_handle.emit("thumbnail_ready", serde_json::json!({
-                        "library_id": event_library, "album_id": album_id, "file_ids": [file_id], "invalidate": force_regenerate || had_cache, "metadata_changed": false,
-                    }));
+                    crate::t_utils::queue_thumbnail_ready(
+                        &app_handle,
+                        event_library,
+                        album_id,
+                        file_id,
+                        force_regenerate || had_cache,
+                        Some(false),
+                    );
                 }
             }
             Self::finish_background_task(file_id, thumbnail_size);
@@ -10811,13 +11086,15 @@ impl Person {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
 
-        // Generate and update thumbnail for each person
+        // Generate and update thumbnail for each person. Keep the UPDATE statement
+        // prepared across the loop; thumbnail encoding deliberately remains outside
+        // a transaction so the database write lock is not held during image work.
+        let mut update_stmt = conn
+            .prepare_cached("UPDATE persons SET thumbnail = ?1 WHERE id = ?2")
+            .map_err(|e| e.to_string())?;
         for (person_id, cover_face_id) in persons {
             if let Ok(Some(thumbnail)) = Self::generate_thumbnail(&conn, person_id, cover_face_id) {
-                let _ = conn.execute(
-                    "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
-                    params![thumbnail, person_id],
-                );
+                let _ = update_stmt.execute(params![thumbnail, person_id]);
             }
         }
 
@@ -10854,9 +11131,8 @@ impl Person {
         Ok(result)
     }
 
-    /// Create a new person (usually from face clustering)
-    pub fn create(name: Option<&str>) -> Result<i64, String> {
-        let conn = open_conn()?;
+    /// Create a new person using an existing connection.
+    pub fn create_on(conn: &Connection, name: Option<&str>) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -10869,6 +11145,13 @@ impl Person {
         .map_err(|e| e.to_string())?;
 
         Ok(conn.last_insert_rowid())
+    }
+
+    /// Create a new person (usually from face clustering)
+    #[allow(dead_code)]
+    pub fn create(name: Option<&str>) -> Result<i64, String> {
+        let conn = open_conn()?;
+        Self::create_on(&conn, name)
     }
 }
 
@@ -11026,16 +11309,24 @@ impl Face {
         Ok(())
     }
 
+    /// Assign a face to a person using an existing connection.
+    pub fn assign_to_person_on(
+        conn: &Connection,
+        face_id: i64,
+        person_id: i64,
+    ) -> Result<usize, String> {
+        conn.execute(
+            "UPDATE faces SET person_id = ?1 WHERE id = ?2",
+            params![person_id, face_id],
+        )
+        .map_err(|e| e.to_string())
+    }
+
     /// Assign a face to a person
+    #[allow(dead_code)]
     pub fn assign_to_person(face_id: i64, person_id: i64) -> Result<usize, String> {
         let conn = open_conn()?;
-        let result = conn
-            .execute(
-                "UPDATE faces SET person_id = ?1 WHERE id = ?2",
-                params![person_id, face_id],
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(result)
+        Self::assign_to_person_on(&conn, face_id, person_id)
     }
 
     /// Get all image file IDs that haven't been processed for faces yet
@@ -11452,7 +11743,7 @@ impl AGpsMapPoint {
 }
 
 /// get connection to the db
-static CONN_POOL: Mutex<Vec<(String, Connection)>> = Mutex::new(Vec::new());
+static CONN_POOL: Mutex<Vec<(String, Connection, Option<DatabaseIdentity>)>> = Mutex::new(Vec::new());
 /// Path of the library db currently known to be corrupt. Corruption state is stored per-path
 /// (not a bare bool) so `is_database_corrupted()` is always relative to the *current* library:
 /// when the current library changes (switch / remove / hide), a stale mark for another path no
@@ -11522,15 +11813,77 @@ fn is_corruption_error(err: &str) -> bool {
     err.contains("database disk image is malformed") || err.contains("file is not a database")
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(crate) struct DatabaseIdentity {
+    device: u64,
+    file: u64,
+}
+
+#[cfg(test)]
+pub(crate) fn test_database_identity(file: u64) -> DatabaseIdentity { DatabaseIdentity { device: 1, file } }
+
+#[cfg(unix)]
+fn database_identity(path: &str) -> Option<DatabaseIdentity> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some(DatabaseIdentity { device: meta.dev(), file: meta.ino() })
+}
+
+#[cfg(not(unix))]
+fn database_identity(_path: &str) -> Option<DatabaseIdentity> { None }
+
+fn notify_direct_embedding_deletions(conn: &PooledConn, ids: &[i64]) {
+    // The isolated benchmark can compare the previous invalidation policy with
+    // incremental deletion in the same binary and with identical fixtures.
+    #[cfg(test)]
+    if std::env::var_os("LAP_TEST_DELETE_INVALIDATION_BASELINE").is_some() {
+        crate::t_embedding_index::invalidate_global();
+        return;
+    }
+    crate::t_embedding_index::global().remove_for_identity(conn.database_path(), conn.database_identity(), ids);
+}
+
+// Updates and direct deletes of the same file must notify the cache in
+// commit order. Batch deletes take unique stripes in a deterministic order.
+static EMBEDDING_WRITE_LOCKS: [std::sync::Mutex<()>; 64] =
+    [const { std::sync::Mutex::new(()) }; 64];
+fn embedding_write_locks(ids: &[i64]) -> Vec<std::sync::MutexGuard<'static, ()>> {
+    let mut stripes: Vec<usize> = ids.iter().map(|id| (*id as u64 as usize) % EMBEDDING_WRITE_LOCKS.len()).collect();
+    stripes.sort_unstable();
+    stripes.dedup();
+    stripes.into_iter().map(|i| EMBEDDING_WRITE_LOCKS[i].lock().unwrap_or_else(|e| e.into_inner())).collect()
+}
+
+// Writers announce themselves before SQLite changes and remain announced until
+// the index is updated. SeqCst makes the double-checked read epoch conservative.
+static EMBEDDING_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static EMBEDDING_WRITERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+struct EmbeddingWriteEpoch;
+impl EmbeddingWriteEpoch {
+    fn begin() -> Self {
+        use std::sync::atomic::Ordering::SeqCst;
+        EMBEDDING_WRITERS.fetch_add(1, SeqCst);
+        EMBEDDING_EPOCH.fetch_add(1, SeqCst);
+        Self
+    }
+}
+impl Drop for EmbeddingWriteEpoch {
+    fn drop(&mut self) {
+        use std::sync::atomic::Ordering::SeqCst;
+        EMBEDDING_EPOCH.fetch_add(1, SeqCst);
+        EMBEDDING_WRITERS.fetch_sub(1, SeqCst);
+    }
+}
+
 /// A pooled connection that returns to the global pool on Drop.
 pub(crate) struct PooledConn(
-    Option<(String, Connection)>,
+    Option<(String, Connection, Option<DatabaseIdentity>)>,
     t_storage::DbConnectionLease,
     Arc<crate::metadata::xmp::writeback::QueueNotification>,
 );
 
 impl PooledConn {
-    fn new(entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
+    fn new(entry: (String, Connection, Option<DatabaseIdentity>), lease: t_storage::DbConnectionLease) -> Self {
         let notification = crate::metadata::xmp::writeback::observe_queue(&entry.1);
         Self(Some(entry), lease, notification)
     }
@@ -11557,6 +11910,30 @@ impl TestDbPath {
 pub(crate) static TEST_DB_PATH: TestDbPath =
     TestDbPath(std::sync::Mutex::new(std::cell::RefCell::new(None)));
 
+/// Run tests that replace the process-wide database selector in their own
+/// process, while still allowing their blocking-pool workers to see that path.
+#[cfg(test)]
+pub(crate) fn isolate_test_db(module: &str, name: &str) -> bool {
+    const CHILD_ENV: &str = "LAP_TEST_ISOLATED_DB_CASE";
+    let module = module.split_once("::").map_or(module, |(_, tail)| tail);
+    let full_name = format!("{module}::{name}");
+    if std::env::var(CHILD_ENV).as_deref() == Ok(full_name.as_str()) {
+        return false;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &full_name, "--nocapture"])
+        .env(CHILD_ENV, &full_name)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed; 0 failed"),
+        "isolated test {full_name} failed or did not run:\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
 impl Drop for PooledConn {
     fn drop(&mut self) {
         if let Some((path, _)) = &self.0 {
@@ -11571,6 +11948,15 @@ impl Drop for PooledConn {
                 pool.push(entry);
             }
         }
+    }
+}
+
+impl PooledConn {
+    pub(crate) fn database_path(&self) -> &str {
+        &self.0.as_ref().unwrap().0
+    }
+    pub(crate) fn database_identity(&self) -> Option<DatabaseIdentity> {
+        self.0.as_ref().unwrap().2
     }
 }
 
@@ -11614,13 +12000,18 @@ fn setup_conn(conn: &mut Connection) -> Result<(), String> {
     Ok(())
 }
 
-fn create_conn() -> Result<(String, Connection), String> {
+fn create_conn() -> Result<(String, Connection, Option<DatabaseIdentity>), String> {
     let path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
+    let before = database_identity(&path);
     let mut conn = Connection::open(&path)
         .map_err(|e| format!("Failed to open database connection: {}", e))?;
     setup_conn(&mut conn)?;
-    Ok((path, conn))
+    let identity = database_identity(&path);
+    if before.is_some() && before != identity {
+        return Err("Database file changed while opening; retry the operation.".into());
+    }
+    Ok((path, conn, identity))
 }
 
 pub(crate) fn clear_conn_pool() {
@@ -11635,23 +12026,28 @@ pub(crate) fn open_conn() -> Result<PooledConn, String> {
     if let Some(path) = TEST_DB_PATH.with(|path| path.borrow().clone()) {
         let mut conn = Connection::open(&path).map_err(|e| e.to_string())?;
         setup_conn(&mut conn)?;
-        return Ok(PooledConn::new((path, conn), lease));
+        let identity = database_identity(&path);
+        return Ok(PooledConn(Some((path, conn, identity)), lease));
     }
     let current_path = t_storage::get_current_db_path()
         .map_err(|e| format!("Failed to get the database file path: {}", e))?;
     if is_path_corrupted(&current_path) {
         return Err(DB_CORRUPTED_MSG.to_string());
     }
-    if let Ok(mut pool) = CONN_POOL.lock() {
-        // Only reuse connections pointing to the same DB file
-        while let Some((path, conn)) = pool.pop() {
-            if path == current_path {
-                return Ok(PooledConn::new((path, conn), lease));
-            }
-            // Stale connection for a different library — drop it
-        }
+    if let Some(entry) = take_pooled_conn(&current_path) {
+        return Ok(PooledConn(Some(entry), lease));
     }
     Ok(PooledConn::new(create_conn()?, lease))
+}
+
+fn take_pooled_conn(current_path: &str) -> Option<(String, Connection, Option<DatabaseIdentity>)> {
+    let mut pool = CONN_POOL.lock().ok()?;
+    while let Some((path, conn, identity)) = pool.pop() {
+        if path == current_path && identity.is_some() && identity == database_identity(current_path) {
+            return Some((path, conn, identity));
+        }
+    }
+    None
 }
 
 /// create all tables if not exists
@@ -12181,6 +12577,14 @@ fn create_db_internal() -> Result<(), String> {
     // Run schema migrations after base tables are ensured.
     crate::t_migration::check_and_migrate(&conn)?;
     crate::metadata::xmp::initialize(&conn)?;
+    // INTEGER PRIMARY KEY is always integer. The extra predicate keeps this
+    // index specific to the drift count; the wider candidate query should not
+    // use it and fetch table rows through an expensive index lookup per file.
+    // SQLite maintains it transactionally when embeddings change.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_afiles_with_embedding_count ON afiles(id) WHERE embeds IS NOT NULL AND typeof(id) = 'integer'",
+        [],
+    ).map_err(|e| e.to_string())?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_afiles_content_identifier ON afiles(content_identifier)",
         [],
@@ -12630,6 +13034,48 @@ mod album_filter_tests {
             before
         );
         assert_eq!(all, query_ids(&params));
+    }
+
+    #[test]
+    fn library_counts_materialization_matches_legacy_on_read_only_connection() {
+        let conn = fixture();
+        conn.execute_batch("ALTER TABLE afolders ADD COLUMN is_excluded_from_search INTEGER DEFAULT 0;
+            ALTER TABLE afiles ADD COLUMN is_favorite INTEGER DEFAULT 1;
+            ALTER TABLE afiles ADD COLUMN taken_date INTEGER DEFAULT 0;
+            ALTER TABLE afiles ADD COLUMN culling_flag INTEGER DEFAULT 0;
+            ALTER TABLE afiles ADD COLUMN added_at INTEGER DEFAULT 0;").unwrap();
+        let compare = || {
+            let old = AFile::get_library_visible_counts_with_filter(&conn, false).unwrap();
+            let new = AFile::get_library_visible_counts_with_filter(&conn, true).unwrap();
+            assert_eq!(serde_json::to_value(old).unwrap(), serde_json::to_value(new).unwrap());
+        };
+        compare();
+        conn.execute_batch("UPDATE afolders SET is_excluded_from_search=1 WHERE id=2;
+            UPDATE albums SET small_image_filter=160, file_types=3 WHERE id=1;").unwrap();
+        compare();
+        conn.execute_batch("UPDATE albums SET file_types=NULL WHERE id=1; PRAGMA query_only=ON;").unwrap();
+        compare();
+    }
+
+    #[test]
+    #[ignore = "requires a user-supplied isolated database snapshot"]
+    fn profile_library_counts_on_read_only_snapshot() {
+        let path = std::env::var("LAP_TEST_CATALOG_SNAPSHOT").expect("set LAP_TEST_CATALOG_SNAPSHOT to an isolated snapshot");
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let mut old_times = Vec::new();
+        let mut new_times = Vec::new();
+        for _ in 0..3 {
+            let start = std::time::Instant::now();
+            let old = AFile::get_library_visible_counts_with_filter(&conn, false).unwrap();
+            old_times.push(start.elapsed().as_micros());
+            let start = std::time::Instant::now();
+            let new = AFile::get_library_visible_counts_with_filter(&conn, true).unwrap();
+            new_times.push(start.elapsed().as_micros());
+            assert_eq!(serde_json::to_value(old).unwrap(), serde_json::to_value(new).unwrap());
+        }
+        old_times.sort_unstable();
+        new_times.sort_unstable();
+        eprintln!("LIBRARY_COUNTS_PROFILE old_us={} new_us={}", old_times[1], new_times[1]);
     }
 
     fn visible(conn: &Connection) -> Vec<i64> {
@@ -13626,6 +14072,9 @@ mod location_group_tests {
 
     #[test]
     fn unknown_country_query_matches_sidebar_count() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "unknown_country_query_matches_sidebar_count") {
+            return;
+        }
         let fixture = Fixture::new();
         TEST_DB_PATH.with(|path| {
             path.replace(Some(
@@ -13676,6 +14125,9 @@ mod location_group_tests {
 
     #[test]
     fn sidebar_groups_partial_locations_and_skips_files_without_any_location() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "sidebar_groups_partial_locations_and_skips_files_without_any_location") {
+            return;
+        }
         let fixture = Fixture::new();
         TEST_DB_PATH.with(|path| {
             path.replace(Some(
@@ -14418,6 +14870,9 @@ mod missing_thumb_heal_tests {
 
     #[test]
     fn missing_thumbnail_files_lists_only_cataloged_files_without_rows() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "missing_thumbnail_files_lists_only_cataloged_files_without_rows") {
+            return;
+        }
         let fixture = Fixture::new();
         TEST_DB_PATH.with(|path| {
             path.replace(Some(fixture.0.join("catalog.db").to_str().unwrap().to_string()))
@@ -14481,6 +14936,9 @@ mod command_blocking_handoff_tests {
 
     #[test]
     fn grid_commands_return_the_same_rows_as_the_library_call() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "grid_commands_return_the_same_rows_as_the_library_call") {
+            return;
+        }
         let fixture = catalog_with_files();
         let direct = AFile::get_files_by_ids(&fixture.ids).unwrap();
         assert_eq!(direct.len(), fixture.ids.len(), "fixture must produce rows");
@@ -14497,6 +14955,9 @@ mod command_blocking_handoff_tests {
 
     #[test]
     fn a_query_command_survives_the_blocking_hand_off() {
+        if crate::t_sqlite::isolate_test_db(module_path!(), "a_query_command_survives_the_blocking_hand_off") {
+            return;
+        }
         let fixture = catalog_with_files();
         let params = QueryParams {
             search_file_name: String::new(), search_file_type: 0, sort_type: 0, sort_order: 0,
@@ -14515,6 +14976,920 @@ mod command_blocking_handoff_tests {
             .unwrap();
         assert_eq!(count.0 as usize, ids.len(), "count and id list must agree across threads");
         assert_eq!(ids.len(), fixture.ids.len());
+    }
+}
+
+
+
+#[cfg(test)]
+mod person_connection_tests {
+    use super::*;
+
+    #[test]
+    fn person_and_face_helpers_reuse_the_supplied_connection() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE persons (id INTEGER PRIMARY KEY, name TEXT, created_at INTEGER NOT NULL);
+             CREATE TABLE faces (id INTEGER PRIMARY KEY, person_id INTEGER);
+             INSERT INTO faces (id) VALUES (42);",
+        )
+        .unwrap();
+
+        let person_id = Person::create_on(&conn, Some("Person 1")).unwrap();
+        assert_eq!(person_id, 1);
+        assert_eq!(Face::assign_to_person_on(&conn, 42, person_id).unwrap(), 1);
+        let assigned_person: i64 = conn
+            .query_row("SELECT person_id FROM faces WHERE id = 42", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(assigned_person, person_id);
+    }
+}
+
+#[cfg(test)]
+mod embedding_write_order_tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    #[ignore = "isolated synthetic performance study; run explicitly"]
+    fn synthetic_search_consistency_profile() {
+        let marker = "t_sqlite::embedding_write_order_tests::synthetic_search_consistency_profile";
+        if std::env::var("LAP_TEST_ISOLATED_DB_CASE").as_deref() != Ok(marker) {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", marker, "--ignored", "--nocapture"])
+                .env("LAP_TEST_ISOLATED_DB_CASE", marker).output().unwrap();
+            print!("{}", String::from_utf8_lossy(&output.stdout));
+            if std::env::var_os("LAP_TEST_SEARCH_STAGES").is_some() { eprint!("{}", String::from_utf8_lossy(&output.stderr)); }
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("lap-search-profile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        if std::env::var_os("LAP_TEST_NO_EMBEDDING_COUNT_INDEX").is_some() {
+            conn.execute("DROP INDEX idx_afiles_with_embedding_count", []).unwrap();
+        }
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let mut embedding = vec![0.0f32; 128]; embedding[0] = 1.0;
+        let blob: Vec<u8> = embedding.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let mut query = vec![0.0f32; 128]; query[1] = 1.0;
+        let params = || ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        let index = crate::t_embedding_index::global();
+        for target in [1000i64, 10000, 100000] {
+            let insert_started = std::time::Instant::now();
+            let mut conn = open_conn().unwrap();
+            let tx = conn.transaction().unwrap();
+            {
+                let mut insert = tx.prepare("INSERT OR REPLACE INTO afiles(id,folder_id,name,size,file_type,embeds) VALUES(?1,?2,?3,1,1,?4)").unwrap();
+                for id in 1..=target { insert.execute(params![id,folder.id.unwrap(), format!("{id}.jpg"), &blob]).unwrap(); }
+            }
+            tx.commit().unwrap(); drop(conn);
+            println!("FIXTURE_INSERT n={target} elapsed_ms={:.3}", insert_started.elapsed().as_secs_f64() * 1000.0);
+            if target == 100000 && std::env::var_os("LAP_TEST_SEARCH_STAGES").is_some() && std::env::var_os("LAP_TEST_NO_EMBEDDING_COUNT_INDEX").is_none() {
+                let conn = open_conn().unwrap();
+                conn.execute("DROP INDEX idx_afiles_with_embedding_count", []).unwrap();
+                let started = std::time::Instant::now();
+                conn.execute("CREATE INDEX idx_afiles_with_embedding_count ON afiles(id) WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", []).unwrap();
+                println!("INDEX_BUILD n={target} elapsed_ms={:.3}", started.elapsed().as_secs_f64() * 1000.0);
+            }
+            index.invalidate();
+            for _ in 0..3000 {
+                if index.try_snapshot().is_some_and(|s| s.live_count() == target as usize) { break; }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(index.try_snapshot().unwrap().live_count(), target as usize);
+            if std::env::var_os("LAP_TEST_SEARCH_STAGES").is_some() {
+                for (label, scope, query_vec) in [
+                    ("full-miss", None, query.clone()),
+                    ("medium-hit", Some((1..=target / 10).collect()), embedding.clone()),
+                    ("small-hit", Some((1..=100.min(target)).collect()), embedding.clone()),
+                ] {
+                    let mut p = params(); p.scope_file_ids = scope; p.file_type = 1;
+                    let legacy_arm = std::env::var_os("LAP_TEST_SEARCH_LEGACY_FILTER").is_some();
+                    for _ in 0..3 {
+                        let started = std::time::Instant::now();
+                        let results = AFile::search_with_embedding(p.clone(), query_vec.clone()).unwrap();
+                        println!("STAGE_CASE n={target} case={label} hits={} total_us={}", results.len(), started.elapsed().as_micros());
+                        let guard = EmbeddingWriteEpoch::begin();
+                        let sql = AFile::search_with_embedding(p.clone(), query_vec.clone()).unwrap();
+                        drop(guard);
+                        assert_eq!(results.iter().map(|f| f.id).collect::<Vec<_>>(), sql.iter().map(|f| f.id).collect::<Vec<_>>());
+                        // Cross-check the materialized visibility tables against
+                        // the original per-row predicates in the same process.
+                        if !legacy_arm {
+                            unsafe { std::env::set_var("LAP_TEST_SEARCH_LEGACY_FILTER", "1") };
+                            let legacy = AFile::search_with_embedding(p.clone(), query_vec.clone()).unwrap();
+                            unsafe { std::env::remove_var("LAP_TEST_SEARCH_LEGACY_FILTER") };
+                            assert_eq!(
+                                results.iter().map(|f| f.id).collect::<Vec<_>>(),
+                                legacy.iter().map(|f| f.id).collect::<Vec<_>>(),
+                                "materialized visibility must match the original filter"
+                            );
+                        }
+                    }
+                }
+            }
+            let run = |fallback: bool| {
+                let mut elapsed = Vec::new();
+                for _ in 0..5 {
+                    let guard = fallback.then(EmbeddingWriteEpoch::begin);
+                    let start = std::time::Instant::now();
+                    assert!(AFile::search_with_embedding(params(), query.clone()).unwrap().is_empty());
+                    elapsed.push(start.elapsed().as_secs_f64()*1000.0);
+                    drop(guard);
+                }
+                elapsed.iter().sum::<f64>() / elapsed.len() as f64
+            };
+            let cache_ms = run(false); let fallback_ms = run(true);
+            let search_query = query.clone();
+            let worker = std::thread::spawn(move || {
+                let start = std::time::Instant::now();
+                for _ in 0..10 {
+                    let p = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+                    assert!(AFile::search_with_embedding(p, search_query.clone()).unwrap().is_empty());
+                }
+                start.elapsed().as_secs_f64()*100.0
+            });
+            let mut write_ms = Vec::new();
+            for _ in 0..10 { let start = std::time::Instant::now(); AFile::update_embedding(1, embedding.clone()).unwrap(); write_ms.push(start.elapsed().as_secs_f64()*1000.0); }
+            let concurrent_search_ms = worker.join().unwrap();
+            let write_avg = write_ms.iter().sum::<f64>() / write_ms.len() as f64;
+            let write_max = write_ms.iter().copied().fold(0.0f64, f64::max);
+            let rebuild_ms = if target >= 10000 {
+                let start = std::time::Instant::now();
+                assert_eq!(AFile::delete(target).unwrap(), 1);
+                let mut loaded = false;
+                for _ in 0..3000 {
+                    if index.try_snapshot().is_some_and(|s| s.live_count() == target as usize - 1) { loaded = true; break; }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                assert!(loaded);
+                start.elapsed().as_secs_f64()*1000.0
+            } else { 0.0 };
+            println!("PROFILE n={target} cache_avg_ms={cache_ms:.3} sql_avg_ms={fallback_ms:.3} concurrent_search_avg_ms={concurrent_search_ms:.3} write_avg_ms={write_avg:.3} write_max_ms={write_max:.3} delete_rebuild_ms={rebuild_ms:.3}");
+            if target >= 10000 {
+                let scans_before = index.test_load_count();
+                let started = std::time::Instant::now();
+                let mut search_times = Vec::new();
+                let mut cache_ready = 0;
+                for id in 2..32 {
+                    assert_eq!(AFile::delete(id).unwrap(), 1);
+                    let search_start = std::time::Instant::now();
+                    assert!(AFile::search_with_embedding(params(), query.clone()).unwrap().is_empty());
+                    search_times.push(search_start.elapsed().as_secs_f64() * 1000.0);
+                    if index.try_snapshot().is_some() { cache_ready += 1; }
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                let burst_ms = started.elapsed().as_secs_f64() * 1000.0;
+                let during_scans = index.test_load_count() - scans_before;
+                let recover = std::time::Instant::now();
+                for _ in 0..3000 {
+                    if index.try_snapshot().is_some_and(|s| s.live_count() == target as usize - 31) { break; }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                assert_eq!(index.try_snapshot().unwrap().live_count(), target as usize - 31);
+                search_times.sort_by(|a,b| a.partial_cmp(b).unwrap());
+                println!("SUSTAINED n={target} deletes=30 burst_ms={burst_ms:.3} scans_during={during_scans} scans_total={} cache_ready_during={cache_ready} search_p50_ms={:.3} search_p95_ms={:.3} recovery_after_burst_ms={:.3}", index.test_load_count() - scans_before, search_times[15], search_times[28], recover.elapsed().as_secs_f64()*1000.0);
+                let batch_ids: Vec<i64> = (32..132).collect();
+                let batch_start = std::time::Instant::now();
+                assert_eq!(AFile::batch_delete(&batch_ids).unwrap(), 100);
+                let batch_ms = batch_start.elapsed().as_secs_f64()*1000.0;
+                let mut hit_params = params();
+                hit_params.scope_file_ids = Some((1..=1000).collect());
+                let hit_start = std::time::Instant::now();
+                let hits = AFile::search_with_embedding(hit_params.clone(), embedding.clone()).unwrap();
+                let hit_count = hits.len();
+                let hit_ms = hit_start.elapsed().as_secs_f64()*1000.0;
+                assert_eq!(hit_count, 870);
+                let guard = EmbeddingWriteEpoch::begin();
+                let sql_hits = AFile::search_with_embedding(hit_params, embedding.clone()).unwrap();
+                drop(guard);
+                assert_eq!(hits.iter().map(|f| f.id).collect::<Vec<_>>(), sql_hits.iter().map(|f| f.id).collect::<Vec<_>>());
+                println!("BATCH n={target} deletes=100 delete_ms={batch_ms:.3} scoped_hits={hit_count} search_ms={hit_ms:.3}");
+            }
+        }
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn materialized_visibility_matches_legacy_filter_in_real_search() {
+        if isolate_test_db(module_path!(), "materialized_visibility_matches_legacy_filter_in_real_search") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-filter-parity-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        // Album 1 hides Exports and a non-ASCII folder and drops small images;
+        // album 2 only accepts images.
+        conn.execute(r#"INSERT INTO albums(id,name,path,file_types,small_image_filter,excluded_folders)
+            VALUES(700001,'a',?1,7,160,'["Exports","客户"]')"#, [dir.to_str().unwrap()]).unwrap();
+        conn.execute(r#"INSERT INTO albums(id,name,path,file_types,small_image_filter,excluded_folders)
+            VALUES(700002,'b',?1,1,0,'[]')"#, [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folders = [
+            (700001, dir.join("visible").to_string_lossy().into_owned(), false),
+            (700001, dir.join("Exports/nested").to_string_lossy().into_owned(), false),
+            (700001, dir.join("Exports-old").to_string_lossy().into_owned(), false),
+            (700001, dir.join("客户/深层").to_string_lossy().into_owned(), false),
+            (700001, dir.join("private").to_string_lossy().into_owned(), true),
+            (700002, dir.join("other").to_string_lossy().into_owned(), false),
+        ];
+        let mut folder_ids = Vec::new();
+        for (album_id, path, excluded) in folders {
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO afolders(album_id,name,path,is_excluded_from_search) VALUES(?1,?2,?3,?4)",
+                params![album_id, Path::new(&path).file_name().unwrap().to_string_lossy(), path, excluded as i64]).unwrap();
+            folder_ids.push(conn.last_insert_rowid());
+            drop(conn);
+        }
+        // id, folder index, file_type, width, height, has embedding
+        let rows = [
+            (1, 0, 1, 1000, 1000, true), (2, 0, 1, 100, 100, true), (3, 0, 2, 10, 10, true),
+            (4, 1, 1, 1000, 1000, true), (5, 2, 1, 1000, 1000, true), (6, 3, 1, 1000, 1000, true),
+            (7, 4, 1, 1000, 1000, true), (8, 5, 1, 1000, 1000, true), (9, 5, 3, 1000, 1000, true),
+            (10, 0, 1, 1000, 1000, false),
+        ];
+        let conn = open_conn().unwrap();
+        for (id, folder_index, file_type, width, height, with_embedding) in rows {
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type,width,height,embeds) VALUES(?1,?2,?3,1,?4,?5,?6,?7)",
+                params![id, folder_ids[folder_index], format!("{id}.jpg"), file_type, width, height,
+                    with_embedding.then(|| vec![1.0f32, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>())]).unwrap();
+        }
+        drop(conn);
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|snapshot| snapshot.live_count() == 9) { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 9);
+        let run = |file_type: i64, legacy: bool| {
+            if legacy { unsafe { std::env::set_var("LAP_TEST_SEARCH_LEGACY_FILTER", "1") }; }
+            let params = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type, ann: Some(false) };
+            let ids: Vec<_> = AFile::search_with_embedding(params, vec![1.0, 0.0]).unwrap().iter().filter_map(|f| f.id).collect();
+            if legacy { unsafe { std::env::remove_var("LAP_TEST_SEARCH_LEGACY_FILTER") }; }
+            ids
+        };
+        for file_type in [0i64, 1, 2, 4] {
+            let materialized = run(file_type, false);
+            let legacy = run(file_type, true);
+            assert_eq!(materialized, legacy, "file_type={file_type}");
+            // Also force the SQL scoring path so both branches are compared.
+            let guard = EmbeddingWriteEpoch::begin();
+            let sql_path = run(file_type, false);
+            drop(guard);
+            assert_eq!(materialized, sql_path, "sql path file_type={file_type}");
+        }
+        // Expected visibility: 1 large image and 3 video in album 1, 5 in the
+        // similarly named but not excluded folder, 8 in album 2. Album-excluded
+        // folders (4, 6), the search-excluded subtree (7), the small image (2),
+        // the RAW excluded by album 2's mask (9) and the row without an
+        // embedding (10) all stay out.
+        let mut all = run(0, false);
+        all.sort_unstable();
+        assert_eq!(all, vec![1, 3, 5, 8]);
+        // Browser masks: 2 = video, 4 = RAW, 5 = images plus RAW.
+        let mut videos = run(2, false);
+        videos.sort_unstable();
+        assert_eq!(videos, vec![3]);
+        assert!(run(4, false).is_empty(), "album 2's mask hides the only RAW file");
+        let mut images = run(5, false);
+        images.sort_unstable();
+        assert_eq!(images, vec![1, 5, 8]);
+
+        // Without any search-excluded folder the query drops both the exclusion
+        // predicate and the afolders join; only the previously excluded file 7
+        // becomes visible.
+        open_conn().unwrap()
+            .execute("UPDATE afolders SET is_excluded_from_search = 0", [])
+            .unwrap();
+        for file_type in [0i64, 2, 4, 5] {
+            let materialized = run(file_type, false);
+            assert_eq!(materialized, run(file_type, true), "no-exclusion file_type={file_type}");
+            let guard = EmbeddingWriteEpoch::begin();
+            let sql_path = run(file_type, false);
+            drop(guard);
+            assert_eq!(materialized, sql_path, "no-exclusion sql path file_type={file_type}");
+        }
+        let mut all_visible = run(0, false);
+        all_visible.sort_unstable();
+        assert_eq!(all_visible, vec![1, 3, 5, 7, 8]);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn search_visibility_materialization_matches_original_filter() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(r#"CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT,file_types INTEGER,small_image_filter INTEGER,excluded_folders TEXT);
+            INSERT INTO albums VALUES(1,'/photos',7,160,'["Exports","客户"]'),(2,'/other',3,0,'[]');
+            CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER,path TEXT,is_excluded_from_search INTEGER);
+            INSERT INTO afolders VALUES(1,1,'/photos',0),(2,1,'/photos/Exports/nested',0),(3,1,'/photos/Exports-old',0),
+                (4,1,'/photos/客户/深层',0),(5,1,'/photos/Private',1),(6,2,'/other',0);
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER,file_type INTEGER,width INTEGER,height INTEGER,embeds BLOB);
+            INSERT INTO afiles VALUES(1,1,1,1000,1000,x'00'),(2,1,1,10,10,x'00'),(3,2,1,1000,1000,x'00'),
+                (4,3,1,1000,1000,x'00'),(5,4,1,1000,1000,x'00'),(6,5,1,1000,1000,x'00'),
+                (7,6,1,1000,1000,x'00'),(8,6,3,1000,1000,x'00'),(9,6,1,10,10,NULL);"#).unwrap();
+        assert!(AFile::prepare_search_visibility(&conn).unwrap());
+        let sql = |excl: &str, album: &str| format!(
+            "SELECT a.id FROM afiles a LEFT JOIN afolders b ON a.folder_id=b.id
+             WHERE a.embeds IS NOT NULL AND {}{} ORDER BY a.id",
+            excl,
+            album,
+        );
+        let current = format!("{}{}", AFile::search_exclusion_condition("b"), AFile::album_filter_sql("a"));
+        let fast = format!("{}{}", AFile::search_exclusion_condition_fast("b"), AFile::album_filter_sql_fast("a"));
+        let collect = |query: &str| conn.prepare(query).unwrap()
+            .query_map([], |row| row.get::<_, i64>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(collect(&sql(&fast, "")), collect(&sql(&current, "")));
+        AFile::drop_search_visibility(&conn);
+    }
+
+    #[test]
+    fn search_visibility_preserves_main_tables_and_nullable_media_rules() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE search_excluded_folders(marker TEXT);
+            INSERT INTO search_excluded_folders VALUES('keep');
+            CREATE TABLE search_visible_folders(marker TEXT);
+            INSERT INTO search_visible_folders VALUES('keep');
+            CREATE TABLE albums(id INTEGER PRIMARY KEY,path TEXT,file_types INTEGER,small_image_filter INTEGER,excluded_folders TEXT);
+            INSERT INTO albums VALUES(1,'/photos',NULL,NULL,NULL),(2,'/other',7,NULL,'[]');
+            CREATE TABLE afolders(id INTEGER PRIMARY KEY,album_id INTEGER,path TEXT,is_excluded_from_search INTEGER);
+            INSERT INTO afolders VALUES(1,1,'/photos',0),(2,2,'/other',0);
+            CREATE TABLE afiles(id INTEGER PRIMARY KEY,folder_id INTEGER,file_type INTEGER,width INTEGER,height INTEGER,embeds BLOB);
+            INSERT INTO afiles VALUES(1,1,1,1000,1000,x'00'),(2,2,1,1000,1000,x'00');").unwrap();
+        let collect = |condition: String| conn.prepare(&format!("SELECT a.id FROM afiles a WHERE a.embeds IS NOT NULL {} ORDER BY a.id", condition)).unwrap()
+            .query_map([], |row| row.get::<_, i64>(0)).unwrap()
+            .collect::<Result<Vec<_>, _>>().unwrap();
+        let original = collect(AFile::album_filter_sql("a"));
+        assert_eq!(original, vec![2]);
+        conn.execute_batch("BEGIN DEFERRED").unwrap();
+        assert!(!AFile::prepare_search_visibility(&conn).unwrap());
+        assert_eq!(collect(AFile::album_filter_sql_fast("a")), original);
+        AFile::drop_search_visibility(&conn);
+        conn.execute_batch("ROLLBACK").unwrap();
+        for name in ["search_excluded_folders", "search_visible_folders"] {
+            let marker: String = conn.query_row(&format!("SELECT marker FROM main.{name}"), [], |row| row.get(0)).unwrap();
+            assert_eq!(marker, "keep");
+        }
+        // A failed materialization followed by rollback must not poison a pooled connection.
+        conn.execute_batch("UPDATE albums SET excluded_folders='invalid' WHERE id=2; BEGIN DEFERRED").unwrap();
+        assert!(AFile::prepare_search_visibility(&conn).is_err());
+        conn.execute_batch("ROLLBACK; UPDATE albums SET excluded_folders='[]' WHERE id=2; BEGIN DEFERRED").unwrap();
+        assert!(!AFile::prepare_search_visibility(&conn).unwrap());
+        assert_eq!(collect(AFile::album_filter_sql_fast("a")), original);
+        AFile::drop_search_visibility(&conn);
+        conn.execute_batch("ROLLBACK").unwrap();
+    }
+
+    #[test]
+    fn clearing_embedding_orders_cache_and_concurrent_update() {
+        if isolate_test_db(module_path!(), "clearing_embedding_orders_cache_and_concurrent_update") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-clear-embedding-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        open_conn().unwrap().execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'a.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+        AFile::update_embedding(1, vec![1.0, 0.0]).unwrap();
+        let conn = open_conn().unwrap();
+        let plan: String = conn.query_row("EXPLAIN QUERY PLAN SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", [], |row| row.get(3)).unwrap();
+        assert!(plan.contains("idx_afiles_with_embedding_count"), "{plan}");
+        let candidate_plan: String = conn.query_row("EXPLAIN QUERY PLAN SELECT a.id FROM afiles a LEFT JOIN afolders b ON a.folder_id=b.id WHERE a.embeds IS NOT NULL", [], |row| row.get(3)).unwrap();
+        assert!(!candidate_plan.contains("idx_afiles_with_embedding_count"), "{candidate_plan}");
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+        drop(conn);
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|s| s.live_count() == 1) { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 1);
+        let (written_tx, written_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let clearer = std::thread::spawn(move || AFile::clear_embedding_with_hook(1, || {
+            written_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        }).unwrap());
+        written_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(open_conn().unwrap().query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        let params = || ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        assert!(AFile::search_with_embedding(params(), vec![1.0, 0.0]).unwrap().is_empty());
+        let (done_tx, done_rx) = mpsc::channel();
+        let updater = std::thread::spawn(move || done_tx.send(AFile::update_embedding(1, vec![0.0, 1.0])).unwrap());
+        assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
+        release_tx.send(()).unwrap();
+        assert_eq!(clearer.join().unwrap(), 1);
+        assert_eq!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap(), 1);
+        updater.join().unwrap();
+        assert_eq!(AFile::get_embedding_by_id(1).unwrap(), vec![0.0, 1.0]);
+        assert_eq!(open_conn().unwrap().query_row("SELECT COUNT(*) FROM afiles WHERE embeds IS NOT NULL AND typeof(id) = 'integer'", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+        assert!(AFile::search_with_embedding(params(), vec![1.0, 0.0]).unwrap().is_empty());
+        assert_eq!(AFile::search_with_embedding(params(), vec![0.0, 1.0]).unwrap().len(), 1);
+        assert!(AFile::update_column(1, "embeds", &Option::<Vec<u8>>::None).is_err());
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn image_query_uses_vector_from_search_transaction() {
+        if isolate_test_db(module_path!(), "image_query_uses_vector_from_search_transaction") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-query-snapshot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        for id in 1..=3 {
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(?1,?2,?3,1,1)", params![id,folder.id.unwrap(),format!("{id}.jpg")]).unwrap();
+        }
+        drop(conn);
+        AFile::update_embedding(1, vec![1.0,0.0]).unwrap();
+        AFile::update_embedding(2, vec![1.0,0.0]).unwrap();
+        AFile::update_embedding(3, vec![0.0,1.0]).unwrap();
+        let earlier = AFile::get_embedding_by_id(1).unwrap();
+        AFile::update_embedding(1, vec![0.0,1.0]).unwrap();
+        let params = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: Some(1), threshold: 0.5, file_type: 0, ann: Some(false) };
+        let mut ids: Vec<_> = AFile::search_with_embedding(params, earlier).unwrap().iter().filter_map(|f| f.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![1,3], "query vector must come from the search snapshot");
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().is_some());
+        let params = || ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: Some(1), threshold: 0.5, file_type: 0, ann: Some(false) };
+        let (written_tx, written_rx) = mpsc::channel();
+        let mut writer = None;
+        let mut ids: Vec<_> = AFile::search_with_embedding_hook(params(), vec![1.0,0.0], || {
+            writer = Some(std::thread::spawn(move || AFile::update_embedding_with_hook(1, vec![1.0,0.0], || {
+                written_tx.send(()).unwrap();
+            }).unwrap()));
+            written_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        }).unwrap().iter().filter_map(|f| f.id).collect();
+        writer.unwrap().join().unwrap();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![1,3], "the query and candidates share the snapshot preceding a concurrent update");
+        AFile::update_embedding(1, vec![0.0,1.0]).unwrap();
+        let mut ids: Vec<_> = AFile::search_with_embedding_hook(params(), vec![1.0,0.0], || {
+            assert_eq!(AFile::delete(1).unwrap(), 1);
+        }).unwrap().iter().filter_map(|f| f.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![1,3], "query and results must share the pre-delete snapshot");
+        assert!(AFile::search_with_embedding(params(), vec![0.0,1.0]).is_err());
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn delete_and_reused_id_update_follow_commit_order() {
+        if isolate_test_db(module_path!(), "delete_and_reused_id_update_follow_commit_order") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-delete-reuse-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'old.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+        drop(conn);
+        AFile::update_embedding(1, vec![1.0,0.0]).unwrap();
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().is_some());
+        let (committed_tx, committed_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let deleter = std::thread::spawn(move || AFile::delete_with_hook(1, || {
+            committed_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        }).unwrap());
+        committed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'new.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+        drop(conn);
+        let (done_tx, done_rx) = mpsc::channel();
+        let updater = std::thread::spawn(move || { let result = AFile::update_embedding(1, vec![0.0,1.0]); done_tx.send(result).unwrap(); });
+        assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err(), "update must wait for the committed deletion to reach the index");
+        release_tx.send(()).unwrap();
+        assert_eq!(deleter.join().unwrap(), 1);
+        assert_eq!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap(), 1);
+        updater.join().unwrap();
+        let snapshot = index.try_snapshot().unwrap();
+        assert_eq!(crate::t_embedding_index::score_exact(&snapshot, &[0.0,1.0], 1.0, 0.5, None), vec![(1,1.0)]);
+        drop(snapshot);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn direct_deletes_update_live_index_without_reload() {
+        if isolate_test_db(module_path!(), "direct_deletes_update_live_index_without_reload") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-incremental-delete-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        for id in 1..=4 {
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(?1,?2,?3,1,1)", params![id,folder.id.unwrap(),format!("{id}.jpg")]).unwrap();
+        }
+        drop(conn);
+        for id in 1..=4 { AFile::update_embedding(id, vec![1.0,0.0]).unwrap(); }
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|s| s.live_count() == 4) { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 4);
+        let before = index.test_load_count();
+        let conn = open_conn().unwrap();
+        conn.execute_batch("CREATE TRIGGER block_fixture_delete BEFORE DELETE ON afiles WHEN OLD.id=1 BEGIN SELECT RAISE(ABORT,'fixture failure'); END;").unwrap();
+        drop(conn);
+        assert!(AFile::delete(1).is_err());
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 4, "a rolled-back delete must not change the cache");
+        let conn = open_conn().unwrap();
+        conn.execute_batch("DROP TRIGGER block_fixture_delete;").unwrap();
+        drop(conn);
+        assert_eq!(AFile::delete(1).unwrap(), 1);
+        assert_eq!(index.try_snapshot().expect("single delete should keep the index ready").live_count(), 3);
+        assert_eq!(AFile::batch_delete(&[2, 2, 99]).unwrap(), 1);
+        assert_eq!(index.try_snapshot().expect("batch delete should keep the index ready").live_count(), 2);
+        let params = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        let mut ids: Vec<_> = AFile::search_with_embedding(params, vec![1.0,0.0]).unwrap().iter().filter_map(|f| f.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![3,4]);
+        assert_eq!(index.test_load_count(), before);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn burst_deletes_coalesce_reloads_and_keep_search_exact() {
+        if isolate_test_db(module_path!(), "burst_deletes_coalesce_reloads_and_keep_search_exact") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-delete-burst-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        let blob: Vec<u8> = [1.0f32, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        for id in 1..=8 {
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type,embeds) VALUES(?1,?2,?3,1,1,?4)", params![id, folder.id.unwrap(), format!("{id}.jpg"), &blob]).unwrap();
+        }
+        drop(conn);
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|s| s.live_count() == 8) { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 8);
+        let before = index.test_load_count();
+        let params = || ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        for id in 1..=5 {
+            assert_eq!(AFile::delete(id).unwrap(), 1);
+            // Exercise the fallback used by directory and other broad deletes.
+            index.invalidate();
+            let found = AFile::search_with_embedding(params(), vec![1.0, 0.0]).unwrap();
+            let mut ids: Vec<_> = found.iter().filter_map(|file| file.id).collect();
+            ids.sort_unstable();
+            assert_eq!(ids, ((id + 1)..=8).collect::<Vec<_>>());
+            if id == 1 {
+                // This write is queued while the loader waits; the next delete
+                // must not be undone when that queue is replayed.
+                AFile::update_embedding(2, vec![1.0, 0.0]).unwrap();
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|s| s.live_count() == 3) { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 3);
+        assert_eq!(index.test_load_count() - before, 1, "a burst should trigger one database scan");
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn index_load_retries_after_database_becomes_available() {
+        if isolate_test_db(module_path!(), "index_load_retries_after_database_becomes_available") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-load-retry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        let index = crate::t_embedding_index::global();
+        assert!(index.try_snapshot().is_none());
+        for _ in 0..500 {
+            if index.test_load_count() > 0 && !index.test_loading() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(index.test_load_count() > 0 && !index.test_loading());
+        // There is no schema on the first attempt. Create it and let a later
+        // search retry; no production database is involved.
+        create_db_internal().unwrap();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 0);
+        assert!(index.test_load_count() >= 2);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn batch_scan_and_folder_deletes_invalidate_index() {
+        if isolate_test_db(module_path!(), "batch_scan_and_folder_deletes_invalidate_index") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-delete-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let insert = |id: i64| {
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type,last_scan_time) VALUES(?1,?2,?3,1,1,1)", params![id,folder.id.unwrap(),format!("{id}.jpg")]).unwrap();
+            drop(conn);
+            AFile::update_embedding(id, vec![1.0,0.0]).unwrap();
+        };
+        insert(1); insert(2);
+        let index = crate::t_embedding_index::global();
+        let wait = |expected: usize| {
+            for _ in 0..500 {
+                if index.try_snapshot().is_some_and(|snapshot| snapshot.live_count() == expected) { return; }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("index did not reload to {expected} rows");
+        };
+        wait(2);
+        assert_eq!(AFile::batch_delete(&[1]).unwrap(), 1);
+        assert_eq!(index.try_snapshot().unwrap().live_count(), 1);
+        wait(1);
+        assert_eq!(AFile::delete_unseen_in_album(700001, 2).unwrap(), 1);
+        assert!(index.try_snapshot().is_none());
+        wait(0);
+        insert(3);
+        assert_eq!(AFolder::delete_folder(dir.to_str().unwrap()).unwrap(), 1);
+        assert!(index.try_snapshot().is_none());
+        wait(0);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn search_read_snapshot_remains_consistent_when_file_is_deleted() {
+        if isolate_test_db(module_path!(), "search_read_snapshot_remains_consistent_when_file_is_deleted") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-search-delete-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|slot| slot.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'x.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+        drop(conn);
+        AFile::update_embedding(1, vec![1.0,0.0]).unwrap();
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().is_some());
+        let params = || ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        let rows = AFile::search_with_embedding_hook(params(), vec![1.0,0.0], || {
+            assert_eq!(AFile::delete(1).unwrap(), 1);
+        }).unwrap();
+        assert_eq!(rows.iter().filter_map(|f| f.id).collect::<Vec<_>>(), vec![1], "the in-progress read sees the pre-delete SQLite snapshot");
+        assert!(AFile::search_with_embedding(params(), vec![1.0,0.0]).unwrap().is_empty());
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn replaced_database_at_same_path_uses_new_contents() {
+        if isolate_test_db(module_path!(), "replaced_database_at_same_path_uses_new_contents") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-search-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old_path = dir.join("catalog.db").to_string_lossy().into_owned();
+        let new_path = dir.join("replacement.db").to_string_lossy().into_owned();
+        for (path, vector) in [(&old_path, vec![1.0,0.0]), (&new_path, vec![0.0,1.0])] {
+            TEST_DB_PATH.with(|slot| slot.replace(Some(path.clone())));
+            create_db_internal().unwrap();
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+            drop(conn);
+            let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+            let conn = open_conn().unwrap();
+            conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'x.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+            drop(conn);
+            AFile::update_embedding(1, vector).unwrap();
+        }
+        TEST_DB_PATH.with(|slot| slot.replace(Some(old_path.clone())));
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let old_identity = database_identity(&old_path).unwrap();
+        assert!(index.try_snapshot().unwrap().matches_database_identity(&old_path, Some(old_identity)));
+        // Test a production-style idle pool entry as well as the index snapshot.
+        let stale_conn = Connection::open(&old_path).unwrap();
+        CONN_POOL.lock().unwrap().push((old_path.clone(), stale_conn, Some(old_identity)));
+        std::fs::rename(&new_path, &old_path).unwrap();
+        assert_ne!(database_identity(&old_path), Some(old_identity));
+        assert!(take_pooled_conn(&old_path).is_none(), "replaced database must not reuse an old connection");
+        let params = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        let rows = AFile::search_with_embedding(params, vec![0.0,1.0]).unwrap();
+        assert_eq!(rows.iter().filter_map(|f| f.id).collect::<Vec<_>>(), vec![1]);
+        TEST_DB_PATH.with(|slot| slot.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn search_uses_sql_when_write_has_committed_but_cache_is_old() {
+        if isolate_test_db(module_path!(), "search_uses_sql_when_write_has_committed_but_cache_is_old") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-search-epoch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|path| path.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO albums(id,name,path) VALUES(700001,'fixture',?1)", [dir.to_str().unwrap()]).unwrap();
+        drop(conn);
+        let folder = AFolder::add_to_db(700001, dir.to_str().unwrap()).unwrap();
+        let conn = open_conn().unwrap();
+        conn.execute("INSERT INTO afiles(id,folder_id,name,size,file_type) VALUES(1,?1,'x.jpg',1,1)", [folder.id.unwrap()]).unwrap();
+        drop(conn);
+        AFile::update_embedding(1, vec![1.0,0.0]).unwrap();
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().is_some());
+        let (written_tx, written_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let writer = std::thread::spawn(move || AFile::update_embedding_with_hook(1, vec![0.0,1.0], || {
+            written_tx.send(()).unwrap(); release_rx.recv().unwrap();
+        }).unwrap());
+        written_rx.recv().unwrap();
+        let params = ImageSearchParams { scope_file_ids: None, search_text: String::new(), file_id: None, threshold: 0.5, file_type: 0, ann: Some(false) };
+        let result = AFile::search_with_embedding(params, vec![0.0,1.0]);
+        release_tx.send(()).unwrap();
+        writer.join().unwrap();
+        assert_eq!(result.unwrap().iter().filter_map(|f| f.id).collect::<Vec<_>>(), vec![1]);
+        TEST_DB_PATH.with(|path| path.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn switching_database_with_same_file_id_never_uses_old_vector() {
+        if isolate_test_db(module_path!(), "switching_database_with_same_file_id_never_uses_old_vector") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-embed-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path_a = dir.join("a.db").to_string_lossy().into_owned();
+        let path_b = dir.join("b.db").to_string_lossy().into_owned();
+        for path in [&path_a, &path_b] {
+            let conn = Connection::open(path).unwrap();
+            conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY, embeds BLOB); INSERT INTO afiles VALUES(1,NULL);").unwrap();
+        }
+        TEST_DB_PATH.with(|path| path.replace(Some(path_a.clone())));
+        AFile::update_embedding(1, vec![1.0, 0.0]).unwrap();
+        let index = crate::t_embedding_index::global();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().unwrap().matches_database(&path_a));
+        TEST_DB_PATH.with(|path| path.replace(Some(path_b.clone())));
+        AFile::update_embedding(1, vec![0.0, 1.0]).unwrap();
+        let old = index.try_snapshot().unwrap();
+        assert!(!old.matches_database(&path_b));
+        drop(old);
+        index.ensure_loaded();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some_and(|s| s.matches_database(&path_b)) { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let snapshot = index.try_snapshot().unwrap();
+        assert!(snapshot.matches_database(&path_b));
+        assert_eq!(crate::t_embedding_index::score_exact(&snapshot, &[0.0, 1.0], 1.0, 0.5, None), vec![(1, 1.0)]);
+        drop(snapshot);
+        TEST_DB_PATH.with(|path| path.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn concurrent_same_file_writes_match_database() {
+        if isolate_test_db(module_path!(), "concurrent_same_file_writes_match_database") { return; }
+        let dir = std::env::temp_dir().join(format!("lap-embed-order-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        TEST_DB_PATH.with(|path| path.replace(Some(dir.join("catalog.db").to_string_lossy().into_owned())));
+        let conn = open_conn().unwrap();
+        conn.execute_batch("CREATE TABLE afiles(id INTEGER PRIMARY KEY, embeds BLOB); INSERT INTO afiles VALUES(1, NULL);").unwrap();
+        drop(conn);
+        let index = crate::t_embedding_index::global();
+        // Start and wait for the real background loader, even though the table is empty.
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(index.try_snapshot().is_some(), "index did not load");
+        let read_epoch = AFile::embedding_read_epoch().unwrap();
+        let (written_tx, written_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let first = std::thread::spawn(move || {
+            AFile::update_embedding_with_hook(1, vec![1.0, 0.0], || {
+                written_tx.send(()).unwrap(); release_rx.recv().unwrap();
+            }).unwrap()
+        });
+        written_rx.recv().unwrap();
+        // The committed database value is newer than the blocked cache update.
+        assert!(AFile::embedding_read_epoch().is_none(), "a search must fall back while a committed vector has not reached the index");
+        assert!(!AFile::embedding_read_epoch_is_current(read_epoch), "a write that began after a read must invalidate its epoch");
+        let (done_tx, done_rx) = mpsc::channel();
+        let second = std::thread::spawn(move || {
+            let result = AFile::update_embedding(1, vec![0.0, 1.0]).unwrap();
+            done_tx.send(()).unwrap(); result
+        });
+        // Without serialization the second write finishes while the first is
+        // paused, forcing the stale cache update to arrive last.
+        let _ = done_rx.recv_timeout(std::time::Duration::from_millis(300));
+        release_tx.send(()).unwrap();
+        assert_eq!(first.join().unwrap(), 1);
+        assert_eq!(second.join().unwrap(), 1);
+        let db = AFile::get_embedding_by_id(1).unwrap();
+        let snapshot = index.try_snapshot().unwrap();
+        let ids = crate::t_embedding_index::score_exact(&snapshot, &db, 1.0, 0.9, None);
+        assert_eq!(ids, vec![(1, 1.0)], "index does not match committed embedding {db:?}");
+        drop(snapshot);
+        // A missing row must never create a cache entry.
+        assert_eq!(AFile::update_embedding(2, vec![1.0, 0.0]).unwrap(), 0);
+        let snapshot = index.try_snapshot().unwrap();
+        assert!(crate::t_embedding_index::score_exact(&snapshot, &[1.0, 0.0], 1.0, 0.9, None).is_empty());
+        drop(snapshot);
+        // A failed database write must leave the previous cached value untouched.
+        let conn = open_conn().unwrap();
+        conn.execute_batch("CREATE TRIGGER fail_embed BEFORE UPDATE ON afiles BEGIN SELECT RAISE(ABORT, 'injected'); END;").unwrap();
+        assert!(AFile::update_embedding(1, vec![1.0, 0.0]).is_err());
+        conn.execute_batch("DROP TRIGGER fail_embed;").unwrap();
+        drop(conn);
+        assert_eq!(AFile::get_embedding_by_id(1).unwrap(), db);
+        // An empty blob is not a valid vector, so it removes the cached segment.
+        assert_eq!(AFile::update_embedding(1, vec![]).unwrap(), 1);
+        let snapshot = index.try_snapshot().unwrap();
+        assert_eq!(snapshot.live_count(), 0);
+        drop(snapshot);
+        // Deletion is filtered by the actual database's allowed-ID set. Reusing
+        // an ID and writing a fresh vector must replace the previous segment.
+        let conn = open_conn().unwrap();
+        conn.execute_batch("CREATE TABLE athumbs(file_id INTEGER);").unwrap();
+        drop(conn);
+        AFile::update_embedding(1, vec![1.0, 0.0]).unwrap();
+        assert_eq!(AFile::delete(1).unwrap(), 1);
+        let conn = open_conn().unwrap();
+        let allowed: std::collections::HashSet<i64> = conn.prepare("SELECT id FROM afiles WHERE embeds IS NOT NULL").unwrap()
+            .query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
+        assert!(allowed.is_empty());
+        conn.execute("INSERT INTO afiles VALUES(1,NULL)", []).unwrap();
+        drop(conn);
+        AFile::update_embedding(1, vec![0.0, 1.0]).unwrap();
+        for _ in 0..500 {
+            if index.try_snapshot().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let snapshot = index.try_snapshot().unwrap();
+        assert_eq!(crate::t_embedding_index::score_exact(&snapshot, &[0.0, 1.0], 1.0, 0.5, None), vec![(1, 1.0)]);
+        drop(snapshot);
+        TEST_DB_PATH.with(|path| path.replace(None));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
 

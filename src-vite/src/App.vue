@@ -67,6 +67,19 @@ onMounted(async () => {
     if (import.meta.env.PROD) {
       window.addEventListener('contextmenu', handleContextMenu);
     }
+  }
+
+  // Show the themed loading screen while library and first-content loading run.
+  if (isMainWindow) {
+    await nextTick();
+    await win.show();
+    performance.mark('startup-window-shown');
+    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
+  }
+
+  // The close-handler registration costs an IPC round-trip; doing it after
+  // show() keeps the window's first paint from queueing behind it.
+  if (win.label === 'main') {
     if (typeof win.onCloseRequested === 'function') {
       unlistenMainCloseRequested = await win.onCloseRequested(async (event) => {
         if (isHandlingMainClose) return;
@@ -102,14 +115,6 @@ onMounted(async () => {
         }
       });
     }
-  }
-
-  // Show the themed loading screen while library and first-content loading run.
-  if (isMainWindow) {
-    await nextTick();
-    await win.show();
-    performance.mark('startup-window-shown');
-    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
   }
 
   // Initialize library state from backend

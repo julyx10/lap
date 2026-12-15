@@ -129,18 +129,18 @@ test('first-content readiness waits for a paint and emits only once', async () =
 test('Home starts warmup and update checking once, including the corrupt-library view', async () => {
   const home = await readFile(new URL('../src/views/Home.vue', import.meta.url), 'utf8');
   const start = home.indexOf('let startupFinished = false;');
-  const code = ts.transpile(home.slice(start, home.indexOf('onMounted(async () => {', start)), {
+  const code = ts.transpile(home.slice(start, home.indexOf('// Migrate the removed Search destination', start)), {
     target: ts.ScriptTarget.ES2022,
   });
   for (const autoCheckUpdates of [false, true]) {
     const calls = [];
     const frames = [];
     const databaseCorrupted = ref(false);
-    const finish = new Function('watch', 'nextTick', 'databaseCorrupted', 'requestAnimationFrame', 'performance', 'invoke', 'config', 'checkForUpdates', 'uiStore', 'showLeftPane', 'SIDEBAR',
+    const finish = new Function('watch', 'nextTick', 'databaseCorrupted', 'requestAnimationFrame', 'performance', 'invoke', 'config', 'checkForUpdates', 'uiStore', 'showLeftPane', 'SIDEBAR', 'shouldHealAtStartup',
       code + ';return finishStartup;')(
       watch, nextTick, databaseCorrupted, callback => frames.push(callback), { mark() {} },
       async (...args) => calls.push(args), { main: { sidebarIndex: 0 }, settings: { imageSearch: { model: 1 }, autoCheckUpdates } },
-      () => calls.push(['update']), { startupReady: false }, ref(false), { LIBRARY: 0, SEARCH: 1 },
+      () => calls.push(['update']), { startupReady: false }, ref(false), { LIBRARY: 0, SEARCH: 1 }, () => false,
     );
     databaseCorrupted.value = true;
     await nextTick();
@@ -155,13 +155,15 @@ test('Home starts warmup and update checking once, including the corrupt-library
 
 test('media startup failure still mounts the app and reports the error', async () => {
   const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  const start = source.indexOf('const originalMediaAvailable = await originalMediaReady');
+  const start = source.indexOf('const [, , originalMediaAvailable] = await Promise.all(');
   const end = source.indexOf("performance.mark('startup-app-mounted')", start);
   assert.ok(start >= 0 && end > start);
   const calls = [];
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-  const mount = new AsyncFunction('originalMediaReady', 'app', 'isMainWindow', 'message', 'i18n', source.slice(start, end));
+  const mount = new AsyncFunction('systemLocaleReady', 'initialLanguageReady', 'originalMediaReady', 'app', 'isMainWindow', 'message', 'i18n', source.slice(start, end));
   await mount(
+    Promise.resolve(),
+    Promise.resolve(),
     Promise.resolve(false),
     { mount: selector => calls.push(selector) },
     true,

@@ -8,7 +8,7 @@ use ndarray::{Array, Array4};
 use ort::{
     inputs,
     session::{Session, builder::GraphOptimizationLevel},
-    value::Value,
+    value::{Value, ValueType},
 };
 use reqwest::header::{CONTENT_RANGE, RANGE, USER_AGENT};
 use serde::Serialize;
@@ -374,12 +374,35 @@ impl AiEngine {
         Ok(())
     }
 
+    /// Embedding width from the session's declared output shape — no inference.
+    /// The old check ran a text probe plus a zero-image vision pass on every
+    /// model load just to read one length.
+    fn session_output_width(session: &Session) -> Result<usize, String> {
+        let output = session
+            .outputs
+            .first()
+            .ok_or_else(|| "Model has no outputs".to_string())?;
+        let ValueType::Tensor { shape, .. } = &output.output_type else {
+            return Err(format!("Model output {} is not a tensor", output.name));
+        };
+        shape
+            .iter()
+            .rev()
+            .find(|dim| **dim > 0)
+            .map(|dim| *dim as usize)
+            .ok_or_else(|| format!("Model output {} has no fixed embedding dimension", output.name))
+    }
+
     fn ensure_embedding_dimensions_match(&mut self) -> Result<(), String> {
-        if self.vision.is_none() {
+        let Some(vision) = self.vision.as_ref() else {
             return Ok(());
-        }
-        let text_dim = self.encode_text("__lap_embedding_probe__")?.len();
-        let vision_dim = self.run_vision_model(Array::zeros((1, 3, 224, 224)))?.len();
+        };
+        let text_session = self.text_model.as_ref().ok_or("AI models not loaded")?;
+        let text_dim = Self::session_output_width(text_session)?;
+        let vision_session = vision.sessions[0]
+            .lock()
+            .map_err(|_| "Vision session is unavailable".to_string())?;
+        let vision_dim = Self::session_output_width(&vision_session)?;
         if text_dim != vision_dim {
             return Err(format!(
                 "Image search model is incompatible with the bundled vision model (text dimension {}, vision dimension {}). Please select or download a compatible model.",
@@ -479,13 +502,6 @@ impl AiEngine {
         }
 
         Ok(embedding_data.to_vec())
-    }
-
-    fn run_vision_model(&self, image_input: Array4<f32>) -> Result<Vec<f32>, String> {
-        self.vision
-            .as_ref()
-            .ok_or_else(|| "AI models not loaded".to_string())?
-            .run(image_input)
     }
 }
 

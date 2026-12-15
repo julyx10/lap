@@ -515,7 +515,7 @@ import {
   dedupGetGroupItems,
   getAlbum,
   getFileThumb,
-  checkFileAccessibility,
+  checkFilesAccessibility,
   similarStartScan,
   similarGetScanStatus,
   similarCancelScan,
@@ -529,6 +529,7 @@ import {
   setFileCullingFlag,
 } from '@/common/api';
 import { config, libConfig } from '@/common/config';
+import { createBatchedRefresh } from '@/common/dedupRefresh';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
 import { SIMILAR_SCAN, DEDUP_THUMBNAIL_PAGE_SIZE } from '@/common/constants';
 
@@ -910,14 +911,18 @@ async function refreshFileAccess(files: any[]) {
   const libraryId = libConfig._libraryId;
   const unique = [...new Map(files.filter(file => file?.file_path && file.album_accessible !== false)
     .map(file => [file.file_path, file])).values()];
-  for (let i = 0; i < unique.length; i += 8) {
-    await Promise.all(unique.slice(i, i + 8).map(async file => {
-      try {
-        const available = await checkFileAccessibility(file.file_path);
-        if (libraryId === libConfig._libraryId) setFileAccessibility(file.file_path, available);
-      } catch { /* Keep the last known state on IPC errors. */ }
-    }));
+  for (let i = 0; i < unique.length; i += 256) {
+    const batch = unique.slice(i, i + 256);
+    const paths = batch.map(file => file.file_path);
+    const checked = await checkFilesAccessibility(paths);
     if (libraryId !== libConfig._libraryId) return;
+    if (!Array.isArray(checked) || checked.length !== batch.length) {
+      // Keep the last known state on IPC errors or malformed responses.
+      continue;
+    }
+    for (let index = 0; index < batch.length; index++) {
+      setFileAccessibility(batch[index].file_path, Boolean(checked[index]));
+    }
   }
 }
 
@@ -1000,6 +1005,10 @@ async function refreshSimilarOverview(scopeKey = props.similarScanKey) {
     console.error('refreshSimilarOverview error:', error);
   }
 }
+
+const similarOverviewRefresh = createBatchedRefresh(async ([scopeKey]) => {
+  if (scopeKey === props.similarScanKey) await refreshSimilarOverview(scopeKey);
+}, 200);
 
 async function loadMoreSimilarGroups(event: Event) {
   const target = event.currentTarget as HTMLElement;
@@ -1351,7 +1360,7 @@ function applyDeletedSimilarFiles(groupId: number, deletedFileIds: number[]) {
   const items = (group.items || []).filter((item: any) => !deleted.has(Number(item.file_id)));
   const selected = selectedSimilarIdsByGroup.value.get(groupId);
   deleted.forEach(fileId => selected?.delete(fileId));
-  void refreshSimilarOverview();
+  similarOverviewRefresh.schedule([props.similarScanKey]);
   if (items.length < 2) {
     similarGroups.value.splice(index, 1);
     selectedSimilarIdsByGroup.value.delete(groupId);
@@ -1877,6 +1886,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  similarOverviewRefresh.dispose();
   invalidateSimilarCount();
   unlistenAlbumAccessChanged?.();
   stopDedupStatusPolling();
