@@ -20,6 +20,7 @@
     "test:tags": "node --test tests/tagTree.test.mjs",
     "test:searchable": "node --test tests/searchableOptions.test.mjs tests/searchableSelectState.test.mjs",
     "test:location": "node --test tests/locationBreadcrumb.test.mjs",
+    "test:views": "node --test tests/viewFocus.test.mjs",
     "test:file-actions": "node --test tests/fileActions.test.mjs",
     "test:image-viewer-ui": "node --test tests/imageViewerUi.test.mjs"
   },

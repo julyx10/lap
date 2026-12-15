@@ -131,6 +131,7 @@ import { thumbnailProfile } from '@/common/thumbnailProfiles';
 import Thumbnail from '@/components/Thumbnail.vue';
 import VirtualScroll from '@/components/VirtualScroll.vue';
 import { GROUP, GROUP_HEADER_HEIGHT } from '@/common/constants';
+import { pickViewportAnchorFileId } from '@/common/viewportAnchor';
 import { calculateJustifiedLayout, calculateLinearRowLayout, calculateLinearColumnLayout, calculateMasonryLayout, type Geometry } from '@/common/layout';
 import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
 import { buildFolderBreadcrumbs, formatFolderBreadcrumb, isWithinRootPath } from '@/common/utils';
@@ -618,9 +619,28 @@ watch(() => props.selectedItemIndex, (newValue) => {
 
 onMounted(() => {
   if (containerRef.value) {
-    resizeObserver = new ResizeObserver(() => {
-      // updateColumnCount(); // merged into updateLayout
+    let viewportWidth = containerRef.value.clientWidth;
+    let viewportHeight = containerRef.value.clientHeight;
+    resizeObserver = new ResizeObserver(async () => {
+      const container = containerRef.value;
+      if (!container) return;
+      const { clientWidth, clientHeight } = container;
+      const resized = viewportWidth !== clientWidth || viewportHeight !== clientHeight;
+      viewportWidth = clientWidth;
+      viewportHeight = clientHeight;
       updateLayout();
+      if (!resized || !clientWidth || !clientHeight) return;
+
+      // Intended behavior: after a relayout (window resize, panel toggle) bring
+      // the selected file back into view if the scroll position no longer shows it.
+      await nextTick();
+      const index = props.selectedItemIndex;
+      if (containerRef.value !== container || props.selectionScrollSuppressed || index < 0) return;
+      const displayIndex = fileIndexToRowIndex.value.get(index) ?? index;
+      const fileId = anchorFileId(renderItems.value[displayIndex]);
+      if (fileId && getVisibleAnchorFileId(index) !== fileId) {
+        scrollToItem(index);
+      }
     });
     resizeObserver.observe(containerRef.value);
     updateLayout();
@@ -738,9 +758,9 @@ function scrollToItem(index: number, center = false) {
     const scrollTop = el.scrollTop;
     const clientHeight = el.clientHeight;
     
-    // Account for top and bottom padding
+    // Account for top and bottom padding (both scale with the root font size).
     const topPadding = 48 * Number(config.settings.scale || 1);
-    const bottomPadding = config.settings.showStatusBar ? 32 : 4; // pb-8 = 32px, pb-1 = 4px
+    const bottomPadding = (config.settings.showStatusBar ? 32 : 4) * Number(config.settings.scale || 1); // pb-8 = 32px, pb-1 = 4px
 
     if (center) {
       el.scrollTop = Math.min(
@@ -824,13 +844,109 @@ function getScrollTop() {
   return scroller.value ? scroller.value.$el.scrollTop : 0;
 }
 
+function getContainerWidth() {
+  return containerWidth.value;
+}
+
+/** The scroll element's rendered metrics; the custom scrollbar maps through these. */
+function getScrollMetrics() {
+  const el = scroller.value?.$el as HTMLElement | undefined;
+  if (!el) return null;
+  return { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+}
+
+function anchorFileId(item: any): number {
+  // Grouped layouts wrap files as { type: 'item', file, file_index }.
+  const file = getFileItem(item);
+  if (!file || file.isPlaceholder) return 0;
+  const id = Number(file.id);
+  return Number.isFinite(id) && id > 0 ? id : 0;
+}
+
+/** Padding at the top/bottom of the scroller (pt-12, pb-8/pb-1); both scale with the root font. */
+function viewportTopInset() {
+  return isFilmstripView.value ? 0 : 48 * Number(config.settings.scale || 1);
+}
+
+function viewportBottomInset() {
+  return isFilmstripView.value ? 0 : (config.settings.showStatusBar ? 32 : 4) * Number(config.settings.scale || 1);
+}
+
+/**
+ * Returns the file to remember for this view: the selected file while it is
+ * visible, otherwise the first real file at the top of the viewport.
+ */
+function getVisibleAnchorFileId(selectedFileIndex = -1): number | null {
+  const el = scroller.value?.$el as HTMLElement | undefined;
+  const items = renderItems.value;
+  if (!el || items.length === 0) return null;
+
+  const filmstrip = isFilmstripView.value;
+  const isHorizontal = filmstrip && config.settings.grid.previewPosition < 2;
+  const clientSize = isHorizontal ? el.clientWidth : el.clientHeight;
+  if (clientSize <= 0) return null;
+
+  // Layout boxes are in content coordinates (after the top padding), while
+  // scrollTop includes that padding; convert before comparing.
+  const scrollOffset = isHorizontal ? el.scrollLeft : el.scrollTop;
+  const viewportStart = scrollOffset - viewportTopInset();
+  const viewportEnd = filmstrip
+    ? scrollOffset + clientSize
+    : viewportStart + Math.max(1, clientSize - viewportBottomInset());
+  const useGeometry = layoutGeometry.value.length > 0
+    && (filmstrip || Boolean(virtualScrollGeometry.value));
+  const selectedDisplayIndex = selectedFileIndex >= 0
+    ? (fileIndexToRowIndex.value.get(selectedFileIndex) ?? selectedFileIndex)
+    : -1;
+
+  return pickViewportAnchorFileId({
+    items,
+    fileIdOf: anchorFileId,
+    selectedDisplayIndex,
+    viewportStart,
+    viewportEnd,
+    isHorizontal,
+    boxes: useGeometry ? layoutGeometry.value : null,
+    masonry: useGeometry && !filmstrip && config.settings.grid.style === 3,
+    columns: filmstrip ? 1 : columnCount.value,
+    itemSize: isHorizontal ? filmStripItemSize.value : itemHeight.value,
+  });
+}
+
+function isItemVisibleAtScrollTop(index: number, scrollTop: number) {
+  const el = scroller.value?.$el;
+  if (!el || isFilmstripView.value || el.clientHeight <= 0) return false;
+  const displayIndex = fileIndexToRowIndex.value.get(index) ?? index;
+  const box = virtualScrollGeometry.value ? layoutGeometry.value[displayIndex] : null;
+  const top = box?.y ?? Math.floor(displayIndex / Math.max(1, columnCount.value)) * itemHeight.value;
+  const bottom = top + (box?.height ?? itemHeight.value);
+  const scroll = Math.min(scrollTop, Math.max(0, el.scrollHeight - el.clientHeight));
+  const start = scroll - viewportTopInset();
+  const end = start + el.clientHeight - viewportBottomInset();
+  return bottom > start && top < end;
+}
+
+/** Scrolls so the item's row sits at the top of the viewport (filmstrip centers it). */
+function scrollItemToTop(index: number) {
+  if (!scroller.value || index < 0) return;
+  if (isFilmstripView.value) {
+    scrollToItem(index, true);
+    return;
+  }
+  const displayIndex = fileIndexToRowIndex.value.get(index) ?? index;
+  const box = virtualScrollGeometry.value ? layoutGeometry.value[displayIndex] : null;
+  const top = box
+    ? box.y
+    : Math.floor(displayIndex / Math.max(1, columnCount.value)) * itemHeight.value;
+  scrollToPosition(Math.max(0, top + viewportTopInset()));
+}
+
 function centerItem(index: number) {
   if (index >= 0) scrollToItem(index, true);
 }
 
 function getNextItemIndex(currentIndex: number, direction: 'up' | 'down', page = false): number {
-  const pageHeight = Math.max(1, (scroller.value?.$el.clientHeight ?? 0)
-    - 48 * Number(config.settings.scale || 1) - (config.settings.showStatusBar ? 32 : 4));
+  const pageHeight = Math.max(1, (scroller.value?.$el.clientHeight ?? 0) - viewportTopInset() - viewportBottomInset());
   const style = config.settings.grid.style;
   const supportsGeometryNavigation = hasGroupRows.value
     || style === 2
@@ -1022,6 +1138,11 @@ defineExpose({
   scrollToPosition,
   scrollToRowIndex,
   getScrollTop,
+  getContainerWidth,
+  getScrollMetrics,
+  getVisibleAnchorFileId,
+  scrollItemToTop,
+  isItemVisibleAtScrollTop,
   centerItem,
   refreshLayout: updateLayout,
   getNextItemIndex
