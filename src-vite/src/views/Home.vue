@@ -578,6 +578,8 @@ onMounted(async () => {
 
   unlistenAddAlbumRequested = await listen('add-album-requested', async () => {
     if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
+    showPanel.value = true;
+    showLeftPane.value = true;
     await nextTick();
     (panelRef.value as any)?.clickNewAlbum?.();
   });
