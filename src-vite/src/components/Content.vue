@@ -230,7 +230,7 @@
                 :dedup-statuses="dedupStatuses"
                 :dragged-file-ids="draggedFileIds"
                 :grid-size="gridSize"
-                :selection-scroll-suppressed="dragMoveSelectionScrollSuppressed"
+                :selection-scroll-suppressed="dragMoveSelectionScrollSuppressed || viewFocusSelectionScrollSuppressed"
                 @item-clicked="handleItemClicked"
                 @item-dblclicked="handleItemDblClicked"
                 @item-preview="handleItemPreview"
@@ -323,6 +323,7 @@
 
         <!-- custom scrollbar -->
         <div v-if="!isMapVisible && !showWelcomeContent && !showFilmstripLayout && fileList.length > 0"
+          ref="galleryScrollbarRef"
           class="mt-12 shrink-0"
           :class="[ config.settings.showStatusBar ? 'mb-8' : 'mb-1' ]"
         >
@@ -746,8 +747,10 @@
 </template>
 
 <script lang="ts">
-// Shared across component remounts, reset when the application exits.
-const folderFocusHistory = new Map<string, number>();
+import { createViewFocusHistory, buildViewFocusKey } from '@/common/viewFocusHistory';
+
+// Shared across component remounts and persisted in localStorage across restarts.
+const viewFocusHistory = createViewFocusHistory();
 </script>
 
 <script setup lang="ts">
@@ -1559,18 +1562,130 @@ async function restoreSelectionAfterFileListRefresh() {
   }
 }
 
-// Session-only selection memory. Album titles and their root folders share a key.
-let displayedFolderFocusKey: string | null = null;
+// View focus memory shared across view switches and persisted across restarts.
+// Album titles and their root folders share a key.
+let displayedViewFocusKey: string | null = null;
+// Key of the view last shown; a forced reload of the same view keeps its own
+// selection/scroll restoration instead of jumping to the remembered anchor.
+let lastShownViewFocusKey: string | null = null;
+// Remembered entry armed by a view switch; restores pixel-exact scrollTop when
+// the layout is unchanged, otherwise falls back to aligning the anchor row at top.
+let viewFocusRestoreEntry: ReturnType<typeof viewFocusHistory.get> = null;
+const viewFocusSelectionScrollSuppressed = ref(false);
+let explicitGridSelectionVersion = 0;
+// Index assigned by a view-focus restore; its selection change is not user input.
+let restoringSelectionIndex: number | null = null;
+const galleryScrollbarRef = ref<HTMLElement | null>(null);
+let galleryTimelineRequest: { requestId: number; ready: Promise<void> } | null = null;
+let deferredVisibleRange: { startIndex: number; endIndex: number } | null = null;
+let rememberViewFocusTimer: ReturnType<typeof setTimeout> | null = null;
 
-function rememberFolderFocus() {
-  if (!displayedFolderFocusKey || !contentReady.value || isLoading.value
-    || pendingFocusedFileId || pendingSelectionRestore || tempViewMode.value !== 'none') return;
-  const file = fileList.value[selectedItemIndex.value];
-  if (!isRealFileItem(file) || file.id <= 0) return;
-  folderFocusHistory.delete(displayedFolderFocusKey);
-  folderFocusHistory.set(displayedFolderFocusKey, file.id);
-  if (folderFocusHistory.size > 50) {
-    folderFocusHistory.delete(folderFocusHistory.keys().next().value!);
+function flushDeferredVisibleRange() {
+  if (pendingRestoreScrollTop.value !== null || (viewFocusRestoreEntry && pendingFocusedFileId)) return;
+  const range = deferredVisibleRange;
+  if (!range) return;
+  deferredVisibleRange = null;
+  handleVisibleRangeUpdate(range);
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'hidden') rememberViewFocus();
+}
+
+function clearRememberViewFocusTimer() {
+  if (rememberViewFocusTimer) {
+    clearTimeout(rememberViewFocusTimer);
+    rememberViewFocusTimer = null;
+  }
+}
+
+function getCurrentViewLayoutKey(viewMode = config.settings.grid.viewMode): string | null {
+  if (viewMode !== 'grid') return null;
+  const width = Math.round(gridViewRef.value?.getContainerWidth?.() ?? 0);
+  if (width <= 0) return null;
+  return [
+    viewMode,
+    config.settings.grid.style,
+    config.settings.grid.size,
+    config.settings.grid.spacing,
+    Number(config.settings.scale || 1),
+    effectiveGroupBy.value,
+    config.search.sortType,
+    config.search.sortOrder,
+    width,
+    galleryScrollbarRef.value?.offsetWidth ?? 0,
+    totalFileCount.value,
+  ].join('|');
+}
+
+function rememberViewFocus() {
+  clearRememberViewFocusTimer();
+  if (
+    !displayedViewFocusKey ||
+    !gridViewRef.value ||
+    !contentReady.value ||
+    isLoading.value ||
+    pendingFocusedFileId ||
+    pendingSelectionRestore ||
+    tempViewMode.value !== 'none' ||
+    isRandomSort.value
+  ) return;
+
+  const selectedFile = fileList.value[selectedItemIndex.value];
+  const selectedFileId = isRealFileItem(selectedFile) ? selectedFile.id : undefined;
+  // In map mode the grid is hidden under the map: its scroll viewport is not
+  // what the user sees, so remember the selected file instead.
+  const anchorId = config.settings.grid.viewMode === 'map'
+    ? selectedFileId
+    : (gridViewRef.value?.getVisibleAnchorFileId(selectedItemIndex.value) ?? selectedFileId);
+  if (!anchorId || anchorId <= 0) return;
+  const layoutKey = getCurrentViewLayoutKey();
+  // Filmstrip/map visits record no pixel offset; keep the grid's saved offset
+  // for this scope instead of overwriting it (it is validated on restore).
+  const previous = layoutKey ? null : viewFocusHistory.peek(displayedViewFocusKey);
+  const scrollTop = layoutKey
+    ? (gridViewRef.value?.getScrollTop() ?? null)
+    : (previous?.scrollTop ?? null);
+  const savedLayoutKey = layoutKey ?? previous?.layoutKey ?? null;
+  viewFocusHistory.remember(displayedViewFocusKey, anchorId, scrollTop, savedLayoutKey, selectedFileId);
+}
+
+function scheduleRememberViewFocus() {
+  if (
+    !displayedViewFocusKey ||
+    !contentReady.value ||
+    isLoading.value ||
+    pendingFocusedFileId ||
+    pendingSelectionRestore ||
+    tempViewMode.value !== 'none' ||
+    isRandomSort.value
+  ) return;
+  clearRememberViewFocusTimer();
+  rememberViewFocusTimer = setTimeout(() => {
+    rememberViewFocusTimer = null;
+    rememberViewFocus();
+  }, 500);
+}
+
+function isToolbarSearchActive() {
+  return Boolean(String(libConfig.search.searchText || '').trim());
+}
+
+function restoreViewFocus(parts: Array<string | number> | null) {
+  // Scoped toolbar search shows search results under the view's key; never
+  // record or restore them, and restore the pre-search position once cleared.
+  const key = parts && !isToolbarSearchActive()
+    ? buildViewFocusKey(libConfig._libraryId, parts)
+    : null;
+  const sameView = key !== null && key === lastShownViewFocusKey;
+  displayedViewFocusKey = key;
+  lastShownViewFocusKey = key;
+  if (!key || sameView || isRandomSort.value) return;
+  const entry = viewFocusHistory.get(key);
+  if (!entry) return;
+  if (!selectMode.value && !pendingSelectionRestore && !pendingFocusedFileId) {
+    pendingFocusedFileId = entry.fileId;
+    viewFocusRestoreEntry = entry;
   }
 }
 
@@ -1579,15 +1694,7 @@ function restoreFolderFocus(album: any) {
     || normalizePathForCompare(libConfig.album.folderPath || '') === normalizePathForCompare(album.path);
   const id = Number(root ? album.id : libConfig.album.folderId);
   if (!Number.isFinite(id) || id <= 0) return;
-  displayedFolderFocusKey = JSON.stringify([libConfig._libraryId, root ? 'album' : 'folder', id]);
-  const fileId = folderFocusHistory.get(displayedFolderFocusKey);
-  if (!fileId) return;
-  // Touch on access, so the oldest unvisited scope is evicted first.
-  folderFocusHistory.delete(displayedFolderFocusKey);
-  folderFocusHistory.set(displayedFolderFocusKey, fileId);
-  if (!selectMode.value && !pendingSelectionRestore && !pendingFocusedFileId) {
-    pendingFocusedFileId = fileId;
-  }
+  restoreViewFocus([root ? 'album' : 'folder', id]);
 }
 
 function rememberFocusedFileForPresentationRefresh() {
@@ -1603,18 +1710,28 @@ async function restoreRefreshedFileSelection(
   index: number,
   stillCurrent: () => boolean,
   scrollTop: number | null = null,
+  alignTop = false,
+  viewportIndex = index,
 ) {
   if (!stillCurrent()) return;
   const sameIndex = selectedItemIndex.value === index;
+  restoringSelectionIndex = index;
   selectedItemIndex.value = index;
   await nextTick();
+  if (restoringSelectionIndex === index) restoringSelectionIndex = null;
   if (!stillCurrent()) return;
   if (sameIndex && selectedItemIndex.value === index) {
     void updateSelectedImage(index);
     if (!suppressImageViewerSync) void syncSelectionToImageViewer(index);
   }
   if (groupedModeActive.value) {
-    await scrollToGroupedFile(index);
+    await scrollToGroupedFile(viewportIndex, alignTop ? scrollTop : null, stillCurrent);
+  } else if (alignTop && scrollTop !== null && gridViewRef.value?.isItemVisibleAtScrollTop(viewportIndex, scrollTop)) {
+    if (Math.abs((gridViewRef.value?.getScrollTop() ?? 0) - scrollTop) > 1) {
+      gridViewRef.value?.scrollToPosition(scrollTop);
+    }
+  } else if (alignTop) {
+    gridViewRef.value?.scrollItemToTop(viewportIndex);
   } else {
     if (scrollTop !== null) gridViewRef.value?.scrollToPosition(scrollTop);
     gridViewRef.value?.scrollToItem(index);
@@ -1627,31 +1744,88 @@ async function restoreFocusedFileAfterListRefresh() {
 
   isRestoringFocusedFile = true;
   const requestId = currentContentRequestId;
+  const selectionVersion = explicitGridSelectionVersion;
   let retryForNewerRefresh = false;
   try {
-    const fileIndex = await resolveRefreshedFileIndex(fileId);
+    const fileIndex = await resolveRefreshedFileIndex(fileId).catch((error) => {
+      console.error('resolveRefreshedFileIndex error:', error);
+      return null;
+    });
+    const savedSelection = viewFocusRestoreEntry?.fileId === fileId
+      ? viewFocusRestoreEntry.selectedFileId : undefined;
+    const selectedIndex = savedSelection && savedSelection !== fileId
+      && requestId === currentContentRequestId && pendingFocusedFileId === fileId
+      ? await resolveRefreshedFileIndex(savedSelection).catch(() => null)
+      : fileIndex;
+    if (selectedIndex != null && selectedIndex >= 0 && savedSelection !== fileId && savedSelection
+      && requestId === currentContentRequestId && pendingFocusedFileId === fileId
+      && !isRealFileItem(fileList.value[selectedIndex])) {
+      const row = groupedModeActive.value ? getGroupedRowIndexForFileIndex(selectedIndex) : selectedIndex;
+      if (row >= 0) await fetchDataRange(row, row + 1);
+    }
+    if (fileIndex != null && fileIndex >= 0 && viewFocusRestoreEntry?.fileId === fileId
+      && requestId === currentContentRequestId && !pendingScopeSelectionChange) {
+      if (galleryTimelineRequest?.requestId === requestId) await galleryTimelineRequest.ready;
+      if (requestId === currentContentRequestId && !pendingScopeSelectionChange
+        && pendingFocusedFileId === fileId) {
+        if (isGeometryGridStyle.value && !groupedModeActive.value
+          && viewFocusRestoreEntry?.scrollTop != null) {
+          // Placeholder aspect ratios can put the anchor on the wrong row.
+          // Load only the nearby files before validating the saved offset.
+          const viewportSize = Math.max(1, visibleItemCount.value);
+          await fetchDataRange(fileIndex - viewportSize, fileIndex + viewportSize + 1);
+        }
+        await waitForGroupedGridLayout();
+      }
+    }
     if (requestId !== currentContentRequestId || pendingFocusedFileId !== fileId) {
       retryForNewerRefresh = true;
       return;
     }
-    // `undefined` means the position request failed. Preserve the existing
-    // focus and wait for the next list refresh instead of resetting it.
-    if (fileIndex === undefined || fileIndex === null) return;
+    const restoreEntry = viewFocusRestoreEntry?.fileId === fileId ? viewFocusRestoreEntry : null;
+    const isViewFocusRestore = Boolean(restoreEntry);
+    // Ordinary refreshes can retry a failed lookup. View restoration must
+    // release the deferred viewport even when its lookup fails.
+    if (fileIndex == null && !isViewFocusRestore) return;
     pendingFocusedFileId = null;
-    if (fileIndex < 0) {
-      // The refreshed filter no longer contains the focused file. Leave the
-      // normal first-item fallback in place rather than retaining a stale index.
-      selectedItemIndex.value = totalFileCount.value > 0 ? 0 : -1;
+    viewFocusRestoreEntry = null;
+    const initialIndex = pendingInitialSelectedIndex;
+    if (isViewFocusRestore) pendingInitialSelectedIndex = -1;
+    const selectionIndex = selectedIndex != null && selectedIndex >= 0 ? selectedIndex : fileIndex;
+    if (selectionIndex == null || selectionIndex < 0) {
+      // The refreshed filter no longer contains the focused file. Fall back to
+      // the startup selection when a remembered view anchor is gone, otherwise
+      // to the first item rather than retaining a stale index.
+      selectedItemIndex.value = totalFileCount.value <= 0
+        ? -1
+        : isViewFocusRestore && initialIndex >= 0
+          ? Math.min(initialIndex, fileList.value.length - 1)
+          : 0;
       return;
     }
-    await restoreRefreshedFileSelection(fileIndex,
-      () => requestId === currentContentRequestId && !pendingScopeSelectionChange);
+    const currentLayoutKey = isViewFocusRestore ? getCurrentViewLayoutKey() : null;
+    const exactScrollTop = restoreEntry
+      && typeof restoreEntry.scrollTop === 'number'
+      && restoreEntry.layoutKey
+      && currentLayoutKey === restoreEntry.layoutKey
+      ? restoreEntry.scrollTop
+      : null;
+    viewFocusSelectionScrollSuppressed.value = isViewFocusRestore;
+    await restoreRefreshedFileSelection(selectionIndex,
+      () => requestId === currentContentRequestId && !pendingScopeSelectionChange
+        && (!isViewFocusRestore || selectionVersion === explicitGridSelectionVersion),
+      exactScrollTop,
+      isViewFocusRestore,
+      fileIndex != null && fileIndex >= 0 ? fileIndex : selectionIndex);
   } catch (error) {
     console.error('restoreFocusedFileAfterListRefresh error:', error);
   } finally {
+    viewFocusSelectionScrollSuppressed.value = false;
     isRestoringFocusedFile = false;
     if (retryForNewerRefresh && pendingFocusedFileId && fileList.value.length > 0) {
       void restoreFocusedFileAfterListRefresh();
+    } else if (!pendingFocusedFileId) {
+      flushDeferredVisibleRange();
     }
   }
 }
@@ -1663,14 +1837,22 @@ async function waitForGroupedGridLayout() {
   await nextTick();
 }
 
-async function scrollToGroupedFile(fileIndex: number) {
+async function scrollToGroupedFile(
+  fileIndex: number,
+  exactScrollTop: number | null = null,
+  stillCurrent = () => true,
+) {
   const requestId = currentContentRequestId;
   const rowIndex = getGroupedRowIndexForFileIndex(fileIndex);
   if (rowIndex < 0) return;
 
   await waitForGroupedGridLayout();
-  if (requestId !== currentContentRequestId || pendingScopeSelectionChange) return;
-  gridViewRef.value?.scrollToRowIndex(rowIndex);
+  if (requestId !== currentContentRequestId || pendingScopeSelectionChange || !stillCurrent()) return;
+  if (exactScrollTop !== null && gridViewRef.value?.isItemVisibleAtScrollTop(fileIndex, exactScrollTop)) {
+    gridViewRef.value?.scrollToPosition(exactScrollTop);
+  } else {
+    gridViewRef.value?.scrollToRowIndex(rowIndex);
+  }
 
   if (isGeometryGridStyle.value) {
     await fetchGroupedRowsRange(
@@ -1678,8 +1860,12 @@ async function scrollToGroupedFile(fileIndex: number) {
       rowIndex + selectionChunkSize.value,
     );
     await waitForGroupedGridLayout();
-    if (requestId !== currentContentRequestId || pendingScopeSelectionChange) return;
-    gridViewRef.value?.scrollToRowIndex(rowIndex);
+    if (requestId !== currentContentRequestId || pendingScopeSelectionChange || !stillCurrent()) return;
+    if (exactScrollTop !== null && gridViewRef.value?.isItemVisibleAtScrollTop(fileIndex, exactScrollTop)) {
+      gridViewRef.value?.scrollToPosition(exactScrollTop);
+    } else {
+      gridViewRef.value?.scrollToRowIndex(rowIndex);
+    }
   }
 }
 
@@ -1725,6 +1911,8 @@ watch([fileList, contentReady], () => {
     : -1;
   if (fileList.value.length === 0) {
     pendingFocusedFileId = null;
+    viewFocusRestoreEntry = null;
+    deferredVisibleRange = null;
     showQuickView.value = false;
   }
   if (pendingSelectionRestore) {
@@ -1759,7 +1947,7 @@ function clearContentRows() {
 }
 
 function createViewBackup() {
-  rememberFolderFocus();
+  rememberViewFocus();
   return {
     fileList: [...fileList.value],
     groupedModeActive: groupedModeActive.value,
@@ -2959,8 +3147,11 @@ const columnCount = computed(() => {
 });
 
 const visibleItemCount = computed(() => {
-  if (containerHeight.value <= 0 || itemSize.value <= 0) return 20;
-  const rows = Math.floor(containerHeight.value / itemSize.value);
+  // The scroller is inset from the outer container by GridView's padding, so
+  // prefer its rendered client height (falls back before the grid mounts).
+  const height = gridViewRef.value?.getScrollMetrics?.()?.clientHeight || containerHeight.value;
+  if (height <= 0 || itemSize.value <= 0) return 20;
+  const rows = Math.floor(height / itemSize.value);
   return rows * columnCount.value;
 });
 
@@ -4282,6 +4473,63 @@ const showFilmstripLayout = computed(() => (
 ));
 const isMapContentVisible = computed(() => isMapVisible.value && !showWelcomeContent.value);
 
+let gridPositionBeforeMap: {
+  requestId: number;
+  scrollTop: number;
+  layoutKey: string | null;
+  anchorId: number | null;
+} | null = null;
+
+watch(() => config.settings.grid.viewMode, async (mode, previousMode) => {
+  if (mode === 'map') {
+    const grid = gridViewRef.value;
+    gridPositionBeforeMap = previousMode === 'grid' && grid && contentReady.value && !isLoading.value
+      ? {
+          requestId: currentContentRequestId,
+          scrollTop: grid.getScrollTop(),
+          layoutKey: getCurrentViewLayoutKey(previousMode),
+          anchorId: grid.getVisibleAnchorFileId(selectedItemIndex.value),
+        }
+      : null;
+    // Persist the grid position now, so leaving while in map (or restarting)
+    // keeps the remembered grid scroll.
+    if (gridPositionBeforeMap && displayedViewFocusKey) {
+      const selectedFile = fileList.value[selectedItemIndex.value];
+      const selectedFileId = isRealFileItem(selectedFile) ? selectedFile.id : undefined;
+      const anchorId = gridPositionBeforeMap.anchorId ?? selectedFileId;
+      if (anchorId) {
+        viewFocusHistory.remember(
+          displayedViewFocusKey,
+          anchorId,
+          gridPositionBeforeMap.scrollTop,
+          gridPositionBeforeMap.layoutKey,
+          selectedFileId,
+        );
+      }
+    }
+    clearRememberViewFocusTimer();
+    return;
+  }
+  const position = gridPositionBeforeMap;
+  gridPositionBeforeMap = null;
+  if (previousMode !== 'map' || mode !== 'grid' || !position) return;
+
+  await waitForGroupedGridLayout();
+  const stillCurrent = () => isGridLayoutView.value
+    && gridPositionBeforeMap === null
+    && currentContentRequestId === position.requestId
+    && !pendingScopeSelectionChange;
+  if (!stillCurrent()) return;
+  if (position.layoutKey && position.layoutKey === getCurrentViewLayoutKey()) {
+    gridViewRef.value?.scrollToPosition(position.scrollTop);
+  } else if (position.anchorId) {
+    const index = await resolveRefreshedFileIndex(position.anchorId);
+    if (index == null || index < 0 || !stillCurrent()) return;
+    if (groupedModeActive.value) await scrollToGroupedFile(index);
+    else gridViewRef.value?.scrollItemToTop(index);
+  }
+}, { flush: 'sync' });
+
 const gridViewLayoutClass = computed(() => {
   const pos = config.settings.grid.previewPosition || 0;
   if (pos === 0) return 'flex-col';
@@ -4479,10 +4727,14 @@ onMounted(() => {
 
   migrateRightPanelWidthToPixels();
   window.addEventListener('resize', handleWindowResize);
+  window.addEventListener('beforeunload', rememberViewFocus);
+  window.addEventListener('pagehide', rememberViewFocus);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 });
 
 onBeforeUnmount(() => {
-  rememberFolderFocus();
+  rememberViewFocus();
+  clearRememberViewFocusTimer();
   fileImportDisposed = true;
   selectionAccessRequest++;
   if (selectionAccessTimer) clearTimeout(selectionAccessTimer);
@@ -4493,6 +4745,9 @@ onBeforeUnmount(() => {
     contentUpdateTimer = null;
   }
   window.removeEventListener('resize', handleWindowResize);
+  window.removeEventListener('beforeunload', rememberViewFocus);
+  window.removeEventListener('pagehide', rememberViewFocus);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
   if (resizeObserver) {
     resizeObserver.disconnect();
   }
@@ -4546,6 +4801,12 @@ function handleItemClicked(
   modifiers: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean } = {}
 ) {
   if (!ensureGroupedFileAtIndex(index)) return;
+  explicitGridSelectionVersion++;
+  if (viewFocusRestoreEntry) {
+    if (pendingFocusedFileId === viewFocusRestoreEntry.fileId) pendingFocusedFileId = null;
+    viewFocusRestoreEntry = null;
+    flushDeferredVisibleRange();
+  }
   const shiftKey = !!modifiers.shiftKey;
   const toggleSelection = !!(modifiers.metaKey || modifiers.ctrlKey);
 
@@ -5165,24 +5426,36 @@ function performNavigate(direction: 'prev' | 'next') {
   });
 }
 
+// The custom scrollbar maps item offsets onto the grid's real scroll range.
+// Both directions must use the same rendered total/viewport height; otherwise
+// dragging the thumb jumps because the scroll event maps it back differently.
+function gridScrollPadding() {
+  const scale = Number(config.settings.scale || 1);
+  return { top: 48 * scale, bottom: (config.settings.showStatusBar ? 32 : 4) * scale };
+}
+
+function getGridScrollMetrics(): { scrollHeight: number; clientHeight: number } | null {
+  const metrics = gridViewRef.value?.getScrollMetrics?.();
+  return metrics && metrics.scrollHeight > 0 && metrics.clientHeight > 0 ? metrics : null;
+}
+
 function updateScrollPosition(currentScrollTop: number, currentScrollHeight: number) {
     if (!isFilmstripView.value) {
-      // Calculate max scroll top
-      const totalRows = Math.ceil(scrollbarTotal.value / columnCount.value);
-      const topPadding = 48;
-      const bottomPadding = config.settings.showStatusBar ? 32 : 4;
-      
-      // Determine effective scroll height
-      // If provided (from event), use it. Otherwise calculate based on layout.
-      let scrollHeight = currentScrollHeight;
+      const metrics = getGridScrollMetrics();
+      // Determine effective scroll height: the rendered scroller wins over the
+      // estimated layout height so drag and scroll agree on the total height.
+      let scrollHeight = currentScrollHeight || metrics?.scrollHeight || 0;
       if (!scrollHeight) {
+         const totalRows = Math.ceil(scrollbarTotal.value / columnCount.value);
+         const padding = gridScrollPadding();
          const contentHeight = layoutContentHeight.value > 0
             ? layoutContentHeight.value 
             : (totalRows * itemSize.value);
-         scrollHeight = contentHeight + topPadding + bottomPadding;
+         scrollHeight = contentHeight + padding.top + padding.bottom;
       }
 
-      const maxScrollTop = Math.max(0, scrollHeight - containerHeight.value);
+      const viewportHeight = metrics?.clientHeight || containerHeight.value;
+      const maxScrollTop = Math.max(0, scrollHeight - viewportHeight);
       
       if (maxScrollTop <= 0) {
         scrollPosition.value = 0;
@@ -5205,6 +5478,7 @@ function handleGridScroll(event: any) {
         event.target.scrollTop, 
         event.target.scrollHeight
     );
+    scheduleRememberViewFocus();
   }
 }
 
@@ -5230,18 +5504,22 @@ function handleScrollUpdate(newIndex: number) {
     const maxIndex = Math.max(1, scrollbarTotal.value - scrollbarPageSize.value);
     const ratio = Math.min(1, Math.max(0, newIndex / maxIndex));
     
-    // Calculate max scroll top
-    const totalRows = Math.ceil(scrollbarTotal.value / columnCount.value);
-    const topPadding = 48;
-    const bottomPadding = config.settings.showStatusBar ? 32 : 4;
-    
-    // Use reported layout height when available; date headers also affect normal grid height.
-    const contentHeight = layoutContentHeight.value > 0
-      ? layoutContentHeight.value 
-      : (totalRows * itemSize.value);
-      
-    const totalHeight = contentHeight + topPadding + bottomPadding;
-    const maxScrollTop = Math.max(0, totalHeight - containerHeight.value);
+    // Use the rendered scroller's total/viewport height, exactly as
+    // updateScrollPosition reads it back, so the thumb does not jump while dragging.
+    const metrics = getGridScrollMetrics();
+    let maxScrollTop = 0;
+    if (metrics) {
+      maxScrollTop = Math.max(0, metrics.scrollHeight - metrics.clientHeight);
+    } else {
+      // Use reported layout height when available; date headers also affect normal grid height.
+      const totalRows = Math.ceil(scrollbarTotal.value / columnCount.value);
+      const padding = gridScrollPadding();
+      const contentHeight = layoutContentHeight.value > 0
+        ? layoutContentHeight.value
+        : (totalRows * itemSize.value);
+      const totalHeight = contentHeight + padding.top + padding.bottom;
+      maxScrollTop = Math.max(0, totalHeight - containerHeight.value);
+    }
     
     const newScrollTop = ratio * maxScrollTop;
     
@@ -6197,10 +6475,15 @@ function restoreScrollAfterRefresh() {
   const scrollTop = pendingRestoreScrollTop.value;
   if (scrollTop === null) return;
   nextTick(() => {
+    const before = gridViewRef.value?.getScrollTop() ?? 0;
     if (gridViewRef.value) {
       gridViewRef.value.scrollToPosition(scrollTop);
     }
+    const after = gridViewRef.value?.getScrollTop() ?? 0;
     pendingRestoreScrollTop.value = null;
+    if (Math.abs(after - before) <= 1) {
+      flushDeferredVisibleRange();
+    }
   });
 }
 
@@ -7064,6 +7347,11 @@ onMounted( async() => {
 });
 
 function restoreInitialSelectionIfNeeded() {
+  if (viewFocusRestoreEntry && viewFocusRestoreEntry.fileId === pendingFocusedFileId) {
+    // The remembered view anchor wins; the startup index stays as its fallback.
+    hasRestoredInitialSelection = true;
+    return;
+  }
   if (hasRestoredInitialSelection || pendingInitialSelectedIndex < 0 || fileList.value.length === 0) {
     return;
   }
@@ -7232,8 +7520,10 @@ watch(
   }),
   (nextView, previousView) => {
     if (previousView !== undefined && nextView !== previousView) {
-      rememberFolderFocus();
-      displayedFolderFocusKey = null;
+      rememberViewFocus();
+      displayedViewFocusKey = null;
+      lastShownViewFocusKey = null;
+      viewFocusRestoreEntry = null;
       pendingScopeSelectionChange = true;
       pendingFocusedFileId = null;
       pendingTagRemovalAnchor = null;
@@ -7349,6 +7639,12 @@ watch(
 // the push below does not echo the same index back to the viewer.
 let suppressImageViewerSync = false;
 watch(() => selectedItemIndex.value, (newIndex, oldIndex) => {
+  if (restoringSelectionIndex === newIndex) {
+    restoringSelectionIndex = null;
+  } else {
+    // Any selection change not made by a view-focus restore cancels a pending one.
+    explicitGridSelectionVersion++;
+  }
   if(oldIndex >= 0 && oldIndex !== newIndex && fileList.value[oldIndex]?.rotate >= 360) {
     fileList.value[oldIndex].rotate %= 360;
   }
@@ -7636,6 +7932,15 @@ const getCurrentQueryTimeLine = () => {
   }
   return getQueryTimeLine(currentQueryParams.value);
 };
+
+function loadGalleryTimeline(requestId: number) {
+  const ready = getCurrentQueryTimeLine().then(data => {
+    if (requestId === currentContentRequestId) timelineData.value = data;
+  }).catch(error => {
+    console.error('loadGalleryTimeline error:', error);
+  });
+  galleryTimelineRequest = { requestId, ready };
+}
 
 const getCurrentQueryFiles = (offset: number, limit: number) => {
   if (currentQuerySource.value === 'search') {
@@ -8240,6 +8545,11 @@ async function fetchMissingVisibleThumbnails(startIndex: number, endIndex: numbe
 }
 
 function handleVisibleRangeUpdate({ startIndex, endIndex }: { startIndex: number, endIndex: number }) {
+  if (pendingRestoreScrollTop.value !== null || (viewFocusRestoreEntry && pendingFocusedFileId)) {
+    deferredVisibleRange = { startIndex, endIndex };
+    return;
+  }
+  deferredVisibleRange = null;
   const unchanged = lastVisibleRange.start === startIndex && lastVisibleRange.end === endIndex;
   lastVisibleRange = { start: startIndex, end: endIndex };
   refreshThumbnailViewport();
@@ -8380,11 +8690,7 @@ async function getFileList(
       contentCountIsAuthoritative.value = true;
       
       // Get timeline data for date-based sorts
-      getCurrentQueryTimeLine().then(data => {
-        if (requestId === currentContentRequestId) {
-          timelineData.value = data;
-        }
-      });
+      loadGalleryTimeline(requestId);
       
       // Initialize fileList with placeholders
       fileList.value = createVirtualFileSlots(totalFileCount.value);
@@ -8612,12 +8918,7 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
       totalFileSize.value = result[1];
       contentCountIsAuthoritative.value = true;
 
-      getCurrentQueryTimeLine().then(data => {
-        if (requestId === currentContentRequestId) {
-          timelineData.value = data;
-        }
-      });
-
+      loadGalleryTimeline(requestId);
       fileList.value = createVirtualFileSlots(totalFileCount.value);
       markDedupSourceUpdated(requestId);
       restoreInitialSelectionIfNeeded();
@@ -8994,8 +9295,9 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
 let contentUpdateSeq = 0;
 
 async function updateContent(force = false, preserveMultiSelection = selectMode.value, preserveQuickView = false) {
-  rememberFolderFocus();
-  displayedFolderFocusKey = null;
+  rememberViewFocus();
+  displayedViewFocusKey = null;
+  deferredVisibleRange = null;
   pendingScopeSelectionChange = false;
   const updateSeq = ++contentUpdateSeq;
   const newIndex = config.main.sidebarIndex;
@@ -9062,6 +9364,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
 
   if (libConfig.activePane === 'collection') {
     const collectionId = Number(libConfig.collection.selectedId || 0);
+    const libraryId = libConfig._libraryId;
     if (collectionId <= 0) {
       contentTitle.value = localeMsg.value.collection.title;
       showEmptyContent(requestId);
@@ -9069,6 +9372,9 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
 
     const collections = await listCollections();
+    if (requestId !== currentContentRequestId || pendingScopeSelectionChange
+      || libConfig._libraryId !== libraryId || libConfig.activePane !== 'collection'
+      || Number(libConfig.collection.selectedId) !== collectionId) return;
     const collection = Array.isArray(collections)
       ? collections.find((item: any) => Number(item.id) === collectionId)
       : null;
@@ -9080,6 +9386,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
 
     contentTitle.value = collection.name || localeMsg.value.collection.title;
+    restoreViewFocus(['collection', collectionId]);
     getCollectionFileList(collectionId, requestId);
     return;
   }
@@ -9088,27 +9395,33 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     switch ((libConfig.library as any).item) {
       case LIB_ITEM.FAV:
         contentTitle.value = localeMsg.value.favorite.files;
+        restoreViewFocus(['library', 'fav']);
         getFileList({ isFavorite: true }, requestId);
         break;
       case LIB_ITEM.TODAY:
         contentTitle.value = localeMsg.value.library.on_this_day;
+        restoreViewFocus(['library', 'today']);
         getFileList({ startDate: -1, endDate: -1, calendarSort: DATE_SORT.TAKEN_DESC }, requestId);
         break;
       case LIB_ITEM.RECENT:
         contentTitle.value = localeMsg.value.library.recently_added;
+        restoreViewFocus(['library', 'recent']);
         getFileList({ addedSince: Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60 }, requestId);
         break;
       case LIB_ITEM.RATINGS:
         if (libConfig.rating.item === RATE.ALL) {
           contentTitle.value = `${localeMsg.value.rating.title} > ${localeMsg.value.rating.rated}`;
+          restoreViewFocus(['library', 'rating', RATE.ALL]);
           getFileList({ rating: RATE.ALL }, requestId);
         } else if (libConfig.rating.item === RATE.UNRATED) {
           contentTitle.value = `${localeMsg.value.rating.title} > ${localeMsg.value.rating.unrated}`;
+          restoreViewFocus(['library', 'rating', RATE.UNRATED]);
           getFileList({ rating: RATE.UNRATED }, requestId);
         } else if ((libConfig.rating.item || 0) > 0) {
           const rating = Number(libConfig.rating.item || 0);
           const key = ratingLabelKey(rating);
           contentTitle.value = `${localeMsg.value.rating.title} > ${key ? localeMsg.value.rating[key] : `${rating}★`}`;
+          restoreViewFocus(['library', 'rating', rating]);
           getFileList({ rating }, requestId);
         } else {
           contentTitle.value = localeMsg.value.rating.title;
@@ -9128,6 +9441,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
           : cullingItem === CULLING.REJECT
             ? 2
             : 0;
+        restoreViewFocus(['library', 'culling', cullingFlag]);
         getFileList({ cullingFlag }, requestId);
         break;
       }
@@ -9149,6 +9463,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
         uiStore.requestCountUpdate({ source: 'library', item: LIB_ITEM.SUBJECTS, smartId });
         const smartTagLabel = localeMsg.value.subject.items?.[smartTag.id] || smartTag.id;
         contentTitle.value = `${localeMsg.value.subject.title} > ${smartTagLabel}`;
+        restoreViewFocus(['library', 'subject', String(smartTag.id)]);
         getImageSearchFileList(
           smartTag.prompt,
           0,
@@ -9159,6 +9474,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       }
       default:
         contentTitle.value = localeMsg.value.library.all_files;
+        restoreViewFocus(['library', 'all']);
         getFileList({}, requestId);
         break;
     }
@@ -9168,6 +9484,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       contentTitle.value = "";
     } else if(libConfig.album.id === 0) {   // all files
       contentTitle.value = localeMsg.value.library.all_files;
+      restoreViewFocus(['library', 'all']);
       getFileList({}, requestId);
     } else {
       getAlbum(libConfig.album.id).then(async album => {
@@ -9288,6 +9605,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       const smartAlbum = (libConfig.smartAlbums || []).find((item: any) => item.id === smartAlbumId);
       if (smartAlbum) {
         contentTitle.value = smartAlbum.name || '';
+        restoreViewFocus(['smart', String(smartAlbum.id)]);
         getSmartFileList(smartAlbum, requestId);
       } else {
         contentTitle.value = "";
@@ -9320,6 +9638,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
         contentTitle.value = formatDate(libConfig.calendar.year!, libConfig.calendar.month!, libConfig.calendar.date!, 'date_long');
       }
       const [startDate, endDate] = getCalendarDateRange(libConfig.calendar.year!, libConfig.calendar.month!, libConfig.calendar.date!);
+      restoreViewFocus(['calendar', Number(libConfig.calendar.year), Number(libConfig.calendar.month ?? -1), Number(libConfig.calendar.date ?? -1)]);
       getFileList({ startDate, endDate }, requestId);
     }
   } 
@@ -9330,7 +9649,10 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     if (!ids.length) {
       activeTagBreadcrumbs.value = [];
       contentTitle.value = multi ? localeMsg.value.tag.title : '';
-      if (multi) getFileList({ tagFilter: { ids: [], any } }, requestId);
+      if (multi) {
+        restoreViewFocus(['tags', any ? 'any' : 'all']);
+        getFileList({ tagFilter: { ids: [], any } }, requestId);
+      }
       else showEmptyContent(requestId);
     } else if (multi) {
       Promise.all(ids.map(id => getTagName(id))).then(names => {
@@ -9340,6 +9662,8 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
           .filter(Boolean)
           .map(name => tagBreadcrumbSegments({ path: String(name) }).join(' / '))
           .join(any ? ' OR ' : ' AND ');
+        const sortedIds = [...ids].map(Number).sort((a, b) => a - b);
+        restoreViewFocus(['tags', any ? 'any' : 'all', ...sortedIds]);
         getFileList({ tagFilter: { ids, any } }, requestId);
       });
     } else {
@@ -9355,6 +9679,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
           activeTagBreadcrumbs.value = [];
           contentTitle.value = formatTagBreadcrumb(name || '');
         }
+        restoreViewFocus(['tag', Number(ids[0])]);
         getFileList({ tagId: ids[0] }, requestId);
       });
     }
@@ -9365,6 +9690,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       showEmptyContent(requestId);
     } else {
       contentTitle.value = libConfig.person.name || `${localeMsg.value.sidebar.people}`;
+      restoreViewFocus(['person', Number(libConfig.person.id)]);
       getFileList({ personId: libConfig.person.id }, requestId);
     }
   }
@@ -9378,6 +9704,12 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
       if (libConfig.location.admin1) locationPath.push(libConfig.location.admin1);
       if (libConfig.location.name) locationPath.push(libConfig.location.name);
       contentTitle.value = locationPath.join(' > ');
+      restoreViewFocus([
+        'location',
+        libConfig.location.cc ?? '',
+        libConfig.location.admin1 ?? '',
+        libConfig.location.name ?? '',
+      ]);
       getFileList({ locationDepth: libConfig.location.name !== null ? 3 : libConfig.location.admin1 !== null ? 2 : 1, locationCc: libConfig.location.cc, locationAdmin1: libConfig.location.admin1 || '', locationName: libConfig.location.name || '' }, requestId);
     }
   }
@@ -9390,9 +9722,11 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
         showEmptyContent(requestId);
       } else if (lensModel) {
         contentTitle.value = `${lensMake} > ${lensModel}`;
+        restoreViewFocus(['lens', String(lensMake), String(lensModel)]);
         getFileList({ lensMake, lensModel }, requestId);
       } else {
         contentTitle.value = `${lensMake}`;
+        restoreViewFocus(['lens', String(lensMake)]);
         getFileList({ lensMake }, requestId);
       }
     } else if(libConfig.camera.make === null) {
@@ -9401,9 +9735,11 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     } else {
       if(libConfig.camera.model) {
         contentTitle.value = `${libConfig.camera.make} > ${libConfig.camera.model}`;
+        restoreViewFocus(['camera', String(libConfig.camera.make), String(libConfig.camera.model)]);
         getFileList({ make: libConfig.camera.make, model: libConfig.camera.model }, requestId);
       } else {
         contentTitle.value = `${libConfig.camera.make}`;
+        restoreViewFocus(['camera', String(libConfig.camera.make)]);
         getFileList({ make: libConfig.camera.make }, requestId);
       } 
     }
@@ -11853,6 +12189,7 @@ const isGroupControlDisabled = computed(() =>
 // update image when the select file is changed
 async function updateSelectedImage(index: number) {
   if(index < 0 || index >= fileList.value.length) return;
+  scheduleRememberViewFocus();
 
   const file = fileList.value[index];
   if (!isRealFileItem(file) || !isInfoPanelOpen.value || !file.has_tags) return;
