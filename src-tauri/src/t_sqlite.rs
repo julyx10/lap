@@ -2904,6 +2904,7 @@ impl AFile {
         )
     }
 
+    #[cfg(test)]
     fn new(folder_id: i64, file_path: &str, file_type: i64) -> Result<Self, String> {
         Self::new_with_raw_info(folder_id, file_path, file_type, None)
     }
@@ -3510,7 +3511,11 @@ impl AFile {
         latitude: Option<f64>,
         longitude: Option<f64>,
     ) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
-        let Some(result) = latitude.zip(longitude).and_then(|point| t_utils::GEOCODER.search(point)) else {
+        let Some(result) = latitude
+            .zip(longitude)
+            .filter(|(lat, lon)| *lat != 0.0 || *lon != 0.0)
+            .and_then(|point| t_utils::GEOCODER.search(point))
+        else {
             return (None, None, None, None);
         };
         (
