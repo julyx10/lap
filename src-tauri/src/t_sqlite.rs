@@ -1715,7 +1715,7 @@ impl AFolder {
         Ok(result)
     }
 
-    pub fn get_flags_many(paths: &[String]) -> Result<HashMap<String, (bool, bool, bool)>, String> {
+    pub fn get_flags_many(paths: &[String]) -> Result<HashMap<String, (i64, bool, bool, bool)>, String> {
         let mut flags = HashMap::new();
         if paths.is_empty() {
             return Ok(flags);
@@ -1724,7 +1724,7 @@ impl AFolder {
         for path_chunk in paths.chunks(500) {
             let placeholders = vec!["?"; path_chunk.len()].join(", ");
             let query = format!(
-                "SELECT path, COALESCE(is_favorite, 0), COALESCE(is_excluded_from_search, 0),
+                "SELECT path, id, COALESCE(is_favorite, 0), COALESCE(is_excluded_from_search, 0),
                     EXISTS(SELECT 1 FROM folder_scan_state s
                         WHERE s.folder_id = afolders.id AND s.scanner = '{}')
                 FROM afolders WHERE path IN ({})",
@@ -1733,12 +1733,12 @@ impl AFolder {
             let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
             let rows = stmt
                 .query_map(rusqlite::params_from_iter(path_chunk.iter()), |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0, row.get::<_, i64>(2)? != 0, row.get::<_, bool>(3)?))
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)? != 0, row.get::<_, i64>(3)? != 0, row.get::<_, bool>(4)?))
                 })
                 .map_err(|e| e.to_string())?;
             for row in rows {
-                let (path, favorite, excluded, scanned) = row.map_err(|e| e.to_string())?;
-                flags.insert(path, (favorite, excluded, scanned));
+                let (path, id, favorite, excluded, scanned) = row.map_err(|e| e.to_string())?;
+                flags.insert(path, (id, favorite, excluded, scanned));
             }
         }
         Ok(flags)

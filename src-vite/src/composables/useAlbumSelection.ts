@@ -138,10 +138,10 @@ export function useAlbumSelectionProvider(
             folderPath.value === selectedPath &&
             !selected.value;
         albumId.value = albumIdVal;
-        // Folder-tree nodes are filesystem nodes and do not carry the database
-        // folder id. When AlbumList remounts and restores the already selected
-        // folder, keep its known id instead of changing it to null and then back
-        // again after select_folder resolves.
+        // Existing folder-tree nodes carry their database id. A newly discovered
+        // folder may still have none until select_folder persists it; keep the
+        // known id when restoring the active folder so id resolution alone does
+        // not trigger another content refresh.
         if (!isRestoringCurrentFolder) {
             folderId.value = Number(folder.id || 0) || null;
         }
@@ -157,6 +157,7 @@ export function useAlbumSelectionProvider(
         const selectionIsCurrent = requestId === folderRequestId;
 
         if (result && selectionIsCurrent) {
+            folder.id = result.id;
             folderId.value = result.id;
             folderPath.value = result.path;
             if (result.path !== selectedPath) {

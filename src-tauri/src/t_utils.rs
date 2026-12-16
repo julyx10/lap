@@ -540,9 +540,10 @@ impl FileNode {
         }
     }
 
-    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool, bool)>, deferred: bool) {
+    fn apply_flags(&mut self, flags: &HashMap<String, (i64, bool, bool, bool)>, deferred: bool) {
         self.is_unscanned = deferred;
-        if let Some((favorite, excluded, scanned)) = flags.get(&self.path) {
+        if let Some((id, favorite, excluded, scanned)) = flags.get(&self.path) {
+            self.id = Some(*id);
             self.is_unscanned = deferred && !scanned;
             self.is_favorite = *favorite;
             self.is_excluded_from_search = *excluded;
