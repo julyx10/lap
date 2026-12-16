@@ -54,7 +54,7 @@ static CACHE: OnceLock<Mutex<AreaCache>> = OnceLock::new();
 thread_local! {
     static READER: ExifTool = ExifTool::with_options(Options {
         duplicates: true,
-        requested_tags: vec!["Make".into(), "Model".into(), "Orientation".into(), "MakerNotes:*".into()],
+        requested_tags: vec!["Make".into(), "Model".into(), "Orientation".into(), "File:ImageWidth".into(), "File:ImageHeight".into(), "MakerNotes:*".into()],
         ..Default::default()
     });
 }
@@ -90,6 +90,18 @@ fn read(path: &str) -> Vec<AfArea> {
 }
 
 fn read_uncached(path: &str) -> Result<Vec<AfArea>, ()> {
+    if std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("orf"))
+    {
+        if let Some(areas) = std::fs::File::open(path)
+            .ok()
+            .and_then(olympus_raw_areas)
+            .filter(|areas| !areas.is_empty())
+        {
+            return Ok(areas);
+        }
+    }
     let tags = READER
         .with(|reader| reader.extract_info(path))
         .map_err(|_| ())?;
@@ -136,7 +148,7 @@ fn needs_nikon_fallback(tags: &[Tag]) -> bool {
     nikon
         && !tags.iter().any(|tag| {
             (tag.name == "AFInfo2Version"
-                && !matches!(tag.print_value.as_str(), "0400" | "0401" | "0402"))
+                && !matches!(tag.print_value.as_str(), "0100" | "0400" | "0401" | "0402"))
                 || (tag.name == "AFCoordinatesAvailable" && tag.print_value == "No")
         })
 }
@@ -185,22 +197,25 @@ fn nikon_maker_note(data: &[u8], orientation: u8) -> Option<AfArea> {
         let len = u32_at(p + 4)? as usize;
         let offset = u32_at(p + 8)? as usize;
         let af = tiff.get(offset..offset.checked_add(len)?)?;
-        // AFInfo2 0400/0401/0402 (Expeed 7), see Nikon AFInfo2V0400.
-        if !matches!(af.get(..4)?, b"0400" | b"0401" | b"0402") || *af.get(7)? != 1 {
-            return None;
-        }
+        // The legacy Live View block only carries geometry for contrast AF.
+        let (start, focused) = match af.get(..4)? {
+            b"0100" if af.get(4) == Some(&1) => (0x10, af.get(0x1c)),
+            b"0400" | b"0401" | b"0402" if af.get(7) == Some(&1) => (0x3e, af.get(0x4a)),
+            _ => return None,
+        };
         let num = |p| u16_at(af, p).map(f64::from);
         let (w, h, x, y, rw, rh) = (
-            num(0x3e)?,
-            num(0x40)?,
-            num(0x42)?,
-            num(0x44)?,
-            num(0x46)?,
-            num(0x48)?,
+            num(start)?,
+            num(start + 2)?,
+            num(start + 4)?,
+            num(start + 6)?,
+            num(start + 8)?,
+            num(start + 10)?,
         );
-        let focused = match af.get(0x4a)? {
-            0 => false,
-            1 => true,
+        let focused = match focused {
+            Some(0) => Some(false),
+            Some(1) => Some(true),
+            _ if start == 0x10 => None,
             _ => return None,
         };
         if w == 0.0 || h == 0.0 {
@@ -211,7 +226,7 @@ fn nikon_maker_note(data: &[u8], orientation: u8) -> Option<AfArea> {
             (y - rh / 2.0) / h,
             rw / w,
             rh / h,
-            Some(focused),
+            focused,
             orientation,
         );
     }
@@ -275,6 +290,11 @@ fn from_tags(tags: &[Tag]) -> Vec<AfArea> {
             })
             .collect();
     }
+    let vendor_areas = vendor_areas(tags, orientation);
+    if !vendor_areas.is_empty() {
+        return vendor_areas;
+    }
+
     // Only use camera metadata, not user-supplied XMP regions or preview tags.
     let text = |name: &str| {
         tags.iter()
@@ -316,7 +336,14 @@ fn from_tags(tags: &[Tag]) -> Vec<AfArea> {
     };
     let mut regions = vec![];
     // Nikon contrast/hybrid AF: absolute sensor coordinates with explicit result.
-    if text("AFCoordinatesAvailable").as_deref() == Some("Yes") {
+    let legacy_nikon_contrast = tags.iter().any(|tag| {
+        tag.group.family0 == "MakerNotes"
+            && tag.group.family1 == "Nikon"
+            && tag.name == "AFDetectionMethod"
+            && tag.print_value == "Contrast Detect"
+    }) && text("AFInfo2Version").as_deref() == Some("0100");
+    let available = text("AFCoordinatesAvailable");
+    if available.as_deref() == Some("Yes") || (available.is_none() && legacy_nikon_contrast) {
         let status = text("FocusResult").and_then(|s| match s.as_str() {
             "Focus" | "In Focus" => Some(true),
             "Out of Focus" | "Not in Focus" => Some(false),
@@ -387,6 +414,208 @@ fn from_tags(tags: &[Tag]) -> Vec<AfArea> {
     regions
 }
 
+fn maker_tag<'a>(tags: &'a [Tag], maker: &str, name: &str) -> Option<&'a Tag> {
+    tags.iter().find(|tag| {
+        tag.group.family0 == "MakerNotes" && tag.group.family1 == maker && tag.name == name
+    })
+}
+
+fn maker_values<T: std::str::FromStr>(tags: &[Tag], maker: &str, name: &str) -> Option<Vec<T>> {
+    maker_tag(tags, maker, name)?
+        .raw_value
+        .to_display_string()
+        .split_whitespace()
+        .map(|value| value.parse().ok())
+        .collect()
+}
+
+fn maker_tuple<const N: usize>(tags: &[Tag], maker: &str, name: &str) -> Option<[f64; N]> {
+    maker_values(tags, maker, name)?.try_into().ok()
+}
+
+fn olympus_area(value: u32, orientation: u8) -> Option<AfArea> {
+    let [left, top, right, bottom] = value.to_be_bytes().map(f64::from);
+    region(
+        left / 255.0,
+        top / 255.0,
+        (right - left) / 255.0,
+        (bottom - top) / 255.0,
+        None,
+        orientation,
+    )
+}
+
+fn olympus_raw_areas(file: std::fs::File) -> Option<Vec<AfArea>> {
+    use std::cell::RefCell;
+    use std::io::{BufReader, Read, Seek, SeekFrom};
+
+    let reader = RefCell::new((BufReader::new(file), None::<i64>));
+    let read_at = |offset: usize, bytes: &mut [u8]| {
+        let offset = i64::try_from(offset).ok()?;
+        let mut state = reader.borrow_mut();
+        let (reader, position) = &mut *state;
+        if let Some(previous) = position.take() {
+            reader.seek_relative(offset - previous).ok()?;
+        } else {
+            reader.seek(SeekFrom::Start(offset as u64)).ok()?;
+        }
+        reader.read_exact(bytes).ok()?;
+        *position = offset.checked_add(bytes.len() as i64);
+        Some(())
+    };
+    let mut header = [0; 4];
+    read_at(0, &mut header)?;
+    let le = match &header {
+        b"IIRO" | b"IIRS" => true,
+        b"MMOR" | b"MM\0S" => false,
+        _ => return None,
+    };
+    let u16_at = |offset: usize, le: bool| {
+        let mut bytes = [0; 2];
+        read_at(offset, &mut bytes)?;
+        Some(if le {
+            u16::from_le_bytes(bytes)
+        } else {
+            u16::from_be_bytes(bytes)
+        })
+    };
+    let u32_at = |offset: usize, le: bool| {
+        let mut bytes = [0; 4];
+        read_at(offset, &mut bytes)?;
+        Some(if le {
+            u32::from_le_bytes(bytes)
+        } else {
+            u32::from_be_bytes(bytes)
+        })
+    };
+    let entry = |ifd: usize, tag: u16, le: bool| {
+        let count = usize::from(u16_at(ifd, le)?).min(4096);
+        (0..count).find_map(|i| {
+            let offset = ifd.checked_add(2 + 12 * i)?;
+            (u16_at(offset, le)? == tag).then_some(offset)
+        })
+    };
+    let ifd = u32_at(4, le)? as usize;
+    let orientation = entry(ifd, 0x112, le)
+        .and_then(|p| u16_at(p + 8, le))
+        .filter(|n| (1..=8).contains(n))
+        .unwrap_or(1) as u8;
+    let exif = u32_at(entry(ifd, 0x8769, le)? + 8, le)? as usize;
+    let maker = u32_at(entry(exif, 0x927c, le)? + 8, le)? as usize;
+    let mut maker_header = [0; 10];
+    read_at(maker, &mut maker_header)?;
+    let (maker_ifd, base, le) = match &maker_header {
+        b"OLYMPUS\0II" => (maker + 12, maker, true),
+        b"OLYMPUS\0MM" => (maker + 12, maker, false),
+        header if header.starts_with(b"OLYMP\0") => (maker + 8, 0, le),
+        _ => return None,
+    };
+    let settings = base.checked_add(u32_at(entry(maker_ifd, 0x2020, le)? + 8, le)? as usize)?;
+    let Some(areas) = entry(settings, 0x0304, le) else {
+        return Some(vec![]);
+    };
+    if u16_at(areas + 2, le)? != 4 {
+        return None;
+    }
+    let count = (u32_at(areas + 4, le)? as usize).min(64);
+    let start = if count <= 1 {
+        areas + 8
+    } else {
+        base.checked_add(u32_at(areas + 8, le)? as usize)?
+    };
+    (0..count)
+        .map(|i| u32_at(start.checked_add(i * 4)?, le))
+        .collect::<Option<Vec<_>>>()
+        .map(|values| {
+            values
+                .into_iter()
+                .filter_map(|value| olympus_area(value, orientation))
+                .collect()
+        })
+}
+
+fn vendor_areas(tags: &[Tag], orientation: u8) -> Vec<AfArea> {
+    if let Some([x, y]) = maker_tuple(tags, "Panasonic", "AFPointPosition") {
+        if let Some([w, h]) = maker_tuple(tags, "Panasonic", "AFAreaSize") {
+            return region(x - w / 2.0, y - h / 2.0, w, h, None, orientation)
+                .into_iter()
+                .collect();
+        }
+        return focus_point(x, y, orientation).into_iter().collect();
+    }
+
+    // Olympus packs left, top, right and bottom into four 0–255 coordinates.
+    if let Some(packed) = maker_values::<u32>(tags, "Olympus", "AFAreas") {
+        let areas: Vec<_> = packed
+            .into_iter()
+            .take(64)
+            .filter_map(|value| olympus_area(value, orientation))
+            .collect();
+        if !areas.is_empty() {
+            return areas;
+        }
+    }
+
+    // The area may outlive Live View. Require a contrast-detect shooting mode.
+    let pentax_mode = maker_tag(tags, "Pentax", "FocusMode").and_then(|tag| tag.raw_value.as_u64());
+    if let Some([left, top, w, h]) = maker_tuple(tags, "Pentax", "ContrastDetectAFArea")
+        .filter(|_| matches!(pentax_mode, Some(0x20 | 0x21 | 0x120)))
+    {
+        return region(
+            left / 720.0,
+            top / 480.0,
+            w / 720.0,
+            h / 480.0,
+            None,
+            orientation,
+        )
+        .into_iter()
+        .collect();
+    }
+
+    if let Some([w, h, x, y]) = maker_tuple(tags, "Sony", "FocusLocation") {
+        if let Some([rw, rh, valid]) = maker_tuple(tags, "Sony", "FocusFrameSize") {
+            if valid != 0.0 {
+                return region(
+                    (x - rw / 2.0) / w,
+                    (y - rh / 2.0) / h,
+                    rw / w,
+                    rh / h,
+                    None,
+                    orientation,
+                )
+                .into_iter()
+                .collect();
+            }
+        }
+        // Sony substitutes the image center when no focus location is available.
+        if x != w / 2.0 || y != h / 2.0 {
+            return focus_point(x / w, y / h, orientation).into_iter().collect();
+        }
+    }
+
+    if let Some([x, y]) = maker_tuple(tags, "FujiFilm", "FocusPixel") {
+        let dimension = |name| {
+            tags.iter()
+                .find(|tag| tag.group.family1 == "File" && tag.name == name)
+                .and_then(|tag| tag.raw_value.as_u64())
+        };
+        if let (Some(w), Some(h)) = (dimension("ImageWidth"), dimension("ImageHeight")) {
+            return focus_point(x / w as f64, y / h as f64, orientation)
+                .into_iter()
+                .collect();
+        }
+    }
+    vec![]
+}
+
+fn focus_point(x: f64, y: f64, orientation: u8) -> Option<AfArea> {
+    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) || (x == 0.0 && y == 0.0) {
+        return None;
+    }
+    Some(oriented_area(x, y, 0.0, 0.0, None, orientation))
+}
+
 fn region(
     x: f64,
     y: f64,
@@ -405,6 +634,10 @@ fn region(
     {
         return None;
     }
+    Some(oriented_area(x, y, w, h, focused, orientation))
+}
+
+fn oriented_area(x: f64, y: f64, w: f64, h: f64, focused: Option<bool>, orientation: u8) -> AfArea {
     let (x, y, w, h) = match orientation {
         2 => (1.0 - x - w, y, w, h),
         3 => (1.0 - x - w, 1.0 - y - h, w, h),
@@ -415,13 +648,13 @@ fn region(
         8 => (y, 1.0 - x - w, h, w),
         _ => (x, y, w, h),
     };
-    Some(AfArea {
+    AfArea {
         x,
         y,
         width: w,
         height: h,
         focused,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -438,6 +671,35 @@ mod tests {
     #[test]
     fn absent_metadata_is_empty() {
         assert!(from_tags(&[]).is_empty());
+    }
+    #[test]
+    fn pentax_area_requires_contrast_detect_focus_mode() {
+        let mut area = tag("ContrastDetectAFArea", "328 208 64 64");
+        area.group.family1 = "Pentax".into();
+        let mut mode = tag("FocusMode", "");
+        mode.group.family1 = "Pentax".into();
+        assert!(from_tags(std::slice::from_ref(&area)).is_empty());
+        for (value, expected) in [(0x10, 0), (0x11, 0), (0x20, 1), (0x21, 1), (0x120, 1)] {
+            mode.raw_value = exiftool_rs::Value::U16(value);
+            assert_eq!(from_tags(&[area.clone(), mode.clone()]).len(), expected);
+        }
+    }
+    #[test]
+    fn panasonic_normalized_area_is_rotated_without_inventing_focus_status() {
+        let mut center = tag("AFPointPosition", "0.6650390625 0.1826171875");
+        center.group.family1 = "Panasonic".into();
+        let mut size = tag("AFAreaSize", "0.125 0.0830078125");
+        size.group.family1 = "Panasonic".into();
+        let mut orientation = tag("Orientation", "8");
+        orientation.group.family1 = "IFD0".into();
+        orientation.raw_value = exiftool_rs::Value::U16(8);
+        let areas = from_tags(&[center, size, orientation]);
+        let [area] = areas.as_slice() else {
+            panic!("expected one Panasonic AF area");
+        };
+        assert_eq!((area.width, area.height), (0.0830078125, 0.125));
+        assert_eq!((area.x, area.y), (0.14111328125, 0.2724609375));
+        assert_eq!(area.focused, None);
     }
     fn tag(name: &str, value: &str) -> Tag {
         Tag {
@@ -641,9 +903,11 @@ mod tests {
         assert!(!needs_nikon_fallback(&[tag("Make", "Canon")]));
         let mut tags = vec![
             tag("Make", "NIKON CORPORATION"),
-            tag("AFInfo2Version", "0100"),
+            tag("AFInfo2Version", "0200"),
         ];
         assert!(!needs_nikon_fallback(&tags));
+        tags[1].print_value = "0100".into();
+        assert!(needs_nikon_fallback(&tags));
         tags[1].print_value = "0401".into();
         assert!(needs_nikon_fallback(&tags));
         tags.push(tag("AFCoordinatesAvailable", "No"));

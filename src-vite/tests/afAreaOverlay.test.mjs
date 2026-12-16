@@ -76,6 +76,10 @@ const renderImages = new Function('Vue', compiledTemplate.code)({ ...Vue,
   withCtx: fn => fn,
   withDirectives: vnode => vnode, // No DOM is needed to inspect the actual rendered image/overlay hierarchy.
 });
+const createAfOutlineStyle = new Function('imageSize', 'scale', ts.transpile(
+  source.slice(source.indexOf('function getAfOutlineStyle('), source.indexOf('let afAreaRequest =')),
+  { target: ts.ScriptTarget.ES2022 },
+) + ';return getAfOutlineStyle;');
 function descendants(vnode) {
   if (!vnode || typeof vnode !== 'object') return [];
   return [vnode, ...(Array.isArray(vnode.children) ? vnode.children.flatMap(descendants) : [])];
@@ -88,6 +92,7 @@ function renderBuffers(overrides = {}) {
     afAreas: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.4, focused: null }],
     getImageStyle: index => ({ transform: `translate(${index * 100}px, 0) scale(${index ? 4 : 2}) rotate(90deg)` }),
     ...overrides };
+  ctx.getAfOutlineStyle = createAfOutlineStyle(ref(ctx.imageSize), ref(ctx.scale));
   const transition = renderImages(ctx, []);
   const wrappers = transition.children.default().flatMap(descendants)
     .filter(node => node.props?.class?.includes('slide-wrapper'));
@@ -232,4 +237,19 @@ test('AF corner lengths use a fifth of the shorter displayed side in either aspe
   assert.equal(boxes.length, 2);
   // Both shrink to a 95px short side despite their different orientations.
   for (const box of boxes) assert.equal(box.props.style['--af-corner'], '19px');
+});
+
+test('small AF areas use a full outline until zoom makes their corners visible', () => {
+  const area = { x: 0.1, y: 0.1, width: 0.01, height: 0.02, focused: null };
+  const point = { ...area, width: 0, height: 0 };
+  function renderMarkers(zoom) {
+    const { wrappers } = renderBuffers({ scale: [zoom, zoom], afAreas: [area, point] });
+    return wrappers.flatMap(descendants).filter(node => node.props?.class?.includes('af-area'));
+  }
+  const [small, dot] = renderMarkers(1);
+  assert.equal(small.props.style['--af-corner'], '100%');
+  assert.ok(dot.props.class.includes('af-point'));
+  assert.equal(dot.props.style['--af-corner'], '0px');
+  const [zoomed] = renderMarkers(3);
+  assert.ok(Math.abs(parseFloat(zoomed.props.style['--af-corner']) - 1.9) < 1e-10);
 });

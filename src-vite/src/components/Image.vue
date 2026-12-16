@@ -87,13 +87,13 @@
           <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
             <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
               class="af-area absolute box-border"
+              :class="{ 'af-point': region.width === 0 && region.height === 0 }"
               :style="{
                 left: `${(region.x + region.width * 0.025) * 100}%`,
                 top: `${(region.y + region.height * 0.025) * 100}%`,
                 width: `${region.width * 95}%`, height: `${region.height * 95}%`,
                 color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
-                '--af-stroke': `${2 / scale[index]}px`,
-                '--af-corner': `${Math.min(region.width * imageSize[index].width, region.height * imageSize[index].height) * 0.95 * 0.20}px`,
+                ...getAfOutlineStyle(region, index),
               }" />
           </div>
         </div>
@@ -308,6 +308,16 @@ const emit = defineEmits(['message-from-image-viewer', 'scale', 'update:isZoomFi
 
 type AfArea = { x: number; y: number; width: number; height: number; focused: boolean | null };
 const afAreas = ref<AfArea[]>([]);
+function getAfOutlineStyle(region: AfArea, index: number) {
+  const size = imageSize.value[index];
+  const zoom = scale.value[index];
+  const corner = Math.min(region.width * size.width, region.height * size.height) * 0.95 * 0.20;
+  // Extend each corner stroke across its edge when it would be shorter than 4 screen pixels.
+  return {
+    '--af-stroke': `${2 / zoom}px`,
+    '--af-corner': corner > 0 && corner * zoom < 4 ? '100%' : `${corner}px`,
+  };
+}
 let afAreaRequest = 0;
 let afAreaTimer: ReturnType<typeof setTimeout> | undefined;
 let afAreaBusy = false;
@@ -2490,6 +2500,14 @@ defineExpose({
     linear-gradient(currentColor 0 0) bottom left / var(--af-stroke) var(--af-corner),
     linear-gradient(currentColor 0 0) bottom right / var(--af-stroke) var(--af-corner);
   background-repeat: no-repeat;
+}
+
+.af-area.af-point {
+  width: calc(var(--af-stroke) * 5) !important;
+  height: calc(var(--af-stroke) * 5) !important;
+  transform: translate(-50%, -50%);
+  border: var(--af-stroke) solid currentColor;
+  border-radius: 50%;
 }
 
 /* Slideshow / Swipe transition */
