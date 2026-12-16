@@ -174,6 +174,7 @@ const props = withDefaults(defineProps<{
   draggedFileIds?: Set<number>;
   gridSize: number;
   selectionScrollSuppressed?: boolean;
+  layoutSuspended?: boolean;
 }>(), {
   selectedItemIndex: -1,
   timelineData: () => [],
@@ -429,7 +430,8 @@ const groupedLayoutGeometryResult = computed(() => {
   return { boxes, contentSize: y };
 });
 
-const layoutGeometryResult = computed(() => {
+const layoutGeometryResult = computed(previous => {
+  if (props.layoutSuspended) return previous ?? { boxes: [], contentSize: 0 };
   if (props.fileList.length === 0) {
     return { boxes: [], contentSize: 0 };
   }
@@ -530,6 +532,7 @@ const showDelayedLoading = ref(false);
 let loadingDelayTimer: ReturnType<typeof setTimeout> | null = null;
 
 function updateColumnCount() {
+  if (props.layoutSuspended) return;
   if (containerRef.value) {
     containerWidth.value = Math.max(0, containerRef.value.clientWidth - 2 * spacing.value.pixels);
     if (itemWidth.value > 0) {
@@ -538,10 +541,30 @@ function updateColumnCount() {
   }
 }
 
+let layoutRefreshPending = false;
 function updateLayout() {
+  if (props.layoutSuspended) {
+    layoutRefreshPending = true;
+    return;
+  }
+  layoutRefreshPending = false;
   updateColumnCount();
   emit('layout-update', { height: layoutContentHeight.value });
 }
+
+let refreshViewport: (() => Promise<void>) | undefined;
+watch(() => props.layoutSuspended, suspended => {
+  if (!suspended) {
+    void refreshViewport?.();
+    return;
+  }
+  ++layoutAnchorVersion;
+  if (layoutTransitionTimer) {
+    clearTimeout(layoutTransitionTimer);
+    layoutTransitionTimer = null;
+  }
+  isLayoutTransitioning.value = false;
+});
 
 watch(() => [props.gridSize, config.settings.grid.style, config.settings.grid.spacing, config.settings.scale, isFilmstripView.value], async () => {
   if (isInitialLayout) {
@@ -551,11 +574,15 @@ watch(() => [props.gridSize, config.settings.grid.style, config.settings.grid.sp
   }
 
   const anchorVersion = ++layoutAnchorVersion;
+  if (props.layoutSuspended) {
+    layoutRefreshPending = true;
+    return;
+  }
   isLayoutTransitioning.value = true;
   updateColumnCount();
 
   await nextTick();
-  if (anchorVersion !== layoutAnchorVersion) return;
+  if (anchorVersion !== layoutAnchorVersion || props.layoutSuspended) return;
 
   centerItem(props.selectedItemIndex);
 
@@ -621,11 +648,13 @@ onMounted(() => {
   if (containerRef.value) {
     let viewportWidth = containerRef.value.clientWidth;
     let viewportHeight = containerRef.value.clientHeight;
-    resizeObserver = new ResizeObserver(async () => {
+    refreshViewport = async () => {
+      if (props.layoutSuspended) return;
       const container = containerRef.value;
       if (!container) return;
       const { clientWidth, clientHeight } = container;
       const resized = viewportWidth !== clientWidth || viewportHeight !== clientHeight;
+      if (!resized && !layoutRefreshPending) return;
       viewportWidth = clientWidth;
       viewportHeight = clientHeight;
       updateLayout();
@@ -635,13 +664,14 @@ onMounted(() => {
       // the selected file back into view if the scroll position no longer shows it.
       await nextTick();
       const index = props.selectedItemIndex;
-      if (containerRef.value !== container || props.selectionScrollSuppressed || index < 0) return;
+      if (containerRef.value !== container || props.layoutSuspended || props.selectionScrollSuppressed || index < 0) return;
       const displayIndex = fileIndexToRowIndex.value.get(index) ?? index;
       const fileId = anchorFileId(renderItems.value[displayIndex]);
       if (fileId && getVisibleAnchorFileId(index) !== fileId) {
         scrollToItem(index);
       }
-    });
+    };
+    resizeObserver = new ResizeObserver(refreshViewport);
     resizeObserver.observe(containerRef.value);
     updateLayout();
 

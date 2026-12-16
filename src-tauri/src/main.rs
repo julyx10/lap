@@ -71,14 +71,34 @@ async fn main() {
         None => builder,
     };
 
+    let window_state_flags = tauri_plugin_window_state::StateFlags::all()
+        & !tauri_plugin_window_state::StateFlags::VISIBLE;
+    // Windows preview fullscreen is temporary and is owned by the frontend.
+    // Restoring it here can leave the window in fullscreen state at startup.
+    #[cfg(target_os = "windows")]
+    let window_state_flags =
+        window_state_flags & !tauri_plugin_window_state::StateFlags::FULLSCREEN;
+
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<_, ()>::new("fullscreen-client-area")
+            .on_window_ready(|window| {
+                if matches!(window.label(), "main" | "imageviewer") {
+                    if let Err(error) = window.hwnd().map_err(std::io::Error::other)
+                        .and_then(windows_fullscreen::install)
+                    {
+                        eprintln!("Failed to install fullscreen client area handler: {error}");
+                    }
+                }
+            })
+            .build(),
+    );
+
     let run_result = builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // Let the frontend show the window after its first themed render.
-                .with_state_flags(
-                    tauri_plugin_window_state::StateFlags::all()
-                        & !tauri_plugin_window_state::StateFlags::VISIBLE,
-                )
+                .with_state_flags(window_state_flags)
                 .build(),
         )
         .plugin(tauri_plugin_shell::init())
@@ -505,5 +525,43 @@ async fn main() {
         Err(err) => {
             eprintln!("Error while running application: {}", err);
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod windows_fullscreen {
+    use windows::Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        UI::{
+            Shell::{DefSubclassProc, SetWindowSubclass},
+            WindowsAndMessaging::{GetWindowLongW, GWL_STYLE, WM_NCCALCSIZE, WS_CAPTION},
+        },
+    };
+
+    pub(super) fn install(hwnd: HWND) -> std::io::Result<()> {
+        if unsafe { SetWindowSubclass(hwnd, Some(fullscreen_client_area), 1, 0) }.as_bool() {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    unsafe extern "system" fn fullscreen_client_area(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        if message == WM_NCCALCSIZE && wparam.0 != 0 {
+            let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32;
+            // Tao keeps WS_CAPTION for normal undecorated windows and removes it
+            // for fullscreen. Skip Tao's maximized work-area clipping in that mode.
+            if style & WS_CAPTION.0 == 0 {
+                return LRESULT(0);
+            }
+        }
+        unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
     }
 }

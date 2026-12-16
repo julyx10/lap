@@ -212,6 +212,7 @@
             <div ref="gridScrollContainerRef" class="absolute w-full h-full">
               <Welcome v-if="showWelcomeContent" />
               <GridView v-else ref="gridViewRef"
+                :layout-suspended="previewWindowLayoutSuspended || (showQuickView && !!fileList[selectedItemIndex])"
                 :selected-item-index="selectedItemIndex"
                 :fileList="gridRows"
                 :timeline-data="timelineData"
@@ -769,7 +770,7 @@ import { defineAsyncComponent, ref, shallowRef, watch, computed, createVNode, on
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { PREVIEW_WINDOW_FOCUS_RESTORED } from '@/common/previewWindow';
+import { PREVIEW_WINDOW_FOCUS_RESTORED, previewWindowLayoutSuspended } from '@/common/previewWindow';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';

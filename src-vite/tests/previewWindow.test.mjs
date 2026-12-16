@@ -7,21 +7,30 @@ const source = fs.readFileSync(new URL('../src/components/MediaViewer.vue', impo
 const component = ts.transpile(source.slice(source.indexOf('const previewFullScreen ='), source.indexOf('const desktopAppWindow =')), { target: ts.ScriptTarget.ES2022 });
 const manager = ts.transpile(fs.readFileSync(new URL('../src/common/previewWindow.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/export /g, ''), { target: ts.ScriptTarget.ES2022 });
 
-function setup() {
+function setup({ isWin = false, maximized = false } = {}) {
   let nativeFull = false;
   let exitGate;
   let exitStarted;
   let focused = true;
+  let restoredWidth = 1200;
+  let failExit = false;
   const calls = [];
+  const viewport = Object.assign(new EventTarget(), { innerWidth: 1200, innerHeight: 800 });
+  viewport.addEventListener('preview-window-focus-restored', e => calls.push([e.type]));
   const listeners = new Set();
   const timers = new Map();
   let nextTimer = 0;
   const config = { mediaViewer: { isFullScreen: false } };
   const appWindow = {
+    setShadow: async value => { calls.push(['shadow', value]); },
+    innerSize: async () => ({ width: restoredWidth, height: 800 }),
     isFocused: async () => focused,
     isFullscreen: async () => nativeFull,
-    isMaximized: async () => false,
+    isMaximized: async () => maximized,
+    unmaximize: async () => { calls.push(['unmaximize']); maximized = false; },
+    maximize: async () => { calls.push(['maximize']); maximized = true; },
     setFullscreen: async value => {
+      if (!value && failExit) throw new Error('native exit failed');
       if (!value && exitGate) { exitStarted(); await exitGate; }
       nativeFull = value;
       calls.push(['fullscreen', value]);
@@ -30,14 +39,17 @@ function setup() {
   };
   const getCurrentWindow = () => appWindow;
   const getCurrentWebview = () => ({ setFocus: async () => calls.push(['focus']) });
-  const lifecycle = new Function('getCurrentWindow', 'getCurrentWebview', 'window', 'Event', 'setTimeout', 'clearTimeout', manager + '; return { runPreviewWindowOperation, recoverPreviewWindowFocus };')(
-    getCurrentWindow, getCurrentWebview, { dispatchEvent: e => calls.push([e.type]) }, Event,
-    fn => { const id = ++nextTimer; timers.set(id, fn); return id; }, id => timers.delete(id),
+  const lifecycle = new Function('getCurrentWindow', 'getCurrentWebview', 'window', 'Event', 'setTimeout', 'clearTimeout', 'ref', manager + '; return { runPreviewWindowOperation, recoverPreviewWindowFocus, capturePreviewViewport, previewWindowLayoutSuspended, setWindowsFullscreen };')(
+    getCurrentWindow, getCurrentWebview, viewport, Event,
+    fn => { const id = ++nextTimer; timers.set(id, fn); return id; }, id => timers.delete(id), value => ({ value }),
   );
-  const create = new Function('ref', 'computed', 'props', 'config', 'getCurrentWindow', 'runPreviewWindowOperation', 'recoverPreviewWindowFocus', 'emit', 'isWin', component + '; return { toggleFullScreen, exitPreviewFullScreen, dispose() { previewDisposed = true; stopPreviewResizeListener(); return exitPreviewFullScreen(); }, get full() { return previewFullScreen.value; } };');
+  const create = new Function('ref', 'computed', 'props', 'config', 'getCurrentWindow', 'runPreviewWindowOperation', 'recoverPreviewWindowFocus', 'emit', 'isWin', 'nextTick', 'window', 'capturePreviewViewport', 'previewWindowLayoutSuspended', 'setWindowsFullscreen', 'const mediaRef = { value: null }; const isLivePhotoLike = { value: false };' + component + '; return { toggleFullScreen, exitPreviewFullScreen, dispose() { previewDisposed = true; stopPreviewResizeListener(); return exitPreviewFullScreen(); }, get full() { return previewFullScreen.value; } };');
   return {
-    calls, config, timers, listeners,
-    make: () => create(v => ({ value: v }), f => ({ get value() { return f(); } }), { mode: 0, isFullScreen: false }, config, getCurrentWindow, lifecycle.runPreviewWindowOperation, lifecycle.recoverPreviewWindowFocus, () => {}, false),
+    calls, config, timers, listeners, viewport,
+    setRestoredWidth: width => { restoredWidth = width; },
+    failNextExit: () => { failExit = true; },
+    get layoutSuspended() { return lifecycle.previewWindowLayoutSuspended.value; },
+    make: () => create(v => ({ value: v }), f => ({ get value() { return f(); } }), { mode: 0, isFullScreen: false }, config, getCurrentWindow, lifecycle.runPreviewWindowOperation, lifecycle.recoverPreviewWindowFocus, () => {}, isWin, async () => { calls.push(['layout']); }, viewport, lifecycle.capturePreviewViewport, lifecycle.previewWindowLayoutSuspended, lifecycle.setWindowsFullscreen),
     get nativeFull() { return nativeFull; },
     unfocus: () => { focused = false; },
     resize: async () => { await Promise.all([...listeners].map(fn => fn())); await new Promise(resolve => setImmediate(resolve)); },
@@ -50,11 +62,80 @@ function setup() {
   };
 }
 
+test('layout resumes after the restored native viewport arrives or the wait expires', async () => {
+  for (const restored of [true, false]) {
+    const t = setup();
+    const preview = t.make();
+    await preview.toggleFullScreen();
+    t.setRestoredWidth(1920);
+    t.viewport.innerWidth = 1920;
+    const exit = preview.dispose();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(t.nativeFull, false);
+    assert.equal(t.layoutSuspended, true);
+    t.viewport.innerWidth = 1600;
+    t.viewport.dispatchEvent(new Event('resize'));
+    assert.equal(t.layoutSuspended, true);
+    if (restored) {
+      t.setRestoredWidth(1280);
+      t.viewport.innerWidth = 1280;
+      t.viewport.dispatchEvent(new Event('resize'));
+    } else {
+      for (const timer of t.timers.values()) timer();
+    }
+    await exit;
+    assert.equal(t.layoutSuspended, false);
+  }
+});
+
+test('native exit failure releases the layout suspension', async ({ mock }) => {
+  const log = mock.method(console, 'error', () => {});
+  const t = setup();
+  const preview = t.make();
+  await preview.toggleFullScreen();
+  t.failNextExit();
+  await preview.dispose();
+  assert.equal(t.nativeFull, true);
+  assert.equal(t.layoutSuspended, false);
+  assert.equal(log.mock.callCount(), 1);
+});
+
+test('normal Windows window commits fullscreen layout before resizing and keeps it through exit', async () => {
+  const t = setup({ isWin: true });
+  const preview = t.make();
+  await preview.toggleFullScreen();
+  assert.deepEqual(t.calls.slice(0, 3), [['layout'], ['shadow', false], ['fullscreen', true]]);
+  const gate = t.blockExit();
+  const exiting = preview.exitPreviewFullScreen();
+  await gate.started;
+  assert.equal(preview.full, true);
+  gate.release();
+  await exiting;
+  assert.equal(preview.full, false);
+});
+
+test('maximized Windows preview delegates entry and restoration to native fullscreen', async () => {
+  for (const exit of ['exitPreviewFullScreen', 'dispose']) {
+    const t = setup({ isWin: true, maximized: true });
+    const preview = t.make();
+    await preview.toggleFullScreen();
+    await preview[exit]();
+    assert.deepEqual(t.calls.filter(([name]) => ['shadow', 'fullscreen', 'maximize', 'unmaximize'].includes(name)), [
+      ['shadow', false],
+      ['fullscreen', true],
+      ['fullscreen', false],
+      ['shadow', true],
+    ]);
+    assert.ok(t.calls.some(([name]) => name === 'focus'));
+  }
+});
+
 test('old preview cleanup finishes before a reopened preview captures native state', async () => {
   const t = setup();
   const first = t.make(); await first.toggleFullScreen();
   const gate = t.blockExit();
   const closing = first.dispose(); await gate.started;
+  assert.equal(t.layoutSuspended, true);
   const second = t.make(); const opening = second.toggleFullScreen();
   await Promise.resolve(); assert.equal(second.full, false);
   gate.release(); await closing; await opening;
@@ -69,6 +150,7 @@ test('closing fullscreen restores keyboard focus after component disposal and fi
   const t = setup(); const preview = t.make(); await preview.toggleFullScreen();
   await preview.dispose();
   assert.equal(t.nativeFull, false);
+  assert.equal(t.layoutSuspended, false);
   assert.equal(t.config.mediaViewer.isFullScreen, true);
   assert.ok(t.calls.some(c => c[0] === 'preview-window-focus-restored'));
   const count = t.calls.filter(c => c[0] === 'focus').length;

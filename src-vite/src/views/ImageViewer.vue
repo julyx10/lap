@@ -312,6 +312,7 @@ import EditMetadataDialog from "@/components/EditMetadataDialog.vue";
 import { isOriginalStorageUnavailable, isOriginalUnavailable, setAlbumAccessibility, resetFileAccessibility } from '@/common/availability';
 import { ref, shallowRef, watch, computed, nextTick, onMounted, onUnmounted, reactive } from 'vue';
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { setWindowsFullscreen } from '@/common/previewWindow';
 import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { emit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
@@ -431,7 +432,7 @@ const ratingSync = createMetadataSyncTracker('rating');
 const favoriteSync = createMetadataSyncTracker('is_favorite');
 const paneViewerRefs = new Map<Pane, any>();
 const isFullScreen = ref(false);
-const wasMaximizedBeforeFullScreen = ref(false);
+let fullscreenTransition = Promise.resolve();
 const isZoomFit = ref(true);
 const rightIsZoomFit = ref(true);
 const splitCount = ref<1 | 2 | 4>(1);
@@ -1500,34 +1501,13 @@ watch(() => isFullScreen.value, async (newFullScreen) => {
   config.imageViewer.isFullScreen = newFullScreen;
 
   if(isWin) {
-    const pauseWindowTransition = () => new Promise(resolve => setTimeout(resolve, 80));
-
-    if (newFullScreen) {
-      wasMaximizedBeforeFullScreen.value = await appWindow.isMaximized();
-      await appWindow.setResizable(true);
-
-      if (wasMaximizedBeforeFullScreen.value) {
-        await appWindow.unmaximize();
-        await pauseWindowTransition();
+    fullscreenTransition = fullscreenTransition.then(async () => {
+      if (newFullScreen) await appWindow.setResizable(true);
+      if (newFullScreen !== await appWindow.isFullscreen()) {
+        await setWindowsFullscreen(appWindow, newFullScreen);
       }
-
-      if (!(await appWindow.isFullscreen())) {
-        await appWindow.setFullscreen(true);
-      }
-    } else {
-      if (await appWindow.isFullscreen()) {
-        await appWindow.setFullscreen(false);
-        await pauseWindowTransition();
-      }
-
-      await appWindow.setResizable(true);
-
-      if (wasMaximizedBeforeFullScreen.value) {
-        await appWindow.maximize();
-      }
-
-      wasMaximizedBeforeFullScreen.value = false;
-    }
+      if (!newFullScreen) await appWindow.setResizable(true);
+    }).catch(error => console.error('Failed to switch viewer fullscreen', error));
   } else if (isMac) {
       if (newFullScreen !== await appWindow.isFullscreen()) {
         await appWindow.setFullscreen(newFullScreen);

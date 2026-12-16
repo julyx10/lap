@@ -69,6 +69,7 @@
       >
         <img
           ref="activeImageEl"
+          :data-active-image="index === activeImage"
           :src="src"
           :class="isGrabbing ? (isDraggingImage ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
           :style="getImageStyle(index)"
@@ -109,10 +110,8 @@
         :style="{
           width: `${imageSize[activeImage].width}px`,
           height: `${imageSize[activeImage].height}px`,
-          transform: `translate(${position[activeImage].x}px, ${position[activeImage].y}px) 
-                      scale(${scale[activeImage]}) 
-                      rotate(${imageRotate[activeImage]}deg)`,
-          transition: !isDraggingImage && !noTransition && !isResizingContainer ? (isDraggingNavBox ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out') : 'none',
+          ...getImageTransform(activeImage),
+          transition: imageTransformTransition,
         }"
       >
         <div
@@ -238,6 +237,7 @@ const { t } = useI18n();
 const toast = useToast();
 // Props
 const props = defineProps({
+  animateContainerResize: Boolean,
   showAfAreas: { type: Boolean, default: false },
   afAreaFeedbackRequest: { type: Object, default: null },
   originalUnavailable: { type: Boolean, default: false },
@@ -457,6 +457,26 @@ const transitionName = computed(() => {
   return '';
 });
 
+const getImageTransform = (index: number) => {
+  const centered = props.animateContainerResize;
+  const size = imageSize.value[index];
+  const x = position.value[index].x - (centered ? (containerSize.value.width - size.width) / 2 : 0);
+  const y = position.value[index].y - (centered ? (containerSize.value.height - size.height) / 2 : 0);
+  return {
+    left: centered ? `calc(50% - ${size.width / 2}px)` : undefined,
+    top: centered ? `calc(50% - ${size.height / 2}px)` : undefined,
+    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale.value[index]}) rotate(${imageRotate.value[index]}deg)`,
+  };
+};
+
+const imageTransformTransition = computed(() => {
+  if (isSliding.value || isDraggingImage.value || noTransition.value || isWheelZooming.value) return 'none';
+  if (isResizingContainer.value) {
+    return props.animateContainerResize ? 'transform 0.3s ease-out' : 'none';
+  }
+  return isDraggingNavBox.value ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out';
+});
+
 const getImageStyle = (index: number) => ({
   position: 'absolute',
   // RAW placeholders and full previews can have different intrinsic sizes.
@@ -464,12 +484,8 @@ const getImageStyle = (index: number) => ({
   width: `${imageSize.value[index].width}px`,
   height: `${imageSize.value[index].height}px`,
   maxWidth: 'none', // Override Tailwind's img max-width: 100%; zoom handles fitting.
-  transform: `translate3d(${position.value[index].x}px, ${position.value[index].y}px, 0)
-              scale(${scale.value[index]})
-              rotate(${imageRotate.value[index]}deg)`,
-  transition: !isSliding.value && !isDraggingImage.value && !noTransition.value && !isResizingContainer.value && !isWheelZooming.value
-    ? (isDraggingNavBox.value ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out')
-    : 'none',
+  ...getImageTransform(index),
+  transition: imageTransformTransition.value,
   willChange: 'transform',
   backfaceVisibility: 'hidden',
   pointerEvents: 'auto',
@@ -2374,8 +2390,70 @@ function clampPosition(force: boolean = false) {
   }
 };
 
+function captureFullscreenMotion() {
+  if (!isZoomFit.value || isLoading.value || isSliding.value || imageRotate.value[activeImage.value] % 360) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const image = container.value?.querySelector<HTMLImageElement>('img[data-active-image="true"]');
+  if (!image?.complete || !image.naturalWidth) return;
+  const from = image.getBoundingClientRect();
+  const src = image.currentSrc;
+  if (!from.width || !from.height) return;
+
+  const visibility = image.style.visibility;
+  const snapshot = image.cloneNode(false) as HTMLImageElement;
+  snapshot.removeAttribute('data-active-image');
+  snapshot.setAttribute('aria-hidden', 'true');
+  Object.assign(snapshot.style, {
+    position: 'fixed',
+    left: `${from.left}px`,
+    top: `${from.top}px`,
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    transform: 'none',
+    transition: 'none',
+    pointerEvents: 'none',
+    zIndex: '201',
+  });
+  const screenX = window.screenX;
+  const screenY = window.screenY;
+  const moveSnapshot = (offsetX: number, offsetY: number) => {
+    snapshot.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+  };
+  // Rebase before the resized WebView paints, without waiting for native IPC.
+  const alignSnapshot = () => moveSnapshot(screenX - window.screenX, screenY - window.screenY);
+  return {
+    hold: () => {
+      document.body.append(snapshot);
+      image.style.visibility = 'hidden';
+      window.addEventListener('resize', alignSnapshot);
+    },
+    moveSnapshot,
+    restore: () => {
+      window.removeEventListener('resize', alignSnapshot);
+      snapshot.remove();
+      image.style.visibility = visibility;
+    },
+    play(offsetX: number, offsetY: number) {
+      if (!image.isConnected || image.currentSrc !== src || !isZoomFit.value) return;
+      for (const animation of image.getAnimations()) {
+        if (animation instanceof CSSTransition && animation.transitionProperty === 'transform') animation.cancel();
+      }
+      const to = image.getBoundingClientRect();
+      if (!to.width || !to.height) return;
+      const x = from.left + offsetX + from.width / 2 - to.left - to.width / 2;
+      const y = from.top + offsetY + from.height / 2 - to.top - to.height / 2;
+      const transform = getComputedStyle(image).transform;
+      image.animate([
+        { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height}) ${transform === 'none' ? '' : transform}` },
+        { transform },
+      ], { duration: 300, easing: 'ease-out' });
+    },
+  };
+}
+
 // Expose methods
 defineExpose({
+  captureFullscreenMotion,
   cycleRawPreview,
   zoomIn, 
   zoomOut,

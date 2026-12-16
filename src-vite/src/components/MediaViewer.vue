@@ -383,6 +383,7 @@
       >
         <Image
           ref="mediaRef"
+          animate-container-resize
           :showAfAreas="showAfAreas"
           :afAreaFeedbackRequest="afAreaFeedbackRequest"
           :filePath="file?.file_path"
@@ -473,10 +474,10 @@
 
 <script setup lang="ts">
 import { OVERLAY_CLICK_MOVE_TOLERANCE } from '@/common/constants';
-import { defineAsyncComponent, ref, computed, watch, onMounted, onUpdated, onBeforeUnmount, type Component, type CSSProperties } from 'vue';
+import { defineAsyncComponent, ref, computed, watch, nextTick, onMounted, onUpdated, onBeforeUnmount, type Component, type CSSProperties } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { runPreviewWindowOperation, recoverPreviewWindowFocus } from '@/common/previewWindow';
+import { capturePreviewViewport, previewWindowLayoutSuspended, runPreviewWindowOperation, recoverPreviewWindowFocus, setWindowsFullscreen } from '@/common/previewWindow';
 import { config, libConfig } from '@/common/config';
 import { useToast } from '@/common/toast';
 import { isWin, isMac, isLinux, getSlideShowInterval } from '@/common/utils';
@@ -825,7 +826,7 @@ const isFullScreen = computed(() => props.isFullScreen || previewFullScreen.valu
 let fullscreenBusy = false;
 let previewDisposed = false;
 let windowWasFullScreen = false;
-let windowWasMaximized = false;
+let waitForPreviewViewport: ReturnType<typeof capturePreviewViewport> | undefined;
 let unlistenPreviewResize: (() => void) | undefined;
 function stopPreviewResizeListener() {
   unlistenPreviewResize?.();
@@ -835,10 +836,14 @@ function stopPreviewResizeListener() {
 async function restorePreviewWindow() {
   const appWindow = getCurrentWindow();
   if (!windowWasFullScreen) {
-    if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
-    if (isWin && windowWasMaximized) {
-      await new Promise(resolve => setTimeout(resolve, 80));
-      await appWindow.maximize();
+    try {
+      const { innerWidth, innerHeight } = window;
+      if (isWin) await setWindowsFullscreen(appWindow, false);
+      else if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
+      await waitForPreviewViewport?.(innerWidth, innerHeight);
+    } finally {
+      waitForPreviewViewport = undefined;
+      previewWindowLayoutSuspended.value = false;
     }
   }
   await recoverPreviewWindowFocus();
@@ -877,22 +882,57 @@ async function toggleFullScreen() {
     stopPreviewResizeListener();
     const appWindow = getCurrentWindow();
     let capturedWindowState = false;
+    let restoreMotionImage: (() => void) | undefined;
+    let motionScheduled = false;
     try {
       windowWasFullScreen = await appWindow.isFullscreen();
-      windowWasMaximized = await appWindow.isMaximized();
+      if (previewDisposed) return;
+      const motion = !isLivePhotoLike.value && !props.showAfAreas && !props.isSlideShow
+        ? mediaRef.value?.captureFullscreenMotion?.()
+        : undefined;
+      const start = motion ? await appWindow.innerPosition().catch(() => null) : null;
+      const entryViewport = start ? { width: window.innerWidth, height: window.innerHeight } : null;
+      if (previewDisposed) return;
       capturedWindowState = true;
+      if (start) {
+        motion.hold();
+        restoreMotionImage = motion.restore;
+      }
+      // Cover the main window before the native resize can expose its old layout.
+      previewFullScreen.value = true;
+      await nextTick();
+      if (previewDisposed) return;
       if (!windowWasFullScreen) {
-        if (isWin && windowWasMaximized) {
-          await appWindow.unmaximize();
-          await new Promise(resolve => setTimeout(resolve, 80));
+        waitForPreviewViewport = capturePreviewViewport();
+        previewWindowLayoutSuspended.value = true;
+        // The native fullscreen transition saves and restores window placement.
+        if (isWin) await setWindowsFullscreen(appWindow, true);
+        else await appWindow.setFullscreen(true);
+      }
+      const entryReady = !windowWasFullScreen && entryViewport
+        && await waitForPreviewViewport?.(entryViewport.width, entryViewport.height, false);
+      if (start && entryReady && !previewDisposed) {
+        const end = await appWindow.innerPosition().catch(() => null);
+        if (end && !previewDisposed) {
+          const offsetX = (start.x - end.x) / window.devicePixelRatio;
+          const offsetY = (start.y - end.y) / window.devicePixelRatio;
+          motion.moveSnapshot(offsetX, offsetY);
+          motionScheduled = true;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            try {
+              if (!previewDisposed && previewFullScreen.value) {
+                motion.play(offsetX, offsetY);
+              }
+            } finally {
+              restoreMotionImage?.();
+            }
+          }));
         }
-        await appWindow.setFullscreen(true);
       }
       if (previewDisposed) {
         await restorePreviewWindow();
         return;
       }
-      previewFullScreen.value = true;
       unlistenPreviewResize = await appWindow.onResized(async () => {
         if (!fullscreenBusy && previewFullScreen.value && !(await appWindow.isFullscreen())) {
           void exitPreviewFullScreen();
@@ -912,6 +952,7 @@ async function toggleFullScreen() {
       }
       previewFullScreen.value = false;
     } finally {
+      if (!motionScheduled) restoreMotionImage?.();
       fullscreenBusy = false;
     }
   });
@@ -956,6 +997,20 @@ const viewBackgroundStyle = computed(() => {
     ? undefined
     : { backgroundColor };
 });
+
+watch(
+  () => [props.mode, previewFullScreen.value, viewBackgroundStyle.value?.backgroundColor] as const,
+  ([mode, fullscreen, backgroundColor], _, onCleanup) => {
+    if (props.toolbarOnly || (mode !== 0 && !(mode === 1 && fullscreen))) return;
+    const style = document.documentElement.style;
+    const previous = style.backgroundColor;
+    style.backgroundColor = backgroundColor && backgroundColor !== 'transparent'
+      ? backgroundColor
+      : 'var(--color-base-200)';
+    onCleanup(() => { style.backgroundColor = previous; });
+  },
+  { immediate: true, flush: 'sync' },
+);
 const viewBackgroundMenuItems = computed(() => {
   const labels = localeMsg.value.settings.image_view.view_background_options || [];
   const selectedBackground = Number(config.settings.viewBackground ?? 0);
