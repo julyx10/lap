@@ -2237,25 +2237,27 @@ async function editActiveImage(pane: Pane) {
   const file = getFileInfoByPane(pane);
   if (!file || ![1, 3].includes(Number(file.file_type))) return;
   if (isPreviewOnlyDocument(file.file_path || '')) return;
-  if (isOriginalUnavailable(file)) {
+  const fileId = Number(file.id || 0);
+  if (fileId <= 0) return;
+  const rawMode = Number(file.file_type) === 3
+    ? getViewerRef(pane)?.getRawPreviewMode?.(fileId)
+    : undefined;
+  if (rawMode !== 'pair' && isOriginalUnavailable(file)) {
     toast.warning(t('offline.requires_original'));
     return;
   }
-  const fileId = Number(file.id || 0);
-  if (fileId <= 0) return;
-
   // Register the save-as context in the main window before the editor can save.
   emit('message-from-image-viewer', { message: 'register-image-editor-context', fileId });
   const existing = await WebviewWindow.getByLabel('imageeditor');
   if (existing) {
-    await existing.emit('update-file', { fileId });
+    await existing.emit('update-file', { fileId, rawMode });
     existing.show();
     existing.setFocus();
     return;
   }
 
   const editor = new WebviewWindow('imageeditor', {
-    url: `/image-editor?fileId=${fileId}`,
+    url: `/image-editor?fileId=${fileId}${rawMode ? `&rawMode=${rawMode}` : ''}`,
     title: 'Image Editor',
     width: 1100,
     height: 700,

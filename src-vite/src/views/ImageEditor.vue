@@ -532,6 +532,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
 import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, formatSelectionTitle, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
+import { getRawDisplayOptions, type RawDisplayOptions } from '@/common/rawDisplay';
 import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/common/api';
 import { getMaxInscribedRect, clampCenterInRotatedRect, maxResizeT } from '@/common/geometry';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -570,6 +571,10 @@ import {
 const router = useRouter();
 const fileInfo = ref<any>(null);
 const initialImageSrc = ref('');
+let editingRawOptions: RawDisplayOptions | undefined;
+const editorTargetId = ref(0);
+let editorRawMode: unknown;
+let editorFileRequest = 0;
 
 const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
@@ -609,29 +614,51 @@ async function closeEditorWindow() {
   }
 }
 
-async function loadFileInfo(fileId: number) {
+async function loadFileInfo(fileId: number, rawMode?: unknown) {
+  const request = ++editorFileRequest;
   try {
     imageReady.value = false;
-    const file = await getFileInfo(fileId);
-    if (file) {
+    const target = await getFileInfo(fileId);
+    if (target) {
+      const pairId = Number(target.live_photo_video_id || 0);
+      const companion = rawMode === 'pair' && Number(target.file_type) === 3
+        && target.media_subtype === 'raw_jpeg_pair' && pairId > 0
+        ? await getFileInfo(pairId)
+        : null;
+      if (request !== editorFileRequest) return false;
+      const file = companion?.file_path && Number(companion.file_type) === 1 ? companion : target;
+      editorTargetId.value = fileId;
+      editorRawMode = rawMode;
       file.thumbnail = getThumbUrl(file.id);
       fileInfo.value = file;
+      editingRawOptions = Number(file.file_type) === 3
+        ? { ...getRawDisplayOptions(), preferPair: false }
+        : undefined;
+      if (editingRawOptions && (rawMode === 'embedded' || rawMode === 'rendered' || rawMode === 'brightened')) {
+        editingRawOptions.mode = rawMode === 'embedded' ? 'embedded' : 'rendered';
+        editingRawOptions.autoBright = rawMode === 'brightened';
+      }
       newFileName.value = file.name?.substring(0, file.name.lastIndexOf('.')) || file.name || '';
       const src = getPreviewUrl(
         file.id,
         file.file_path,
         false,
         Number(file.modified_at || 0),
-        true, // Match the export decoder and pixel coordinates.
+        true,
+        editingRawOptions,
       );
       initialImageSrc.value = typeof src === 'string' ? src : '';
+      return true;
     }
   } catch {
-    await closeEditorWindow();
+    if (request === editorFileRequest) await closeEditorWindow();
   }
+  return false;
 }
 
-const isProcessing = ref(false);
+const isLoadingImage = ref(false);
+const isSaving = ref(false);
+const isProcessing = computed(() => isLoadingImage.value || isSaving.value);
 const imageReady = ref(false);
 const activeEditorTab = ref<'edit' | 'adjust'>('edit');
 
@@ -1124,33 +1151,28 @@ const combinedFormatOptions = computed(() => {
 });
 
 const canOverwriteOriginal = computed(() => {
+  if (editorTargetId.value !== Number(fileInfo.value?.id || 0)) return false;
   const ext = getFileExtension(fileInfo.value?.name || fileInfo.value?.file_path || '').toLowerCase();
   return ['jpg', 'jpeg', 'jfif', 'png', 'webp'].includes(ext);
 });
 const effectiveSaveAsNew = computed(() => config.imageEditor.saveAs === 1 || !canOverwriteOriginal.value);
 
 const showOverwriteConfirm = ref(false);
+let pendingOverwrite: { sourceFileId: number; params: ReturnType<typeof setEditParams> } | undefined;
 
 const handleOverwriteConfirm = () => {
   showOverwriteConfirm.value = false;
 
-  if (!canOverwriteOriginal.value) {
-    return;
-  }
-
-  const originalPath = fileInfo.value.file_path;
-  const ext = getFileExtension(fileInfo.value.name).toLowerCase();
-  const outputFormat = ['jpg', 'jpeg', 'jfif'].includes(ext) ? 'jpg' : ext;
-
-  executeSave({
-    destFilePath: originalPath,
-    outputFormat,
-  });
+  const save = pendingOverwrite;
+  pendingOverwrite = undefined;
+  if (!save || isSaving.value) return;
+  isSaving.value = true;
+  void executeSave(save.sourceFileId, save.params);
 };
 
 const handleOverwriteCancel = () => {
   showOverwriteConfirm.value = false;
-  isProcessing.value = false;
+  pendingOverwrite = undefined;
 };
 
 const handleResizeWidthInput = () => {
@@ -1341,7 +1363,7 @@ onMounted(async () => {
   const query = router.currentRoute.value.query;
   const fileId = Number(query.fileId || 0);
   if (fileId > 0) {
-    await loadFileInfo(fileId);
+    await loadFileInfo(fileId, query.rawMode);
   }
 
   if (!fileInfo.value) {
@@ -1349,15 +1371,21 @@ onMounted(async () => {
     return;
   }
 
-  isProcessing.value = true;
+  isLoadingImage.value = true;
   initEditImage();
 
   unlistenUpdateFile = await listen('update-file', async (event: any) => {
     const newFileId = Number(event?.payload?.fileId || 0);
-    if (newFileId > 0 && newFileId !== Number(fileInfo.value?.id || 0)) {
-      await loadFileInfo(newFileId);
-      if (fileInfo.value) {
+    const rawMode = event?.payload?.rawMode;
+    if (newFileId > 0 && (newFileId !== editorTargetId.value || rawMode !== editorRawMode)) {
+      const request = editorFileRequest + 1;
+      isLoadingImage.value = true;
+      if (await loadFileInfo(newFileId, rawMode)) {
+        clearCrop();
+        resetResize();
         initEditImage();
+      } else if (request === editorFileRequest) {
+        isLoadingImage.value = false;
       }
     }
   });
@@ -1422,7 +1450,7 @@ const onImageLoad = async () => {
     requestAnimationFrame(() => {
       enableTransition.value = true;
       imageReady.value = true;
-      isProcessing.value = false;
+      isLoadingImage.value = false;
     });
   });
 };
@@ -1440,32 +1468,12 @@ const initEditImage = async () => {
     originalUnavailable.value = true;
     imageSrc.value = '';
     imageReady.value = false;
-    isProcessing.value = false;
+    isLoadingImage.value = false;
     return;
   }
 
   if (usesBackendPreview.value) {
-    if (initialImageSrc.value) {
-      imageSrc.value = initialImageSrc.value;
-    }
-
-    void (async () => {
-      try {
-        if (loadingId !== initEditImageLoadingId.value) return;
-        const previewSrc = getPreviewUrl(
-          fileInfo.value.id,
-          fileInfo.value.file_path,
-          false,
-          Number(fileInfo.value.modified_at || 0),
-          true, // Match the export decoder and pixel coordinates.
-        );
-        if (previewSrc) {
-          imageSrc.value = previewSrc;
-        }
-      } catch {
-        if (loadingId !== initEditImageLoadingId.value) return;
-      }
-    })();
+    imageSrc.value = initialImageSrc.value;
   } else {
     imageSrc.value = getAssetSrc(filePath);
   }
@@ -2170,17 +2178,10 @@ function movePresetSelection(direction: number) {
   selectedPreset.value = presetOptions.value[nextIndex].value;
 }
 
-const setEditParams = (overrides: { fileName?: string; destFilePath?: string; outputFormat?: string } = {}) => {
-  let name = overrides.fileName || newFileName.value;
-  let outputFormat = overrides.outputFormat || getSelectedOutputFormat();
-
-  let destFilePath = overrides.destFilePath;
-  if (!destFilePath) {
-    destFilePath = getFullPath(getFolderPath(fileInfo.value.file_path), combineFileName(name, outputFormat));
-  }
-
+const setEditParams = (destFilePath: string, outputFormat: string) => {
   return {
     sourceFilePath: fileInfo.value.file_path,
+    rawDisplayOptions: editingRawOptions && { ...editingRawOptions },
     destFilePath,
     outputFormat,
     quality: [90, 80, 60][config.imageEditor.quality] || 80,
@@ -2208,25 +2209,23 @@ const setEditParams = (overrides: { fileName?: string; destFilePath?: string; ou
   };
 };
 
-const executeSave = async (overrides: { fileName?: string; destFilePath?: string; outputFormat?: string } = {}) => {
-  isProcessing.value = true;
+const executeSave = async (sourceFileId: number, params: ReturnType<typeof setEditParams>) => {
   let success = false;
-  const sourceFileId = Number(fileInfo.value?.id || 0);
-  const savedFilePath = overrides.destFilePath || fileInfo.value.file_path;
-  const saveAsNew = savedFilePath !== fileInfo.value.file_path;
+  const { sourceFilePath, destFilePath } = params;
+  const saveAsNew = destFilePath !== sourceFilePath;
   try {
-    success = await editImage(setEditParams(overrides));
+    success = await editImage(params);
   } finally {
-    isProcessing.value = false;
+    isSaving.value = false;
     if (success) {
-      uiStore.updateFileVersion(fileInfo.value.file_path);
-      if (savedFilePath !== fileInfo.value.file_path) {
-        uiStore.updateFileVersion(savedFilePath);
+      uiStore.updateFileVersion(sourceFilePath);
+      if (saveAsNew) {
+        uiStore.updateFileVersion(destFilePath);
       }
-      if (uiStore.activeAdjustments.filePath === fileInfo.value.file_path) {
+      if (uiStore.activeAdjustments.filePath === sourceFilePath) {
         uiStore.clearActiveAdjustments();
       }
-      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: savedFilePath });
+      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: destFilePath });
     } else {
       sendToParent({ type: 'failed', sourceFileId });
     }
@@ -2234,34 +2233,35 @@ const executeSave = async (overrides: { fileName?: string; destFilePath?: string
 };
 
 const clickSave = async () => {
-  if (cropStatus.value === 1 || isProcessing.value) return;
+  if (cropStatus.value === 1 || isProcessing.value || showOverwriteConfirm.value) return;
 
+  const sourceFileId = editorTargetId.value;
+  const sourceFilePath = fileInfo.value.file_path;
   if (effectiveSaveAsNew.value) {
-    isProcessing.value = true;
+    const params = setEditParams('', getSelectedOutputFormat());
+    const folderPath = getFolderPath(sourceFilePath);
+    const baseName = newFileName.value;
+    isSaving.value = true;
     try {
-      const folderPath = getFolderPath(fileInfo.value.file_path);
-      const ext = getSelectedOutputFormat();
-      const baseName = newFileName.value;
-
       let counter = 1;
-      let candidateName = `${baseName}_${counter}`;
-      let candidatePath = getFullPath(folderPath, combineFileName(candidateName, ext));
+      let candidatePath = getFullPath(folderPath, combineFileName(`${baseName}_${counter}`, params.outputFormat));
 
       while (await checkFileExists(candidatePath)) {
         counter++;
-        candidateName = `${baseName}_${counter}`;
-        candidatePath = getFullPath(folderPath, combineFileName(candidateName, ext));
+        candidatePath = getFullPath(folderPath, combineFileName(`${baseName}_${counter}`, params.outputFormat));
       }
 
-      await executeSave({
-        fileName: candidateName,
-        destFilePath: candidatePath,
-      });
+      params.destFilePath = candidatePath;
     } catch {
-      isProcessing.value = false;
-      sendToParent({ type: 'failed', sourceFileId: Number(fileInfo.value?.id || 0) });
+      isSaving.value = false;
+      sendToParent({ type: 'failed', sourceFileId });
+      return;
     }
+    await executeSave(sourceFileId, params);
   } else {
+    const ext = getFileExtension(fileInfo.value.name).toLowerCase();
+    const outputFormat = ['jpg', 'jpeg', 'jfif'].includes(ext) ? 'jpg' : ext;
+    pendingOverwrite = { sourceFileId, params: setEditParams(sourceFilePath, outputFormat) };
     showOverwriteConfirm.value = true;
   }
 };

@@ -903,6 +903,8 @@ pub struct ResizeData {
 pub struct EditParams {
     #[serde(rename = "sourceFilePath")]
     source_file_path: String,
+    #[serde(rename = "rawDisplayOptions", default)]
+    raw_display_options: Option<RawDisplayOptions>,
     #[serde(rename = "destFilePath")]
     dest_file_path: String,
     #[serde(rename = "outputFormat")]
@@ -1313,6 +1315,20 @@ pub(crate) async fn get_editable_preview_bytes(file_path: &str) -> Result<Option
     get_generated_preview_bytes(file_path).await
 }
 
+pub(crate) async fn get_editable_raw_bytes(
+    path: &str,
+    options: RawDisplayOptions,
+) -> Result<Vec<u8>, String> {
+    t_utils::require_local_content(Path::new(path)).map_err(|e| e.to_string())?;
+    let options = RawDisplayOptions {
+        prefer_pair: false,
+        ..options
+    };
+    get_raw_preview_cached(path, options, true, None)
+        .await
+        .map(|(bytes, _, _)| bytes)
+}
+
 async fn get_generated_preview_bytes(file_path: &str) -> Result<Option<Vec<u8>>, String> {
     t_utils::require_local_content(Path::new(file_path)).map_err(|e| e.to_string())?;
     let file_type = t_utils::get_file_type(file_path).unwrap_or(0);
@@ -1542,7 +1558,18 @@ async fn get_edited_image(params: &EditParams) -> Result<DynamicImage, String> {
     if is_preview_only_document(&params.source_file_path) {
         return Err("This document format only supports preview".to_string());
     }
-    let mut img = load_oriented_image(&params.source_file_path, params.orientation).await?;
+    let mut img = if let Some(options) = params
+        .raw_display_options
+        .filter(|_| t_utils::get_file_type(&params.source_file_path) == Some(3))
+    {
+        let bytes = get_editable_raw_bytes(&params.source_file_path, options).await?;
+        tauri::async_runtime::spawn_blocking(move || image::load_from_memory(&bytes))
+            .await
+            .map_err(|err| err.to_string())?
+            .map_err(|err| err.to_string())?
+    } else {
+        load_oriented_image(&params.source_file_path, params.orientation).await?
+    };
 
     // 1. Flip
     if params.flip_horizontal {

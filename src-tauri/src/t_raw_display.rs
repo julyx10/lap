@@ -1,5 +1,5 @@
 //! Per-request RAW display policy. Never stored in global decoder state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RawPreviewMode {
     #[default]
@@ -7,7 +7,7 @@ pub enum RawPreviewMode {
     Rendered,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RawDisplayOptions {
     pub mode: RawPreviewMode,

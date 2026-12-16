@@ -193,6 +193,8 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                 .any(|param| param == "cachedOnly=true");
             let for_editing = request.uri().query().unwrap_or_default().split('&')
                 .any(|param| param == "forEditing=true");
+            let has_raw_mode = request.uri().query().unwrap_or_default().split('&')
+                .any(|param| param.starts_with("rawPreviewMode="));
             let raw_request = request.uri().query().unwrap_or_default().split('&')
                 .find_map(|param| param.strip_prefix("rawViewerId="))
                 .map(t_image::register_raw_preview_request);
@@ -252,6 +254,13 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     return;
                 }
                 if for_editing {
+                    if is_raw && has_raw_mode {
+                        responder.respond(match t_image::get_editable_raw_bytes(&file_path, options).await {
+                            Ok(data) => image_response(data),
+                            Err(_) => text_response(http::StatusCode::NOT_FOUND, "editable RAW preview not found"),
+                        });
+                        return;
+                    }
                     // Use exactly the same pixels (including decoder fallbacks)
                     // that get_edited_image applies the crop and adjustments to.
                     let result = tauri::async_runtime::spawn_blocking(move || {

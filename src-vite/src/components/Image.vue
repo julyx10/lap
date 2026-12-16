@@ -2463,6 +2463,10 @@ function captureFullscreenMotion() {
 
 // Expose methods
 defineExpose({
+  getRawPreviewMode: (fileId: number) => {
+    if (Number(props.fileId) !== fileId) return undefined;
+    return rawSource.value === 'pair' ? 'pair' : rawModeSource.value;
+  },
   captureFullscreenMotion,
   cycleRawPreview,
   zoomIn, 

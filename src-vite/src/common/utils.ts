@@ -3,7 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
-import { appendRawDisplayParams, rawDisplayKey } from './rawDisplay';
+import { appendRawDisplayParams, rawDisplayKey, type RawDisplayOptions } from './rawDisplay';
 
 /// get the current operating system (mac, win, linux, or '')
 export function getOS() {
@@ -660,6 +660,7 @@ export function getPreviewUrl(
   bustCache = false,
   fileVersion = 0,
   forEditing = false,
+  editingRawOptions?: RawDisplayOptions,
 ): string {
   if (!fileId || fileId <= 0) return '';
   const scheme = isWin ? 'http://preview.localhost' : 'preview://localhost';
@@ -667,8 +668,8 @@ export function getPreviewUrl(
 
   const params = new URLSearchParams();
   if (forEditing) {
-    // Editing uses the same decoder pipeline as export, independently of browsing.
     params.set('forEditing', 'true');
+    if (editingRawOptions) appendRawDisplayParams(params, editingRawOptions);
   } else {
     appendRawDisplayParams(params);
   }

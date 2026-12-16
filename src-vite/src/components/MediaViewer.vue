@@ -1559,6 +1559,7 @@ const handleMessageFromImageViewer = (payload: { message: string }) => {
 };
 
 defineExpose({
+  getRawPreviewMode: (fileId: number) => mediaRef.value?.getRawPreviewMode?.(fileId),
   isFullScreen,
   exitPreviewFullScreen,
   toggleFullScreen,

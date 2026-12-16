@@ -12705,23 +12705,26 @@ async function createMontageWindow() {
 async function openImageEditor(index: number) {
   const file = fileList.value[index];
   if (!file || ![1, 3].includes(Number(file.file_type)) || isPreviewOnlyDocument(file.file_path)) return;
-  if (!await requireOriginalFiles([file])) return;
   const fileId = Number(file.id || 0);
   if (fileId <= 0) return;
+  const rawMode = Number(file.file_type) === 3
+    ? getActivePreviewMediaRef()?.getRawPreviewMode?.(fileId)
+    : undefined;
+  if (rawMode !== 'pair' && !await requireOriginalFiles([file])) return;
 
   imageEditorSaveAsContexts.set(fileId, getCurrentSaveAsContext(file));
 
   const webViewLabel = 'imageeditor';
   const imageWindow = await WebviewWindow.getByLabel(webViewLabel);
   if (imageWindow) {
-    await imageWindow.emit('update-file', { fileId });
+    await imageWindow.emit('update-file', { fileId, rawMode });
     imageWindow.show();
     imageWindow.setFocus();
     return;
   }
 
   const newWindow = new WebviewWindow(webViewLabel, {
-    url: `/image-editor?fileId=${fileId}`,
+    url: `/image-editor?fileId=${fileId}${rawMode ? `&rawMode=${rawMode}` : ''}`,
     title: 'Image Editor',
     width: 1100,
     height: 700,
