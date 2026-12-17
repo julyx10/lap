@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#39334F"/>
+      <stop offset="100%" stop-color="#1D1929"/>
+    </linearGradient>
+    <linearGradient id="cat" gradientUnits="userSpaceOnUse" x1="0" y1="144" x2="0" y2="499">
+      <stop offset="0%" stop-color="#FAFBFD"/>
+      <stop offset="100%" stop-color="#E6EAF2"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="24" y="24" width="464" height="464" rx="106"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="24" y="24" width="464" height="464" rx="106" fill="url(#bg)"/>
+    <g transform="translate(268 365) rotate(13) scale(0.92) translate(-256 -340)">
+      <path fill="url(#cat)" d="
+        M 92 680
+        C 76 580 66 490 66 420
+        C 66 367 77 323 86 286
+        C 95 249 93 207 101 173
+        C 107 148 123 142 143 157
+        C 167 175 193 203 212 229
+        C 238 218 273 218 300 230
+        C 320 203 344 178 368 160
+        C 386 146 402 149 409 173
+        C 418 206 416 250 425 287
+        C 434 324 445 368 445 420
+        C 445 490 436 580 420 680 Z"/>
+      <ellipse cx="183" cy="365" rx="21.5" ry="27" fill="#121318"/>
+      <ellipse cx="328" cy="366" rx="21" ry="26.5" fill="#121318"/>
+    </g>
+  </g>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="104.5" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="3"/>
+</svg>
