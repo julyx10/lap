@@ -1356,6 +1356,7 @@
       "zoom_in": "Powiększ",
       "zoom_out": "Pomniejsz",
       "zoom_fit": "Dopasuj do okna",
+      "zoom_fit_shrink_only": "Zmniejsz do rozmiaru okna",
       "zoom_fit_short": "Dop.",
       "af_area": "Pokaż obszary AF",
       "fullscreen": "Pełny ekran",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Przeglądarka",
       "section_navigation": "Nawigacja",
+      "fit_mode": "Tryb dopasowania",
+      "fit_mode_shrink": "Tylko zmniejszaj",
+      "fit_mode_hint": "Małe obrazy pozostają w skali 100% w trybie „Tylko zmniejszaj”.",
+      "show_navigator": "Pokaż nawigator",
       "mouse_wheel": "Kółko myszy",
       "mouse_wheel_options": [
         "Poprzednie / następne zdjęcie (Ctrl aby powiększać)",

@@ -1356,6 +1356,7 @@
       "zoom_in": "Ingrandisci",
       "zoom_out": "Riduci",
       "zoom_fit": "Adatta alla finestra",
+      "zoom_fit_shrink_only": "Riduci per adattare",
       "zoom_fit_short": "Adat.",
       "af_area": "Mostra aree AF",
       "fullscreen": "Schermo intero",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Visualizzatore",
       "section_navigation": "Navigazione",
+      "fit_mode": "Modalità di adattamento",
+      "fit_mode_shrink": "Solo riduzione",
+      "fit_mode_hint": "Le immagini piccole restano al 100% in modalità «Solo riduzione».",
+      "show_navigator": "Mostra navigatore",
       "mouse_wheel": "Rotellina del mouse",
       "mouse_wheel_options": [
         "Foto precedente / successiva (Ctrl per lo zoom)",

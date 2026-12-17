@@ -1356,6 +1356,7 @@
       "zoom_in": "Ampliar",
       "zoom_out": "Reduzir",
       "zoom_fit": "Ajustar à janela",
+      "zoom_fit_shrink_only": "Reduzir para ajustar",
       "zoom_fit_short": "Ajust.",
       "af_area": "Mostrar áreas de AF",
       "fullscreen": "Tela cheia",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Visualizador",
       "section_navigation": "Navegação",
+      "fit_mode": "Modo de ajuste",
+      "fit_mode_shrink": "Apenas reduzir",
+      "fit_mode_hint": "As imagens pequenas mantêm-se a 100% no modo «Apenas reduzir».",
+      "show_navigator": "Mostrar navegador",
       "mouse_wheel": "Roda do mouse",
       "mouse_wheel_options": [
         "Foto anterior / seguinte (Ctrl para ampliar)",

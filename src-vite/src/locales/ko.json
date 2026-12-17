@@ -1356,6 +1356,7 @@
       "zoom_in": "확대",
       "zoom_out": "축소",
       "zoom_fit": "창 맞춤",
+      "zoom_fit_shrink_only": "창에 맞게 축소",
       "zoom_fit_short": "맞춤",
       "af_area": "AF 영역 표시",
       "fullscreen": "전체 화면",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "뷰어",
       "section_navigation": "탐색",
+      "fit_mode": "맞춤 모드",
+      "fit_mode_shrink": "축소만",
+      "fit_mode_hint": "‘축소만’ 모드에서는 작은 이미지가 100%로 표시됩니다.",
+      "show_navigator": "내비게이터 표시",
       "mouse_wheel": "마우스 휠",
       "mouse_wheel_options": [
         "이전 / 다음 사진 (Ctrl로 확대/축소)",

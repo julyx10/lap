@@ -218,10 +218,10 @@
         <!-- Viewer Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.IMAGE_VIEW" class="flex flex-col space-y-2">
 
-          <!-- navigation -->
+          <!-- view -->
           <div class="ui-section">
             <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_navigation') }}</span>
+              <span >{{ $t('settings.image_view.section_view') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -234,34 +234,14 @@
               </select>
             </div>
             <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.image_view.navigator_view') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewMode">
-                  <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              <label for="image-fit-mode" class="flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.image_view.fit_mode') }}</span>
+                <span class="ui-section-label-desp">{{ $t('settings.image_view.fit_mode_hint') }}</span>
+              </label>
+              <select id="image-fit-mode" class="select select-bordered select-sm min-w-32" v-model="config.settings.imageFitMode">
+                <option value="fit">{{ $t('image_viewer.toolbar.zoom_fit') }}</option>
+                <option value="shrink">{{ $t('settings.image_view.fit_mode_shrink') }}</option>
               </select>
-            </div>
-            <div v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
-              </div>
-                <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewSize">
-                  <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-            <label v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
-              <span class="flex flex-col gap-0.5 ui-section-label">
-                <span>{{ $t('image_viewer.sharpness_grid') }}</span>
-                <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
-              </span>
-              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.navigatorSharpnessGrid" />
-            </label>
-          </div>
-
-          <!-- view -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_view') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -282,6 +262,36 @@
                   <option v-for="(option, index) in slideShowTransitionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
+          </div>
+
+          <!-- navigator -->
+          <div class="ui-section">
+            <div class="ui-section-header">
+              <span >{{ $t('settings.image_view.navigator_view') }}</span>
+            </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.show_navigator') }}</div>
+              </div>
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewMode">
+                  <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <div v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
+              </div>
+                <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewSize">
+                  <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <label v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
+              <span class="flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('image_viewer.sharpness_grid') }}</span>
+                <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
+              </span>
+              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.navigatorSharpnessGrid" />
+            </label>
           </div>
 
           <!-- video -->
@@ -1860,6 +1870,9 @@ watch(() => config.settings.mapMarkerSize, (newValue) => {
   emit('settings-mapMarkerSize-changed', newValue);
 });
 // image viewer settings
+watch(() => config.settings.imageFitMode, (newValue) => {
+  emit('settings-imageFitMode-changed', newValue);
+});
 watch(() => config.settings.mouseWheelMode, (newValue) => {
   emit('settings-mouseWheelMode-changed', newValue);
 });

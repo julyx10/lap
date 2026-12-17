@@ -1356,6 +1356,7 @@
       "zoom_in": "Phóng to",
       "zoom_out": "Thu nhỏ",
       "zoom_fit": "Vừa cửa sổ",
+      "zoom_fit_shrink_only": "Thu nhỏ cho vừa cửa sổ",
       "zoom_fit_short": "Vừa",
       "af_area": "Hiện vùng AF",
       "fullscreen": "Toàn màn hình",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Trình xem",
       "section_navigation": "Điều hướng",
+      "fit_mode": "Chế độ vừa cửa sổ",
+      "fit_mode_shrink": "Chỉ thu nhỏ",
+      "fit_mode_hint": "Ảnh nhỏ vẫn hiển thị ở 100% trong chế độ Chỉ thu nhỏ.",
+      "show_navigator": "Hiện bảng điều hướng",
       "mouse_wheel": "Con lăn chuột",
       "mouse_wheel_options": [
         "Ảnh trước / tiếp theo (Ctrl để thu phóng)",

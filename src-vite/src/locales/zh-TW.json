@@ -1356,6 +1356,7 @@
       "zoom_in": "放大",
       "zoom_out": "縮小",
       "zoom_fit": "符合視窗",
+      "zoom_fit_shrink_only": "縮小至符合視窗",
       "zoom_fit_short": "適應",
       "af_area": "顯示自動對焦區域",
       "fullscreen": "全螢幕",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "檢視器",
       "section_navigation": "導覽",
+      "fit_mode": "適應模式",
+      "fit_mode_shrink": "僅縮小",
+      "fit_mode_hint": "選擇「僅縮小」時，小圖維持 100% 顯示。",
+      "show_navigator": "顯示導航器",
       "mouse_wheel": "滑鼠滾輪",
       "mouse_wheel_options": [
         "上/下一張相片（Ctrl 縮放）",

@@ -269,6 +269,13 @@ if (isMainWindow) {
   })
 }
 
+// Open viewers need the new fit mode as soon as Settings changes it.
+if (currentWindowLabel !== 'settings') {
+  listen('settings-imageFitMode-changed', ({ payload }) => {
+    config.settings.imageFitMode = payload
+  })
+}
+
 // Theme state must reach every webview except the Settings window that emits it.
 // Listening there would echo the new array back into its own watcher and cause
 // repeated theme application/flicker.

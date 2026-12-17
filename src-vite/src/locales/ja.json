@@ -1356,6 +1356,7 @@
       "zoom_in": "拡大",
       "zoom_out": "縮小",
       "zoom_fit": "ウィンドウに合わせる",
+      "zoom_fit_shrink_only": "ウィンドウに収まるように縮小",
       "zoom_fit_short": "フィット",
       "af_area": "AFエリアを表示",
       "fullscreen": "全画面",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "ビューア",
       "section_navigation": "ナビゲーション",
+      "fit_mode": "フィットモード",
+      "fit_mode_shrink": "縮小のみ",
+      "fit_mode_hint": "「縮小のみ」では、小さい画像は 100% で表示されます。",
+      "show_navigator": "ナビゲーターを表示",
       "mouse_wheel": "マウスホイール",
       "mouse_wheel_options": [
         "前 / 次の写真（Ctrl でズーム）",

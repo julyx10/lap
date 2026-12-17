@@ -372,7 +372,7 @@ const container = ref(null);
 const containerSize = ref({ width: 0, height: 0 });
 const containerPos = ref({ x: 0, y: 0 });
 let hasManualZoom = false;
-const isZoomFit = ref(props.isZoomFit);     // Zoom to fit image in container
+const isZoomFit = ref(props.isZoomFit); // Zoom to fit image in container
 
 // image
 const activeImage = ref(1);                 // which image is active (0 or 1)
@@ -1830,7 +1830,7 @@ const onImageReady = (nextIndex: number, preserveLoading: boolean = false) => {
         const cursorY = mousePosition.value.y - containerPos.value.y;
 
         // Calculate a conceptual "before" state, as if the image was fitted to the container.
-        const fitScale = Math.min(container.width / imgSize.width, container.height / imgSize.height);
+        const fitScale = getFitScale(container, imgSize);
         const initialPos = {
           x: (container.width - imgSize.width) / 2,
           y: (container.height - imgSize.height) / 2,
@@ -1904,6 +1904,11 @@ const updateZoomFit = (force: boolean = false) => {
   // position.value[nextImageIndex] = position.value[activeImage.value];
 };
 
+function getFitScale(container: { width: number; height: number }, image: { width: number; height: number }) {
+  const fitScale = Math.min(container.width / image.width, container.height / image.height);
+  return config.settings.imageFitMode === 'shrink' ? Math.min(fitScale, getActualSizeScale()) : fitScale;
+}
+
 // Zoom to fit image in container
 const zoomFit = (force: boolean = false) => {
   hasManualZoom = false;
@@ -1915,16 +1920,13 @@ const zoomFit = (force: boolean = false) => {
   if (container.width <= 0 || container.height <= 0
     || imgRotatedSize.width <= 0 || imgRotatedSize.height <= 0) return;
 
-  const containerAspectRatio = container.width / container.height;
-  const imageAspectRatio = imgRotatedSize.width / imgRotatedSize.height;
-
-  const scale = containerAspectRatio > imageAspectRatio 
-    ? container.height / imgRotatedSize.height
-    : container.width / imgRotatedSize.width;
-
   // set position to center
-  zoomImage(container.width / 2, container.height / 2, scale, force, false);
+  zoomImage(container.width / 2, container.height / 2, getFitScale(container, imgRotatedSize), force, false);
 };
+
+watch(() => config.settings.imageFitMode, () => {
+  if (isZoomFit.value && !hasManualZoom) zoomFit();
+});
 
 // Reset zoom level and position
 const zoomReset = (force: boolean = false) => {
@@ -2329,7 +2331,7 @@ function applyViewportState(viewport: { scale?: number; normX?: number; normY?: 
 
   scale.value[imgIndex] = safeScale;
   const rotatedSize = imageSizeRotated.value[imgIndex];
-  const fitScale = Math.min(container.width / rotatedSize.width, container.height / rotatedSize.height);
+  const fitScale = getFitScale(container, rotatedSize);
   isZoomFit.value = viewport.isZoomFit === true && Number.isFinite(fitScale)
     && Math.abs(safeScale - fitScale) <= fitScale * 0.001;
   hasManualZoom = !isZoomFit.value;

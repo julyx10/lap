@@ -1356,6 +1356,7 @@
       "zoom_in": "Inzoomen",
       "zoom_out": "Uitzoomen",
       "zoom_fit": "Passend in venster",
+      "zoom_fit_shrink_only": "Verkleinen tot vensterformaat",
       "zoom_fit_short": "Pas.",
       "af_area": "AF-gebieden tonen",
       "fullscreen": "Volledig scherm",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Viewer",
       "section_navigation": "Navigatie",
+      "fit_mode": "Aanpassingsmodus",
+      "fit_mode_shrink": "Alleen verkleinen",
+      "fit_mode_hint": "Kleine afbeeldingen blijven op 100% bij ‘Alleen verkleinen’.",
+      "show_navigator": "Navigator tonen",
       "mouse_wheel": "Muiswiel",
       "mouse_wheel_options": [
         "Vorige / volgende foto (Ctrl om te zoomen)",

@@ -1356,6 +1356,7 @@
       "zoom_in": "Zoom +",
       "zoom_out": "Zoom -",
       "zoom_fit": "An Fenster anpassen",
+      "zoom_fit_shrink_only": "An Fenstergröße verkleinern",
       "zoom_fit_short": "Einp.",
       "af_area": "AF-Bereiche anzeigen",
       "fullscreen": "Vollbild",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Viewer",
       "section_navigation": "Navigation",
+      "fit_mode": "Anpassungsmodus",
+      "fit_mode_shrink": "Nur verkleinern",
+      "fit_mode_hint": "Bei „Nur verkleinern“ bleiben kleine Bilder bei 100 %.",
+      "show_navigator": "Navigator anzeigen",
       "mouse_wheel": "Mausrad",
       "mouse_wheel_options": [
         "Vorheriges / Nächstes Foto (Strg zum Zoomen)",

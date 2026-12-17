@@ -1356,6 +1356,7 @@
       "zoom_in": "تكبير",
       "zoom_out": "تصغير",
       "zoom_fit": "ملاءمة للنافذة",
+      "zoom_fit_shrink_only": "تصغير ليلائم النافذة",
       "zoom_fit_short": "ملاءمة",
       "af_area": "إظهار مناطق التركيز التلقائي",
       "fullscreen": "ملء الشاشة",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "العارض",
       "section_navigation": "التنقل",
+      "fit_mode": "وضع الملاءمة",
+      "fit_mode_shrink": "تصغير فقط",
+      "fit_mode_hint": "تُعرض الصور الصغيرة بنسبة 100% في وضع التصغير فقط.",
+      "show_navigator": "إظهار نافذة التنقل",
       "mouse_wheel": "عجلة الفأرة",
       "mouse_wheel_options": [
         "الصورة السابقة / التالية (Ctrl للتكبير)",

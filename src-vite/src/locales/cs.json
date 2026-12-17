@@ -1356,6 +1356,7 @@
       "zoom_in": "Přiblížit",
       "zoom_out": "Oddálit",
       "zoom_fit": "Přizpůsobit oknu",
+      "zoom_fit_shrink_only": "Zmenšit na velikost okna",
       "zoom_fit_short": "Přizp.",
       "af_area": "Zobrazit body ostření AF",
       "fullscreen": "Celá obrazovka",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Prohlížeč",
       "section_navigation": "Navigace",
+      "fit_mode": "Režim přizpůsobení",
+      "fit_mode_shrink": "Pouze zmenšit",
+      "fit_mode_hint": "V režimu Pouze zmenšit zůstávají malé obrázky na 100 %.",
+      "show_navigator": "Zobrazit navigátor",
       "mouse_wheel": "Kolečko myši",
       "mouse_wheel_options": [
         "Předchozí / další fotografie (Ctrl pro přiblížení)",

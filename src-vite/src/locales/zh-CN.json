@@ -1356,6 +1356,7 @@
       "zoom_in": "放大",
       "zoom_out": "缩小",
       "zoom_fit": "适应窗口",
+      "zoom_fit_shrink_only": "缩小至适应窗口",
       "zoom_fit_short": "适应",
       "af_area": "显示自动对焦区域",
       "fullscreen": "全屏",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "查看器",
       "section_navigation": "导航",
+      "fit_mode": "适应模式",
+      "fit_mode_shrink": "仅缩小",
+      "fit_mode_hint": "选择「仅缩小」时，小图保持 100% 显示。",
+      "show_navigator": "显示导航器",
       "mouse_wheel": "鼠标滚轮",
       "mouse_wheel_options": [
         "上一张/下一张照片 (Ctrl 缩放)",

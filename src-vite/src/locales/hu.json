@@ -1356,6 +1356,7 @@
       "zoom_in": "Nagyítás",
       "zoom_out": "Kicsinyítés",
       "zoom_fit": "Ablakhoz igazítás",
+      "zoom_fit_shrink_only": "Kicsinyítés az ablakhoz",
       "zoom_fit_short": "Igaz.",
       "af_area": "AF-területek megjelenítése",
       "fullscreen": "Teljes képernyő",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Néző",
       "section_navigation": "Navigáció",
+      "fit_mode": "Illesztési mód",
+      "fit_mode_shrink": "Csak kicsinyítés",
+      "fit_mode_hint": "A kis képek 100%-os méretűek maradnak Csak kicsinyítés módban.",
+      "show_navigator": "Navigátor megjelenítése",
       "mouse_wheel": "Egérgörgő",
       "mouse_wheel_options": [
         "Előző / következő fotó (Ctrl: nagyítás)",

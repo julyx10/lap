@@ -77,7 +77,7 @@
           </div>
           </Transition>
         </div>
-        <div class="mx-1 inline-flex shrink-0 items-center gap-0 overflow-hidden rounded-box border border-base-content/5" role="group" :aria-label="$t('image_viewer.toolbar.zoom_fit')">
+        <div class="mx-1 inline-flex shrink-0 items-center gap-0 overflow-hidden rounded-box border border-base-content/5" role="group" :aria-label="zoomFitLabel">
           <TButton
             :icon="IconZoomOut"
             buttonClasses="h-7! w-7! min-h-0!"
@@ -89,6 +89,8 @@
           <ContextMenu :menuItems="zoomPercentMenuItems" :disabled="fileIndex < 0 || isSlideShow || !canInteract" @open-change="handleMenuOpenChange" @click.stop>
             <template #trigger="{ toggle }">
               <button class="h-7 w-14 rounded-box inline-flex items-center justify-center gap-0.5 text-xs tabular-nums text-base-content/70 hover:bg-base-100/30 cursor-pointer"
+                :title="displayIsFit ? zoomFitLabel : undefined"
+                :aria-label="displayIsFit ? zoomFitLabel : undefined"
                 :disabled="fileIndex < 0 || isSlideShow || !canInteract" @click.stop="toggle">
                 {{ zoomScaleLabel }}<IconArrowDown class="size-3" />
               </button>
@@ -731,6 +733,11 @@ const mediaRef = ref<any>(null);
 const reportedDisplayScale = ref<number | null>(null);
 const reportedFit = ref<boolean | null>(null);
 const displayIsFit = computed(() => (props.toolbarOnly ? props.displayZoomFit : reportedFit.value) ?? props.isZoomFit);
+const zoomFitLabel = computed(() => t(
+  config.settings.imageFitMode === 'shrink'
+    ? 'image_viewer.toolbar.zoom_fit_shrink_only'
+    : 'image_viewer.toolbar.zoom_fit'
+));
 const zoomScaleLabel = computed(() => {
   if (!props.file || props.fileIndex < 0) return '—';
   if (displayIsFit.value) return t('image_viewer.toolbar.zoom_fit_short');
@@ -1408,7 +1415,7 @@ const zoomToFit = () => {
   else mediaRef.value?.zoomToFit?.();
 };
 const zoomPercentMenuItems = computed(() => [
-  { label: t('image_viewer.toolbar.zoom_fit'), icon: displayIsFit.value ? IconDot : null, shortcut: shortcut('view.zoomFit'), action: zoomToFit },
+  { label: zoomFitLabel.value, icon: displayIsFit.value ? IconDot : null, shortcut: shortcut('view.zoomFit'), action: zoomToFit },
   { label: '-' },
   ...[10, 25, 50, 75, 100, 125, 150, 200, 400, 800].map(percent => ({
     label: `${percent}%`, icon: zoomScaleLabel.value === `${percent}%` ? IconDot : null,

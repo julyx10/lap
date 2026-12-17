@@ -1356,6 +1356,7 @@
       "zoom_in": "Yakınlaştır",
       "zoom_out": "Uzaklaştır",
       "zoom_fit": "Pencereye sığdır",
+      "zoom_fit_shrink_only": "Pencereye sığacak şekilde küçült",
       "zoom_fit_short": "Sığdır",
       "af_area": "AF alanlarını göster",
       "fullscreen": "Tam ekran",
@@ -1609,6 +1610,10 @@
     "image_view": {
       "title": "Görüntüleyici",
       "section_navigation": "Gezinme",
+      "fit_mode": "Sığdırma modu",
+      "fit_mode_shrink": "Yalnızca küçült",
+      "fit_mode_hint": "Yalnızca küçült modunda küçük görseller %100 ölçekte kalır.",
+      "show_navigator": "Gezgini göster",
       "mouse_wheel": "Fare tekerleği",
       "mouse_wheel_options": [
         "Önceki / Sonraki fotoğraf (yakınlaştırmak için Ctrl)",
