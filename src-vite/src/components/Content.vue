@@ -2390,11 +2390,19 @@ const confirmReadXmp = async () => {
       toast.success(t('menu.file.xmp_read_success', { count: result.savedIds.length }));
       if (libraryId === libConfig._libraryId) {
         fileInfoRevision.value++;
+        libConfig.clearLazySidebarCounts();
+        void refreshLibraryTotalCount();
         await tauriEmit('tags-changed');
-        await updateContent(true);
-        if (result.savedIds.length === 1) {
-          const refreshed = await getFileInfo(result.savedIds[0]).catch(() => null);
-          if (refreshed) void syncFileMetaToImageViewer(result.savedIds[0], refreshed);
+        if (tempViewMode.value === 'none') {
+          await updateContent(true);
+        } else {
+          refreshCurrentTempQueryView();
+        }
+        if (await WebviewWindow.getByLabel('imageviewer')) {
+          for (const id of getImageViewerSyncIds(result.savedIds)) {
+            const refreshed = await getFileInfo(id).catch(() => null);
+            if (refreshed) void syncFileMetaToImageViewer(id, refreshed);
+          }
         }
       }
     }
@@ -6880,6 +6888,8 @@ onMounted( async() => {
             }
           }
           fileInfoRevision.value++;
+          libConfig.clearLazySidebarCounts();
+          void refreshLibraryTotalCount();
           refreshFileGeometryLayout();
           updateContent(true);
         }
@@ -6972,7 +6982,9 @@ onMounted( async() => {
         }
         break;
       }
-      case 'update-file-meta':
+      case 'update-file-meta': {
+        const targetLibraryId = (event.payload as any).libraryId;
+        if (targetLibraryId && targetLibraryId !== libConfig._libraryId) break;
         const targetFileId = Number((event.payload as any).fileId);
         const changes = (event.payload as any).changes || {};
         if (targetFileId > 0) {
@@ -6993,6 +7005,7 @@ onMounted( async() => {
           }
         }
         break;
+      }
       default:
         break;
     }
@@ -11678,6 +11691,11 @@ function refreshCaptureViewPresentation(dateChanged: boolean, gpsChanged: boolea
     || (querySource === 'smart' && smartQueryHasRuleField(smartParams, ['location', 'has_gps']))
   );
 
+  if (dateChanged || gpsChanged) {
+    libConfig.clearLazySidebarCounts();
+    void refreshLibraryTotalCount();
+  }
+
   const needsGroupRefresh = tempViewMode.value === 'none'
     && groupedModeActive.value
     && (
@@ -11685,8 +11703,7 @@ function refreshCaptureViewPresentation(dateChanged: boolean, gpsChanged: boolea
       || (gpsChanged && effectiveGroupBy.value === GROUP.LOCATION)
     );
 
-  const needsSortRefresh = !groupedModeActive.value
-    && dateChanged
+  const needsSortRefresh = dateChanged
     && Number(config.search.sortType) === SORT_TYPE.TAKEN_DATE
     && (tempViewMode.value === 'none' || ['camera', 'lens', 'location', 'tag', 'map'].includes(tempViewMode.value));
 
@@ -11703,13 +11720,29 @@ function refreshCaptureViewPresentation(dateChanged: boolean, gpsChanged: boolea
   refreshCurrentTempQueryView();
 }
 
+function getImageViewerSyncIds(candidateIds: Iterable<number>): number[] {
+  const idSet = candidateIds instanceof Set ? candidateIds : new Set(candidateIds);
+  if (idSet.size <= 50) return Array.from(idSet).filter(id => id > 0);
+  const session = imageViewerSession.value;
+  const sessionFiles = session.mode === 'compare' ? session.files : [];
+  const activeId = Number(fileList.value[selectedItemIndex.value]?.id);
+  const ids = new Set<number>();
+  if (activeId > 0 && idSet.has(activeId)) ids.add(activeId);
+  for (const file of sessionFiles) {
+    const id = Number(file?.id);
+    if (id > 0 && idSet.has(id)) ids.add(id);
+  }
+  return Array.from(ids);
+}
+
 function onMetadataSaved(files: any[], changes: Record<string, any>) {
   const realFiles = (files || []).filter(isRealFileItem);
-  const byId = new Set(realFiles.map(file => file.id));
+  const byId = new Set(realFiles.map(file => Number(file.id)));
   for (const file of realFiles) Object.assign(file, changes);
-  for (const file of fileList.value) if (isRealFileItem(file) && byId.has(file.id)) Object.assign(file, changes);
-  const active = fileList.value[selectedItemIndex.value];
-  if (isRealFileItem(active) && byId.has(active.id)) void syncFileMetaToImageViewer(active.id, changes);
+  for (const file of fileList.value) if (isRealFileItem(file) && byId.has(Number(file.id))) Object.assign(file, changes);
+  for (const id of getImageViewerSyncIds(byId)) {
+    void syncFileMetaToImageViewer(id, changes);
+  }
   const dateChanged = 'taken_date' in changes || 'e_date_time' in changes;
   const gpsChanged = 'gps_latitude' in changes || 'gps_longitude' in changes;
   if (dateChanged || gpsChanged) {
@@ -11719,12 +11752,21 @@ function onMetadataSaved(files: any[], changes: Record<string, any>) {
   showCommentMsgbox.value = false;
 }
 
+let openingCaptureEditDialog = false;
 async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = false) {
-  if (captureEditDialog.value) return;
-  const file = fileList.value[selectedItemIndex.value];
-  const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : isRealFileItem(file) ? [file] : [];
-  if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
-  captureEditDialog.value = { mode, files };
+  if (captureEditDialog.value || openingCaptureEditDialog) return;
+  const libraryId = libConfig._libraryId;
+  openingCaptureEditDialog = true;
+  try {
+    const file = fileList.value[selectedItemIndex.value];
+    const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : isRealFileItem(file) ? [file] : [];
+    if (libConfig._libraryId !== libraryId) return;
+    if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
+    if (libConfig._libraryId !== libraryId) return;
+    captureEditDialog.value = { mode, files };
+  } finally {
+    openingCaptureEditDialog = false;
+  }
 }
 
 function onCaptureMetadataSaved(files: any[], updatedItems: Array<Record<string, any>>) {
@@ -11752,12 +11794,11 @@ function onCaptureMetadataSaved(files: any[], updatedItems: Array<Record<string,
   };
   for (const file of files || []) apply(file);
   for (const file of fileList.value) apply(file);
-  const active = fileList.value[selectedItemIndex.value];
-  if (isRealFileItem(active)) {
-    const updated = byId.get(Number(active.id));
+  for (const id of getImageViewerSyncIds(byId.keys())) {
+    const updated = byId.get(id);
     if (updated) {
       const { id: _ignored, ...fields } = updated;
-      void syncFileMetaToImageViewer(active.id, fields);
+      void syncFileMetaToImageViewer(id, fields);
     }
   }
   captureEditDialog.value = null;

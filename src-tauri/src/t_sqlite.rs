@@ -3569,6 +3569,18 @@ impl AFile {
             .or_else(|| exif_data.fields().find(|f| f.tag == CaptureField::GPSAltitude.exif()))
             .and_then(|field| {
                 Self::gps_rational_values(&field.value).and_then(|values| values.first().copied())
+            })
+            .map(|alt| {
+                let below_sea = exif_data
+                    .get_field(Tag::GPSAltitudeRef, In::PRIMARY)
+                    .or_else(|| exif_data.fields().find(|f| f.tag == Tag::GPSAltitudeRef))
+                    .and_then(|field| match &field.value {
+                        Value::Byte(v) => v.first().copied(),
+                        Value::Short(v) => v.first().map(|&n| n as u8),
+                        _ => None,
+                    })
+                    == Some(1);
+                if below_sea { -alt.abs() } else { alt }
             });
 
         (gps_lat, gps_lon, altitude)
@@ -4819,10 +4831,18 @@ impl AFile {
                 && let Some(date) = t_video::get_video_metadata(file_path).ok().and_then(|meta| meta.e_date_time)
                 && let Some(taken) = t_utils::meta_date_to_timestamp(&date)
             {
-                open_conn()?.execute(
+                let migrate_conn = open_conn()?;
+                let paused = migrate_conn
+                    .execute("UPDATE axmp_sync_control SET paused = paused + 1", [])
+                    .is_ok();
+                let update_res = migrate_conn.execute(
                     "UPDATE afiles SET e_date_time = ?1, taken_date = ?2 WHERE id = ?3",
                     params![date, taken, id],
-                ).map_err(|e| e.to_string())?;
+                );
+                if paused {
+                    let _ = migrate_conn.execute("UPDATE axmp_sync_control SET paused = paused - 1", []);
+                }
+                update_res.map_err(|e| e.to_string())?;
                 file.e_date_time = Some(date);
                 file.taken_date = Some(taken);
             }
@@ -6200,10 +6220,11 @@ impl AFile {
             "SELECT {} AS group_date, COUNT(1)
             FROM afiles a
             JOIN afolders b ON a.folder_id = b.id
-            WHERE {} IS NOT NULL AND {} >= 86400 AND {}{} AND {}
+            WHERE {} IS NOT NULL AND ({} < 0 OR {} >= 86400) AND {}{} AND {}
             GROUP BY {}
             ORDER BY group_date {}",
             date_expr,
+            date_col,
             date_col,
             date_col,
             Self::live_photo_companion_exclusion_condition(),
@@ -6281,7 +6302,14 @@ impl AFile {
             sql_params.push(Box::new(params.added_since));
         }
 
-        if params.start_date > 0 && params.end_date > 0 {
+        if params.start_date == -1 && params.end_date == -1 {
+            // "On This Day" feature: find all photos taken on the same month and day as today
+            let now = chrono::Local::now();
+            let today_month_day = now.format("%m-%d").to_string();
+            conditions
+                .push("strftime('%m-%d', a.taken_date, 'unixepoch', 'localtime') = ?".to_string());
+            sql_params.push(Box::new(today_month_day));
+        } else if params.start_date < params.end_date {
             let date_col = match params.calendar_sort / 2 {
                 0 => "a.taken_date",
                 1 => "a.created_at",
@@ -6291,13 +6319,6 @@ impl AFile {
             conditions.push(format!("{} >= ? AND {} < ?", date_col, date_col));
             sql_params.push(Box::new(params.start_date));
             sql_params.push(Box::new(params.end_date));
-        } else if params.start_date == -1 && params.end_date == -1 {
-            // "On This Day" feature: find all photos taken on the same month and day as today
-            let now = chrono::Local::now();
-            let today_month_day = now.format("%m-%d").to_string();
-            conditions
-                .push("strftime('%m-%d', a.taken_date, 'unixepoch', 'localtime') = ?".to_string());
-            sql_params.push(Box::new(today_month_day));
         }
 
         if !params.make.is_empty() {

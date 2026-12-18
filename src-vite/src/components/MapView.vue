@@ -134,9 +134,7 @@ onMounted(() => {
   map.on('click', (event) => {
     if (!props.editable) return
     skipNextView = true
-    const lat = Number(event.latlng.lat.toFixed(6))
-    const lon = Number(event.latlng.lng.toFixed(6))
-    emit('pick', { lat, lon })
+    emit('pick', normalizeLatLng(event.latlng))
   })
 
   // delete default marker icon
@@ -181,10 +179,15 @@ watch(() => props.editable, (editable) => {
 })
 watch(() => [config.infoPanel.mapTheme, config.settings.mapProvider, config.settings.tiandituToken], updateTheme)
 
+function normalizeLatLng(latlng) {
+  const wrapped = latlng.wrap()
+  const lat = Math.min(90, Math.max(-90, wrapped.lat))
+  return { lat: Number(lat.toFixed(6)), lon: Number(wrapped.lng.toFixed(6)) }
+}
+
 function emitMarkerPosition() {
   if (!props.editable || !marker) return
-  const { lat, lng } = marker.getLatLng()
-  emit('pick', { lat: Number(lat.toFixed(6)), lon: Number(lng.toFixed(6)) })
+  emit('pick', normalizeLatLng(marker.getLatLng()))
 }
 
 function initialFallbackView() {

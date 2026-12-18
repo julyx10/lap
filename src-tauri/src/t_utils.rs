@@ -4554,8 +4554,14 @@ pub fn meta_date_to_timestamp(date: &str) -> Option<i64> {
     let dt =
         chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;
 
-    // Treat EXIF time as local time (without timezone information)
-    let local_dt = Local.from_local_datetime(&dt).single()?;
+    // Treat EXIF time as local time (without timezone information),
+    // handling DST fall-back (Ambiguous) and spring-forward (None) windows.
+    let local_dt = match Local.from_local_datetime(&dt) {
+        chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t,
+        chrono::LocalResult::None => Local
+            .from_local_datetime(&(dt + chrono::Duration::hours(1)))
+            .earliest()?,
+    };
     Some(local_dt.timestamp())
 }
 

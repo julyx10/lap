@@ -354,9 +354,18 @@ fn merge_import_baseline(
     }
 
     if differs("512") && super::table_has_columns(conn, "afiles", &["taken_date"])? {
-        let db_date: Option<i64> = conn
-            .query_row("SELECT taken_date FROM afiles WHERE id=?1", [id], |r| r.get(0))
-            .map_err(|e| e.to_string())?;
+        let has_display_col = super::table_has_columns(conn, "afiles", &["e_date_time"])?;
+        let db_date: Option<i64> = if has_display_col {
+            conn.query_row(
+                "SELECT CASE WHEN e_date_time IS NOT NULL THEN taken_date ELSE NULL END FROM afiles WHERE id=?1",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?
+        } else {
+            conn.query_row("SELECT taken_date FROM afiles WHERE id=?1", [id], |r| r.get(0))
+                .map_err(|e| e.to_string())?
+        };
         if new_fields.get("512").and_then(|v| v.as_i64()) == db_date {
             adopt("512");
         }
@@ -813,8 +822,15 @@ fn apply_sidecar_read(tx: &Connection, id: i64, media_path: &Path) -> Result<(),
         .is_some_and(|fields| !fields["1024"].is_null());
     let revert_date = date.is_none() && (dirty & schema::CAPTURE_DATE_BIT != 0 || had_baseline_date);
     let revert_gps = gps.is_none() && (dirty & schema::GPS_BIT != 0 || had_baseline_gps);
-    let fallback = (revert_date || revert_gps)
-        .then(|| super::read_native_capture(&media_path.to_string_lossy(), revert_gps, revert_date));
+    let fallback = if revert_date || revert_gps {
+        Some(super::try_read_native_capture(
+            &media_path.to_string_lossy(),
+            revert_gps,
+            revert_date,
+        )?)
+    } else {
+        None
+    };
     // apply_with_source_text owns a transaction, so use a savepoint-compatible
     // catalog merge through its existing helper below.
     super::super::merge::replace_from_sidecar_with_capture(tx, id, &meta, &text, gps, date, fallback)?;

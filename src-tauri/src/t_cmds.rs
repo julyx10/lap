@@ -4900,6 +4900,7 @@ fn apply_capture_metadata_changes(
     }
 
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let file_id_set: std::collections::HashSet<i64> = file_ids.iter().copied().collect();
     let mut results = Vec::with_capacity(file_ids.len());
 
     for &id in file_ids {
@@ -5011,11 +5012,11 @@ fn apply_capture_metadata_changes(
                 ).map_err(|e| e.to_string())?;
             }
 
-            let row = tx.query_row(
+            let (row, companion_id): (CaptureMetadataItem, Option<i64>) = tx.query_row(
                 "SELECT id, e_date_time, taken_date, gps_latitude, gps_longitude, gps_altitude,
-                 geo_name, geo_admin1, geo_admin2, geo_cc FROM afiles WHERE id = ?1",
+                 geo_name, geo_admin1, geo_admin2, geo_cc, live_photo_video_id FROM afiles WHERE id = ?1",
                 [id],
-                |r| Ok(CaptureMetadataItem {
+                |r| Ok((CaptureMetadataItem {
                     id: r.get(0)?,
                     e_date_time: r.get(1)?,
                     taken_date: r.get(2)?,
@@ -5026,8 +5027,58 @@ fn apply_capture_metadata_changes(
                     geo_admin1: r.get(7)?,
                     geo_admin2: r.get(8)?,
                     geo_cc: r.get(9)?,
-                }),
+                }, r.get(10)?)),
             ).map_err(|_| format!("File {id} no longer exists"))?;
+
+            // Keep grouped RAW+JPEG / Live Photo companion row in sync with the primary
+            // without enqueuing spurious companion sidecars (e.g., .MOV.xmp).
+            if let Some(comp_id) = companion_id
+                && !file_id_set.contains(&comp_id)
+            {
+                let paused = tx
+                    .execute("UPDATE axmp_sync_control SET paused = paused + 1", [])
+                    .is_ok();
+                let mirror_res: Result<(), String> = (|| {
+                    if changes.date_mode.is_some() {
+                        tx.execute(
+                            "UPDATE afiles SET e_date_time = ?1, taken_date = ?2 WHERE id = ?3",
+                            rusqlite::params![row.e_date_time, row.taken_date, comp_id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    if changes.gps_mode.is_some() {
+                        tx.execute(
+                            "UPDATE afiles SET gps_latitude = ?1, gps_longitude = ?2, gps_altitude = ?3,
+                             geo_name = ?4, geo_admin1 = ?5, geo_admin2 = ?6, geo_cc = ?7 WHERE id = ?8",
+                            rusqlite::params![
+                                row.gps_latitude,
+                                row.gps_longitude,
+                                row.gps_altitude,
+                                row.geo_name,
+                                row.geo_admin1,
+                                row.geo_admin2,
+                                row.geo_cc,
+                                comp_id
+                            ],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    if dirty_mask != 0 {
+                        tx.execute(
+                            "INSERT INTO axmp_imports(file_id, dirty) VALUES(?1, ?2)
+                             ON CONFLICT(file_id) DO UPDATE SET dirty = dirty | excluded.dirty",
+                            rusqlite::params![comp_id, dirty_mask],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    Ok(())
+                })();
+                if paused {
+                    let _ = tx.execute("UPDATE axmp_sync_control SET paused = paused - 1", []);
+                }
+                mirror_res?;
+            }
+
             results.push(row);
         }
 

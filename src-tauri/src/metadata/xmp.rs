@@ -772,14 +772,6 @@ pub(crate) fn try_read_native_capture(
     Ok(capture)
 }
 
-pub(super) fn read_native_capture(
-    file_path: &str,
-    restore_gps: bool,
-    restore_date: bool,
-) -> super::model::SourceCapture {
-    try_read_native_capture(file_path, restore_gps, restore_date).unwrap_or_default()
-}
-
 fn import_sources(
     file_id: i64,
     file_path: &str,
@@ -959,14 +951,14 @@ fn import_sources(
         }
     }
     if let Some(fresh) = fresh_capture {
-        let has_sync: bool = conn
-            .query_row("SELECT EXISTS(SELECT 1 FROM axmp_sync WHERE file_id=?1)", [file_id], |r| r.get(0))
-            .unwrap_or(false);
-        let cleared_capture: (bool, bool) = if has_sync {
+        let dirty: i32 = conn
+            .query_row("SELECT dirty FROM axmp_imports WHERE file_id=?1", [file_id], |r| r.get(0))
+            .unwrap_or(0);
+        let cleared_capture: (bool, bool) = if dirty & (schema::GPS_BIT | schema::CAPTURE_DATE_BIT) != 0 {
             conn.query_row(
                 "SELECT gps_latitude IS NULL, e_date_time IS NULL FROM afiles WHERE id=?1",
                 [file_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get::<_, bool>(0)? && (dirty & schema::GPS_BIT) != 0, r.get::<_, bool>(1)? && (dirty & schema::CAPTURE_DATE_BIT) != 0)),
             ).unwrap_or((false, false))
         } else {
             (false, false)
