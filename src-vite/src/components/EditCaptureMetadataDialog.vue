@@ -702,6 +702,7 @@ async function save() {
   errorMessage.value = '';
   try {
     const updatedItems = await editCaptureMetadata(libraryId, fileIds, payload);
+    if (libraryId !== libConfig._libraryId) return;
     if (props.mode === 'gps' && pickedCoords.value) {
       saveLastPickedLocation(pickedCoords.value.latitude, pickedCoords.value.longitude, pickedZoom.value);
     }

@@ -5,7 +5,8 @@ import { SIDEBAR } from '@/common/constants';
 import { DEFAULT_PLATFORM, getShortcutLabel, ShortcutActionId } from '@/common/shortcuts';
 import {
   IconMonitor,
-  IconSave,
+  IconFileExport,
+  IconFileImport,
   IconPrint,
   IconRefresh,
   IconCopy,
@@ -46,6 +47,8 @@ export const useFileMenuItems = (
     selectionStorageUnavailable?: Ref<boolean>;
     selectionInCollection?: Ref<boolean>;
     inCollection?: Ref<boolean>;
+    /** Whether the focused single file currently has an XMP sidecar on disk. */
+    hasXmpSidecar?: Ref<boolean>;
     /** Hide "View in new window" instead of only disabling it. */
     hideViewInNewWindow?: boolean;
   }
@@ -145,8 +148,14 @@ export const useFileMenuItems = (
         action: createAction('refresh-file-info'),
       },
       {
+        label: String(localeMsg.value.menu.file.read_xmp || 'Read Metadata from XMP'),
+        icon: markRaw(IconFileImport),
+        disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
+        action: createAction('read-xmp'),
+      },
+      {
         label: String(localeMsg.value.menu.file.save_xmp || 'Save Metadata to XMP'),
-        icon: markRaw(IconSave),
+        icon: markRaw(IconFileExport),
         disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
         action: createAction('save-xmp'),
       },
@@ -266,8 +275,14 @@ export const useFileMenuItems = (
         action: createAction('refresh-file-info')
       },
       {
+        label: String(localeMsg.value.menu.file.read_xmp || 'Read Metadata from XMP'),
+        icon: markRaw(IconFileImport),
+        disabled: options?.hasXmpSidecar ? !options.hasXmpSidecar.value : false,
+        action: createAction('read-xmp'),
+      },
+      {
         label: String(localeMsg.value.menu.file.save_xmp || 'Save Metadata to XMP'),
-        icon: markRaw(IconSave),
+        icon: markRaw(IconFileExport),
         action: createAction('save-xmp'),
       },
       {

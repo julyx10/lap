@@ -1629,11 +1629,15 @@ fn copy_folder_to(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let source_path = entry.path();
         let destination_path = dst.join(entry.file_name());
-        if source_path.is_dir() {
+        if file_type.is_dir() {
             copy_folder_to(&source_path, &destination_path)?;
-        } else {
+        } else if file_type.is_file() {
             require_local_content(&source_path)?;
             fs::copy(&source_path, &destination_path)?;
         }
@@ -2428,7 +2432,38 @@ pub fn save_bytes_to_folder(bytes: &[u8], content_type: &str, dest_folder: &str)
     destination.to_str().map(|s| s.to_string())
 }
 
-/// rename a file
+pub(crate) fn is_case_only_rename(old: &Path, new: &Path) -> bool {
+    if old.parent() != new.parent() || old.file_name() == new.file_name() {
+        return false;
+    }
+    let (Some(old_name), Some(new_name)) = (
+        old.file_name().and_then(|n| n.to_str()),
+        new.file_name().and_then(|n| n.to_str()),
+    ) else {
+        return false;
+    };
+    if old_name.to_lowercase() != new_name.to_lowercase() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::symlink_metadata(old), fs::symlink_metadata(new)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
+    }
+}
+
+/// Rename a file within the same directory, allowing case-only renames on case-insensitive filesystems.
 pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
     let path = Path::new(file_path);
 
@@ -2445,8 +2480,9 @@ pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
         .to_path_buf();
     new_file_path.push(new_file_name);
 
-    // Check if the new file name already exists
-    if new_file_path.exists() {
+    let case_only = is_case_only_rename(path, &new_file_path);
+    // Check if the new file name already exists (unless this is a case-only rename of the same file)
+    if !case_only && new_file_path.exists() {
         eprintln!(
             "Target file already exists: {}",
             new_file_path.to_string_lossy()
@@ -2455,7 +2491,12 @@ pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
     }
 
     // Attempt to rename the file
-    match fs::rename(path, &new_file_path) {
+    let result = if case_only {
+        fs::rename(path, &new_file_path).map_err(|e| e.to_string())
+    } else {
+        crate::t_batch_rename::rename_exclusive(path, &new_file_path)
+    };
+    match result {
         Ok(_) => {
             let new_path_str = new_file_path.to_string_lossy().into_owned();
             println!("File renamed successfully: {}", new_path_str);
@@ -3563,6 +3604,8 @@ fn folder_files_changed(album: &Album, folder_id: i64, folder_path: &str, check_
         return Ok(false);
     }
     let mut files = AFile::file_stats_in_folder(folder_id)?;
+    let check_xmp = crate::metadata::xmp::is_xmp_import_enabled();
+    let min_scan_time = files.values().map(|(_, _, scanned)| *scanned).min();
     for entry in WalkDir::new(folder_path)
         .min_depth(1)
         .max_depth(1)
@@ -3578,13 +3621,28 @@ fn folder_files_changed(album: &Album, folder_id: i64, folder_path: &str, check_
             }
             continue;
         }
-        if let Some((size, modified)) = indexed_stat {
+        if let Some((size, modified, _)) = indexed_stat {
             if check_existing {
                 let metadata = entry.metadata().map_err(|error| error.to_string())?;
                 if metadata.len() as i64 != size
                     || systemtime_to_timestamp(metadata.modified().ok()) != modified
                 {
                     return Ok(true);
+                }
+            }
+            continue;
+        }
+        if check_xmp
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("xmp"))
+        {
+            if let Some(scanned) = min_scan_time {
+                if let Some(modified) = entry.metadata().ok().and_then(|m| m.modified().ok()) {
+                    if chrono::DateTime::<chrono::Utc>::from(modified).timestamp_millis() > scanned {
+                        return Ok(true);
+                    }
                 }
             }
             continue;

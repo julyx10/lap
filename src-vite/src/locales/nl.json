@@ -797,7 +797,13 @@
       "create_montage": "Collage maken...",
       "save_xmp": "Metadata opslaan in XMP",
       "xmp_save_success": "XMP-metadata opgeslagen voor {count} bestand(en)",
-      "xmp_save_failed": "XMP opslaan mislukt voor {count} bestand(en)"
+      "xmp_save_failed": "XMP opslaan mislukt voor {count} bestand(en)",
+      "read_xmp": "Metadata lezen uit XMP",
+      "xmp_read_confirm_title": "Metadata lezen uit XMP",
+      "xmp_read_confirm": "Catalogusmetadata voor {count} geselecteerde bestand(en) overschrijven met waarden uit hun XMP-bestanden?",
+      "xmp_read_success": "XMP-metadata gelezen voor {count} bestand(en)",
+      "xmp_read_failed": "Kan XMP niet lezen voor {count} bestand(en)",
+      "xmp_read_not_found": "Geen XMP-bestand gevonden"
     },
     "location": {
       "search": "Locaties zoeken"

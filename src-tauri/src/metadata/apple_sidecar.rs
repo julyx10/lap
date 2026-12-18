@@ -112,7 +112,7 @@ pub(crate) fn preflight_rename_plan(
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(new_name);
-    if primary_target.exists() {
+    if primary_target.exists() && !t_utils::is_case_only_rename(primary_path, &primary_target) {
         eprintln!("Target file already exists: {}", primary_target.display());
         return false;
     }
@@ -122,7 +122,7 @@ pub(crate) fn preflight_rename_plan(
             eprintln!("Sidecar file does not exist: {}", plan.old_path.display());
             return false;
         }
-        if plan.new_path.exists() {
+        if plan.new_path.exists() && !t_utils::is_case_only_rename(&plan.old_path, &plan.new_path) {
             eprintln!("Target sidecar already exists: {}", plan.new_path.display());
             return false;
         }

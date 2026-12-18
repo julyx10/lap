@@ -636,6 +636,18 @@
     @cancel="cancelExternalOpen"
   />
 
+  <!-- read metadata from XMP confirmation -->
+  <MessageBox
+    v-if="pendingReadXmpIds"
+    :title="$t('menu.file.xmp_read_confirm_title')"
+    :message="$t('menu.file.xmp_read_confirm', { count: pendingReadXmpIds.length.toLocaleString() })"
+    :OkText="$t('menu.file.read_xmp')"
+    :cancelText="$t('msgbox.cancel')"
+    :warningOk="true"
+    @ok="confirmReadXmp"
+    @cancel="pendingReadXmpIds = null"
+  />
+
   <ExternalAppsDialog
     v-if="showExternalAppsDialog"
     @cancel="showExternalAppsDialog = false"
@@ -782,7 +794,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
-         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata } from '@/common/api';
+         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
 import { sameTagFilter } from '@/common/tagFilter';
 import { subtreeIds, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
@@ -2350,6 +2362,36 @@ class CopyIndexError extends Error {}
 
 const showPairUpdateWarning = () => {
   toast.warning(t('file_transfer.pair_update_failed'));
+};
+
+const pendingReadXmpIds = ref<number[] | null>(null);
+const confirmReadXmp = async () => {
+  const ids = pendingReadXmpIds.value;
+  pendingReadXmpIds.value = null;
+  if (!ids?.length) return;
+  const libraryId = libConfig._libraryId;
+  try {
+    const result = await readXmpMetadata(ids, libraryId);
+    if (result.savedIds.length) {
+      toast.success(t('menu.file.xmp_read_success', { count: result.savedIds.length }));
+      if (libraryId === libConfig._libraryId) {
+        fileInfoRevision.value++;
+        await tauriEmit('tags-changed');
+        await updateContent(true);
+        if (result.savedIds.length === 1) {
+          const refreshed = await getFileInfo(result.savedIds[0]).catch(() => null);
+          if (refreshed) void syncFileMetaToImageViewer(result.savedIds[0], refreshed);
+        }
+      }
+    }
+    if (result.failures.length) {
+      toast.error(t('menu.file.xmp_read_failed', { count: result.failures.length }) + ': ' + result.failures[0].error);
+    } else if (!result.savedIds.length) {
+      toast.info(t('menu.file.xmp_read_not_found'));
+    }
+  } catch (error) {
+    toast.error(String(error));
+  }
 };
 
 const showPairingWarning = (result: any) => {
@@ -3937,7 +3979,10 @@ async function clearContentInternalDrag(event?: PointerEvent) {
           await refreshFolderSidebarCounts([...affectedFolderPaths]);
           await refreshAffectedAlbums(Array.from(affectedAlbumIds));
           await refreshLibraryTotalCount();
-          if (copy) await tauriEmit('refresh-content');
+          if (copy) {
+            await tauriEmit('refresh-content');
+            await tauriEmit('tags-changed');
+          }
         }
         if (metadataFailed > 0) {
           toast.warning(t('msgbox.file_refresh.metadata_failed', { count: metadataFailed.toLocaleString() }));
@@ -5302,6 +5347,13 @@ function handleItemAction(payload: { action: string, index: number }) {
           toast.error(t('menu.file.xmp_save_failed', { count: result.failures.length }) + ': ' + result.failures[0].error);
         }
       } catch (error) { toast.error(String(error)); }
+    },
+    'read-xmp': () => {
+      const ids = selectMode.value
+        ? Array.from(selectedFileIds)
+        : [fileList.value[selectedItemIndex.value]?.id].filter(Boolean);
+      if (!ids.length) return;
+      pendingReadXmpIds.value = ids.map(Number);
     },
     'favorite-all': () => void selectModeSetFavorites(true),
     'unfavorite-all': () => void selectModeSetFavorites(false),
@@ -6844,6 +6896,7 @@ onMounted( async() => {
       case 'file-copied': {
         const destinationAlbumId = Number((event.payload as any).albumId || 0);
         if (destinationAlbumId > 0) void refreshAffectedAlbums([destinationAlbumId]);
+        void tauriEmit('tags-changed');
         updateContent(true);
         break;
       }
@@ -6889,8 +6942,13 @@ onMounted( async() => {
           if (changes.culling_flag !== undefined || changes.cullingFlag !== undefined) {
             void tauriEmit('culling-status-updated', { fileIds: [targetFileId], cullingFlag: changes.culling_flag ?? changes.cullingFlag });
           }
-          if ('taken_date' in changes || 'e_date_time' in changes || 'gps_latitude' in changes || 'gps_longitude' in changes) {
+          const dateChanged = 'taken_date' in changes || 'e_date_time' in changes;
+          const gpsChanged = 'gps_latitude' in changes || 'gps_longitude' in changes;
+          if (dateChanged || gpsChanged) {
             fileInfoRevision.value++;
+            refreshCaptureViewPresentation(dateChanged, gpsChanged);
+          } else {
+            refreshCurrentTempQueryView();
           }
         }
         break;
@@ -10496,6 +10554,7 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
     await refreshAffectedAlbums([libraryDestination.albumId]);
     await refreshLibraryTotalCount();
     await tauriEmit('refresh-content');
+    await tauriEmit('tags-changed');
   }
   if (copyFailureCount > 0) {
     toast.error(t('msgbox.copy_to_folder.error', { source: sourceLabel, dest: destLabel }));
@@ -11515,6 +11574,8 @@ function onMetadataSaved(files: any[], changes: Record<string, any>) {
   if (dateChanged || gpsChanged) {
     fileInfoRevision.value++;
     refreshCaptureViewPresentation(dateChanged, gpsChanged);
+  } else {
+    refreshCurrentTempQueryView();
   }
   showCommentMsgbox.value = false;
 }

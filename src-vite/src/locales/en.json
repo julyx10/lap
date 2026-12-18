@@ -797,7 +797,13 @@
       "create_montage": "Create collage...",
       "save_xmp": "Save Metadata to XMP",
       "xmp_save_success": "Saved XMP metadata for {count} file(s)",
-      "xmp_save_failed": "Failed to save XMP for {count} file(s)"
+      "xmp_save_failed": "Failed to save XMP for {count} file(s)",
+      "read_xmp": "Read Metadata from XMP",
+      "xmp_read_confirm_title": "Read Metadata from XMP",
+      "xmp_read_confirm": "Overwrite catalog metadata for {count} selected file(s) with values from their XMP sidecar files?",
+      "xmp_read_success": "Read XMP metadata for {count} file(s)",
+      "xmp_read_failed": "Failed to read XMP for {count} file(s)",
+      "xmp_read_not_found": "No XMP sidecar file found"
     },
     "location": {
       "search": "Search locations"

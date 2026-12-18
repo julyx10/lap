@@ -483,6 +483,9 @@ fn apply_setting(conn: &Connection, enabled: bool, previous: bool,
 /// This runs before acquiring a file mutation lease, so writers cannot deadlock
 /// against a transfer waiting for its own pending metadata.
 pub(crate) fn flush_path(source: &Path, grouped: bool) -> Result<(), String> {
+    let _library_guard = crate::t_cmds::FILE_REFRESH_LIBRARY_LOCK
+        .read()
+        .map_err(|e| e.to_string())?;
     let conn = crate::t_sqlite::open_conn()?;
     let directory = source.is_dir();
     let folder = if directory {
@@ -490,13 +493,14 @@ pub(crate) fn flush_path(source: &Path, grouped: bool) -> Result<(), String> {
     } else {
         source.parent().ok_or("Missing parent folder")?
     };
-    let prefix = format!(
-        "{}{}",
-        folder
-            .to_string_lossy()
-            .trim_end_matches(std::path::MAIN_SEPARATOR),
-        std::path::MAIN_SEPARATOR
-    );
+    let folder_raw = folder.to_string_lossy();
+    let folder_trimmed = folder_raw.trim_end_matches(std::path::MAIN_SEPARATOR);
+    let folder_key = if folder_trimmed.is_empty() {
+        folder_raw.as_ref()
+    } else {
+        folder_trimmed
+    };
+    let prefix = format!("{folder_trimmed}{}", std::path::MAIN_SEPARATOR);
     let jobs = || -> Result<Vec<_>, String> {
     let mut stmt = conn
         .prepare(
@@ -506,7 +510,7 @@ pub(crate) fn flush_path(source: &Path, grouped: bool) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
     let candidates = stmt
-        .query_map(params![folder.to_string_lossy(), directory, prefix], |r| {
+        .query_map(params![folder_key, directory, prefix], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, i64>(1)?,
@@ -519,6 +523,18 @@ pub(crate) fn flush_path(source: &Path, grouped: bool) -> Result<(), String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     drop(stmt);
+    let same_stem = |a: Option<&std::ffi::OsStr>, b: Option<&std::ffi::OsStr>| -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => {
+                if cfg!(any(windows, target_os = "macos")) {
+                    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+                } else {
+                    a == b
+                }
+            }
+            _ => false,
+        }
+    };
     let jobs: Vec<_> = candidates
         .into_iter()
         .filter(|(_, _, _, folder, name)| {
@@ -527,7 +543,7 @@ pub(crate) fn flush_path(source: &Path, grouped: bool) -> Result<(), String> {
                 || path == source
                 || (grouped
                     && path.parent() == source.parent()
-                    && path.file_stem() == source.file_stem())
+                    && same_stem(path.file_stem(), source.file_stem()))
         })
         .collect();
         Ok(jobs)
@@ -581,6 +597,54 @@ pub(crate) fn resolve(library_id: &str, id: i64, action: &str) -> Result<(), Str
         params![id, std::path::MAIN_SEPARATOR.to_string()], |r| r.get(0)).map_err(|e| e.to_string())?;
     apply_sidecar_read(&tx, id, Path::new(&path))?;
     tx.commit().map_err(|e| e.to_string())
+}
+
+pub(crate) fn read_batch(conn: &Connection, ids: &[i64]) -> BatchResult {
+    let mut result = BatchResult::default();
+    let Ok(_guard) = WRITE_LOCK.lock() else {
+        result.failures.push(Failure {
+            file_id: 0,
+            error: "XMP reader unavailable".into(),
+        });
+        return result;
+    };
+    let Ok(_activity) = super::super::files::SidecarLease::write() else {
+        result.failures.push(Failure {
+            file_id: 0,
+            error: "XMP reader unavailable".into(),
+        });
+        return result;
+    };
+    for &id in ids {
+        let step = (|| -> Result<bool, String> {
+            let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+            let path: String = tx
+                .query_row(
+                    "SELECT f.path || ?2 || a.name FROM afiles a JOIN afolders f ON f.id=a.folder_id WHERE a.id=?1",
+                    params![id, std::path::MAIN_SEPARATOR.to_string()],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            let media_path = Path::new(&path);
+            if find_xmp_sidecar(media_path).is_none() {
+                return Ok(false);
+            }
+            apply_sidecar_read(&tx, id, media_path)?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(true)
+        })();
+        match step {
+            Ok(true) => result.saved_ids.push(id),
+            Ok(false) => {}
+            Err(error) => result.failures.push(failure(conn, id, error)),
+        }
+    }
+    if !result.saved_ids.is_empty() {
+        if let Some(path) = conn.path() {
+            notify_status(path);
+        }
+    }
+    result
 }
 
 fn apply_sidecar_read(tx: &Connection, id: i64, media_path: &Path) -> Result<(), String> {
@@ -699,40 +763,51 @@ fn drain_blocking(conn: &Connection, flush: bool, deadline: Instant, cache: &mut
 }
 
 fn drain_locked(conn: &Connection, flush: bool, deadline: Instant, cache: &mut ExportIndex) -> Result<(), String> {
-    let mut stmt = conn.prepare(&format!("SELECT file_id,revision,mask FROM axmp_write_queue
-        WHERE error IS NULL AND conflict=0 AND retry_at<={NOW_MS} AND (?1 OR changed_at<={NOW_MS}-{DEBOUNCE_MS} OR first_at<={NOW_MS}-{MAX_WAIT_MS})
-        ORDER BY first_at LIMIT 16")).map_err(|e| e.to_string())?;
-    let jobs = stmt
-        .query_map([flush], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i32>(2)?,
-            ))
-        })
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    drop(stmt);
-    if jobs.is_empty() {
-        return Ok(());
-    }
     let mut changed = false;
-    for (id, revision, mask) in jobs {
-        if Instant::now() >= deadline {
+    loop {
+        let mut stmt = conn.prepare(&format!("SELECT file_id,revision,mask FROM axmp_write_queue
+            WHERE error IS NULL AND conflict=0 AND retry_at<={NOW_MS} AND (?1 OR changed_at<={NOW_MS}-{DEBOUNCE_MS} OR first_at<={NOW_MS}-{MAX_WAIT_MS})
+            ORDER BY first_at LIMIT 16")).map_err(|e| e.to_string())?;
+        let jobs = stmt
+            .query_map([flush], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i32>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        drop(stmt);
+        if jobs.is_empty() {
             break;
         }
-        changed = true;
-        if let Err(error) = write_one(conn, id, cache, Some((revision, mask))) {
-            let conflict = error.starts_with("XMP conflict:");
-            conn.execute(
-                &format!(
-                    "UPDATE axmp_write_queue SET error=?3,conflict=?4,retry_at=0
+        let batch_len = jobs.len();
+        for (id, revision, mask) in jobs {
+            if Instant::now() >= deadline {
+                if changed {
+                    if let Some(path) = conn.path() {
+                        notify_status(path);
+                    }
+                }
+                return Ok(());
+            }
+            changed = true;
+            if let Err(error) = write_one(conn, id, cache, Some((revision, mask))) {
+                let conflict = error.starts_with("XMP conflict:");
+                conn.execute(
+                    &format!(
+                        "UPDATE axmp_write_queue SET error=?3,conflict=?4,retry_at=0
                 WHERE file_id=?1 AND revision=?2"
-                ),
-                params![id, revision, error, conflict],
-            )
-            .map_err(|e| e.to_string())?;
+                    ),
+                    params![id, revision, error, conflict],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        if !flush || batch_len < 16 || Instant::now() >= deadline {
+            break;
         }
     }
     if changed {
@@ -925,6 +1000,52 @@ mod tests {
         format!(
             r#"<rdf:RDF xmlns:rdf="{NS_RDF}"><rdf:Description xmlns:xmp="{NS_XMP}" xmlns:dc="{NS_DC}" xmlns:other="urn:foreign" xmp:Rating="{rating}" other:Edit="keep"><dc:description>{description}</dc:description></rdf:Description></rdf:RDF>"#
         )
+    }
+
+    #[test]
+    fn read_batch_overwrites_catalog_and_skips_missing_sidecars() {
+        let lib = Library::new();
+        lib.conn
+            .execute(
+                "INSERT INTO afiles(id,folder_id,name,rating,comments) VALUES(2,1,'missing.jpg',3,'keep')",
+                [],
+            )
+            .unwrap();
+        lib.conn
+            .execute(
+                "INSERT INTO afiles(id,folder_id,name,rating,comments) VALUES(3,1,'broken.jpg',1,'keep-broken')",
+                [],
+            )
+            .unwrap();
+        lib.conn
+            .execute(
+                "UPDATE afiles SET rating=2, comments='old local' WHERE id=1",
+                [],
+            )
+            .unwrap();
+        fs::write(lib.sidecar(), packet(5, "external caption")).unwrap();
+        fs::write(lib.dir.join("broken.jpg.xmp"), "<broken").unwrap();
+
+        let result = read_batch(&lib.conn, &[1, 2, 3]);
+        assert_eq!(result.saved_ids, vec![1]);
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_id, 3);
+        let (rating, comments): (i32, String) = lib
+            .conn
+            .query_row("SELECT rating, comments FROM afiles WHERE id=1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(rating, 5);
+        assert_eq!(comments, "external caption");
+        let (rating2, comments2): (i32, String) = lib
+            .conn
+            .query_row("SELECT rating, comments FROM afiles WHERE id=2", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(rating2, 3);
+        assert_eq!(comments2, "keep");
     }
 
     #[test]

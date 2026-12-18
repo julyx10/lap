@@ -797,7 +797,13 @@
       "create_montage": "Collage erstellen...",
       "save_xmp": "Metadaten in XMP speichern",
       "xmp_save_success": "XMP-Metadaten für {count} Datei(en) gespeichert",
-      "xmp_save_failed": "XMP konnte für {count} Datei(en) nicht gespeichert werden"
+      "xmp_save_failed": "XMP konnte für {count} Datei(en) nicht gespeichert werden",
+      "read_xmp": "Metadaten aus XMP lesen",
+      "xmp_read_confirm_title": "Metadaten aus XMP lesen",
+      "xmp_read_confirm": "Katalog-Metadaten für {count} ausgewählte Datei(en) mit den Werten aus den XMP-Dateien überschreiben?",
+      "xmp_read_success": "XMP-Metadaten für {count} Datei(en) gelesen",
+      "xmp_read_failed": "XMP konnte für {count} Datei(en) nicht gelesen werden",
+      "xmp_read_not_found": "Keine XMP-Datei gefunden"
     },
     "location": {
       "search": "Orte durchsuchen"

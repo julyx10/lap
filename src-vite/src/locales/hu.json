@@ -797,7 +797,13 @@
       "create_montage": "Kollázs készítése...",
       "save_xmp": "Metaadatok mentése XMP-be",
       "xmp_save_success": "XMP-metaadatok mentve {count} fájlhoz",
-      "xmp_save_failed": "Az XMP mentése sikertelen {count} fájlnál"
+      "xmp_save_failed": "Az XMP mentése sikertelen {count} fájlnál",
+      "read_xmp": "Metaadatok beolvasása XMP-ből",
+      "xmp_read_confirm_title": "Metaadatok beolvasása XMP-ből",
+      "xmp_read_confirm": "Felülírja {count} kijelölt fájl katalógus-metaadatait az XMP fájlokból származó értékekkel?",
+      "xmp_read_success": "XMP-metaadatok beolvasva {count} fájlhoz",
+      "xmp_read_failed": "Nem sikerült beolvasni az XMP-t {count} fájlhoz",
+      "xmp_read_not_found": "Nem található XMP fájl"
     },
     "location": {
       "search": "Helyszínek keresése"

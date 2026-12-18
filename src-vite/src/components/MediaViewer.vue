@@ -212,7 +212,7 @@
           :tooltip="$t('info_panel.more')"
           :menuItems="singleFileMenuItems"
           :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-          @open-change="handleMenuOpenChange"
+          @open-change="handleSingleFileMenuOpenChange"
           @click.stop
         />
         <IconSeparator v-if="mode !== 2" class="t-icon-size-sm text-base-content/30" />
@@ -486,7 +486,7 @@ import { useToast } from '@/common/toast';
 import { isWin, isMac, isLinux, getSlideShowInterval } from '@/common/utils';
 import { getShortcutLabel, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
-import { getMotionPhotoVideoPath, checkFileAccessibility } from '@/common/api';
+import { getMotionPhotoVideoPath, checkFileAccessibility, hasXmpSidecar } from '@/common/api';
 
 import Image from '@/components/Image.vue';
 import { emit as tauriEmit } from '@tauri-apps/api/event';
@@ -1612,6 +1612,24 @@ async function refreshOriginalAccess() {
 watch(() => [props.file, props.file?.file_path, libConfig._libraryId], refreshOriginalAccess, { immediate: true });
 
 const selectedFile = computed(() => props.file);
+const selectedFileHasXmp = ref(false);
+let xmpCheckSeq = 0;
+async function refreshSelectedFileHasXmp() {
+  const seq = ++xmpCheckSeq;
+  const target = props.file;
+  if (!target?.file_path || target.cloud_only || isOriginalUnavailable(target)) {
+    selectedFileHasXmp.value = false;
+    return;
+  }
+  const exists = await hasXmpSidecar(target.file_path);
+  if (seq === xmpCheckSeq && props.file?.file_path === target.file_path) {
+    selectedFileHasXmp.value = exists;
+  }
+}
+const handleSingleFileMenuOpenChange = (isOpen: boolean) => {
+  handleMenuOpenChange(isOpen);
+  if (isOpen) void refreshSelectedFileHasXmp();
+};
 
 const singleFileMenuItems = computed(() => {
   if (props.mode === 2) return [];
@@ -1622,7 +1640,7 @@ const singleFileMenuItems = computed(() => {
     isMac,
     t,
     (action) => emit('item-action', { action, index: props.fileIndex }),
-    { inCollection: computed(() => props.inCollection) }
+    { inCollection: computed(() => props.inCollection), hasXmpSidecar: selectedFileHasXmp }
   ).value;
 });
 </script>

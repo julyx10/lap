@@ -797,7 +797,13 @@
       "create_montage": "Utwórz kolaż...",
       "save_xmp": "Zapisz metadane do XMP",
       "xmp_save_success": "Zapisano metadane XMP dla {count} plików",
-      "xmp_save_failed": "Nie udało się zapisać XMP dla {count} plików"
+      "xmp_save_failed": "Nie udało się zapisać XMP dla {count} plików",
+      "read_xmp": "Wczytaj metadane z XMP",
+      "xmp_read_confirm_title": "Wczytaj metadane z XMP",
+      "xmp_read_confirm": "Nadpisać metadane katalogu dla {count} zaznaczonego/zaznaczonych pliku/plików wartościami z plików XMP?",
+      "xmp_read_success": "Wczytano metadane XMP dla {count} pliku/plików",
+      "xmp_read_failed": "Nie udało się wczytać XMP dla {count} pliku/plików",
+      "xmp_read_not_found": "Nie znaleziono pliku XMP"
     },
     "location": {
       "search": "Szukaj lokalizacji"

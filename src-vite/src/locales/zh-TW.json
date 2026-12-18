@@ -797,7 +797,13 @@
       "create_montage": "建立拼貼...",
       "save_xmp": "儲存中繼資料至 XMP",
       "xmp_save_success": "已儲存 {count} 個檔案的 XMP 中繼資料",
-      "xmp_save_failed": "{count} 個檔案的 XMP 儲存失敗"
+      "xmp_save_failed": "{count} 個檔案的 XMP 儲存失敗",
+      "read_xmp": "從 XMP 讀取中繼資料",
+      "xmp_read_confirm_title": "從 XMP 讀取中繼資料",
+      "xmp_read_confirm": "確定以磁碟上的 XMP 檔案覆蓋已選 {count} 個檔案在圖庫中的中繼資料嗎？",
+      "xmp_read_success": "已從 XMP 讀取 {count} 個檔案的中繼資料",
+      "xmp_read_failed": "{count} 個檔案的 XMP 讀取失敗",
+      "xmp_read_not_found": "找不到 XMP 檔案"
     },
     "location": {
       "search": "搜尋地點"

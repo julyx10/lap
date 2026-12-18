@@ -411,6 +411,8 @@ async fn main() {
             t_cmds::get_xmp_import_settings,
             t_cmds::set_xmp_import_settings,
             t_cmds::save_xmp_metadata,
+            t_cmds::has_xmp_sidecar,
+            t_cmds::read_xmp_metadata,
             t_cmds::get_xmp_writeback_status,
             t_cmds::set_xmp_auto_write,
             t_cmds::resolve_xmp_writeback,

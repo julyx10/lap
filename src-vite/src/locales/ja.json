@@ -797,7 +797,13 @@
       "create_montage": "コラージュを作成...",
       "save_xmp": "メタデータを XMP に保存",
       "xmp_save_success": "{count} 個のファイルの XMP メタデータを保存しました",
-      "xmp_save_failed": "{count} 個のファイルで XMP の保存に失敗しました"
+      "xmp_save_failed": "{count} 個のファイルで XMP の保存に失敗しました",
+      "read_xmp": "XMP からメタデータを読み込む",
+      "xmp_read_confirm_title": "XMP からメタデータを読み込む",
+      "xmp_read_confirm": "選択した {count} 件のファイルのカタログメタデータを XMP ファイルの値で上書きしますか？",
+      "xmp_read_success": "{count} 件のファイルの XMP メタデータを読み込みました",
+      "xmp_read_failed": "{count} 件のファイルの XMP 読み込みに失敗しました",
+      "xmp_read_not_found": "XMP ファイルが見つかりません"
     },
     "location": {
       "search": "場所を検索"

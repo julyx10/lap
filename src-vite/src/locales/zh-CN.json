@@ -797,7 +797,13 @@
       "create_montage": "创建拼图...",
       "save_xmp": "保存元数据到 XMP",
       "xmp_save_success": "已保存 {count} 个文件的 XMP 元数据",
-      "xmp_save_failed": "{count} 个文件的 XMP 保存失败"
+      "xmp_save_failed": "{count} 个文件的 XMP 保存失败",
+      "read_xmp": "从 XMP 读取元数据",
+      "xmp_read_confirm_title": "从 XMP 读取元数据",
+      "xmp_read_confirm": "确定用磁盘上的 XMP 文件覆盖已选 {count} 个文件在图库中的元数据吗？",
+      "xmp_read_success": "已从 XMP 读取 {count} 个文件的元数据",
+      "xmp_read_failed": "{count} 个文件的 XMP 读取失败",
+      "xmp_read_not_found": "未找到 XMP 文件"
     },
     "location": {
       "search": "搜索地点"

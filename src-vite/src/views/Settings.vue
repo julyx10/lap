@@ -383,6 +383,26 @@
                 :checked="autoWriteXmp ?? false" :disabled="autoWriteXmp === null || xmpBusy"
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
             </div>
+            <div v-if="(xmpStatus && xmpStatus.pending > 0) || xmpError" class="flex flex-col gap-2 pt-2 border-t border-base-content/10">
+              <p v-if="xmpStatus" role="status" class="text-xs text-base-content/70">{{ xmpStatus.pending
+                ? $t('settings.metadata.write_status', { pending: xmpWaiting, failed: xmpStatus.failed })
+                : $t('settings.metadata.saved') }}</p>
+              <p v-if="xmpError" role="alert" class="text-xs break-words text-error">{{ xmpError }}</p>
+              <p v-if="xmpStatus?.failures.some(failure => failure.conflict)" class="text-xs text-base-content/50">{{ $t('settings.metadata.conflict_hint') }}</p>
+              <ul v-if="xmpStatus?.failures.length" class="max-h-52 overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 divide-y divide-base-content/10">
+                <li v-for="failure in xmpStatus.failures" :key="failure.fileId" class="flex flex-col gap-2 p-2.5">
+                  <p class="text-xs break-words text-error">{{ failure.error }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'retry')">{{ $t('settings.metadata.retry') }}</button>
+                    <template v-if="failure.conflict">
+                      <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'read')">{{ $t('settings.metadata.read_external') }}</button>
+                      <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'overwrite')">{{ $t('settings.metadata.overwrite') }}</button>
+                    </template>
+                  </div>
+                </li>
+              </ul>
+              <p v-if="xmpStatus && xmpStatus.failed > xmpStatus.failures.length" class="text-xs text-base-content/50">{{ $t('settings.metadata.more_failures', { count: xmpStatus.failures.length }) }}</p>
+            </div>
           </section>
           <section aria-labelledby="metadata-defaults-heading" class="ui-section">
             <div class="ui-section-header">
@@ -928,6 +948,44 @@ let unlistenCloseRequested: (() => void) | null = null;
 
 const autoWriteXmp = ref<boolean | null>(null);
 const xmpBusy = ref(false);
+type XmpFailure = { fileId: number; error: string; conflict: boolean };
+type XmpStatus = { libraryId: string; pending: number; failed: number; failures: XmpFailure[] };
+const xmpStatus = ref<XmpStatus | null>(null);
+const xmpError = ref('');
+const xmpWaiting = computed(() => Math.max(0, (xmpStatus.value?.pending ?? 0) - (xmpStatus.value?.failed ?? 0)));
+let unlistenXmpWriteback: (() => void) | null = null;
+let xmpStatusRequest = 0;
+
+async function refreshXmpStatus() {
+  const request = ++xmpStatusRequest;
+  try {
+    const status = await invoke<XmpStatus>('get_xmp_writeback_status');
+    if (request !== xmpStatusRequest || (libConfig._libraryId && status.libraryId !== libConfig._libraryId)) return;
+    xmpStatus.value = status;
+    xmpError.value = '';
+  } catch (error) {
+    if (request === xmpStatusRequest) xmpError.value = String(error);
+  }
+}
+
+async function resolveXmp(fileId: number, action: 'retry' | 'read' | 'overwrite') {
+  const libraryId = xmpStatus.value?.libraryId;
+  if (!libraryId || xmpBusy.value) return;
+  xmpBusy.value = true;
+  ++xmpStatusRequest;
+  try {
+    const changes = await invoke<Record<string, unknown> | null>('resolve_xmp_writeback', { libraryId, fileId, action });
+    if (changes && (!libConfig._libraryId || libraryId === libConfig._libraryId)) {
+      const payload = { message: 'update-file-meta', libraryId, fileId, changes };
+      await Promise.all([emit('message-from-image-viewer', payload), emit('message-from-content', payload), emit('tags-changed')]);
+    }
+  } catch (error) {
+    toast.error(String(error));
+  } finally {
+    await refreshXmpStatus();
+    xmpBusy.value = false;
+  }
+}
 async function setXmpAutoWrite(event: Event) {
   const input = event.target as HTMLInputElement;
   xmpBusy.value = true;
@@ -1732,6 +1790,12 @@ onMounted(async () => {
   const appConfig = await getAppConfig();
   cleanupLibraryCount.value = appConfig?.libraries?.length ?? 0;
   autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
+  void refreshXmpStatus();
+  unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
+    if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {
+      void refreshXmpStatus();
+    }
+  });
 
   // Show window after mount
   await appWindow.show();
@@ -1765,6 +1829,10 @@ onUnmounted(() => {
   if (unlistenGridHoverInfoTooltip) {
     unlistenGridHoverInfoTooltip();
     unlistenGridHoverInfoTooltip = null;
+  }
+  if (unlistenXmpWriteback) {
+    unlistenXmpWriteback();
+    unlistenXmpWriteback = null;
   }
   document.documentElement.style.fontSize = '';
   window.removeEventListener('keydown', handleKeyDown);
@@ -1843,6 +1911,9 @@ watch(() => config.settings.thumbnailSize, (newValue) => {
 
 watch(() => [config.settings.defaultCreator, config.settings.defaultCopyright], ([defaultCreator, defaultCopyright]) => {
   emit('settings-metadata-defaults-changed', { defaultCreator, defaultCopyright });
+});
+watch(() => config.settings.importXmpSidecars, (newValue) => {
+  emit('settings-importXmpSidecars-changed', Boolean(newValue));
 });
 
 watch(() => config.settings.mapProvider, (newValue) => {

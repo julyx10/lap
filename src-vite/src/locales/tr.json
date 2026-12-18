@@ -797,7 +797,13 @@
       "create_montage": "Kolaj oluştur...",
       "save_xmp": "Meta verileri XMP'ye kaydet",
       "xmp_save_success": "{count} dosya için XMP meta verileri kaydedildi",
-      "xmp_save_failed": "{count} dosya için XMP kaydedilemedi"
+      "xmp_save_failed": "{count} dosya için XMP kaydedilemedi",
+      "read_xmp": "Meta verileri XMP'den oku",
+      "xmp_read_confirm_title": "Meta verileri XMP'den oku",
+      "xmp_read_confirm": "Seçili {count} dosyanın katalog meta verileri XMP dosyalarındaki değerlerle üzerine yazılsın mı?",
+      "xmp_read_success": "{count} dosya için XMP meta verileri okundu",
+      "xmp_read_failed": "{count} dosya için XMP okunamadı",
+      "xmp_read_not_found": "XMP dosyası bulunamadı"
     },
     "location": {
       "search": "Konumlarda ara"

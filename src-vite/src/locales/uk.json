@@ -797,7 +797,13 @@
       "create_montage": "Створити колаж...",
       "save_xmp": "Зберегти метадані в XMP",
       "xmp_save_success": "Метадані XMP збережено для {count} файлів",
-      "xmp_save_failed": "Не вдалося зберегти XMP для {count} файлів"
+      "xmp_save_failed": "Не вдалося зберегти XMP для {count} файлів",
+      "read_xmp": "Прочитати метадані з XMP",
+      "xmp_read_confirm_title": "Прочитати метадані з XMP",
+      "xmp_read_confirm": "Перезаписати метадані каталогу для {count} вибраних файлів значеннями з їхніх файлів XMP?",
+      "xmp_read_success": "Метадані XMP прочитано для {count} файлів",
+      "xmp_read_failed": "Не вдалося прочитати XMP для {count} файлів",
+      "xmp_read_not_found": "Файл XMP не знайдено"
     },
     "location": {
       "search": "Пошук місць"

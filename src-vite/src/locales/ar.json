@@ -797,7 +797,13 @@
       "create_montage": "إنشاء كولاج…",
       "save_xmp": "حفظ البيانات الوصفية إلى XMP",
       "xmp_save_success": "تم حفظ بيانات XMP الوصفية للملفات: {count}",
-      "xmp_save_failed": "تعذّر حفظ بيانات XMP الوصفية للملفات: {count}"
+      "xmp_save_failed": "تعذّر حفظ بيانات XMP الوصفية للملفات: {count}",
+      "read_xmp": "قراءة البيانات الوصفية من XMP",
+      "xmp_read_confirm_title": "قراءة البيانات الوصفية من XMP",
+      "xmp_read_confirm": "هل تريد استبدال البيانات الوصفية في المكتبة لـ {count} ملف/ملفات بالقيم الموجودة في ملفات XMP؟",
+      "xmp_read_success": "تمت قراءة بيانات XMP الوصفية لـ {count} ملف/ملفات",
+      "xmp_read_failed": "فشلت قراءة XMP لـ {count} ملف/ملفات",
+      "xmp_read_not_found": "لم يتم العثور على ملف XMP"
     },
     "location": {
       "search": "البحث عن المواقع"

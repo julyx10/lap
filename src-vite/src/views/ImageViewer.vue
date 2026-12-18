@@ -219,6 +219,7 @@
       <ContextMenu
         ref="viewerContextMenuRef"
         :menuItems="viewerContextMenuItems"
+        @open-change="handleViewerContextMenuOpenChange"
       >
         <template #trigger><span></span></template>
       </ContextMenu>
@@ -301,6 +302,17 @@
       @reset="renameError = ''"
     />
 
+    <MessageBox
+      v-if="pendingReadXmpPane"
+      :title="$t('menu.file.xmp_read_confirm_title')"
+      :message="$t('menu.file.xmp_read_confirm', { count: 1 })"
+      :OkText="$t('menu.file.read_xmp')"
+      :cancelText="$t('msgbox.cancel')"
+      :warningOk="true"
+      @ok="confirmReadActiveXmp"
+      @cancel="pendingReadXmpPane = null"
+    />
+
   </div>
 
 </template>
@@ -338,6 +350,8 @@ import {
   openFilesWithApp,
   selectFolder,
   saveXmpMetadata,
+  hasXmpSidecar,
+  readXmpMetadata,
   getTagsForFile,
   refreshFileInfo,
   setAlbumCover,
@@ -890,13 +904,31 @@ async function copyActiveFiles(pane = getActiveFilePane()) {
 }
 
 
+const viewerContextFileHasXmp = ref(false);
+let viewerXmpCheckSeq = 0;
+async function refreshViewerContextFileHasXmp() {
+  const seq = ++viewerXmpCheckSeq;
+  const target = contextMenuFile.value;
+  if (!target?.file_path || target.cloud_only || isOriginalUnavailable(target)) {
+    viewerContextFileHasXmp.value = false;
+    return;
+  }
+  const exists = await hasXmpSidecar(target.file_path);
+  if (seq === viewerXmpCheckSeq && contextMenuFile.value?.file_path === target.file_path) {
+    viewerContextFileHasXmp.value = exists;
+  }
+}
+function handleViewerContextMenuOpenChange(isOpen: boolean) {
+  if (isOpen) void refreshViewerContextFileHasXmp();
+}
+
 const viewerContextMenuItems = useFileMenuItems(
   contextMenuFile,
   localeMsg,
   isMac,
   t,
   (action: string) => { void handleItemAction({ action }); },
-  { hideViewInNewWindow: true },
+  { hideViewInNewWindow: true, hasXmpSidecar: viewerContextFileHasXmp },
 );
 
 async function openExternalApp(pane: Pane, appId?: string) {
@@ -2332,6 +2364,7 @@ async function refreshActiveFileInfo(pane: Pane) {
         fileId: Number(file.id),
         file: refreshed.file,
       });
+      void emit('tags-changed');
     }
     if (refreshed?.error) toast.error(message);
     else if (refreshed?.warning) toast.warning(message);
@@ -2384,6 +2417,49 @@ async function saveActiveXmp(pane: Pane) {
     }
     if (result?.failures?.length) {
       toast.error(t('menu.file.xmp_save_failed', { count: result.failures.length }) + ': ' + result.failures[0].error);
+    }
+  } catch (error) {
+    toast.error(String(error));
+  }
+}
+
+const pendingReadXmpPane = ref<Pane | null>(null);
+
+function readActiveXmp(pane: Pane) {
+  const file = getFileInfoByPane(pane);
+  if (!file) return;
+  pendingReadXmpPane.value = pane;
+}
+
+async function confirmReadActiveXmp() {
+  const pane = pendingReadXmpPane.value;
+  pendingReadXmpPane.value = null;
+  if (!pane) return;
+  const file = getFileInfoByPane(pane);
+  if (!file) return;
+  const libraryId = libConfig._libraryId;
+  try {
+    const result = await readXmpMetadata([file.id], libraryId);
+    if (result?.savedIds?.length) {
+      toast.success(t('menu.file.xmp_read_success', { count: result.savedIds.length }));
+      if (libraryId === libConfig._libraryId) {
+        const refreshed = await getFileInfo(file.id).catch(() => null);
+        if (refreshed) {
+          Object.assign(file, refreshed);
+          applyFileMetaToPanes(Number(file.id), refreshed);
+          emit('message-from-image-viewer', {
+            message: 'file-refreshed',
+            fileId: Number(file.id),
+            file: refreshed,
+          });
+        }
+        void emit('tags-changed');
+      }
+    }
+    if (result?.failures?.length) {
+      toast.error(t('menu.file.xmp_read_failed', { count: result.failures.length }) + ': ' + result.failures[0].error);
+    } else if (!result?.savedIds?.length) {
+      toast.info(t('menu.file.xmp_read_not_found'));
     }
   } catch (error) {
     toast.error(String(error));
@@ -2477,6 +2553,9 @@ const handleItemAction = async (payload: { action: string }) => {
       break;
     case 'save-xmp':
       await saveActiveXmp(pane);
+      break;
+    case 'read-xmp':
+      await readActiveXmp(pane);
       break;
     case 'edit':
       await editActiveImage(pane);

@@ -150,6 +150,9 @@ if (isMainWindow) {
       config.settings.defaultCopyright = payload.defaultCopyright
     }
   })
+  listen('settings-importXmpSidecars-changed', (event) => {
+    config.settings.importXmpSidecars = Boolean(event.payload)
+  })
   listen('settings-showToolTip-changed', (event) => {
     config.setShowToolTip(event.payload)
   })

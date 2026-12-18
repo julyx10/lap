@@ -2336,3 +2336,22 @@ export async function saveXmpMetadata(fileIds, libraryId) {
   }
 }
 
+export async function hasXmpSidecar(filePath) {
+  if (!filePath) return false;
+  try {
+    return Boolean(await invoke('has_xmp_sidecar', { filePath }));
+  } catch (error) {
+    console.error('Failed to check XMP sidecar:', error);
+    return false;
+  }
+}
+
+export async function readXmpMetadata(fileIds, libraryId) {
+  try {
+    return await invoke('read_xmp_metadata', { fileIds, libraryId });
+  } catch (error) {
+    console.error('Failed to read XMP metadata:', error);
+    throw error;
+  }
+}
+

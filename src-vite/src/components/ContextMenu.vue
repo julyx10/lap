@@ -198,6 +198,12 @@ onBeforeUnmount(() => {
 });
 
 // Watch for dropdown state to attach/detach listeners
+watch(() => props.menuItems, (items) => {
+  if (isDropDown.value && typeof items !== 'function') {
+    resolvedMenuItems.value = Array.isArray(items) ? items : [];
+  }
+});
+
 watch(isDropDown, (val) => {
   emit('open-change', val);
   if (val) {

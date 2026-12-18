@@ -797,7 +797,13 @@
       "create_montage": "Créer un collage...",
       "save_xmp": "Enregistrer les métadonnées dans XMP",
       "xmp_save_success": "Métadonnées XMP enregistrées pour {count} fichier(s)",
-      "xmp_save_failed": "Échec de l’enregistrement XMP pour {count} fichier(s)"
+      "xmp_save_failed": "Échec de l’enregistrement XMP pour {count} fichier(s)",
+      "read_xmp": "Lire les métadonnées depuis XMP",
+      "xmp_read_confirm_title": "Lire les métadonnées depuis XMP",
+      "xmp_read_confirm": "Remplacer les métadonnées du catalogue pour {count} fichier(s) sélectionné(s) par les valeurs de leurs fichiers XMP ?",
+      "xmp_read_success": "Métadonnées XMP lues pour {count} fichier(s)",
+      "xmp_read_failed": "Échec de la lecture XMP pour {count} fichier(s)",
+      "xmp_read_not_found": "Aucun fichier XMP trouvé"
     },
     "location": {
       "search": "Rechercher des lieux"

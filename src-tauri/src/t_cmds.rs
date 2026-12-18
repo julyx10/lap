@@ -935,6 +935,7 @@ pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Result<Option<
                 eprintln!("Error while renaming root folder in DB: {}", e);
                 return Ok(None);
             }
+            crate::metadata::xmp::sidecars_changed(&[PathBuf::from(folder_path), PathBuf::from(&new_path)]);
             Some(new_path)
         }
         None => None,
@@ -980,6 +981,7 @@ pub fn move_folder(
     if let Some(old_album_id) = old_album_id {
         AThumb::relocate_for_thumb_keys(&moved_thumb_keys, old_album_id, new_album_id);
     }
+    crate::metadata::xmp::sidecars_changed(&[PathBuf::from(folder_path), PathBuf::from(&new_path)]);
     transfer.finalize()
 }
 
@@ -1009,6 +1011,8 @@ pub fn move_folder_outside_library(
         });
     }
 
+    let moved_path = transfer.path.clone();
+    crate::metadata::xmp::sidecars_changed(&[PathBuf::from(folder_path), PathBuf::from(&moved_path)]);
     transfer.finalize()
 }
 
@@ -1021,6 +1025,7 @@ pub fn copy_folder(
     conflict_policy: &str,
 ) -> Result<String, String> {
     crate::metadata::xmp::writeback::flush_path(Path::new(folder_path), false)?;
+    let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let transfer = t_utils::copy_folder_with_policy(
         folder_path,
         new_folder_path,
@@ -1044,6 +1049,7 @@ pub fn copy_folder(
             });
         }
     }
+    crate::metadata::xmp::sidecars_changed(&[PathBuf::from(&new_path)]);
     transfer.finalize()
 }
 
@@ -1273,6 +1279,7 @@ pub fn delete_folder(folder_path: &str, library_id: &str, expected_identity: &st
         }
         let deleted_count = AFolder::delete_folder(folder_path)
             .map_err(|e| format!("Error while deleting folder from DB: {}", e))?;
+        crate::metadata::xmp::sidecars_changed(&[PathBuf::from(folder_path)]);
         Ok(FolderTrashResult { deleted_count, can_delete_permanently: false, may_have_partially_completed: false, error: None })
     })
 }
@@ -1286,8 +1293,10 @@ pub fn delete_folder_permanently(folder_path: &str, library_id: &str, expected_i
         verify_folder_delete_identity(folder_path, expected_identity)?;
         t_utils::delete_folder_permanently(folder_path)?;
 
-        AFolder::delete_folder(folder_path)
-            .map_err(|e| format!("Error while deleting folder from DB: {}", e))
+        let deleted_count = AFolder::delete_folder(folder_path)
+            .map_err(|e| format!("Error while deleting folder from DB: {}", e))?;
+        crate::metadata::xmp::sidecars_changed(&[PathBuf::from(folder_path)]);
+        Ok(deleted_count)
     })
 }
 
@@ -2091,7 +2100,12 @@ pub fn rename_file(file_id: i64, file_path: &str, new_name: &str) -> Result<Opti
 
     let mut renamed_sidecars: Vec<(PathBuf, PathBuf)> = Vec::new();
     for plan in &sidecar_rename_plan {
-        if let Err(error) = fs::rename(&plan.old_path, &plan.new_path) {
+        let rename_result = if t_utils::is_case_only_rename(&plan.old_path, &plan.new_path) {
+            fs::rename(&plan.old_path, &plan.new_path).map_err(|e| e.to_string())
+        } else {
+            crate::t_batch_rename::rename_exclusive(&plan.old_path, &plan.new_path)
+        };
+        if let Err(error) = rename_result {
             eprintln!(
                 "Failed to rename sidecar '{}' to '{}': {}",
                 plan.old_path.display(),
@@ -2329,6 +2343,7 @@ fn move_file_with_cache(
         let _ = AThumb::relocate_for_file(file_id, old_album_id, new_album_id)
             .map_err(|e| format!("Error while relocating thumbnail cache: {}", e));
     }
+    xmp.commit_with_cache(xmp_cache);
     for (component_id, _, transfer) in component_transfers {
         if let Some(component_id) = component_id {
             if let (Some(old_album_id), Some(new_album_id)) = (old_album_id, new_album_id) {
@@ -2340,7 +2355,6 @@ fn move_file_with_cache(
         }
         transfer.finalize()?;
     }
-    xmp.commit_with_cache(xmp_cache);
     let moved_path = transfer.finalize()?;
     let mut pairing_warnings = Vec::new();
     if group_raw_pairs || !live_photo_names.is_empty() {
@@ -2436,10 +2450,10 @@ fn move_file_outside_library_with_cache(
         });
     }
 
+    xmp.commit_with_cache(xmp_cache);
     for (_, _, transfer) in component_transfers {
         transfer.finalize()?;
     }
-    xmp.commit_with_cache(xmp_cache);
     transfer.finalize()
 }
 
@@ -2563,17 +2577,16 @@ fn copy_file_with_cache(
         }
     }
 
+    xmp.commit_with_cache(xmp_cache);
     let copied_file_path = match transfer.finalize() {
         Ok(path) => path,
         Err(error) => {
-            rollback_copied_transfers(sidecar_transfers);
             return Err(error);
         }
     };
     for transfer in sidecar_transfers {
         transfer.finalize()?;
     }
-    xmp.commit_with_cache(xmp_cache);
     let companion_paths = sidecar_plans.into_iter()
         .filter(|plan| plan.file_id.is_some())
         .map(|plan| plan.new_path.to_string_lossy().into_owned())
@@ -5678,6 +5691,34 @@ pub async fn save_xmp_metadata(
         }
         let conn = crate::t_sqlite::open_conn()?;
         Ok(crate::metadata::xmp::save_batch(&conn, &file_ids))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
+pub async fn has_xmp_sidecar(file_path: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(crate::metadata::xmp::find_xmp_sidecar(Path::new(&file_path)).is_some())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
+
+#[tauri::command]
+pub async fn read_xmp_metadata(
+    library_id: String,
+    file_ids: Vec<i64>,
+) -> Result<crate::metadata::xmp::BatchResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = FILE_REFRESH_LIBRARY_LOCK
+            .read()
+            .map_err(|e| e.to_string())?;
+        if t_config::current_library_id()? != library_id {
+            return Err("Library changed".into());
+        }
+        let conn = crate::t_sqlite::open_conn()?;
+        Ok(crate::metadata::xmp::writeback::read_batch(&conn, &file_ids))
     })
     .await
     .map_err(|e| format!("Task join error: {}", e))?

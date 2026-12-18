@@ -144,6 +144,17 @@ fn directory_stamp(path: &Path) -> Option<DirectoryStamp> {
     })
 }
 
+fn name_key(name: &std::ffi::OsStr) -> OsString {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        name.to_string_lossy().to_lowercase().into()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        name.to_os_string()
+    }
+}
+
 #[derive(Default)]
 struct Directory {
     stamp: Option<DirectoryStamp>,
@@ -182,7 +193,7 @@ impl Directory {
                 .is_some_and(|e| e.eq_ignore_ascii_case("xmp"))
             {
                 if let Some(base) = path.file_stem() {
-                    index.sidecars.entry(base.into()).or_default().push(path);
+                    index.sidecars.entry(name_key(base)).or_default().push(path);
                 }
             } else if !path
                 .extension()
@@ -190,7 +201,7 @@ impl Directory {
             {
                 // Unknown formats can also own a sidecar. Prefer retaining metadata.
                 for base in [path.file_name(), path.file_stem()].into_iter().flatten() {
-                    let owners = index.owners.entry(base.into()).or_default();
+                    let owners = index.owners.entry(name_key(base)).or_default();
                     if !owners.contains(&path) {
                         owners.push(path.clone());
                     }
@@ -205,7 +216,7 @@ impl Directory {
     fn associated(&self, media: &Path) -> Vec<PathBuf> {
         let mut paths = Vec::new();
         for base in [media.file_name(), media.file_stem()].into_iter().flatten() {
-            if let Some(found) = self.sidecars.get(base) {
+            if let Some(found) = self.sidecars.get(&name_key(base)) {
                 for path in found {
                     if !paths.contains(path) {
                         paths.push(path.clone());
@@ -256,30 +267,30 @@ impl Cache {
         let directory = &self.directories[folder];
         let own_full = media
             .file_name()
-            .is_some_and(|name| directory.sidecars.contains_key(name));
+            .is_some_and(|name| directory.sidecars.contains_key(&name_key(name)));
         Ok(directory
             .associated(media)
             .into_iter()
             .filter(|sidecar| {
                 let shared = sidecar
                     .file_stem()
-                    .and_then(|base| directory.owners.get(base))
+                    .and_then(|base| directory.owners.get(&name_key(base)))
                     .is_some_and(|owners| owners.iter().any(|owner| key(owner) != key(media)));
-                sidecar.file_stem() == media.file_name() || !own_full || !shared
+                sidecar.file_stem().map(name_key) == media.file_name().map(name_key) || !own_full || !shared
             })
             .collect())
     }
     pub(crate) fn record(&mut self, media: &Path, sidecars: &[PathBuf]) {
         if let Some(directory) = self.directories.get_mut(parent(media)) {
             for base in [media.file_name(), media.file_stem()].into_iter().flatten() {
-                let owners = directory.owners.entry(base.into()).or_default();
+                let owners = directory.owners.entry(name_key(base)).or_default();
                 if !owners.contains(&media.to_path_buf()) {
                     owners.push(media.to_path_buf());
                 }
             }
             for path in sidecars {
                 if let Some(base) = path.file_stem() {
-                    let paths = directory.sidecars.entry(base.into()).or_default();
+                    let paths = directory.sidecars.entry(name_key(base)).or_default();
                     if !paths.contains(path) {
                         paths.push(path.clone());
                         paths.sort();
@@ -299,14 +310,15 @@ impl Cache {
                 .is_some_and(|e| e.eq_ignore_ascii_case("xmp"))
             {
                 if let Some(base) = path.file_stem() {
-                    let sidecars = directory.sidecars.entry(base.into()).or_default();
+                    let base_key = name_key(base);
+                    let sidecars = directory.sidecars.entry(base_key.clone()).or_default();
                     sidecars.retain(|old| old != path);
                     if fs::symlink_metadata(path).is_ok() {
                         sidecars.push(path.clone());
                         sidecars.sort();
                     }
                     if sidecars.is_empty() {
-                        directory.sidecars.remove(base);
+                        directory.sidecars.remove(&base_key);
                     }
                 }
             } else if !path
@@ -314,13 +326,14 @@ impl Cache {
                 .is_some_and(|e| e.eq_ignore_ascii_case("aae"))
             {
                 for base in [path.file_name(), path.file_stem()].into_iter().flatten() {
-                    let owners = directory.owners.entry(base.into()).or_default();
+                    let base_key = name_key(base);
+                    let owners = directory.owners.entry(base_key.clone()).or_default();
                     owners.retain(|old| old != path);
                     if fs::symlink_metadata(path).is_ok() {
                         owners.push(path.clone());
                     }
                     if owners.is_empty() {
-                        directory.owners.remove(base);
+                        directory.owners.remove(&base_key);
                     }
                 }
             }
@@ -404,7 +417,7 @@ fn plan<'a>(
         let directory = &directories[parent(old)];
         let own_full = old
             .file_name()
-            .and_then(|n| directory.sidecars.get(n))
+            .and_then(|n| directory.sidecars.get(&name_key(n)))
             .is_some();
         for sidecar in directory.associated(old) {
             let metadata = fs::symlink_metadata(&sidecar).map_err(|e| e.to_string())?;
@@ -414,12 +427,12 @@ fn plan<'a>(
                     sidecar.display()
                 ));
             }
-            let full = sidecar.file_stem() == old.file_name();
+            let full = sidecar.file_stem().map(name_key) == old.file_name().map(name_key);
             let base = sidecar.file_stem().unwrap();
-            let owners = directory.owners.get(base).cloned().unwrap_or_default();
+            let owners = directory.owners.get(&name_key(base)).cloned().unwrap_or_default();
             let shared = owners.iter().any(|owner| {
                 destinations.get(&key(owner)).is_none_or(|target| {
-                    parent(target) != parent(new) || target.file_stem() != new.file_stem()
+                    parent(target) != parent(new) || target.file_stem().map(name_key) != new.file_stem().map(name_key)
                 })
             });
             if !full && own_full && shared {
@@ -428,7 +441,7 @@ fn plan<'a>(
             let target_directory = &directories[parent(new)];
             let target_shared = new
                 .file_stem()
-                .and_then(|stem| target_directory.owners.get(stem))
+                .and_then(|stem| target_directory.owners.get(&name_key(stem)))
                 .is_some_and(|owners| {
                     owners
                         .iter()
@@ -498,14 +511,14 @@ fn plan<'a>(
             let stem = existing.file_stem();
             if replace {
                 let shared_with_remaining = stem
-                    .and_then(|stem| directory.owners.get(stem))
+                    .and_then(|stem| directory.owners.get(&name_key(stem)))
                     .is_some_and(|owners| owners.iter().any(|owner| !target_media.contains(&key(owner))));
                 // Never remove a stem sidecar used by another destination file.
                 // An exact incoming XMP collision is already included above.
-                if shared_with_remaining && stem != new.file_name() {
+                if shared_with_remaining && stem.map(name_key) != new.file_name().map(name_key) {
                     continue;
                 }
-            } else if full_target && stem != new.file_name() {
+            } else if full_target && stem.map(name_key) != new.file_name().map(name_key) {
                 continue;
             }
             if !movable.contains(&key(&existing)) {
@@ -713,7 +726,7 @@ impl Guard {
                     .plan
                     .old
                     .file_stem()
-                    .is_some_and(|base| directory.owners.get(base).is_none_or(Vec::is_empty));
+                    .is_some_and(|base| directory.owners.get(&name_key(base)).is_none_or(Vec::is_empty));
                 if orphan
                     && info.is_file()
                     && (info.len(), info.modified().ok()) == entry.fingerprint
@@ -825,7 +838,7 @@ pub(crate) fn delete_orphans_protected<'a>(
                 protected_stems.contains(&key(&folder.join(base)))
                     || directory
                         .owners
-                        .get(base)
+                        .get(&name_key(base))
                         .is_some_and(|owners| !owners.is_empty())
             }) {
                 continue;

@@ -56,6 +56,8 @@ export { default as IconBox } from '@/assets/icons/box.svg';
 export { default as IconBrackets } from '@/assets/icons/brackets.svg';
 export { default as IconFile } from '@/assets/icons/file.svg';
 export { default as IconFileArrowRight } from '@/assets/icons/file-arrow-right.svg';
+export { default as IconFileExport } from '@/assets/icons/file-export.svg';
+export { default as IconFileImport } from '@/assets/icons/file-import.svg';
 export { default as IconFileInfo } from '@/assets/icons/file-info.svg';
 export { default as IconFileMinus } from '@/assets/icons/file-minus.svg';
 export { default as IconFilePlus } from '@/assets/icons/file-plus.svg';

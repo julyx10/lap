@@ -797,7 +797,13 @@
       "create_montage": "Vytvořit koláž…",
       "save_xmp": "Uložit metadata do XMP",
       "xmp_save_success": "Metadata XMP uložena pro tento počet souborů: {count}",
-      "xmp_save_failed": "Nepodařilo se uložit XMP pro {count} souborů"
+      "xmp_save_failed": "Nepodařilo se uložit XMP pro {count} souborů",
+      "read_xmp": "Načíst metadata z XMP",
+      "xmp_read_confirm_title": "Načíst metadata z XMP",
+      "xmp_read_confirm": "Přepsat metadata v katalogu pro {count} vybraný(ch) soubor(ů) hodnotami ze souborů XMP?",
+      "xmp_read_success": "Načtena metadata XMP pro {count} soubor(ů)",
+      "xmp_read_failed": "Nepodařilo se načíst XMP pro {count} soubor(ů)",
+      "xmp_read_not_found": "Nebyl nalezen žádný soubor XMP"
     },
     "location": {
       "search": "Hledat místa"

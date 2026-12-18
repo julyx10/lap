@@ -797,7 +797,13 @@
       "create_montage": "Criar colagem...",
       "save_xmp": "Salvar metadados em XMP",
       "xmp_save_success": "Metadados XMP salvos para {count} arquivo(s)",
-      "xmp_save_failed": "Falha ao salvar XMP para {count} arquivo(s)"
+      "xmp_save_failed": "Falha ao salvar XMP para {count} arquivo(s)",
+      "read_xmp": "Ler metadados do XMP",
+      "xmp_read_confirm_title": "Ler metadados do XMP",
+      "xmp_read_confirm": "Substituir os metadados do catálogo de {count} arquivo(s) selecionado(s) pelos valores dos seus arquivos XMP?",
+      "xmp_read_success": "Metadados XMP lidos para {count} arquivo(s)",
+      "xmp_read_failed": "Falha ao ler XMP para {count} arquivo(s)",
+      "xmp_read_not_found": "Nenhum arquivo XMP encontrado"
     },
     "location": {
       "search": "Pesquisar locais"

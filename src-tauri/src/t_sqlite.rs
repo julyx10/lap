@@ -4009,12 +4009,22 @@ impl AFile {
         let mut updated = 0usize;
 
         {
-            let mut unpair_stmt = tx
-                .prepare_cached(
-                    "UPDATE afiles SET media_subtype=NULL, live_photo_video_id=NULL
-                     WHERE live_photo_video_id=?1",
+            let has_pair_cols = crate::metadata::xmp::table_has_columns(
+                &tx,
+                "afiles",
+                &["media_subtype", "live_photo_video_id"],
+            )?;
+            let mut unpair_stmt = if has_pair_cols {
+                Some(
+                    tx.prepare_cached(
+                        "UPDATE afiles SET media_subtype=NULL, live_photo_video_id=NULL
+                         WHERE live_photo_video_id=?1",
+                    )
+                    .map_err(|e| e.to_string())?,
                 )
-                .map_err(|e| e.to_string())?;
+            } else {
+                None
+            };
             let mut thumb_delete_stmt = tx
                 .prepare_cached("DELETE FROM athumbs WHERE file_id = ?1")
                 .map_err(|e| e.to_string())?;
@@ -4022,9 +4032,11 @@ impl AFile {
                 .prepare_cached("DELETE FROM afiles WHERE id = ?1")
                 .map_err(|e| e.to_string())?;
             for replaced_file_id in replaced_file_ids {
-                unpair_stmt
-                    .execute(params![replaced_file_id])
-                    .map_err(|e| e.to_string())?;
+                if let Some(unpair_stmt) = unpair_stmt.as_mut() {
+                    unpair_stmt
+                        .execute(params![replaced_file_id])
+                        .map_err(|e| e.to_string())?;
+                }
                 thumb_delete_stmt
                     .execute(params![replaced_file_id])
                     .map_err(|e| e.to_string())?;
@@ -5173,17 +5185,21 @@ impl AFile {
             return Ok(true);
         }
         let sidecar = crate::metadata::xmp::find_xmp_sidecar(Path::new(path));
-        if let Some(sidecar) = &sidecar {
-            let modified = std::fs::metadata(sidecar)
-                .and_then(|info| info.modified())
-                .map_err(|e| e.to_string())?;
+        let sidecar_info = sidecar.as_deref().and_then(|s| std::fs::metadata(s).ok());
+        if let Some(modified) = sidecar_info.as_ref().and_then(|info| info.modified().ok()) {
             if chrono::DateTime::<chrono::Utc>::from(modified).timestamp_millis() > scanned {
                 return Ok(true);
             }
         }
-        if crate::metadata::xmp::is_xmp_import_enabled() && !t_utils::is_cloud_only(&info) {
-            let snapshot =
-                system_metadata.insert(crate::metadata::system::read_system(Path::new(path)));
+        if crate::metadata::xmp::is_xmp_import_enabled() {
+            let system_fingerprint = if !t_utils::is_cloud_only(&info) {
+                system_metadata
+                    .insert(crate::metadata::system::read_system(Path::new(path)))
+                    .fingerprint
+                    .as_str()
+            } else {
+                ""
+            };
             let previous: Option<String> = open_conn()?
                 .query_row(
                     "SELECT fingerprint FROM axmp_imports WHERE file_id=?1",
@@ -5193,11 +5209,14 @@ impl AFile {
                 .optional()
                 .map_err(|error| error.to_string())?
                 .flatten();
-            return Ok(previous.is_none_or(|value| {
-                !value.starts_with(crate::metadata::schema::IMPORT_PREFIX)
-                    || !value.ends_with(&format!(":{}", snapshot.fingerprint))
-                    || (sidecar.is_none() && crate::metadata::xmp::fingerprint_has_capture_override(&value))
-            }));
+            return Ok(!crate::metadata::xmp::import_source_matches(
+                previous.as_deref(),
+                path,
+                Some(&info),
+                sidecar.as_deref(),
+                sidecar_info.as_ref(),
+                system_fingerprint,
+            ));
         }
         Ok(false)
     }
@@ -8067,11 +8086,11 @@ impl AFile {
         Self::query_files(&sql, &[&folder_id])
     }
 
-    pub(crate) fn file_stats_in_folder(folder_id: i64) -> Result<HashMap<String, (i64, Option<i64>)>, String> {
+    pub(crate) fn file_stats_in_folder(folder_id: i64) -> Result<HashMap<String, (i64, Option<i64>, i64)>, String> {
         let conn = open_conn()?;
-        let mut stmt = conn.prepare("SELECT name, size, modified_at FROM afiles WHERE folder_id = ?1")
+        let mut stmt = conn.prepare("SELECT name, size, modified_at, COALESCE(last_scan_time, 0) FROM afiles WHERE folder_id = ?1")
             .map_err(|error| error.to_string())?;
-        let rows = stmt.query_map([folder_id], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))
+        let rows = stmt.query_map([folder_id], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?))))
             .map_err(|error| error.to_string())?;
         rows.collect::<Result<_, _>>().map_err(|error| error.to_string())
     }

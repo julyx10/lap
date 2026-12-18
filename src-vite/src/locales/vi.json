@@ -797,7 +797,13 @@
       "create_montage": "Tạo ảnh ghép",
       "save_xmp": "Lưu siêu dữ liệu vào XMP",
       "xmp_save_success": "Đã lưu siêu dữ liệu XMP cho {count} tệp",
-      "xmp_save_failed": "Không thể lưu XMP cho {count} tệp"
+      "xmp_save_failed": "Không thể lưu XMP cho {count} tệp",
+      "read_xmp": "Đọc siêu dữ liệu từ XMP",
+      "xmp_read_confirm_title": "Đọc siêu dữ liệu từ XMP",
+      "xmp_read_confirm": "Ghi đè siêu dữ liệu danh mục cho {count} tệp đã chọn bằng giá trị từ tệp XMP?",
+      "xmp_read_success": "Đã đọc siêu dữ liệu XMP cho {count} tệp",
+      "xmp_read_failed": "Không thể đọc XMP cho {count} tệp",
+      "xmp_read_not_found": "Không tìm thấy tệp XMP"
     },
     "location": {
       "search": "Tìm địa điểm"

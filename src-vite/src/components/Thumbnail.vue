@@ -220,6 +220,7 @@
           :iconMenu="IconMore"
           :menuItems="menuItems"
           :smallIcon="true"
+          @open-change="handleContextMenuOpenChange"
         />
       </div>
     </div>
@@ -284,6 +285,7 @@ import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
 import ContextMenu from '@/components/ContextMenu.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
 import { isOriginalUnavailable } from '@/common/availability';
+import { hasXmpSidecar } from '@/common/api';
 import { isCloudOnlyFile } from '@/common/api';
 import { useFileMenuItems } from '@/common/fileMenu';
 import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
@@ -751,13 +753,31 @@ const { locale, messages, t } = useI18n();
 const cloudOnlyLabel = computed(() => t(props.file?.metadata_pending ? 'offline.cloud_only_pending' : 'offline.cloud_only'));
 const localeMsg = computed(() => messages.value[locale.value] as any);
 
+const fileHasXmpSidecar = ref(false);
+let xmpCheckSeq = 0;
+async function refreshFileHasXmp() {
+  const seq = ++xmpCheckSeq;
+  const target = props.file;
+  if (!target?.file_path || target.cloud_only || isOriginalUnavailable(target)) {
+    fileHasXmpSidecar.value = false;
+    return;
+  }
+  const exists = await hasXmpSidecar(target.file_path);
+  if (seq === xmpCheckSeq && props.file?.file_path === target.file_path) {
+    fileHasXmpSidecar.value = exists;
+  }
+}
+function handleContextMenuOpenChange(isOpen: boolean) {
+  if (isOpen) void refreshFileHasXmp();
+}
+
 const menuItems = useFileMenuItems(
   toRef(props, 'file'),
   localeMsg,
   isMac,
   t,
   (action) => emit('action', action),
-  { inCollection: computed(() => props.inCollection) },
+  { inCollection: computed(() => props.inCollection), hasXmpSidecar: fileHasXmpSidecar },
 );
 
 const getGridLabelText = (file: any, option: number) => {

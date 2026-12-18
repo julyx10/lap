@@ -269,7 +269,7 @@ pub(super) type Gps = (f64, f64, Option<f64>);
 const GPS_FINGERPRINT_MARKER: &str = "sidecar-gps:";
 const DATE_FINGERPRINT_MARKER: &str = "sidecar-date:";
 
-pub(super) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]) -> Result<bool, String> {
+pub(crate) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]) -> Result<bool, String> {
     let mut stmt = conn
         .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
         .map_err(|e| e.to_string())?;
@@ -279,11 +279,6 @@ pub(super) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
     Ok(columns.iter().all(|column| present.contains(*column)))
-}
-
-pub(crate) fn fingerprint_has_capture_override(fingerprint: &str) -> bool {
-    let (gps, date) = capture_overrides(fingerprint);
-    gps || date
 }
 
 fn capture_overrides(fingerprint: &str) -> (bool, bool) {
@@ -314,7 +309,17 @@ fn capture_timestamp_from_properties(properties: &[&XmlNode]) -> Option<i64> {
                     let local = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
                         .or_else(|_| chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M"))
                         .ok()?;
-                    Some(local.and_local_timezone(chrono::Local).single()?.timestamp())
+                    let resolved = match local.and_local_timezone(chrono::Local) {
+                        chrono::LocalResult::Single(dt) => dt,
+                        chrono::LocalResult::Ambiguous(first, _) => first,
+                        chrono::LocalResult::None => {
+                            // Non-existent DST spring-forward wall clock: advance by 1 hour.
+                            (local + chrono::Duration::hours(1))
+                                .and_local_timezone(chrono::Local)
+                                .earliest()?
+                        }
+                    };
+                    Some(resolved.timestamp())
                 })
             })
         {
@@ -416,13 +421,16 @@ fn metadata_from_properties_with_raw(properties: &[&XmlNode]) -> (XmpMetadata, b
         .and_then(parse_favorite);
     let mut rejected = false;
     if let Some(v) = value(schema::RATING.uri, schema::RATING.name) {
-        if v.trim().is_empty() {
+        let trimmed = v.trim();
+        if trimmed.is_empty() {
             meta.rating = Some(0);
-        } else if let Ok(n) = v.trim().parse::<i32>() {
-            if (-1..=5).contains(&n) {
-                meta.rating = Some(n.max(0));
-                rejected = n == -1;
-            }
+        } else if let Ok(f) = trimmed.parse::<f64>()
+            && f.is_finite()
+            && (-1.0..=5.0).contains(&f)
+        {
+            let n = f.round() as i32;
+            meta.rating = Some(n.max(0));
+            rejected = n == -1;
         }
     }
     let pick = value(schema::PICK.uri, schema::PICK.name);
@@ -437,14 +445,21 @@ fn metadata_from_properties_with_raw(properties: &[&XmlNode]) -> (XmpMetadata, b
         "3" => Some(1),
         _ => None,
     });
-    meta.culling_flag = culling_from_values(
+    let explicit_flag = culling_from_values(
         pick.as_deref(),
         good.as_deref(),
         rejected_value.as_deref(),
         None,
         None,
-    ).or(digikam_flag).or_else(|| culling_from_values(None, None, None,
-        label.as_deref(), if rejected { Some(-1) } else { meta.rating }));
+    )
+    .or(digikam_flag);
+    // An explicit unflagged pick="0" must not shadow an external xmp:Rating="-1" reject
+    // (e.g., Darktable rejecting a photo previously exported with pick="0").
+    meta.culling_flag = match (explicit_flag, rejected) {
+        (Some(0) | None, true) => Some(2),
+        (Some(flag), _) => Some(flag),
+        (None, false) => culling_from_values(None, None, None, label.as_deref(), meta.rating),
+    };
     keywords::import_properties(properties, &mut meta);
     meta.description = schema::DESCRIPTION.iter().find_map(|property| value(property.uri, property.name));
     (meta, rejected)
@@ -585,6 +600,50 @@ fn import_xmp_for_file_with_conn(
     mode: XmpImportMode,
 ) -> Result<bool, String> {
     import_with_system(file_id, file_path, conn, mode, None, None, None)
+}
+
+pub(crate) fn import_source_version(
+    file_path: &str,
+    media_info: Option<&fs::Metadata>,
+    sidecar_path: Option<&Path>,
+    sidecar_info: Option<&fs::Metadata>,
+    system_fingerprint: &str,
+) -> String {
+    format!(
+        "{}:{:?}:{}:{:?}:{:?}:{}",
+        file_path,
+        media_info.and_then(|info| info.modified().ok()),
+        media_info.map(|info| info.len()).unwrap_or(0),
+        sidecar_path,
+        sidecar_info.map(|info| (info.modified().ok(), info.len())),
+        system_fingerprint
+    )
+}
+
+pub(crate) fn import_source_matches(
+    previous: Option<&str>,
+    file_path: &str,
+    media_info: Option<&fs::Metadata>,
+    sidecar_path: Option<&Path>,
+    sidecar_info: Option<&fs::Metadata>,
+    system_fingerprint: &str,
+) -> bool {
+    let Some(previous) = previous else {
+        return false;
+    };
+    let (had_sidecar_gps, had_sidecar_date) = capture_overrides(previous);
+    let expected = import_source_version(
+        file_path,
+        media_info,
+        sidecar_path,
+        sidecar_info,
+        system_fingerprint,
+    );
+    previous
+        .strip_prefix(schema::IMPORT_PREFIX)
+        .and_then(|value| value.strip_prefix(if had_sidecar_gps { GPS_FINGERPRINT_MARKER } else { "" }))
+        .and_then(|value| value.strip_prefix(if had_sidecar_date { DATE_FINGERPRINT_MARKER } else { "" }))
+        == Some(expected.as_str())
 }
 
 pub(crate) fn import_with_system(
@@ -1074,7 +1133,7 @@ impl XmlNode {
                     .filter(|n| n.uri == NS_RDF && n.name == "li")
             };
             return items()
-                .find(|n| n.lang.as_deref() == Some("x-default"))
+                .find(|n| n.lang.as_deref().is_some_and(|l| l.eq_ignore_ascii_case("x-default")))
                 .or_else(|| items().next())
                 .map(|n| n.text.trim().to_string())
                 .unwrap_or_default();
@@ -1087,9 +1146,7 @@ fn collect_properties<'a>(node: &'a XmlNode, out: &mut Vec<&'a XmlNode>) {
     if node.name.is_empty() && node.children.len() == 1 {
         let root = &node.children[0];
         if root.uri == NS_RDF && root.name == "Description" {
-            if !root.attributes.iter().any(|a| {
-                a.uri == NS_RDF && (a.name == "nodeID" || (a.name == "about" && !a.text.is_empty()))
-            }) {
+            if !root.attributes.iter().any(|a| a.uri == NS_RDF && a.name == "nodeID") {
                 out.extend(root.attributes.iter());
                 out.extend(root.children.iter());
             }
@@ -1097,18 +1154,37 @@ fn collect_properties<'a>(node: &'a XmlNode, out: &mut Vec<&'a XmlNode>) {
         }
     }
     if node.uri == NS_RDF && node.name == "RDF" {
-        for description in &node.children {
-            if description.uri != NS_RDF || description.name != "Description" {
-                continue;
+        let top_descriptions: Vec<_> = node
+            .children
+            .iter()
+            .filter(|d| {
+                d.uri == NS_RDF
+                    && d.name == "Description"
+                    && !d.attributes.iter().any(|a| a.uri == NS_RDF && a.name == "nodeID")
+            })
+            .collect();
+        let about_of = |d: &'a XmlNode| -> &'a str {
+            d.attributes
+                .iter()
+                .find(|a| a.uri == NS_RDF && a.name == "about")
+                .map(|a| a.text.as_str())
+                .unwrap_or("")
+        };
+        let has_empty = top_descriptions.iter().any(|d| about_of(d).is_empty());
+        let unique_about = if has_empty {
+            Some("")
+        } else {
+            let mut abouts = top_descriptions.iter().map(|d| about_of(d));
+            abouts.next().filter(|first| abouts.all(|other| other == *first))
+        };
+        if let Some(target_about) = unique_about {
+            for description in top_descriptions {
+                if about_of(description) != target_about {
+                    continue;
+                }
+                out.extend(description.attributes.iter());
+                out.extend(description.children.iter());
             }
-            // Only the document's photo subject, not nested/identified resources.
-            if description.attributes.iter().any(|a| {
-                a.uri == NS_RDF && (a.name == "nodeID" || (a.name == "about" && !a.text.is_empty()))
-            }) {
-                continue;
-            }
-            out.extend(description.attributes.iter());
-            out.extend(description.children.iter());
         }
         return;
     }
@@ -1286,9 +1362,19 @@ struct Node {
     parent: Option<usize>,
     lang: Option<String>,
     about: Option<String>,
+    has_node_id: bool,
 }
 fn escape(s: &str) -> String {
-    quick_xml::escape::escape(s).into_owned()
+    let sanitized: std::borrow::Cow<'_, str> = if s.bytes().any(|b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r')) {
+        std::borrow::Cow::Owned(
+            s.chars()
+                .filter(|&c| c >= '\u{20}' || matches!(c, '\t' | '\n' | '\r'))
+                .collect(),
+        )
+    } else {
+        std::borrow::Cow::Borrowed(s)
+    };
+    quick_xml::escape::escape(sanitized.as_ref()).into_owned()
 }
 
 /// Patch owned properties while preserving unrelated elements and language variants.
@@ -1434,6 +1520,9 @@ fn merge_with_capture(
                                 .into_owned(),
                         );
                     }
+                    if uri == NS_RDF && name == "nodeID" {
+                        node.has_node_id = true;
+                    }
                     if uri == "http://www.w3.org/XML/1998/namespace" && name == "lang" {
                         node.lang = Some(
                             a.decode_and_unescape_value(reader.decoder())
@@ -1448,7 +1537,7 @@ fn merge_with_capture(
                     && node
                         .parent
                         .is_some_and(|i| nodes[i].uri == NS_RDF && nodes[i].name == "RDF")
-                    && node.about.as_deref().unwrap_or("").is_empty()
+                    && !node.has_node_id
                 {
                     filtered.clear_attributes();
                     for a in e.attributes() {
@@ -1554,16 +1643,27 @@ fn merge_with_capture(
         return Err("Expected one RDF metadata container".into());
     }
     let (rdf_id, rdf) = rdf[0];
-    if nodes.iter().any(|n| {
-        n.parent == Some(rdf_id)
-            && n.uri == NS_RDF
-            && n.name == "Description"
-            && !n.about.as_deref().unwrap_or("").is_empty()
-    }) {
+    let top_descriptions: Vec<_> = nodes
+        .iter()
+        .filter(|n| n.parent == Some(rdf_id) && n.uri == NS_RDF && n.name == "Description")
+        .collect();
+    if top_descriptions.iter().any(|n| n.has_node_id) {
         return Err(
             "Named RDF subjects require manual resolution; original sidecar retained".into(),
         );
     }
+    let mut distinct_abouts = top_descriptions
+        .iter()
+        .map(|n| n.about.as_deref().unwrap_or(""))
+        .collect::<Vec<_>>();
+    distinct_abouts.sort_unstable();
+    distinct_abouts.dedup();
+    if distinct_abouts.len() > 1 {
+        return Err(
+            "Multiple RDF subjects require manual resolution; original sidecar retained".into(),
+        );
+    }
+    let primary_about = distinct_abouts.first().copied().unwrap_or("");
     let mut found_text = std::collections::HashSet::new();
     for (id, n) in nodes.iter().enumerate() {
         let Some(parent) = n.parent else { continue };
@@ -1571,7 +1671,7 @@ fn merge_with_capture(
         if p.uri != NS_RDF
             || p.name != "Description"
             || p.parent != Some(rdf_id)
-            || !p.about.as_deref().unwrap_or("").is_empty()
+            || p.has_node_id
         {
             continue;
         }
@@ -1582,6 +1682,8 @@ fn merge_with_capture(
         if (mask & CatalogField::Favorite.mask() != 0 && schema::FAVORITE.matches(&n.uri, &n.name))
             || (mask & CatalogField::Rating.mask() != 0 && schema::RATING.matches(&n.uri, &n.name))
             || (mask & CatalogField::Tags.mask() != 0 && keywords::writable_property(&n.uri, n.name.as_bytes()))
+            || (mask & CatalogField::Description.mask() != 0
+                && schema::DESCRIPTION[1..].iter().any(|p| p.matches(&n.uri, &n.name)))
             || is_culling
             || is_date
             || is_gps
@@ -1629,13 +1731,14 @@ fn merge_with_capture(
                     li.parent == Some(alt_id)
                         && li.uri == NS_RDF
                         && li.name == "li"
-                        && li.lang.as_deref() == Some("x-default")
+                        && li.lang.as_deref().is_some_and(|l| l.eq_ignore_ascii_case("x-default"))
                 }) {
                     patches.push((li.start, li.end, String::new()));
                 }
+                // ISO 16684-1 §8.2.2.4 requires xml:lang="x-default" as the first item in rdf:Alt.
                 patches.push((
-                    alt.close,
-                    alt.close,
+                    alt.open_end,
+                    alt.open_end,
                     format!(
                         "<rdf:li xmlns:rdf=\"{NS_RDF}\" xml:lang=\"x-default\">{}</rdf:li>",
                         escape(value)
@@ -1727,8 +1830,9 @@ fn merge_with_capture(
         if need_exif_ns { format!(" xmlns:exif=\"{NS_EXIF}\"") } else { String::new() },
         if need_photoshop_ns { format!(" xmlns:photoshop=\"{NS_PHOTOSHOP}\"") } else { String::new() },
     );
+    let about_attr = escape(primary_about);
     let addition = format!(
-        "<rdf:Description xmlns:rdf=\"{NS_RDF}\" xmlns:xmp=\"{NS_XMP}\" xmlns:dc=\"{NS_DC}\" xmlns:xmpDM=\"{NS_XMP_DM}\" xmlns:darktable=\"{NS_DARKTABLE}\"{extra_ns} rdf:about=\"\">{properties}</rdf:Description>"
+        "<rdf:Description xmlns:rdf=\"{NS_RDF}\" xmlns:xmp=\"{NS_XMP}\" xmlns:dc=\"{NS_DC}\" xmlns:xmpDM=\"{NS_XMP_DM}\" xmlns:darktable=\"{NS_DARKTABLE}\"{extra_ns} rdf:about=\"{about_attr}\">{properties}</rdf:Description>"
     );
     if rdf.open_end == rdf.end {
         // empty RDF element
@@ -1831,7 +1935,7 @@ impl ExportDirectory {
                 if path.is_file() {
                     index.insert_sidecar(&path);
                 }
-            } else if path.extension().is_some() {
+            } else if path.to_str().is_some_and(|s| crate::t_utils::get_file_type(s).is_some()) {
                 if let Some(stem) = path.file_stem() {
                     *index.media_stems.entry(stem.to_owned()).or_default() += 1;
                 }
@@ -1861,7 +1965,16 @@ impl ExportIndex {
     }
 }
 
-fn destination(media: &Path, cache: &mut ExportIndex) -> Result<PathBuf, String> {
+#[derive(Debug, PartialEq, Eq)]
+struct ExportDestination {
+    target: PathBuf,
+    /// When forking from a shared stem-only sidecar, seed the new file-specific
+    /// sidecar from it so third-party properties are preserved without mutating
+    /// the shared sidecar.
+    seed: Option<PathBuf>,
+}
+
+fn destination(media: &Path, cache: &mut ExportIndex) -> Result<ExportDestination, String> {
     let parent = media.parent().ok_or("Missing parent folder")?;
     let file = media
         .file_name()
@@ -1874,10 +1987,16 @@ fn destination(media: &Path, cache: &mut ExportIndex) -> Result<PathBuf, String>
     let directory = cache.directory(parent)?;
     let canonical = parent.join(format!("{file}.xmp"));
     if let Some(existing) = directory.sidecars.get(file) {
-        return Ok(existing.clone());
+        return Ok(ExportDestination {
+            target: existing.clone(),
+            seed: None,
+        });
     }
     let Some(existing) = directory.sidecars.get(stem) else {
-        return Ok(canonical);
+        return Ok(ExportDestination {
+            target: canonical,
+            seed: None,
+        });
     };
     // Cache the RAW/JPEG shared-stem check together with sidecar discovery.
     if directory
@@ -1887,9 +2006,15 @@ fn destination(media: &Path, cache: &mut ExportIndex) -> Result<PathBuf, String>
         .unwrap_or(0)
         > 1
     {
-        return Err("The stem-only XMP is shared by multiple files; use a file-specific sidecar before saving".into());
+        return Ok(ExportDestination {
+            target: canonical,
+            seed: Some(existing.clone()),
+        });
     }
-    Ok(existing.clone())
+    Ok(ExportDestination {
+        target: existing.clone(),
+        seed: None,
+    })
 }
 
 /// Preserve the original BOM encoding, including any XML encoding declaration.
@@ -1994,13 +2119,23 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     if !meta.is_file() || crate::t_utils::is_cloud_only(&meta) {
         return Err("Original media is unavailable locally".into());
     }
-    let dest = destination(media, cache)?;
+    let export_dest = destination(media, cache)?;
+    let dest = export_dest.target;
     let before = match fs::symlink_metadata(&dest) {
         Ok(_) => Some(bounded_read(&dest)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.to_string()),
     };
-    let xml = match before.as_deref() {
+    let seed_bytes = match (before.is_none(), export_dest.seed.as_deref()) {
+        (true, Some(seed_path)) => match fs::symlink_metadata(seed_path) {
+            Ok(_) => Some(bounded_read(seed_path)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        },
+        _ => None,
+    };
+    let source_bytes = before.as_deref().or(seed_bytes.as_deref());
+    let xml = match source_bytes {
         Some(b) => crate::metadata::embedded::decode_xmp_text(b)
             .ok_or("Invalid or oversized XMP text encoding")?,
         None => format!(
@@ -2057,7 +2192,14 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         capture_date,
         capture_gps,
     )?;
-    if automatic.is_some() { writeback::check_external(conn, file_id, &dest, before.as_deref(), mask, &output)?; }
+    if automatic.is_some() {
+        let external_path = if before.is_some() {
+            dest.as_path()
+        } else {
+            export_dest.seed.as_deref().unwrap_or(dest.as_path())
+        };
+        writeback::check_external(conn, file_id, external_path, source_bytes, mask, &output)?;
+    }
     let temp = dest.with_file_name(format!(
         ".lap-xmp-{}-{}.tmp",
         std::process::id(),
@@ -2069,7 +2211,7 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         .open(&temp)
         .map_err(|e| e.to_string())?;
     let result: Result<(), String> = (|| {
-        file.write_all(&encode_xmp_text(&output, before.as_deref()))
+        file.write_all(&encode_xmp_text(&output, source_bytes))
             .map_err(|e| e.to_string())?;
         if before.is_some() {
             file.set_permissions(
@@ -3645,17 +3787,16 @@ mod export_tests {
         assert_eq!(m.rating, Some(4));
         assert_eq!(m.description.as_deref(), Some("original"));
         assert!(merge("<!DOCTYPE x><x/>", 0, &[], "", ALL).is_err());
-        assert!(
-            merge(
-                &packet("<r:Rating>2</r:Rating>")
-                    .replace("rdf:about=\"\"", "rdf:about=\"file:///photo.jpg\""),
-                3,
-                &[],
-                "",
-                ALL
-            )
-            .is_err()
+        let uuid_doc = packet("<r:Rating>2</r:Rating>")
+            .replace("rdf:about=\"\"", "rdf:about=\"uuid:1234\"");
+        assert_eq!(parse_xmp_str(&uuid_doc).unwrap().rating, Some(2));
+        let uuid_merged = merge(&uuid_doc, 3, &[], "", ALL).unwrap();
+        assert_eq!(parse_xmp_str(&uuid_merged).unwrap().rating, Some(3));
+        assert!(uuid_merged.contains("rdf:about=\"uuid:1234\""));
+        let multi_subject = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"><rdf:Description rdf:about=\"urn:a\"/><rdf:Description rdf:about=\"urn:b\"/></rdf:RDF></x:xmpmeta>"
         );
+        assert!(merge(&multi_subject, 3, &[], "", ALL).is_err());
     }
     #[test]
     fn manual_export_round_trip_preserves_original_and_reports_failures() {
@@ -3682,17 +3823,17 @@ mod export_tests {
         fs::remove_dir_all(folder).unwrap();
     }
     #[test]
-    fn shared_stem_is_rejected_and_full_name_wins() {
+    fn shared_stem_forks_file_specific_sidecar_and_preserves_shared() {
         let (conn, folder, _) = fixture();
-        fs::write(folder.join("photo.xmp"), packet("")).unwrap();
+        let shared_xml = packet("<custom:Note xmlns:custom=\"urn:test\">keep</custom:Note>");
+        fs::write(folder.join("photo.xmp"), &shared_xml).unwrap();
         fs::write(folder.join("photo.raw"), b"raw").unwrap();
-        assert_eq!(save_batch(&conn, &[1]).failures.len(), 1);
-        fs::write(folder.join("photo.jpg.XMP"), packet("")).unwrap();
         assert_eq!(save_batch(&conn, &[1]).saved_ids, vec![1]);
-        assert_eq!(
-            fs::read_to_string(folder.join("photo.xmp")).unwrap(),
-            packet("")
-        );
+        // Shared stem XMP must remain untouched, while photo.jpg.xmp forks from it.
+        assert_eq!(fs::read_to_string(folder.join("photo.xmp")).unwrap(), shared_xml);
+        let forked = fs::read_to_string(folder.join("photo.jpg.xmp")).unwrap();
+        assert!(forked.contains("keep"));
+        assert_eq!(read_xmp_file(&folder.join("photo.jpg.xmp")).unwrap().rating, Some(4));
         fs::remove_dir_all(folder).unwrap();
     }
     #[test]
@@ -4334,27 +4475,41 @@ mod export_tests {
         fs::write(dir.join("pair.JPG"), b"jpeg").unwrap();
         fs::write(dir.join("pair.xmp"), packet("")).unwrap();
         let mut cache = ExportIndex::default();
-        assert!(destination(&dir.join("pair.CR2"), &mut cache).is_err());
+        assert_eq!(
+            destination(&dir.join("pair.CR2"), &mut cache).unwrap(),
+            ExportDestination {
+                target: dir.join("pair.CR2.xmp"),
+                seed: Some(dir.join("pair.xmp")),
+            }
+        );
         let specific = dir.join("pair.CR2.XMP");
         fs::write(&specific, packet("")).unwrap();
         cache.published(&specific);
         assert_eq!(
             destination(&dir.join("pair.CR2"), &mut cache).unwrap(),
-            specific
+            ExportDestination {
+                target: specific,
+                seed: None,
+            }
         );
         let media = dir.join("new.jpg");
         fs::write(&media, b"jpeg").unwrap();
-        let new_sidecar = destination(&media, &mut cache).unwrap();
+        // Non-media sidecars (e.g. RawTherapee .pp3) must not count as shared media owners.
+        fs::write(dir.join("new.pp3"), b"profile").unwrap();
+        let new_sidecar = destination(&media, &mut cache).unwrap().target;
         fs::write(&new_sidecar, packet("")).unwrap();
         cache.published(&new_sidecar);
-        assert_eq!(destination(&media, &mut cache).unwrap(), new_sidecar);
+        assert_eq!(destination(&media, &mut cache).unwrap().target, new_sidecar);
         // A fresh batch must see filesystem changes made after the last batch.
         fs::remove_file(&new_sidecar).unwrap();
         let replacement = dir.join("new.xmp");
         fs::write(&replacement, packet("")).unwrap();
         assert_eq!(
             destination(&media, &mut ExportIndex::default()).unwrap(),
-            replacement
+            ExportDestination {
+                target: replacement,
+                seed: None,
+            }
         );
         fs::remove_dir_all(dir).unwrap();
     }
