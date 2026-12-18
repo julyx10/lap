@@ -6947,8 +6947,6 @@ onMounted( async() => {
           if (dateChanged || gpsChanged) {
             fileInfoRevision.value++;
             refreshCaptureViewPresentation(dateChanged, gpsChanged);
-          } else {
-            refreshCurrentTempQueryView();
           }
         }
         break;
@@ -11574,8 +11572,6 @@ function onMetadataSaved(files: any[], changes: Record<string, any>) {
   if (dateChanged || gpsChanged) {
     fileInfoRevision.value++;
     refreshCaptureViewPresentation(dateChanged, gpsChanged);
-  } else {
-    refreshCurrentTempQueryView();
   }
   showCommentMsgbox.value = false;
 }
@@ -12643,9 +12639,8 @@ async function openImageViewer(
         videoRef.value?.pause();  // pause video playing in preview pane
       });
 
-      imageWindow.once('tauri://close-requested', () => {
+      imageWindow.once('tauri://destroyed', () => {
         isImageViewerWindowOpen.value = false;
-        imageWindow?.close();
       });
 
       imageWindow.once('tauri://error', (e) => {
