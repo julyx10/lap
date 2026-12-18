@@ -1708,7 +1708,7 @@ pub fn move_file_to_path_with_policy(
     }
 
     if policy != FileConflictPolicy::Replace || !destination.exists() {
-        if fs::rename(source, &destination).is_ok() {
+        if crate::t_batch_rename::rename_exclusive(source, destination).is_ok() {
             println!("File moved successfully: {}", destination.display());
             return Ok(TransferResult::new(&destination, None));
         }
@@ -1724,7 +1724,7 @@ pub fn move_file_to_path_with_policy(
     })?;
     if let Err(remove_error) = fs::remove_file(source) {
         let rollback_error = TransferResult::new(&destination, backup)
-            .rollback_move(source)
+            .rollback_copy()
             .err();
         return Err(match rollback_error {
             Some(rollback_error) => format!(
@@ -2455,7 +2455,7 @@ pub(crate) fn is_case_only_rename(old: &Path, new: &Path) -> bool {
     }
     #[cfg(windows)]
     {
-        true
+        paths_refer_to_same_item(old, new)
     }
     #[cfg(not(any(unix, windows)))]
     {

@@ -2099,6 +2099,10 @@ pub async fn batch_rename_files(
 /// rename a file
 #[tauri::command]
 pub fn rename_file(file_id: i64, file_path: &str, new_name: &str) -> Result<Option<String>, String> {
+    crate::t_batch_rename::validate_name(new_name)?;
+    let _rename_guard = crate::t_batch_rename::RENAME_LOCK
+        .lock()
+        .map_err(|e| e.to_string())?;
     let sidecar_rename_plan = build_apple_sidecar_rename_plan(file_id, file_path, new_name)?;
     if !preflight_rename_plan(file_path, new_name, &sidecar_rename_plan) {
         return Ok(None);

@@ -3946,6 +3946,7 @@ async function clearContentInternalDrag(event?: PointerEvent) {
         let metadataFailed = 0;
         let transferFailureCount = 0;
         let applyAllPolicy: FileConflictPolicy | null = null;
+        const claimedKeys = new Set<string>();
         const affectedAlbumIds = new Set<number>([albumId]);
         const affectedFolderPaths = new Set<string>([destPath]);
         const movedFiles: Array<{ id: number; path: string }> = [];
@@ -3961,6 +3962,7 @@ async function clearContentInternalDrag(event?: PointerEvent) {
                 applyAllPolicy,
                 files.length > 1,
                 !copy,
+                claimedKeys,
               );
               if (conflict.applyAll) applyAllPolicy = conflict.policy;
               if (conflict.policy === 'skip') continue;
@@ -10426,6 +10428,7 @@ const resolveConflictPolicy = async (
   applyAllPolicy: FileConflictPolicy | null,
   showApplyAll: boolean,
   sameDestinationMeansSkip: boolean,
+  claimedKeys?: Set<string>,
 ) => {
   const destinationPath = getFullPath(destPath, name);
   const isSamePath =
@@ -10434,13 +10437,22 @@ const resolveConflictPolicy = async (
     toast.info(t('msgbox.file_conflict.same_folder'));
     return { policy: 'skip' as FileConflictPolicy, applyAll: false };
   }
-  if (!await checkFileExists(destinationPath)) {
+  const key = String(name || '').normalize('NFC').toLowerCase();
+  if (claimedKeys?.has(key)) {
+    if (applyAllPolicy === 'skip') {
+      return { policy: 'skip' as FileConflictPolicy, applyAll: true };
+    }
     return { policy: 'keep_both' as FileConflictPolicy, applyAll: false };
   }
-  if (applyAllPolicy && !(isSamePath && applyAllPolicy === 'replace')) {
-    return { policy: applyAllPolicy, applyAll: true };
+  if (!await checkFileExists(destinationPath)) {
+    claimedKeys?.add(key);
+    return { policy: 'keep_both' as FileConflictPolicy, applyAll: false };
   }
-  return requestFileConflict(name, destPath, showApplyAll, !isSamePath);
+  const result = applyAllPolicy && !(isSamePath && applyAllPolicy === 'replace')
+    ? { policy: applyAllPolicy, applyAll: true }
+    : await requestFileConflict(name, destPath, showApplyAll, !isSamePath);
+  if (result.policy !== 'skip') claimedKeys?.add(key);
+  return result;
 }
 
 const getFilesForFolderAction = async () => {
@@ -10492,6 +10504,7 @@ const onMoveToFolder = () => withFileTransferAction(async () => {
 
   const affectedAlbumIds = new Set<number>();
   let applyAllPolicy: FileConflictPolicy | null = null;
+  const claimedKeys = new Set<string>();
   const operations: Array<{ file: any; policy: FileConflictPolicy }> = [];
   for (const file of files) {
     if (!file?.file_path) continue;
@@ -10502,6 +10515,7 @@ const onMoveToFolder = () => withFileTransferAction(async () => {
       applyAllPolicy,
       files.length > 1,
       true,
+      claimedKeys,
     );
     if (conflict.applyAll) applyAllPolicy = conflict.policy;
     if (conflict.policy === 'skip') continue;
@@ -10580,6 +10594,7 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
     ? t('toolbar.filter.select_count', { count: files.length.toLocaleString() })
     : (files[0]?.name || '');
   let applyAllPolicy: FileConflictPolicy | null = null;
+  const claimedKeys = new Set<string>();
   const operations: Array<{ file: any; policy: FileConflictPolicy }> = [];
 
   for (const file of files) {
@@ -10591,6 +10606,7 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
       applyAllPolicy,
       files.length > 1,
       false,
+      claimedKeys,
     );
     if (conflict.applyAll) applyAllPolicy = conflict.policy;
     if (conflict.policy === 'skip') continue;

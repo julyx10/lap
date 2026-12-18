@@ -562,7 +562,7 @@ where
         let Some(target_path) = target.to_str() else {
             continue;
         };
-        if let Some(id) = AFile::fetch(folder_id, target_path)?.and_then(|file| file.id) {
+        for id in AFile::fetch_ids_for_target_name(folder_id, target_path)? {
             if !source_file_ids.contains(&id) && !replaced.contains(&id) {
                 replaced.push(id);
             }

@@ -4580,6 +4580,21 @@ impl AFile {
         Self::fetch_with_conn(&conn, folder_id, file_path)
     }
 
+    pub fn fetch_ids_for_target_name(folder_id: i64, file_path: &str) -> Result<Vec<i64>, String> {
+        let conn = open_conn()?;
+        let name = t_utils::get_file_name(file_path);
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let sql = "SELECT id FROM afiles WHERE folder_id = ?1 AND name = ?2 COLLATE NOCASE";
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        let sql = "SELECT id FROM afiles WHERE folder_id = ?1 AND name = ?2";
+        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![folder_id, name], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
     pub fn fetch_with_conn(
         conn: &Connection,
         folder_id: i64,
