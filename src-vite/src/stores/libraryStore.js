@@ -9,8 +9,54 @@ import { resetLibraryAccessibility } from '@/common/availability';
 
 // The app-level deep watcher calls save() for every store mutation. Keep the
 // last actual payload per library so runtime-only count refreshes do not turn
-// into redundant backend writes.
+// into redundant backend writes, and serialize writes so an older snapshot can
+// never overwrite a newer one out of order.
 const lastSavedPayloads = new Map();
+const pendingSaves = new Map();
+let activeSavePromise = null;
+
+function buildPersistableState(store) {
+  // These panels obtain their counts from live grouped aggregates.
+  // Keep the values in memory for rendering, but never persist them.
+  const {
+    counts: _libraryCounts,
+    activateTick: _libraryActivateTick,
+    ...libraryState
+  } = store.library;
+  const {
+    counts: _albumCounts,
+    activateTick: _albumActivateTick,
+    ...albumState
+  } = store.album;
+  const {
+    counts: _collectionCounts,
+    activateTick: _collectionActivateTick,
+    ...collectionState
+  } = store.collection;
+  const {
+    counts: _tagCounts,
+    activateTick: _tagActivateTick,
+    recentIds: _tagRecentIds,
+    ...tagState
+  } = store.tag;
+  return {
+    library: libraryState,
+    album: albumState,
+    smartAlbum: store.smartAlbum,
+    smartAlbums: store.smartAlbums,
+    dedupPreferredFolderIds: store.dedupPreferredFolderIds,
+    collection: collectionState,
+    rating: store.rating,
+    culling: store.culling,
+    tag: tagState,
+    calendar: store.calendar,
+    camera: store.camera,
+    location: store.location,
+    search: store.search,
+    destFolder: store.destFolder,
+    person: store.person,
+  };
+}
 
 export const createEmptyLibraryCounts = () => ({
   all: 0,
@@ -200,6 +246,9 @@ export const useLibraryStore = defineStore('libraryStore', {
           ? Number(this.collection.selectedId)
           : null;
 
+        if (this._libraryId) {
+          lastSavedPayloads.set(this._libraryId, JSON.stringify(buildPersistableState(this)));
+        }
         this._initialized = true;
       } catch (error) {
         console.error('Failed to initialize library state:', error);
@@ -215,6 +264,7 @@ export const useLibraryStore = defineStore('libraryStore', {
     async reload() {
       resetLibraryAccessibility();
       this._initialized = false;
+      if (activeSavePromise) await activeSavePromise;
       this.$reset();              // Pinia built-in: restore every field to its initial value
       await this.init();          // re-read current library id + state from backend
     },
@@ -244,57 +294,37 @@ export const useLibraryStore = defineStore('libraryStore', {
 
     async save() {
       const libraryId = this._libraryId;
-      if (libraryId && this._initialized) {
-        try {
-          // These panels now obtain their counts from live grouped aggregates.
-          // Keep the values in memory for rendering, but never persist them.
-          const {
-            counts: _libraryCounts,
-            activateTick: _libraryActivateTick,
-            ...libraryState
-          } = this.library;
-          const {
-            counts: _albumCounts,
-            activateTick: _albumActivateTick,
-            ...albumState
-          } = this.album;
-          const {
-            counts: _collectionCounts,
-            activateTick: _collectionActivateTick,
-            ...collectionState
-          } = this.collection;
-          const {
-            counts: _tagCounts,
-            activateTick: _tagActivateTick,
-            recentIds: _tagRecentIds,
-            ...tagState
-          } = this.tag;
-            const stateToSave = {
-            library: libraryState,
-            album: albumState,
-            smartAlbum: this.smartAlbum,
-            smartAlbums: this.smartAlbums,
-            dedupPreferredFolderIds: this.dedupPreferredFolderIds,
-            collection: collectionState,
-            rating: this.rating,
-            culling: this.culling,
-            tag: tagState,
-            calendar: this.calendar,
-            camera: this.camera,
-            location: this.location,
-            search: this.search,
-            destFolder: this.destFolder,
-              person: this.person,
-            };
-
-          const payload = JSON.stringify(stateToSave);
-          if (lastSavedPayloads.get(libraryId) === payload) return;
-          await saveLibraryState(libraryId, stateToSave);
-          lastSavedPayloads.set(libraryId, payload);
-        } catch (error) {
-          console.error('Failed to save library state:', error);
-        }
+      if (!libraryId || !this._initialized) {
+        if (activeSavePromise) await activeSavePromise;
+        return;
       }
+
+      const payload = JSON.stringify(buildPersistableState(this));
+      if (!activeSavePromise && lastSavedPayloads.get(libraryId) === payload && !pendingSaves.has(libraryId)) {
+        return;
+      }
+
+      pendingSaves.set(libraryId, payload);
+
+      if (!activeSavePromise) {
+        activeSavePromise = (async () => {
+          while (pendingSaves.size > 0) {
+            const [targetId, nextPayload] = pendingSaves.entries().next().value;
+            pendingSaves.delete(targetId);
+            if (lastSavedPayloads.get(targetId) === nextPayload) continue;
+            try {
+              await saveLibraryState(targetId, JSON.parse(nextPayload));
+              lastSavedPayloads.set(targetId, nextPayload);
+            } catch (error) {
+              console.error('Failed to save library state:', error);
+            }
+          }
+        })().finally(() => {
+          activeSavePromise = null;
+        });
+      }
+
+      await activeSavePromise;
     },
   },
 });
