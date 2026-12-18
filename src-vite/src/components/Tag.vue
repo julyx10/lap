@@ -78,6 +78,12 @@
         :tooltip="$t('tag.delete_selected')"
         @click="prepareBatchDelete()"
       />
+      <TButton
+        :icon="IconClose"
+        buttonSize="small"
+        :tooltip="$t('tag.exit_multi_filter')"
+        @click="toggleMultiFilter()"
+      />
     </div>
 
     <div ref="tagList" class="grow min-h-0 overflow-y-auto overflow-x-hidden">
@@ -274,6 +280,7 @@ import {
   type LibraryTag,
 } from "@/common/tagTree";
 import {
+  IconClose,
   IconMultiSelect,
   IconMore,
   IconTag,

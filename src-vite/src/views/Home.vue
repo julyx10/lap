@@ -81,7 +81,7 @@
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 border-b border-base-content/5 flex items-center gap-1"
+            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 flex items-center gap-1"
             data-tauri-drag-region
           >
             <ContextMenu class="min-w-0" :menuItems="getLibraryMenuItems">

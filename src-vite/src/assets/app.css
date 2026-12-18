@@ -149,7 +149,7 @@ select option {
 }
 
 @utility ui-popover {
-  @apply rounded-box border border-base-content/30 bg-base-200/80 backdrop-blur-md shadow-lg text-base-content/70;
+  @apply rounded-box border border-base-content/15 bg-base-200/92 backdrop-blur-xl backdrop-saturate-150 shadow-xl text-base-content/90;
 }
 
 /* sidebar layout */
