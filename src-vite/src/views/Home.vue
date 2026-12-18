@@ -170,7 +170,7 @@
       <!-- content area -->
       <div 
         :class="[
-          'flex-1 flex relative z-0',
+          'min-w-0 flex-1 flex relative z-0',
           showDesktopTitleBar ? 'rounded-tl-box' : '',
         ]"
       >

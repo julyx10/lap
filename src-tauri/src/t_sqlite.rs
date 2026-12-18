@@ -88,6 +88,11 @@ fn recent_refresh_failure(key: &str, version: &str) -> Option<(String, bool)> {
     failures.remove(key);
     None
 }
+pub(crate) fn has_recent_xmp_import_failure(file_id: i64, path: &str) -> bool {
+    recent_refresh_failure(&refresh_failure_key("metadata", file_id), &metadata_failure_version(path))
+        .is_some_and(|(message, warning)| warning && message.starts_with("XMP import failed:"))
+}
+
 fn remember_refresh_failure(key: String, version: String, message: String, warning: bool) {
     if let Ok(mut failures) = REFRESH_FAILURES
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -3973,7 +3978,7 @@ impl AFile {
                 .map_err(|e| e.to_string())?;
             let mut unpair_stmt = tx.prepare_cached(
                 "UPDATE afiles SET media_subtype=NULL, live_photo_video_id=NULL
-                 WHERE live_photo_video_id=?1 AND media_subtype='raw_jpeg_pair'",
+                 WHERE live_photo_video_id=?1",
             ).map_err(|e| e.to_string())?;
             for id in ids {
                 unpair_stmt.execute(params![id]).map_err(|e| e.to_string())?;
@@ -4004,6 +4009,12 @@ impl AFile {
         let mut updated = 0usize;
 
         {
+            let mut unpair_stmt = tx
+                .prepare_cached(
+                    "UPDATE afiles SET media_subtype=NULL, live_photo_video_id=NULL
+                     WHERE live_photo_video_id=?1",
+                )
+                .map_err(|e| e.to_string())?;
             let mut thumb_delete_stmt = tx
                 .prepare_cached("DELETE FROM athumbs WHERE file_id = ?1")
                 .map_err(|e| e.to_string())?;
@@ -4011,6 +4022,9 @@ impl AFile {
                 .prepare_cached("DELETE FROM afiles WHERE id = ?1")
                 .map_err(|e| e.to_string())?;
             for replaced_file_id in replaced_file_ids {
+                unpair_stmt
+                    .execute(params![replaced_file_id])
+                    .map_err(|e| e.to_string())?;
                 thumb_delete_stmt
                     .execute(params![replaced_file_id])
                     .map_err(|e| e.to_string())?;
@@ -14060,9 +14074,11 @@ pub(crate) mod scan_test_support {
     pub struct Catalog(pub PathBuf);
     impl Catalog {
         pub fn new() -> Self {
-            let fixture = Self(std::env::temp_dir().join(format!("lap-directory-scan-{}", uuid::Uuid::new_v4())));
+            let id = uuid::Uuid::new_v4().to_string();
+            let fixture = Self(std::env::temp_dir().join(format!("lap-directory-scan-{id}")));
             fs::create_dir_all(&fixture.0).unwrap();
             TEST_DB_PATH.with(|path| path.replace(Some(fixture.0.join("catalog.db").to_str().unwrap().to_owned())));
+            crate::t_config::set_test_library_id(Some(format!("test-library-{id}")));
             create_db_internal().unwrap();
             fixture
         }
@@ -14081,6 +14097,7 @@ pub(crate) mod scan_test_support {
     impl Drop for Catalog {
         fn drop(&mut self) {
             TEST_DB_PATH.with(|path| path.replace(None));
+            crate::t_config::set_test_library_id(None);
             let _ = fs::remove_dir_all(&self.0);
         }
     }

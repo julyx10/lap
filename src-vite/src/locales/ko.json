@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "항목 이동 중",
     "copying": "항목 복사 중",
-    "progress": "{processed} / {total} 항목"
+    "progress": "{processed} / {total} 항목",
+    "pair_update_failed": "일부 사진 페어를 업데이트하지 못했습니다"
   },
   "import_files": {
     "title": "파일 가져오기",
@@ -1468,6 +1469,7 @@
         "abyss": "심해"
       },
       "theme_edit": "테마 편집…",
+      "theme_edit_title": "테마 편집 - {theme}",
       "theme_colors": {
         "primary": "강조 색",
         "background": "배경",
@@ -1598,8 +1600,8 @@
           "오른쪽"
         ]
       },
-      "section_map": "지도",
-      "map_marker_size": "지도 마커 크기",
+      "section_map": "지도 보기",
+      "map_marker_size": "사진 마커 크기",
       "map_marker_size_options": [
         "작게",
         "중간",

@@ -539,11 +539,6 @@ pub(crate) fn resolve_group_primary_target(
             &base_target,
             &sidecar_sources,
         )?;
-        let conflicts = xmp_cache.conflicts(
-            std::iter::once((Path::new(file_path), base_target.as_path()))
-                .chain(sidecar_plans.iter().map(|p| (p.old_path.as_path(), p.new_path.as_path()))),
-        )?;
-        if !conflicts.is_empty() { return Err(format!("Destination XMP already exists: {}", conflicts[0].display())); }
         return Ok((base_target, sidecar_plans));
     }
 
@@ -566,48 +561,26 @@ pub(crate) fn resolve_group_primary_target(
     ))
 }
 
-fn push_replaced_file_id(
-    file_id: i64,
-    source_file_ids: &HashSet<i64>,
-    replaced_file_ids: &mut Vec<i64>,
-) {
-    if source_file_ids.contains(&file_id) || replaced_file_ids.contains(&file_id) {
-        return;
-    }
-    replaced_file_ids.push(file_id);
-}
-
 pub(crate) fn collect_replaced_file_ids_for_targets<'a, I>(
     folder_id: i64,
     targets: I,
     source_file_ids: &HashSet<i64>,
-    replaced_file_ids: &mut Vec<i64>,
-    group_raw_pairs: bool,
-) where
+) -> Result<Vec<i64>, String>
+where
     I: IntoIterator<Item = &'a PathBuf>,
 {
+    let mut replaced = Vec::new();
     for target in targets {
         let Some(target_path) = target.to_str() else {
             continue;
         };
-        let Some(replaced_file) = AFile::fetch(folder_id, target_path).ok().flatten() else {
-            continue;
-        };
-        let Some(replaced_file_id) = replaced_file.id else {
-            continue;
-        };
-
-        push_replaced_file_id(replaced_file_id, source_file_ids, replaced_file_ids);
-        // A replaced Live Photo or RAW pair must lose its whole catalog group,
-        // including the companion that is not itself a transfer target.
-        if let Ok(components) = AFile::grouped_component_files(replaced_file_id, group_raw_pairs) {
-            for component in components {
-                if let Some(component_id) = component.id {
-                    push_replaced_file_id(component_id, source_file_ids, replaced_file_ids);
-                }
+        if let Some(id) = AFile::fetch(folder_id, target_path)?.and_then(|file| file.id) {
+            if !source_file_ids.contains(&id) && !replaced.contains(&id) {
+                replaced.push(id);
             }
         }
     }
+    Ok(replaced)
 }
 
 pub(crate) fn rollback_copied_transfers(transfers: Vec<t_utils::TransferResult>) {

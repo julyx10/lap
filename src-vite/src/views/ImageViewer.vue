@@ -135,6 +135,7 @@
                 :isSlideShow="false"
                 :canSlideShow="false"
                 :canInteract="isPaneAvailable(pane) && activePane === pane"
+                :hideNavigator="activePane !== pane"
                 :isPlaybackActive="isPaneAvailable(pane) && activePane === pane"
                 :showToolbar="false"
                 :forceToolbarVisible="isFullScreen && splitToolbarVisible"
@@ -326,7 +327,6 @@ import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut, handleVideoSeek
 import {
   batchDeleteFiles,
   getFileCollections,
-  addFileToDb,
   checkFileExists,
   getAllAlbums,
   copyFile,
@@ -378,6 +378,12 @@ const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
 const uiStore = useUIStore();
 const toast = useToast();
+
+const showPairingWarning = (result: any) => {
+  if (result && typeof result === 'object' && result.pairingWarning) {
+    toast.warning(t('file_transfer.pair_update_failed'));
+  }
+};
 
 const appWindow = getCurrentWebviewWindow()
 const shortcutPlatform: ShortcutPlatform = isMac ? 'mac' : (isLinux ? 'linux' : 'windows');
@@ -2139,10 +2145,12 @@ async function transferFileToFolder(pane: Pane, mode: 'move' | 'copy') {
   const destLabel = getFolderName(destPath) || destPath;
   try {
     if (mode === 'move') {
-      const movedPath = libraryDestination
+      const moved = libraryDestination
         ? await moveFile(file.id, file.file_path, libraryDestination.folderId, destPath, conflictPolicy)
         : await moveFileOutsideLibrary(file.id, file.file_path, destPath, conflictPolicy);
+      const movedPath = typeof moved === 'string' ? moved : moved?.path;
       if (movedPath) {
+        showPairingWarning(moved);
         if (!libraryDestination) {
           // move_file_outside_library removes the database row. Drop the
           // viewer's stale file identity so follow-up metadata actions cannot
@@ -2164,11 +2172,18 @@ async function transferFileToFolder(pane: Pane, mode: 'move' | 'copy') {
         toast.error(t('msgbox.move_to_folder.error', { source: file.name, dest: destLabel }));
       }
     } else {
-      const copiedPath = await copyFile(file.file_path, destPath, conflictPolicy);
-      if (copiedPath) {
-        if (libraryDestination) await addFileToDb(libraryDestination.folderId, copiedPath);
-        emit('message-from-image-viewer', { message: 'file-copied', fileId: file.id, path: copiedPath, albumId: libraryDestination?.albumId });
-        toast.success(t('msgbox.copy_to_folder.success', { source: file.name, dest: destLabel }));
+      const copied = await copyFile(file.file_path, destPath, conflictPolicy, null, libraryDestination?.folderId);
+      if (copied) {
+        showPairingWarning(copied);
+        emit('message-from-image-viewer', { message: 'file-copied', fileId: file.id, path: copied.path, albumId: libraryDestination?.albumId });
+        if (copied.indexError) {
+          toast.error(t('msgbox.copy_to_folder.index_error', { count: 1 }));
+        } else {
+          toast.success(t('msgbox.copy_to_folder.success', { source: file.name, dest: destLabel }));
+        }
+        if (copied.metadataFailed > 0) {
+          toast.warning(t('msgbox.file_refresh.metadata_failed', { count: copied.metadataFailed }));
+        }
       } else {
         toast.error(t('msgbox.copy_to_folder.error', { source: file.name, dest: destLabel }));
       }
@@ -2207,18 +2222,26 @@ async function onMoveTo() {
   }
   try {
     if (moveMode.value === 'copy') {
-      const copiedPath = await copyFile(file.file_path, destPath, conflictPolicy);
-      if (copiedPath) {
-        if (destFolderId > 0) await addFileToDb(destFolderId, copiedPath);
-        emit('message-from-image-viewer', { message: 'file-copied', fileId: file.id, path: copiedPath, albumId: destAlbumId });
-        toast.success(t('msgbox.copy_to.success', { source: file.name, dest: destPath }));
+      const copied = await copyFile(file.file_path, destPath, conflictPolicy, null, destFolderId > 0 ? destFolderId : null);
+      if (copied) {
+        showPairingWarning(copied);
+        emit('message-from-image-viewer', { message: 'file-copied', fileId: file.id, path: copied.path, albumId: destAlbumId });
+        if (copied.indexError) {
+          toast.error(t('msgbox.copy_to_folder.index_error', { count: 1 }));
+        } else {
+          toast.success(t('msgbox.copy_to.success', { source: file.name, dest: destPath }));
+        }
+        if (copied.metadataFailed > 0) {
+          toast.warning(t('msgbox.file_refresh.metadata_failed', { count: copied.metadataFailed }));
+        }
       } else {
         toast.error(t('msgbox.copy_to.error', { source: file.name, dest: destPath }));
       }
     } else {
-      const movedPath = await moveFile(file.id, file.file_path, destFolderId, destPath, conflictPolicy);
-      if (movedPath) {
-        await applyMovedFile(file, movedPath, {
+      const moved = await moveFile(file.id, file.file_path, destFolderId, destPath, conflictPolicy);
+      if (moved) {
+        showPairingWarning(moved);
+        await applyMovedFile(file, moved.path, {
           folderId: destFolderId,
           albumId: destAlbumId,
         });

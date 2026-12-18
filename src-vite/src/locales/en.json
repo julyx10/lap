@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Moving items",
     "copying": "Copying items",
-    "progress": "{processed} / {total} items"
+    "progress": "{processed} / {total} items",
+    "pair_update_failed": "Some photo pairs could not be updated"
   },
   "import_files": {
     "title": "Import Files",
@@ -1468,6 +1469,7 @@
         "abyss": "Abyss"
       },
       "theme_edit": "Edit theme…",
+      "theme_edit_title": "Edit theme - {theme}",
       "theme_colors": {
         "primary": "Accent",
         "background": "Background",
@@ -1598,8 +1600,8 @@
           "Right"
         ]
       },
-      "section_map": "Map",
-      "map_marker_size": "Map marker size",
+      "section_map": "Map view",
+      "map_marker_size": "Photo marker size",
       "map_marker_size_options": [
         "Small",
         "Medium",

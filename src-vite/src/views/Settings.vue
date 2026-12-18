@@ -203,6 +203,12 @@
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverInfoTooltip" />
             </div>
+          </div>
+
+          <div class="ui-section">
+            <div class="ui-section-header">
+              <span>{{ $t('settings.grid.section_map') }}</span>
+            </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.map_marker_size') }}</div>
@@ -753,7 +759,7 @@
     <StatusBarFieldsDialog v-if="showStatusBarFieldsDialog" @cancel="showStatusBarFieldsDialog = false" />
     <ThemeEditorDialog
       v-if="showThemeEditor"
-      :title="editingThemeTitle"
+      :title="$t('settings.general.theme_edit_title', { theme: editingThemeTitle })"
       :defaults="editingThemeDefaults"
       :overrides="themeOverrides[editingThemeId] || null"
       @update="updateThemeOverrides"

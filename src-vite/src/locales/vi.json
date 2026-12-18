@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Đang di chuyển mục",
     "copying": "Đang sao chép mục",
-    "progress": "{processed} / {total} mục"
+    "progress": "{processed} / {total} mục",
+    "pair_update_failed": "Không thể cập nhật một số cặp ảnh"
   },
   "import_files": {
     "title": "Nhập tệp",
@@ -1468,6 +1469,7 @@
         "abyss": "Vực thẳm"
       },
       "theme_edit": "Chỉnh sửa chủ đề…",
+      "theme_edit_title": "Chỉnh sửa chủ đề - {theme}",
       "theme_colors": {
         "primary": "Màu nhấn",
         "background": "Nền",
@@ -1598,8 +1600,8 @@
           "Phải"
         ]
       },
-      "section_map": "Bản đồ",
-      "map_marker_size": "Kích thước điểm đánh dấu trên bản đồ",
+      "section_map": "Chế độ xem bản đồ",
+      "map_marker_size": "Kích thước điểm đánh dấu ảnh",
       "map_marker_size_options": [
         "Nhỏ",
         "Vừa",

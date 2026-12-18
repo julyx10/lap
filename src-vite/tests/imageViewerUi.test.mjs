@@ -113,7 +113,7 @@ test("both viewer move entries use the shared ownership sync", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   const content = await read("../src/components/Content.vue");
   assert.match(viewer, /async function applyMovedFile/);
-  const calls = [...viewer.matchAll(/await applyMovedFile\(file, movedPath/g)];
+  const calls = [...viewer.matchAll(/await applyMovedFile\(file, (?:movedPath|moved\.path)/g)];
   assert.equal(calls.length, 2, "library and system-folder moves must share sync");
   assert.match(viewer, /message: 'file-moved'/);
   assert.match(viewer, /file: updatedFile/);

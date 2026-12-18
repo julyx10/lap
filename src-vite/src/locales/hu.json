@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Elemek áthelyezése",
     "copying": "Elemek másolása",
-    "progress": "{processed} / {total} elem"
+    "progress": "{processed} / {total} elem",
+    "pair_update_failed": "Néhány fotópár frissítése nem sikerült"
   },
   "import_files": {
     "title": "Fájlok importálása",
@@ -1468,6 +1469,7 @@
         "abyss": "Mélység"
       },
       "theme_edit": "Téma szerkesztése…",
+      "theme_edit_title": "Téma szerkesztése - {theme}",
       "theme_colors": {
         "primary": "Kiemelés",
         "background": "Háttér",
@@ -1598,8 +1600,8 @@
           "Jobbra"
         ]
       },
-      "section_map": "Térkép",
-      "map_marker_size": "Térképjelölő mérete",
+      "section_map": "Térképnézet",
+      "map_marker_size": "Fényképjelölő mérete",
       "map_marker_size_options": [
         "Kicsi",
         "Közepes",

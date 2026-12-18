@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "項目を移動中",
     "copying": "項目をコピー中",
-    "progress": "{processed} / {total} 項目"
+    "progress": "{processed} / {total} 項目",
+    "pair_update_failed": "一部の写真ペアを更新できませんでした"
   },
   "import_files": {
     "title": "ファイルをインポート",
@@ -1468,6 +1469,7 @@
         "abyss": "アビス"
       },
       "theme_edit": "テーマを編集…",
+      "theme_edit_title": "テーマを編集 - {theme}",
       "theme_colors": {
         "primary": "アクセント",
         "background": "背景",
@@ -1598,8 +1600,8 @@
           "右"
         ]
       },
-      "section_map": "地図",
-      "map_marker_size": "地図マーカーのサイズ",
+      "section_map": "マップ表示",
+      "map_marker_size": "写真マーカーのサイズ",
       "map_marker_size_options": [
         "小",
         "中",

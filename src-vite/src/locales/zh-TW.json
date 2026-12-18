@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "正在移動項目",
     "copying": "正在複製項目",
-    "progress": "{processed} / {total} 個項目"
+    "progress": "{processed} / {total} 個項目",
+    "pair_update_failed": "部分相片配對無法更新"
   },
   "import_files": {
     "title": "匯入檔案",
@@ -1468,6 +1469,7 @@
         "abyss": "深淵"
       },
       "theme_edit": "編輯主題…",
+      "theme_edit_title": "編輯主題 - {theme}",
       "theme_colors": {
         "primary": "強調色",
         "background": "背景色",
@@ -1598,8 +1600,8 @@
           "右"
         ]
       },
-      "section_map": "地圖",
-      "map_marker_size": "地圖標記大小",
+      "section_map": "地圖檢視",
+      "map_marker_size": "照片標記大小",
       "map_marker_size_options": [
         "小",
         "中",

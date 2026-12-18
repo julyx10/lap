@@ -1186,7 +1186,7 @@ export function renameFile(fileId, filePath, newName) {
 }
 
 // One explicit action owns the backend directory index, including early failures.
-export async function withFileTransferBatch(action) {
+export async function withFileTransferBatch(action, onCleanupError = null) {
   let batchId = null;
   try {
     batchId = await invoke('begin_file_transfer_batch');
@@ -1201,6 +1201,11 @@ export async function withFileTransferBatch(action) {
         await invoke('end_file_transfer_batch', { batchId });
       } catch (error) {
         console.error('Failed to end file transfer batch:', error);
+        try {
+          onCleanupError?.(error);
+        } catch (callbackError) {
+          console.error('Failed to report file transfer cleanup error:', callbackError);
+        }
       }
     }
   }
@@ -1210,6 +1215,7 @@ export async function withFileTransferBatch(action) {
 export async function moveFile(fileId, filePath, newFolderId, newFolderPath, conflictPolicy = 'keep_both', batchId = null) {
   try {
     const result = await invoke('move_file', { fileId, filePath, newFolderId, newFolderPath, conflictPolicy, batchId, groupRawPairs: Boolean(config.settings.groupRawJpegPairs) });
+    if (result?.pairingWarning) console.warn('Failed to update media pairs after moving:', result.pairingWarning);
     if(result) {
       return result;
     };
@@ -1229,12 +1235,12 @@ export async function moveFileOutsideLibrary(fileId, filePath, newFolderPath, co
 }
 
 // copy a file
-export async function copyFile(filePath, newFolderPath, conflictPolicy = 'keep_both', batchId = null) {
+export async function copyFile(filePath, newFolderPath, conflictPolicy = 'keep_both', batchId = null, destinationFolderId = null) {
   try {
-    const result = await invoke('copy_file', { filePath, newFolderPath, conflictPolicy, batchId, groupRawPairs: Boolean(config.settings.groupRawJpegPairs) });
-    if(result) {
-      return result;
-    };
+    const result = await invoke('copy_file', { filePath, newFolderPath, conflictPolicy, batchId, destinationFolderId, groupRawPairs: Boolean(config.settings.groupRawJpegPairs) });
+    if (result?.indexError) console.error('Failed to index copied media:', result.indexError);
+    if (result?.pairingWarning) console.warn('Failed to update media pairs after copying:', result.pairingWarning);
+    return result;
   } catch (error) {
     console.log('Failed to copy file:', error);
   }

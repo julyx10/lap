@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Переміщення елементів",
     "copying": "Копіювання елементів",
-    "progress": "{processed} / {total} елементів"
+    "progress": "{processed} / {total} елементів",
+    "pair_update_failed": "Не вдалося оновити деякі пари фотографій"
   },
   "import_files": {
     "title": "Імпорт файлів",
@@ -1468,6 +1469,7 @@
         "abyss": "Безодня"
       },
       "theme_edit": "Редагувати тему…",
+      "theme_edit_title": "Редагувати тему - {theme}",
       "theme_colors": {
         "primary": "Акцент",
         "background": "Фон",
@@ -1598,8 +1600,8 @@
           "Праворуч"
         ]
       },
-      "section_map": "Мапа",
-      "map_marker_size": "Розмір позначок на мапі",
+      "section_map": "Перегляд карти",
+      "map_marker_size": "Розмір фотопозначок",
       "map_marker_size_options": [
         "Малий",
         "Середній",

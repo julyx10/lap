@@ -399,6 +399,7 @@
           :thumbnailSrc="file?.thumbnail || ''"
           :showThumbnailPlaceholder="showThumbnailPlaceholder"
           :showInlineLoading="mode === 2"
+          :hideNavigator="hideNavigator"
           :suppressAutoNavigator="suppressAutoNavigator && !previewFullScreen"
           :nextFilePath="nextFilePath"
           :rotate="file?.rotate ?? 0"
@@ -572,6 +573,7 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  hideNavigator: { type: Boolean, default: false },
   suppressAutoNavigator: { type: Boolean, default: false },
   showThumbnailPlaceholder: {
     type: Boolean,

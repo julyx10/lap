@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Öğeler taşınıyor",
     "copying": "Öğeler kopyalanıyor",
-    "progress": "{processed} / {total} öğe"
+    "progress": "{processed} / {total} öğe",
+    "pair_update_failed": "Bazı fotoğraf çiftleri güncellenemedi"
   },
   "import_files": {
     "title": "Dosya içe aktar",
@@ -1468,6 +1469,7 @@
         "abyss": "Uçurum"
       },
       "theme_edit": "Temayı düzenle…",
+      "theme_edit_title": "Temayı düzenle - {theme}",
       "theme_colors": {
         "primary": "Vurgu",
         "background": "Arka plan",
@@ -1598,8 +1600,8 @@
           "Sağ"
         ]
       },
-      "section_map": "Harita",
-      "map_marker_size": "Harita işareti boyutu",
+      "section_map": "Harita görünümü",
+      "map_marker_size": "Fotoğraf işareti boyutu",
       "map_marker_size_options": [
         "Küçük",
         "Orta",

@@ -297,6 +297,7 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  hideNavigator: { type: Boolean, default: false },
   suppressAutoNavigator: { type: Boolean, default: false },
   showInlineLoading: {
     type: Boolean,
@@ -392,10 +393,10 @@ const imageSizeRotated = ref([{ width: 0, height: 0 }, { width: 0, height: 0 }])
 const isDraggingImage = ref(false);         // Dragging state
 const isGrabbing = ref(false);              // Grabbing state
 const navigatorAutoVisible = ref(true);
-const showNavigator = computed(() =>
+const showNavigator = computed(() => !props.hideNavigator && (
   config.settings.navigatorViewMode === 1
   || (config.settings.navigatorViewMode === 0 && !props.suppressAutoNavigator && isGrabbing.value && navigatorAutoVisible.value)
-);
+));
 let navigatorAutoHideTimer: ReturnType<typeof setTimeout> | null = null;
 const isResizingContainer = ref(false);
 let resizeTransitionFrame = 0;

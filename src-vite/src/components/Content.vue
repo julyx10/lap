@@ -3,7 +3,7 @@
   <div
     ref="contentRootRef"
     tabindex="-1"
-    class="relative flex-1 flex flex-col select-none outline-none"
+    class="relative min-w-0 flex-1 flex flex-col select-none outline-none"
     :class="{ 'opacity-50 pointer-events-none': uiStore.isInputActive('ManageLibraries') }"
     @focus="activateContentPane"
     @mousedown.capture="activateContentPane"
@@ -431,15 +431,15 @@
       <!-- info panel -->
       <div
         v-if="rightPanelMounted"
-        class="relative shrink-0"
+        class="relative shrink-0 max-w-[calc(100%_-_0.25rem)]"
         :style="{ width: rightPanelLayoutVisible ? activeRightPanelWidth + 'px' : '0px' }"
       >
         <div
           :class="[
-            'absolute right-0 z-40 pr-1 transition-transform duration-200 ease-in-out',
+            'absolute right-0 w-full z-40 pr-1 transition-transform duration-200 ease-in-out',
             rightPanelVisualVisible ? 'translate-x-0' : 'translate-x-full pointer-events-none',
           ]"
-          :style="{ width: activeRightPanelWidth + 'px', top: '3rem', bottom: config.settings.showStatusBar ? '2rem' : '0.25rem' }"
+          :style="{ top: '3rem', bottom: config.settings.showStatusBar ? '2rem' : '0.25rem' }"
         >
           <DedupPane
             v-if="renderedRightPanelContent === 'dedup'"
@@ -2348,6 +2348,33 @@ function getGroupedFileIndexForRowIndex(rowIndex: number) {
 
 class CopyIndexError extends Error {}
 
+const showPairUpdateWarning = () => {
+  toast.warning(t('file_transfer.pair_update_failed'));
+};
+
+const showPairingWarning = (result: any) => {
+  if (result && typeof result === 'object' && result.pairingWarning) {
+    showPairUpdateWarning();
+  }
+};
+
+const createBatchPairWarningReporter = () => {
+  let warned = false;
+  const warnOnce = () => {
+    if (warned) return;
+    warned = true;
+    showPairUpdateWarning();
+  };
+  return {
+    onError: warnOnce,
+    onResult: (result: any) => {
+      if (result && typeof result === 'object' && result.pairingWarning) {
+        warnOnce();
+      }
+    },
+  };
+};
+
 async function confirmLargeBatch(count: number) {
   if (count <= LARGE_BATCH_CONFIRM_THRESHOLD) return true;
   return ask(
@@ -3841,11 +3868,13 @@ async function clearContentInternalDrag(event?: PointerEvent) {
       if (selected?.id) {
         let done = 0;
         let indexFailureCount = 0;
+        let metadataFailed = 0;
         let transferFailureCount = 0;
         let applyAllPolicy: FileConflictPolicy | null = null;
         const affectedAlbumIds = new Set<number>([albumId]);
         const affectedFolderPaths = new Set<string>([destPath]);
         const movedFiles: Array<{ id: number; path: string }> = [];
+        const pairWarning = createBatchPairWarningReporter();
         await withFileTransferProgress(copy, destPath, files.length, advance => withFileTransferBatch(async (batchId: number) => {
           for (const file of files) {
             try {
@@ -3861,9 +3890,11 @@ async function clearContentInternalDrag(event?: PointerEvent) {
               if (conflict.applyAll) applyAllPolicy = conflict.policy;
               if (conflict.policy === 'skip') continue;
               if (copy) {
-                const copiedPath = await copyFile(file.file_path, destPath, conflict.policy, batchId);
-                if (copiedPath) {
-                  if (await addFileToDb(selected.id, copiedPath)) {
+                const copied = await copyFile(file.file_path, destPath, conflict.policy, batchId, selected.id);
+                if (copied) {
+                  pairWarning.onResult(copied);
+                  metadataFailed += copied.metadataFailed;
+                  if (!copied.indexError) {
                     done++;
                   } else {
                     indexFailureCount++;
@@ -3872,10 +3903,11 @@ async function clearContentInternalDrag(event?: PointerEvent) {
                   transferFailureCount++;
                 }
               } else {
-                const movedPath = await moveFile(file.id, file.file_path, selected.id, destPath, conflict.policy, batchId);
-                if (movedPath) {
+                const moved = await moveFile(file.id, file.file_path, selected.id, destPath, conflict.policy, batchId);
+                if (moved) {
+                  pairWarning.onResult(moved);
                   done++;
-                  movedFiles.push({ id: Number(file.id), path: String(movedPath) });
+                  movedFiles.push({ id: Number(file.id), path: moved.path });
                   affectedFolderPaths.add(getFolderPath(file.file_path));
                   affectedAlbumIds.add(Number(file.album_id || 0));
                 } else {
@@ -3886,8 +3918,8 @@ async function clearContentInternalDrag(event?: PointerEvent) {
               advance();
             }
           }
-        }));
-        if (done > 0) {
+        }, pairWarning.onError));
+        if (done > 0 || indexFailureCount > 0) {
           if (!copy && dragLibraryId === libConfig._libraryId
             && !contentQueryRefreshPending && movedFiles.length > 0) {
             try {
@@ -3906,6 +3938,9 @@ async function clearContentInternalDrag(event?: PointerEvent) {
           await refreshAffectedAlbums(Array.from(affectedAlbumIds));
           await refreshLibraryTotalCount();
           if (copy) await tauriEmit('refresh-content');
+        }
+        if (metadataFailed > 0) {
+          toast.warning(t('msgbox.file_refresh.metadata_failed', { count: metadataFailed.toLocaleString() }));
         }
         if (indexFailureCount > 0) {
           toast.error(t('msgbox.copy_to_folder.index_error', {
@@ -4652,7 +4687,7 @@ onMounted(() => {
       }
     });
     resizeObserver.observe(gridScrollContainerRef.value);
-    
+
     // Initial values
     containerHeight.value = gridScrollContainerRef.value.clientHeight;
     containerWidth.value = gridScrollContainerRef.value.clientWidth;
@@ -10145,15 +10180,17 @@ const onMoveTo = () => withFileTransferAction(async () => {
     const items = await getActionableSelectedItemsForAction();
     if (!items) return;
     if (!await confirmLargeBatch(items.length)) return;
+    const pairWarning = createBatchPairWarningReporter();
     const moves = await withFileTransferProgress(false, destPath, items.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
       items,
       item => getTransferDestinationKey(item),
       async item => {
         const movedFile = await moveFile(item.id, item.file_path, destFolderId, destPath, 'keep_both', batchId);
+        pairWarning.onResult(movedFile);
         return { item, movedFile };
       },
       FILE_OPERATION_CONCURRENCY, advance,
-    )));
+    ), pairWarning.onError));
     const successfulMoves = moves.flatMap(result =>
       result.status === 'fulfilled' && result.value.movedFile ? [result.value] : [],
     );
@@ -10196,6 +10233,7 @@ const onMoveTo = () => withFileTransferAction(async () => {
       }
     });
     if(movedFile) {
+      showPairingWarning(movedFile);
       affectedFolderPaths.add(getFolderPath(file.file_path));
       console.log('onMoveTo:', movedFile);
       affectedAlbumIds.add(Number(file.album_id || 0));
@@ -10338,6 +10376,7 @@ const onMoveToFolder = () => withFileTransferAction(async () => {
     if (conflict.policy === 'skip') continue;
     operations.push({ file, policy: conflict.policy });
   }
+  const pairWarning = createBatchPairWarningReporter();
   const moveResults = await withFileTransferProgress(false, destPath, operations.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
     operations,
     ({ file }) => getTransferDestinationKey(file),
@@ -10346,10 +10385,11 @@ const onMoveToFolder = () => withFileTransferAction(async () => {
         ? await moveFile(file.id, file.file_path, libraryDestination.folderId, destPath, policy, batchId)
         : await moveFileOutsideLibrary(file.id, file.file_path, destPath, policy, batchId);
       if (!movedFile) throw new Error(`Failed to move ${file.file_path}`);
+      pairWarning.onResult(movedFile);
       return { file, movedFile };
     },
     FILE_OPERATION_CONCURRENCY, advance,
-  )));
+  ), pairWarning.onError));
   const successfulMoves = moveResults.flatMap(result =>
     result.status === 'fulfilled' ? [result.value] : [],
   );
@@ -10425,22 +10465,21 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
     if (conflict.policy === 'skip') continue;
     operations.push({ file, policy: conflict.policy });
   }
+  let metadataFailed = 0;
+  const pairWarning = createBatchPairWarningReporter();
   const copyResults = await withFileTransferProgress(true, destPath, operations.length, advance => withFileTransferBatch(async (batchId: number) => runWithKeyedConcurrency(
     operations,
     ({ file }) => getTransferDestinationKey(file),
     async ({ file, policy }) => {
-      const copiedFile = await copyFile(file.file_path, destPath, policy, batchId);
+      const copiedFile = await copyFile(file.file_path, destPath, policy, batchId, libraryDestination?.folderId);
       if (!copiedFile) throw new Error(`Failed to copy ${file.file_path}`);
-      if (libraryDestination) {
-        const indexedFile = await addFileToDb(libraryDestination.folderId, copiedFile);
-        if (!indexedFile) {
-          throw new CopyIndexError(`Copied but failed to index ${copiedFile}`);
-        }
-      }
+      pairWarning.onResult(copiedFile);
+      metadataFailed += copiedFile.metadataFailed;
+      if (copiedFile.indexError) throw new CopyIndexError(copiedFile.indexError);
       return { file, copiedFile };
     },
     FILE_OPERATION_CONCURRENCY, advance,
-  )));
+  ), pairWarning.onError));
   const successCount = copyResults.filter(result => result.status === 'fulfilled').length;
   const indexFailureCount = copyResults.filter(
     result => result.status === 'rejected' && result.reason instanceof CopyIndexError,
@@ -10451,15 +10490,18 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
 
   if (successCount > 0) {
     toast.success(t('msgbox.copy_to_folder.success', { source: sourceLabel, dest: destLabel }));
-    if (libraryDestination) {
-      await refreshFolderSidebarCounts([destPath]);
-      await refreshAffectedAlbums([libraryDestination.albumId]);
-      await refreshLibraryTotalCount();
-      await tauriEmit('refresh-content');
-    }
+  }
+  if (libraryDestination && (successCount > 0 || indexFailureCount > 0)) {
+    await refreshFolderSidebarCounts([destPath]);
+    await refreshAffectedAlbums([libraryDestination.albumId]);
+    await refreshLibraryTotalCount();
+    await tauriEmit('refresh-content');
   }
   if (copyFailureCount > 0) {
     toast.error(t('msgbox.copy_to_folder.error', { source: sourceLabel, dest: destLabel }));
+  }
+  if (metadataFailed > 0) {
+    toast.warning(t('msgbox.file_refresh.metadata_failed', { count: metadataFailed.toLocaleString() }));
   }
   if (indexFailureCount > 0) {
     toast.error(t('msgbox.copy_to_folder.index_error', {

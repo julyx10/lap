@@ -3148,7 +3148,7 @@ fn scan_new_child_folders(
     })
 }
 
-fn is_live_photo_candidate_name(name: &str) -> bool {
+pub(crate) fn is_live_photo_candidate_name(name: &str) -> bool {
     matches!(
         Path::new(name)
             .extension()

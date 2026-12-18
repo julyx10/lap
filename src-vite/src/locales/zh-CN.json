@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "正在移动项目",
     "copying": "正在复制项目",
-    "progress": "{processed} / {total} 项"
+    "progress": "{processed} / {total} 项",
+    "pair_update_failed": "部分照片配对无法更新"
   },
   "import_files": {
     "title": "导入文件",
@@ -1468,6 +1469,7 @@
         "abyss": "深渊"
       },
       "theme_edit": "编辑主题…",
+      "theme_edit_title": "编辑主题 - {theme}",
       "theme_colors": {
         "primary": "强调色",
         "background": "背景色",
@@ -1598,8 +1600,8 @@
           "右侧"
         ]
       },
-      "section_map": "地图",
-      "map_marker_size": "地图标记尺寸",
+      "section_map": "地图视图",
+      "map_marker_size": "照片标记大小",
       "map_marker_size_options": [
         "小",
         "中",

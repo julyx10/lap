@@ -70,10 +70,13 @@ fn create_transfer_batch(batches: &mut HashMap<u64, TransferSession>) -> Result<
     );
     Ok(id)
 }
-pub(crate) fn end_transfer_batch(id: u64) {
-    if let Ok(mut batches) = TRANSFERS.lock() {
-        batches.remove(&id);
-    }
+pub(crate) fn end_transfer_batch(id: u64) -> Result<HashMap<(String, i64), PairUpdate>, String> {
+    let session = TRANSFERS.lock().map_err(|e| e.to_string())?.remove(&id);
+    let Some(session) = session else {
+        return Ok(HashMap::new());
+    };
+    let mut cache = session.cache.lock().map_err(|e| e.to_string())?;
+    Ok(std::mem::take(&mut cache.pair_updates))
 }
 pub(crate) fn with_transfer_cache<T>(
     id: Option<u64>,
@@ -101,6 +104,8 @@ pub(crate) fn with_transfer_cache<T>(
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Operation {
     Move,
+    ReplaceMove,
+    ReplaceCopy,
     Copy,
 }
 
@@ -212,12 +217,25 @@ impl Directory {
     }
 }
 
+#[derive(Default, Debug, PartialEq, Eq)]
+pub(crate) struct PairUpdate {
+    pub(crate) raw_pairs: bool,
+    pub(crate) live_photo_names: HashSet<String>,
+}
+
 /// Reused only for the lifetime of an explicit operation or transfer batch.
 #[derive(Default)]
 pub(crate) struct Cache {
     directories: HashMap<PathBuf, Directory>,
+    pair_updates: HashMap<(String, i64), PairUpdate>,
 }
 impl Cache {
+    pub(crate) fn defer_pair_update(&mut self, library_id: &str, folder_id: i64, update: PairUpdate) {
+        let pending = self.pair_updates.entry((library_id.to_owned(), folder_id)).or_default();
+        pending.raw_pairs |= update.raw_pairs;
+        pending.live_photo_names.extend(update.live_photo_names);
+    }
+
     pub(crate) fn ensure_directory(&mut self, folder: &Path) -> Result<(), String> {
         let stamp = directory_stamp(folder);
         if self
@@ -320,13 +338,13 @@ impl Cache {
         &mut self,
         mappings: impl IntoIterator<Item = (&'a Path, &'a Path)>,
     ) -> Result<usize, String> {
-        Ok(plan(mappings, self)?.plans.len())
+        Ok(plan(mappings, self, false, false)?.plans.len())
     }
     pub(crate) fn conflicts<'a>(
         &mut self,
         mappings: impl IntoIterator<Item = (&'a Path, &'a Path)>,
     ) -> Result<Vec<PathBuf>, String> {
-        Ok(plan(mappings, self)?.conflicts)
+        Ok(plan(mappings, self, false, false)?.conflicts)
     }
 }
 
@@ -361,6 +379,8 @@ fn key(path: &Path) -> PathBuf {
 fn plan<'a>(
     mappings: impl IntoIterator<Item = (&'a Path, &'a Path)>,
     cache: &mut Cache,
+    replace: bool,
+    copying: bool,
 ) -> Result<Planning, String> {
     let mappings: Vec<_> = mappings
         .into_iter()
@@ -445,11 +465,15 @@ fn plan<'a>(
             p.copy_only = true;
         }
     }
-    let movable: HashSet<_> = plans
-        .iter()
-        .filter(|p| !p.copy_only)
-        .map(|p| key(&p.old))
-        .collect();
+    let movable: HashSet<_> = if copying {
+        HashSet::new()
+    } else {
+        plans
+            .iter()
+            .filter(|p| !p.copy_only)
+            .map(|p| key(&p.old))
+            .collect()
+    };
     let mut targets = HashSet::new();
     let mut conflicts = Vec::new();
     for p in &plans {
@@ -469,8 +493,19 @@ fn plan<'a>(
             continue;
         }
         let full_target = target_bases.contains(&(parent(new), new.file_name()));
-        for existing in directories[parent(new)].associated(new) {
-            if full_target && existing.file_stem() != new.file_name() {
+        let directory = &directories[parent(new)];
+        for existing in directory.associated(new) {
+            let stem = existing.file_stem();
+            if replace {
+                let shared_with_remaining = stem
+                    .and_then(|stem| directory.owners.get(stem))
+                    .is_some_and(|owners| owners.iter().any(|owner| !target_media.contains(&key(owner))));
+                // Never remove a stem sidecar used by another destination file.
+                // An exact incoming XMP collision is already included above.
+                if shared_with_remaining && stem != new.file_name() {
+                    continue;
+                }
+            } else if full_target && stem != new.file_name() {
                 continue;
             }
             if !movable.contains(&key(&existing)) {
@@ -525,6 +560,7 @@ struct Entry {
 }
 pub(crate) struct Guard {
     entries: Vec<Entry>,
+    backups: Vec<(PathBuf, PathBuf)>,
     committed: bool,
     cleanup_sources: bool,
     affected: Vec<PathBuf>,
@@ -550,7 +586,9 @@ impl Guard {
     ) -> Result<Self, String> {
         let activity = SidecarLease::mutation()?;
         let mappings: Vec<_> = mappings.into_iter().collect();
-        let planning = plan(mappings.iter().copied(), cache)?;
+        let replacing = matches!(operation, Operation::ReplaceMove | Operation::ReplaceCopy);
+        let copying = matches!(operation, Operation::Copy | Operation::ReplaceCopy);
+        let planning = plan(mappings.iter().copied(), cache, replacing, copying)?;
         let mut affected: Vec<_> = mappings
             .iter()
             .flat_map(|(old, new)| [old.to_path_buf(), new.to_path_buf()])
@@ -561,31 +599,24 @@ impl Guard {
                 .iter()
                 .flat_map(|entry| [entry.old.clone(), entry.new.clone()]),
         );
+        affected.extend(planning.conflicts.iter().cloned());
         affected.sort();
         affected.dedup();
-        if !planning.conflicts.is_empty() {
-            return Err(format!(
-                "Destination XMP already exists: {}",
-                planning
-                    .conflicts
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+        if !replacing {
+            if let Some(path) = planning.conflicts.first() {
+                return Err(format!("Destination XMP already exists: {}", path.display()));
+            }
         }
         if operation == Operation::Copy
-            && planning
-                .plans
-                .iter()
-                .any(|p| fs::symlink_metadata(&p.new).is_ok())
+            && planning.plans.iter().any(|p| fs::symlink_metadata(&p.new).is_ok())
         {
             return Err("Destination XMP already exists".into());
         }
         let mut guard = Self {
             entries: Vec::new(),
+            backups: Vec::new(),
             committed: false,
-            cleanup_sources: operation == Operation::Move,
+            cleanup_sources: !copying,
             affected,
             _activity: activity,
         };
@@ -597,7 +628,7 @@ impl Guard {
                     plan.old.display()
                 ));
             }
-            let copied = operation == Operation::Copy || plan.copy_only;
+            let copied = copying || plan.copy_only;
             let temp = (if copied {
                 parent(&plan.new)
             } else {
@@ -620,6 +651,22 @@ impl Guard {
             }
             entry.state = 1;
         }
+        for destination in planning.conflicts {
+            let info = match fs::symlink_metadata(&destination) {
+                Ok(info) => info,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.to_string()),
+            };
+            if !info.is_file() {
+                return Err(format!(
+                    "Destination XMP is not a regular file: {}",
+                    destination.display()
+                ));
+            }
+            let backup = parent(&destination).join(format!(".lap-xmp-{}.tmp", uuid::Uuid::new_v4()));
+            move_new(&destination, &backup)?;
+            guard.backups.push((destination, backup));
+        }
         for entry in &mut guard.entries {
             move_new(&entry.temp, &entry.plan.new)?;
             entry.state = 2;
@@ -636,6 +683,11 @@ impl Guard {
     }
     fn finish(mut self, mut cache: Option<&mut Cache>) {
         self.committed = true;
+        for (_, backup) in &self.backups {
+            if let Err(error) = fs::remove_file(backup) {
+                eprintln!("Could not remove replaced XMP backup '{}': {error}", backup.display());
+            }
+        }
         if !self.cleanup_sources {
             crate::metadata::xmp::sidecars_changed(&self.affected);
             return;
@@ -715,7 +767,12 @@ impl Drop for Guard {
                 );
             }
         }
-        if changed {
+        for (destination, backup) in self.backups.iter().rev() {
+            if let Err(error) = move_new(backup, destination) {
+                eprintln!("Could not restore replaced XMP '{}' from '{}': {error}", destination.display(), backup.display());
+            }
+        }
+        if changed || !self.backups.is_empty() {
             crate::metadata::xmp::sidecars_changed(&self.affected);
         }
     }
@@ -938,6 +995,85 @@ mod tests {
         assert_eq!(f.read("b.xmp"), b"existing");
     }
     #[test]
+    fn replace_move_commits_or_rolls_back_the_photo_and_its_xmp_together() {
+        use crate::t_utils::{move_file_to_path_with_policy, FileConflictPolicy};
+
+        for commit in [false, true] {
+            let f = Fixture::new();
+            let source = f.write("a/photo.jpg", b"source photo");
+            let dest = f.write("b/photo.jpg", b"destination photo");
+            f.write("a/photo.jpg.xmp", b"source metadata");
+            f.write("b/photo.jpg.xmp", b"destination metadata");
+            let guard = Guard::new(
+                [(source.as_path(), dest.as_path())],
+                Operation::ReplaceMove,
+            )
+            .unwrap();
+            let photo = move_file_to_path_with_policy(
+                source.to_str().unwrap(),
+                &dest,
+                FileConflictPolicy::Replace,
+            )
+            .unwrap();
+            assert_eq!(f.read("b/photo.jpg"), b"source photo");
+            assert_eq!(f.read("b/photo.jpg.xmp"), b"source metadata");
+            if commit {
+                guard.commit();
+                photo.finalize().unwrap();
+                assert!(!source.exists());
+                assert!(!f.path("a/photo.jpg.xmp").exists());
+                assert_eq!(f.read("b/photo.jpg.xmp"), b"source metadata");
+            } else {
+                photo.rollback_move(&source).unwrap();
+                drop(guard);
+                assert_eq!(f.read("a/photo.jpg"), b"source photo");
+                assert_eq!(f.read("a/photo.jpg.xmp"), b"source metadata");
+                assert_eq!(f.read("b/photo.jpg"), b"destination photo");
+                assert_eq!(f.read("b/photo.jpg.xmp"), b"destination metadata");
+            }
+            assert_eq!(fs::read_dir(f.path("b")).unwrap().count(), 2);
+        }
+    }
+
+    #[test]
+    fn replace_copy_handles_different_sidecar_names_and_preserves_source() {
+        let f = Fixture::new();
+        let source = f.write("a/photo.jpg", b"source");
+        let dest = f.write("b/photo.jpg", b"target");
+        f.write("a/photo.xmp", b"source metadata");
+        f.write("b/photo.jpg.xmp", b"target metadata");
+
+        let mappings = [(source.as_path(), dest.as_path())];
+        let guard = Guard::new(mappings, Operation::ReplaceCopy).unwrap();
+        assert!(!f.path("b/photo.jpg.xmp").exists());
+        assert_eq!(f.read("b/photo.xmp"), b"source metadata");
+        drop(guard);
+        assert_eq!(f.read("b/photo.jpg.xmp"), b"target metadata");
+        assert!(!f.path("b/photo.xmp").exists());
+
+        Guard::new(mappings, Operation::ReplaceCopy).unwrap().commit();
+        assert_eq!(f.read("a/photo.xmp"), b"source metadata");
+        assert_eq!(f.read("b/photo.xmp"), b"source metadata");
+        assert!(!f.path("b/photo.jpg.xmp").exists());
+    }
+
+    #[test]
+    fn replace_without_incoming_xmp_clears_only_the_targets_exclusive_sidecar() {
+        let f = Fixture::new();
+        let source = f.write("a/photo.jpg", b"source");
+        let dest = f.write("b/photo.jpg", b"target");
+        f.write("b/photo.raf", b"raw companion");
+        f.write("b/photo.xmp", b"shared metadata");
+        f.write("b/photo.jpg.xmp", b"target metadata");
+
+        Guard::new([(source.as_path(), dest.as_path())], Operation::ReplaceMove)
+            .unwrap()
+            .commit();
+        assert!(!f.path("b/photo.jpg.xmp").exists());
+        assert_eq!(f.read("b/photo.xmp"), b"shared metadata");
+    }
+
+    #[test]
     fn deleting_one_owner_preserves_shared_xmp_until_last_owner_is_deleted() {
         let f = Fixture::new();
         let raw = f.write("a.nef", b"raw");
@@ -1057,7 +1193,40 @@ mod tests {
         TRANSFERS.lock().unwrap().get_mut(&batch).unwrap().touched = previous;
         with_transfer_cache(Some(batch), |_| Ok(())).unwrap();
         assert!(TRANSFERS.lock().unwrap()[&batch].touched > previous);
-        end_transfer_batch(batch);
+        end_transfer_batch(batch).unwrap();
+    }
+
+    #[test]
+    fn transfer_batch_combines_pair_updates_even_after_a_failed_item() {
+        let batch = begin_transfer_batch().unwrap();
+        for (folder, name, raw_pairs) in [
+            (1, "photo.jpg", false),
+            (2, "other.mov", false),
+            (1, "photo.mov", true),
+            (2, "other.mov", true),
+        ] {
+            with_transfer_cache(Some(batch), |cache| {
+                cache.defer_pair_update("library-a", folder, PairUpdate {
+                    raw_pairs,
+                    live_photo_names: HashSet::from([name.to_owned()]),
+                });
+                Ok(())
+            }).unwrap();
+        }
+        let failed: Result<(), String> = with_transfer_cache(Some(batch), |_| Err("item failed".into()));
+        assert!(failed.is_err());
+        let folders = end_transfer_batch(batch).unwrap();
+        assert_eq!(folders, HashMap::from([
+            (("library-a".to_string(), 1), PairUpdate {
+                raw_pairs: true,
+                live_photo_names: HashSet::from(["photo.jpg".to_owned(), "photo.mov".to_owned()]),
+            }),
+            (("library-a".to_string(), 2), PairUpdate {
+                raw_pairs: true,
+                live_photo_names: HashSet::from(["other.mov".to_owned()]),
+            }),
+        ]));
+        assert!(end_transfer_batch(batch).unwrap().is_empty());
     }
 
     #[test]
@@ -1088,7 +1257,7 @@ mod tests {
             assert!(!f.path(&format!("source/{i}.xmp")).exists());
         }
         assert_eq!(DIRECTORY_READS.with(|reads| reads.get()), 2);
-        end_transfer_batch(batch);
+        end_transfer_batch(batch).unwrap();
         assert!(with_transfer_cache(Some(batch), |_| Ok(())).is_err());
     }
 
@@ -1138,7 +1307,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        end_transfer_batch(batch);
+        end_transfer_batch(batch).unwrap();
         assert_eq!(f.read("source/a.xmp"), b"metadata");
         assert_eq!(f.read("target/a.nef.xmp"), b"metadata");
     }
@@ -1170,7 +1339,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        end_transfer_batch(batch);
+        end_transfer_batch(batch).unwrap();
         assert_eq!(f.read("target/a.xmp"), b"new metadata");
         assert!(!f.path("source/a.xmp").exists());
     }
@@ -1224,7 +1393,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        end_transfer_batch(batch);
+        end_transfer_batch(batch).unwrap();
         assert_eq!(f.read("source/a.xmp"), b"metadata");
         assert_eq!(f.read("target/a.xmp"), b"metadata");
     }

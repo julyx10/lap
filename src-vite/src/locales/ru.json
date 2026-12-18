@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Перемещение элементов",
     "copying": "Копирование элементов",
-    "progress": "{processed} / {total} элементов"
+    "progress": "{processed} / {total} элементов",
+    "pair_update_failed": "Не удалось обновить некоторые пары фотографий"
   },
   "import_files": {
     "title": "Импорт файлов",
@@ -1468,6 +1469,7 @@
         "abyss": "Сине-зелёная"
       },
       "theme_edit": "Изменить тему…",
+      "theme_edit_title": "Изменить тему - {theme}",
       "theme_colors": {
         "primary": "Акцент",
         "background": "Фон",
@@ -1598,8 +1600,8 @@
           "Справа"
         ]
       },
-      "section_map": "Карта",
-      "map_marker_size": "Размер маркера на карте",
+      "section_map": "Вид карты",
+      "map_marker_size": "Размер фотометки",
       "map_marker_size_options": [
         "Маленький",
         "Средний",

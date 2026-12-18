@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Déplacement des éléments",
     "copying": "Copie des éléments",
-    "progress": "{processed} / {total} éléments"
+    "progress": "{processed} / {total} éléments",
+    "pair_update_failed": "Certaines paires de photos n’ont pas pu être mises à jour"
   },
   "import_files": {
     "title": "Importer des fichiers",
@@ -1468,6 +1469,7 @@
         "abyss": "Abîme"
       },
       "theme_edit": "Modifier le thème…",
+      "theme_edit_title": "Modifier le thème - {theme}",
       "theme_colors": {
         "primary": "Accentuation",
         "background": "Arrière-plan",
@@ -1598,8 +1600,8 @@
           "Droite"
         ]
       },
-      "section_map": "Carte",
-      "map_marker_size": "Taille du marqueur de carte",
+      "section_map": "Vue carte",
+      "map_marker_size": "Taille des marqueurs photo",
       "map_marker_size_options": [
         "Petit",
         "Moyen",

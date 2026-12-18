@@ -928,6 +928,55 @@ mod tests {
     }
 
     #[test]
+    fn pending_metadata_is_replayed_after_reopening_the_catalog_and_uses_current_path() {
+        let lib = Library::new();
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        assert_eq!(lib.pending(), 1);
+        assert!(!lib.sidecar().exists());
+
+        let relocated = lib.dir.join("relocated");
+        fs::create_dir(&relocated).unwrap();
+        fs::rename(lib.dir.join("photo.jpg"), relocated.join("renamed.jpg")).unwrap();
+        lib.conn.execute("UPDATE afolders SET path=?1 WHERE id=1", [relocated.to_str().unwrap()]).unwrap();
+        lib.conn.execute("UPDATE afiles SET name='renamed.jpg' WHERE id=1", []).unwrap();
+
+        let conn = Connection::open(lib.dir.join("library.db")).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        drain_blocking(&conn, true, Instant::now() + Duration::from_secs(5), &mut ExportIndex::default()).unwrap();
+        assert_eq!(read_xmp_file(&relocated.join("renamed.jpg.xmp")).unwrap().rating, Some(4));
+        assert_eq!(lib.pending(), 0);
+        assert!(!lib.sidecar().exists());
+        assert_eq!(fs::read(relocated.join("renamed.jpg")).unwrap(), b"original");
+    }
+
+    #[test]
+    fn manual_and_automatic_save_of_raw_primary_preserve_companion_xmp() {
+        let lib = Library::new();
+        fs::rename(lib.dir.join("photo.jpg"), lib.dir.join("photo.raf")).unwrap();
+        fs::write(lib.dir.join("photo.jpg"), b"companion").unwrap();
+        let jpeg_xmp = packet(2, "companion caption");
+        fs::write(lib.sidecar(), &jpeg_xmp).unwrap();
+        lib.conn.execute("UPDATE afiles SET name='photo.raf' WHERE id=1", []).unwrap();
+        lib.conn.execute("INSERT INTO afiles(id,folder_id,name,rating) VALUES(2,1,'photo.jpg',2)", []).unwrap();
+        lib.conn.execute("UPDATE axmp_sync_control SET enabled=0", []).unwrap();
+
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        let saved = super::super::save_batch(&lib.conn, &[1]);
+        assert_eq!(saved.saved_ids, vec![1]);
+        let raw_xmp = lib.dir.join("photo.raf.xmp");
+        assert_eq!(read_xmp_file(&raw_xmp).unwrap().rating, Some(4));
+        assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), jpeg_xmp);
+
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=5 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(read_xmp_file(&raw_xmp).unwrap().rating, Some(5));
+        assert_eq!(fs::read_to_string(lib.sidecar()).unwrap(), jpeg_xmp);
+        assert_eq!(lib.pending(), 0);
+    }
+
+    #[test]
     fn unrated_reject_exports_darktable_rating_and_clears_it_on_unflag() {
         let lib = Library::new();
         lib.enable();

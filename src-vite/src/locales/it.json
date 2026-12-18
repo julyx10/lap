@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Spostamento degli elementi",
     "copying": "Copia degli elementi",
-    "progress": "{processed} / {total} elementi"
+    "progress": "{processed} / {total} elementi",
+    "pair_update_failed": "Impossibile aggiornare alcune coppie di foto"
   },
   "import_files": {
     "title": "Importa file",
@@ -1468,6 +1469,7 @@
         "abyss": "Abisso"
       },
       "theme_edit": "Modifica tema…",
+      "theme_edit_title": "Modifica tema - {theme}",
       "theme_colors": {
         "primary": "Accento",
         "background": "Sfondo",
@@ -1598,8 +1600,8 @@
           "A destra"
         ]
       },
-      "section_map": "Mappa",
-      "map_marker_size": "Dimensione dei segnaposto mappa",
+      "section_map": "Vista mappa",
+      "map_marker_size": "Dimensione dei segnaposto foto",
       "map_marker_size_options": [
         "Piccola",
         "Media",

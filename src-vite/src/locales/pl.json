@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Przenoszenie elementów",
     "copying": "Kopiowanie elementów",
-    "progress": "{processed} / {total} elementów"
+    "progress": "{processed} / {total} elementów",
+    "pair_update_failed": "Nie udało się zaktualizować niektórych par zdjęć"
   },
   "import_files": {
     "title": "Importuj pliki",
@@ -1468,6 +1469,7 @@
         "abyss": "Otchłań"
       },
       "theme_edit": "Edytuj motyw…",
+      "theme_edit_title": "Edytuj motyw - {theme}",
       "theme_colors": {
         "primary": "Akcent",
         "background": "Tło",
@@ -1598,8 +1600,8 @@
           "Po prawej"
         ]
       },
-      "section_map": "Mapa",
-      "map_marker_size": "Rozmiar znaczników mapy",
+      "section_map": "Widok mapy",
+      "map_marker_size": "Rozmiar znaczników zdjęć",
       "map_marker_size_options": [
         "Małe",
         "Średnie",

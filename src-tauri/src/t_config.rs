@@ -21,7 +21,21 @@ static APP_IDENTIFIER: OnceLock<String> = OnceLock::new();
 static CONFIG_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static CURRENT_LIBRARY_ID: RwLock<Option<String>> = RwLock::new(None);
 
+#[cfg(test)]
+thread_local! {
+    static TEST_LIBRARY_ID: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_library_id(id: Option<String>) {
+    TEST_LIBRARY_ID.with(|cell| cell.replace(id));
+}
+
 pub fn current_library_id() -> Result<String, String> {
+    #[cfg(test)]
+    if let Some(id) = TEST_LIBRARY_ID.with(|cell| cell.borrow().clone()) {
+        return Ok(id);
+    }
     if let Some(id) = CURRENT_LIBRARY_ID.read().map_err(|e| e.to_string())?.clone() {
         return Ok(id);
     }

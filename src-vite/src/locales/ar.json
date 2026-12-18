@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "جارٍ نقل العناصر",
     "copying": "جارٍ نسخ العناصر",
-    "progress": "العناصر: {processed} / {total}"
+    "progress": "العناصر: {processed} / {total}",
+    "pair_update_failed": "تعذّر تحديث بعض أزواج الصور"
   },
   "import_files": {
     "title": "استيراد الملفات",
@@ -1468,6 +1469,7 @@
         "abyss": "الهاوية"
       },
       "theme_edit": "تحرير السمة…",
+      "theme_edit_title": "تحرير السمة - {theme}",
       "theme_colors": {
         "primary": "لون التمييز",
         "background": "الخلفية",
@@ -1598,8 +1600,8 @@
           "يمين"
         ]
       },
-      "section_map": "الخريطة",
-      "map_marker_size": "حجم علامة الخريطة",
+      "section_map": "عرض الخريطة",
+      "map_marker_size": "حجم علامة الصورة",
       "map_marker_size_options": [
         "صغير",
         "متوسط",

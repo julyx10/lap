@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Elemente werden verschoben",
     "copying": "Elemente werden kopiert",
-    "progress": "{processed} / {total} Elemente"
+    "progress": "{processed} / {total} Elemente",
+    "pair_update_failed": "Einige Fotopaare konnten nicht aktualisiert werden"
   },
   "import_files": {
     "title": "Dateien importieren",
@@ -1468,6 +1469,7 @@
         "abyss": "Abgrund"
       },
       "theme_edit": "Design bearbeiten…",
+      "theme_edit_title": "Design bearbeiten - {theme}",
       "theme_colors": {
         "primary": "Akzent",
         "background": "Hintergrund",
@@ -1598,8 +1600,8 @@
           "Rechts"
         ]
       },
-      "section_map": "Karte",
-      "map_marker_size": "Größe der Kartenmarkierung",
+      "section_map": "Kartenansicht",
+      "map_marker_size": "Größe der Fotomarkierungen",
       "map_marker_size_options": [
         "Klein",
         "Mittel",

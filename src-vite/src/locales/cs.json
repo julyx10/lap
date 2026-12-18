@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Přesouvání položek",
     "copying": "Kopírování položek",
-    "progress": "{processed} / {total} položek"
+    "progress": "{processed} / {total} položek",
+    "pair_update_failed": "Některé páry fotografií se nepodařilo aktualizovat"
   },
   "import_files": {
     "title": "Importovat soubory",
@@ -1468,6 +1469,7 @@
         "abyss": "Propast"
       },
       "theme_edit": "Upravit motiv…",
+      "theme_edit_title": "Upravit motiv - {theme}",
       "theme_colors": {
         "primary": "Akcent",
         "background": "Pozadí",
@@ -1598,8 +1600,8 @@
           "Vpravo"
         ]
       },
-      "section_map": "Mapa",
-      "map_marker_size": "Velikost značky na mapě",
+      "section_map": "Zobrazení mapy",
+      "map_marker_size": "Velikost značky fotografie",
       "map_marker_size_options": [
         "Malé",
         "Střední",

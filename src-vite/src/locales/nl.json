@@ -266,7 +266,8 @@
   "file_transfer": {
     "moving": "Items verplaatsen",
     "copying": "Items kopiëren",
-    "progress": "{processed} / {total} items"
+    "progress": "{processed} / {total} items",
+    "pair_update_failed": "Sommige fotoparen konden niet worden bijgewerkt"
   },
   "import_files": {
     "title": "Bestanden importeren",
@@ -1468,6 +1469,7 @@
         "abyss": "Afgrond"
       },
       "theme_edit": "Thema bewerken…",
+      "theme_edit_title": "Thema bewerken - {theme}",
       "theme_colors": {
         "primary": "Accent",
         "background": "Achtergrond",
@@ -1598,8 +1600,8 @@
           "Rechts"
         ]
       },
-      "section_map": "Kaart",
-      "map_marker_size": "Grootte kaartmarkeringen",
+      "section_map": "Kaartweergave",
+      "map_marker_size": "Grootte fotomarkeringen",
       "map_marker_size_options": [
         "Klein",
         "Gemiddeld",
