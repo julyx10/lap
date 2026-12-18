@@ -393,6 +393,7 @@
           :fileType="file?.file_type"
           :originalUnavailable="originalUnavailable"
           :rawPairPath="file?.media_subtype === 'raw_jpeg_pair' ? file?.live_photo_video_path : ''"
+          :livePhotoVideoPath="file?.media_subtype === 'live_photo' ? file?.live_photo_video_path : ''"
           :fileVersion="file?.modified_at || 0"
           :imageWidth="file?.width"
           :imageHeight="file?.height"

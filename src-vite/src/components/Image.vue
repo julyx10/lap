@@ -277,6 +277,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  livePhotoVideoPath: {
+    type: String,
+    default: '',
+  },
   fileVersion: {
     type: Number,
     default: 0,
@@ -1960,10 +1964,11 @@ const handleImageMouseDown = (event: MouseEvent) => {
 
   if (event.button === 0) {     // left click: drag image
     if (!props.originalUnavailable && !props.isSlideShow && props.filePath) {
+      const companionPath = props.rawPairPath || props.livePhotoVideoPath;
       dragOutStart = {
         x: event.clientX, y: event.clientY,
-        paths: props.rawPairPath && props.rawPairPath !== props.filePath
-          ? [props.filePath, props.rawPairPath]
+        paths: companionPath && companionPath !== props.filePath
+          ? [props.filePath, companionPath]
           : [props.filePath],
         preview: createDragPreview(event.target as HTMLImageElement),
       };

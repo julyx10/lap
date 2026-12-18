@@ -125,7 +125,7 @@ test("moving outside the library drops the deleted viewer identity", async () =>
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /move_file_outside_library removes the database row/);
   assert.match(viewer, /if \(!libraryDestination\)/);
-  assert.match(viewer, /fileIds: \[file\.id\]/);
+  assert.match(viewer, /fileIds: removedIds/);
   assert.match(viewer, /albumId: Number\(file\.album_id/);
   assert.match(viewer, /:file="null"/);
   assert.match(viewer, /:fileCount="0"/);
@@ -212,7 +212,7 @@ test("image editor overwrite reloads the viewer even when the source left the li
 test("viewer deletion reports its snapshot count when the main list moved away", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /fileCount: isCompareModeSession\.value/);
-  assert.match(viewer, /fileCount\.value - deletedIds\.length/);
+  assert.match(viewer, /fileCount\.value - removedGroupCount/);
 });
 
 

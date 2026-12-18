@@ -1039,12 +1039,14 @@ async function confirmDelete() {
       ? result.trashFailedFileIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
       : [];
     if (deletedIds.length) {
+      const deletedIdSet = new Set(deletedIds);
+      const removedGroupCount = plan.files.filter(f => deletedIdSet.has(Number(f.id))).length;
       emit('files-deleted', {
         source: 'image-viewer',
         fileIds: deletedIds,
         fileCount: isCompareModeSession.value
           ? undefined
-          : Math.max(0, fileCount.value - deletedIds.length),
+          : Math.max(0, fileCount.value - removedGroupCount),
       });
     }
     const failedCount = Math.max(0, Number(result.failedCount || 0));

@@ -4066,16 +4066,6 @@ pub(crate) fn delete_file_group_with(
         }
     }
 
-    let protected_aae: Vec<PathBuf> = component_files
-        .iter()
-        .filter(|file| file.id.is_none_or(|id| !deleted_file_ids.contains(&id)))
-        .filter_map(|file| file.file_path.as_deref().map(PathBuf::from))
-        .collect();
-    let aae_failed = delete_unowned_aae(std::iter::once(file_path), &protected_aae, permanently);
-    if aae_failed > 0 {
-        delete_errors.push(format!("Failed to delete {} Apple sidecar(s)", aae_failed));
-    }
-
     if let Err(error) = crate::metadata::files::delete_orphans(
         std::iter::once(Path::new(file_path))
             .chain(component_files.iter()
@@ -4085,6 +4075,22 @@ pub(crate) fn delete_file_group_with(
 
     AFile::batch_delete(&deleted_file_ids)
         .map_err(|e| format!("Error while deleting removed files from DB: {}", e))?;
+
+    let protected_aae: Vec<PathBuf> = component_files
+        .iter()
+        .filter(|file| file.id.is_none_or(|id| !deleted_file_ids.contains(&id)))
+        .filter_map(|file| file.file_path.as_deref().map(PathBuf::from))
+        .collect();
+    let removed_aae_owners = std::iter::once(file_path).chain(
+        component_files
+            .iter()
+            .filter(|file| file.id.is_some_and(|id| deleted_file_ids.contains(&id)))
+            .filter_map(|file| file.file_path.as_deref()),
+    );
+    let aae_failed = delete_unowned_aae(removed_aae_owners, &protected_aae, permanently);
+    if aae_failed > 0 {
+        delete_errors.push(format!("Failed to delete {} Apple sidecar(s)", aae_failed));
+    }
 
     let failed_count = usize::from(!delete_errors.is_empty());
     for error in delete_errors {

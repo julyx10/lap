@@ -8361,6 +8361,8 @@ impl AFile {
 
         query.push_str(" AND ");
         query.push_str(&Self::search_exclusion_condition("b"));
+        query.push_str(" AND ");
+        query.push_str(&Self::live_photo_companion_exclusion_condition());
 
         query.push_str(&Self::album_filter_sql("a"));
 
@@ -9686,6 +9688,7 @@ impl AThumb {
 
         conditions.push("a.folder_id = ?".to_string());
         params.push(&folder_id);
+        conditions.push(AFile::live_photo_companion_exclusion_condition());
 
         if let Some(condition) = AFile::build_browser_file_type_condition(file_type) {
             conditions.push(condition);

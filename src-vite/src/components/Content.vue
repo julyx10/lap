@@ -3766,7 +3766,7 @@ async function handOffNativeDrag() {
       return;
     }
     const paths = [...new Set(files.flatMap(file =>
-      file.media_subtype === 'raw_jpeg_pair' && file.live_photo_video_path
+      (file.media_subtype === 'raw_jpeg_pair' || file.media_subtype === 'live_photo') && file.live_photo_video_path
         ? [file.file_path, file.live_photo_video_path]
         : [file.file_path],
     ))];
@@ -3834,6 +3834,7 @@ function markContentInternalDrag({
     folder_id: f.folder_id,
     album_id: f.album_id,
     size: f.size,
+    companion_size: f.companion_size,
   }));
   createDragGhost(
     fileItem,
@@ -3877,6 +3878,7 @@ async function clearContentInternalDrag(event?: PointerEvent) {
         folder_id: file.folder_id,
         album_id: file.album_id,
         size: file.size,
+        companion_size: file.companion_size,
       }));
     }
 
@@ -6920,7 +6922,10 @@ onMounted( async() => {
           const session = imageViewerSession.value;
           if (session.mode === 'compare') {
             for (const sessionFile of session.files) {
-              if (Number(sessionFile?.id) === movedId) sessionFile.file_path = movedPath;
+              if (Number(sessionFile?.id) === movedId) {
+                if (movedFile) Object.assign(sessionFile, movedFile);
+                else sessionFile.file_path = movedPath;
+              }
             }
           }
           updateContent(true);
@@ -7286,7 +7291,7 @@ onMounted( async() => {
     if (deletedAlbumId > 0) void refreshAffectedAlbums([deletedAlbumId]);
     const survivorIds = new Set<number>();
     for (const file of knownFiles.values()) {
-      if (file.live_photo_video_id && deletedIdSet.has(Number(file.live_photo_video_id))) {
+      if (file.live_photo_video_id && !deletedIdSet.has(Number(file.id)) && deletedIdSet.has(Number(file.live_photo_video_id))) {
         survivorIds.add(Number(file.id));
       }
     }
