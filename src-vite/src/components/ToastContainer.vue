@@ -9,6 +9,7 @@
         v-for="item in centerItems"
         :key="item.id"
         :class="toastClass(item.type)"
+        @click="toast.removeToast(item.id)"
       >
         <span class="line-clamp-2">{{ item.message }}</span>
       </div>
@@ -23,6 +24,7 @@
         v-for="item in bottomRightItems"
         :key="item.id"
         :class="toastClass(item.type)"
+        @click="toast.removeToast(item.id)"
       >
         <span class="line-clamp-2">{{ item.message }}</span>
       </div>
@@ -52,7 +54,7 @@ const bottomRightContainerClass = computed(() => [
 
 function toastClass(type: ToastType) {
   const base =
-    'pointer-events-auto min-w-[12rem] max-w-full rounded-box px-4 py-2 text-sm shadow-lg backdrop-blur-md bg-base-100/70';
+    'pointer-events-auto cursor-pointer min-w-[12rem] max-w-full rounded-box px-4 py-2 text-sm shadow-lg backdrop-blur-md bg-base-100/70';
 
   switch (type) {
     case 'success':
