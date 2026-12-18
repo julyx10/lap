@@ -817,7 +817,7 @@ fn import_sources(
             Some(capture),
             |_| "xmp_sidecar",
         )?;
-        writeback::record_import(conn, file_id, Some(&path), Some(parsed))?;
+        writeback::record_import(conn, file_id, Some(&path), Some(parsed), true)?;
         return Ok(changed);
     }
     // The media fingerprint also backfills embedded metadata on existing files
@@ -1039,7 +1039,13 @@ fn import_sources(
             tag_source
         }
     })?;
-    writeback::record_import(conn, file_id, sidecar_path.as_deref(), imported_packet)?;
+    writeback::record_import(
+        conn,
+        file_id,
+        sidecar_path.as_deref(),
+        imported_packet,
+        mode == XmpImportMode::InitialScan,
+    )?;
     Ok(changed)
 }
 

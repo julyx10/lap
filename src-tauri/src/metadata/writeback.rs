@@ -244,29 +244,172 @@ pub(super) fn record_import(
     id: i64,
     path: Option<&Path>,
     parsed: Option<ParsedPacket>,
+    overwrite_baseline: bool,
 ) -> Result<(), String> {
     // Leave the default, disabled import path free of XML parsing and baseline
-    // storage overhead. Older catalogs can use their existing import fingerprint.
-    let track: bool = conn
+    // storage overhead, and never advance over an unresolved local edit/conflict.
+    let (enabled, queued, existing): (bool, bool, Option<String>) = conn
         .query_row(
-            "SELECT enabled OR EXISTS(SELECT 1 FROM axmp_sync WHERE file_id=?1)
-        FROM axmp_sync_control WHERE id=1",
+            "SELECT enabled,
+                    EXISTS(SELECT 1 FROM axmp_write_queue WHERE file_id=?1),
+                    (SELECT snapshot FROM axmp_sync WHERE file_id=?1)
+             FROM axmp_sync_control WHERE id=1",
             [id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(|e| e.to_string())?;
-    if !track {
+    if (!enabled && existing.is_none()) || queued {
         return Ok(());
     }
-    // Never advance the baseline over an unresolved local edit/conflict.
+    let incoming = snapshot_parsed(path, parsed);
+    if existing.as_deref() == Some(incoming.as_str()) {
+        return Ok(());
+    }
+    let next_snapshot = match existing.as_deref() {
+        Some(prev) if !overwrite_baseline => {
+            let Some(merged) = merge_import_baseline(conn, id, prev, &incoming)? else {
+                return Ok(());
+            };
+            merged
+        }
+        _ => incoming,
+    };
     conn.execute(
-        "INSERT INTO axmp_sync(file_id,snapshot) SELECT ?1,?2
-        WHERE NOT EXISTS(SELECT 1 FROM axmp_write_queue WHERE file_id=?1)
+        "INSERT INTO axmp_sync(file_id,snapshot) VALUES(?1,?2)
         ON CONFLICT(file_id) DO UPDATE SET snapshot=excluded.snapshot",
-        params![id, snapshot_parsed(path, parsed)],
+        params![id, next_snapshot],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// During non-destructive rescan/refresh, only advance an existing sync baseline
+/// for fields whose external value was actually adopted by (or already matches)
+/// Lap's catalog. Skipping an external change keeps the prior baseline so a
+/// subsequent write still detects the conflict instead of silently overwriting.
+fn merge_import_baseline(
+    conn: &Connection,
+    id: i64,
+    existing_snapshot: &str,
+    incoming_snapshot: &str,
+) -> Result<Option<String>, String> {
+    let mut old: serde_json::Value =
+        serde_json::from_str(existing_snapshot).map_err(|e| e.to_string())?;
+    let new: serde_json::Value =
+        serde_json::from_str(incoming_snapshot).map_err(|e| e.to_string())?;
+    if old["path"].is_null() != new["path"].is_null() {
+        return Ok(None);
+    }
+    let (Some(old_fields), Some(new_fields)) = (
+        old.get("fields").and_then(serde_json::Value::as_object),
+        new.get("fields").and_then(serde_json::Value::as_object),
+    ) else {
+        return Ok(None);
+    };
+
+    let differs = |k: &str| old_fields.get(k) != new_fields.get(k);
+    let mut adopted = Vec::new();
+    let mut adopt = |k: &str| adopted.push(k.to_owned());
+
+    if ["1", "2", "4", "16", "ratingRejected"].iter().any(|k| differs(k)) {
+        let (db_rating, db_culling, db_comments, db_favorite): (i32, i32, Option<String>, bool) = conn
+            .query_row(
+                "SELECT COALESCE(rating,0), COALESCE(culling_flag,0), comments, COALESCE(is_favorite,0)
+                 FROM afiles WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let rating_ok = new_fields.get("1").and_then(|v| v.as_i64())
+            .map_or(db_rating == 0, |v| (v as i32).clamp(0, 5) == db_rating);
+        let culling_ok = new_fields.get("2").and_then(|v| v.as_i64())
+            .map_or(db_culling == 0, |v| (v as i32).clamp(0, 2) == db_culling);
+        if rating_ok && differs("1") { adopt("1"); }
+        if culling_ok && differs("2") { adopt("2"); }
+        if rating_ok && culling_ok && differs("ratingRejected") { adopt("ratingRejected"); }
+        if differs("4")
+            && new_fields.get("4").and_then(|v| v.as_str()).unwrap_or("").trim()
+                == db_comments.as_deref().unwrap_or("").trim()
+        {
+            adopt("4");
+        }
+        if differs("16")
+            && new_fields.get("16").and_then(|v| v.as_bool()).unwrap_or(false) == db_favorite
+        {
+            adopt("16");
+        }
+    }
+
+    for (column, _, bit) in schema::EDITABLE_XMP_TEXT {
+        let key = bit.to_string();
+        if !differs(&key) || !super::table_has_columns(conn, "afiles", &[column])? {
+            continue;
+        }
+        let db_val: Option<String> = conn
+            .query_row(&format!("SELECT {column} FROM afiles WHERE id=?1"), [id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if db_val.as_deref().unwrap_or("") == new_fields.get(&key).and_then(|v| v.as_str()).unwrap_or("") {
+            adopt(&key);
+        }
+    }
+
+    if differs("512") && super::table_has_columns(conn, "afiles", &["taken_date"])? {
+        let db_date: Option<i64> = conn
+            .query_row("SELECT taken_date FROM afiles WHERE id=?1", [id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if new_fields.get("512").and_then(|v| v.as_i64()) == db_date {
+            adopt("512");
+        }
+    }
+
+    if differs("1024")
+        && super::table_has_columns(conn, "afiles", &["gps_latitude", "gps_longitude", "gps_altitude"])?
+    {
+        let (lat, lon, alt): (Option<f64>, Option<f64>, Option<f64>) = conn
+            .query_row(
+                "SELECT gps_latitude, gps_longitude, gps_altitude FROM afiles WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let db_gps = serde_json::json!(lat.zip(lon).map(|(la, lo)| (
+            round_coord(la, 1_000_000.0),
+            round_coord(lo, 1_000_000.0),
+            alt.map(|v| round_coord(v, 100.0)),
+        )));
+        if new_fields.get("1024") == Some(&db_gps) {
+            adopt("1024");
+        }
+    }
+
+    if differs("8") {
+        let (mut db_tags, mut db_paths) = crate::t_tags::keywords_for_file(conn, id)?;
+        db_tags.sort();
+        db_tags.dedup();
+        db_paths.sort();
+        db_paths.dedup();
+        let incoming_flat = new_fields.get("8").and_then(|v| v.get(0));
+        let incoming_hier = new_fields.get("8").and_then(|v| v.get(1));
+        let flat_ok = incoming_flat == Some(&serde_json::json!(db_tags))
+            || (db_tags.is_empty() && incoming_flat == Some(&serde_json::Value::Null));
+        let hier_ok = incoming_hier.is_none_or(|v| v.is_null() || v == &serde_json::json!(db_paths));
+        if flat_ok && hier_ok {
+            adopt("8");
+        }
+    }
+
+    if adopted.is_empty() {
+        return Ok(None);
+    }
+    let Some(old_fields) = old.get_mut("fields").and_then(serde_json::Value::as_object_mut) else {
+        return Ok(None);
+    };
+    for key in adopted {
+        if let Some(val) = new_fields.get(&key) {
+            old_fields.insert(key, val.clone());
+        }
+    }
+    Ok(Some(old.to_string()))
 }
 
 const CONFLICT: &str = "XMP conflict: metadata changed outside Lap. Read the external metadata or explicitly overwrite it.";
@@ -990,7 +1133,7 @@ mod tests {
             self.enable();
             let xml = packet(1, "original caption");
             fs::write(self.sidecar(), &xml).unwrap();
-            record_import(&self.conn, 1, Some(&self.sidecar()), Some(parse_xmp_with_source_text(&xml).unwrap())).unwrap();
+            record_import(&self.conn, 1, Some(&self.sidecar()), Some(parse_xmp_with_source_text(&xml).unwrap()), true).unwrap();
         }
         fn drain(&self) {
             drain_blocking(&self.conn, true, Instant::now() + Duration::from_secs(5), &mut ExportIndex::default()).unwrap();
@@ -1000,6 +1143,88 @@ mod tests {
         format!(
             r#"<rdf:RDF xmlns:rdf="{NS_RDF}"><rdf:Description xmlns:xmp="{NS_XMP}" xmlns:dc="{NS_DC}" xmlns:other="urn:foreign" xmp:Rating="{rating}" other:Edit="keep"><dc:description>{description}</dc:description></rdf:Description></rdf:RDF>"#
         )
+    }
+
+    #[test]
+    fn refresh_that_skips_external_rating_preserves_conflict_baseline() {
+        // Issue #669: non-destructive refresh skips an external rating change
+        // when Lap already has a non-zero rating; the sync baseline must NOT
+        // advance to the skipped value, so a later Lap edit still flags a conflict.
+        let lib = Library::new();
+        lib.enable();
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(read_xmp_file(&lib.sidecar()).unwrap().rating, Some(4));
+
+        // External app (e.g., darktable) changes rating from 4 to 2.
+        let external = packet(2, "original caption");
+        fs::write(lib.sidecar(), &external).unwrap();
+
+        // Non-destructive refresh keeps Lap's rating=4.
+        super::super::import_xmp_for_file_with_conn(
+            1,
+            lib.dir.join("photo.jpg").to_str().unwrap(),
+            &lib.conn,
+            super::super::XmpImportMode::RefreshNonDestructive,
+        )
+        .unwrap();
+        let db_rating: i32 = lib
+            .conn
+            .query_row("SELECT rating FROM afiles WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(db_rating, 4);
+
+        // Next edit in Lap (4 -> 5) must detect conflict instead of silently
+        // overwriting darktable's rating=2.
+        lib.conn.execute("UPDATE afiles SET rating=5 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 1);
+        let conflict: bool = lib
+            .conn
+            .query_row("SELECT conflict FROM axmp_write_queue WHERE file_id=1", [], |r| r.get(0))
+            .unwrap();
+        assert!(conflict, "expected XMP conflict after skipped external rating change");
+        assert_eq!(read_xmp_file(&lib.sidecar()).unwrap().rating, Some(2));
+    }
+
+    #[test]
+    fn refresh_that_adopts_external_rating_advances_baseline_without_false_conflict() {
+        // Companion check for #669: when Lap has rating=0 and non-destructive
+        // refresh adopts an external rating=3, the baseline advances so a later
+        // Lap edit (3 -> 4) writes cleanly without a false conflict.
+        let lib = Library::new();
+        lib.enable();
+        let initial = packet(0, "original caption");
+        fs::write(lib.sidecar(), &initial).unwrap();
+        record_import(
+            &lib.conn,
+            1,
+            Some(&lib.sidecar()),
+            Some(parse_xmp_with_source_text(&initial).unwrap()),
+            true,
+        )
+        .unwrap();
+
+        // External app sets rating=3 while Lap still has rating=0.
+        fs::write(lib.sidecar(), packet(3, "original caption")).unwrap();
+        super::super::import_xmp_for_file_with_conn(
+            1,
+            lib.dir.join("photo.jpg").to_str().unwrap(),
+            &lib.conn,
+            super::super::XmpImportMode::RefreshNonDestructive,
+        )
+        .unwrap();
+        let db_rating: i32 = lib
+            .conn
+            .query_row("SELECT rating FROM afiles WHERE id=1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(db_rating, 3);
+
+        // Next edit in Lap (3 -> 4) should write back cleanly with no conflict.
+        lib.conn.execute("UPDATE afiles SET rating=4 WHERE id=1", []).unwrap();
+        lib.drain();
+        assert_eq!(lib.pending(), 0);
+        assert_eq!(read_xmp_file(&lib.sidecar()).unwrap().rating, Some(4));
     }
 
     #[test]
@@ -1142,7 +1367,7 @@ mod tests {
             assert_eq!(meta.rating, Some(0));
             assert_eq!(meta.culling_flag, Some(2));
             assert!(rating_rejected);
-            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected))).unwrap();
+            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected)), true).unwrap();
             lib.conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [next_rating, next_flag]).unwrap();
             lib.drain();
             assert_eq!(lib.pending(), 0);
@@ -1196,7 +1421,7 @@ mod tests {
         fs::write(lib.sidecar(), &initial).unwrap();
         lib.enable();
         let (meta, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&initial).unwrap();
-        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected))).unwrap();
+        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected)), true).unwrap();
         fs::write(lib.sidecar(), packet(-1, "original caption")).unwrap();
         lib.conn
             .execute(
