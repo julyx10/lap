@@ -73,7 +73,7 @@
       <template v-if="folderScan">
         <span class="shrink-0">{{ $t('album.edit.scanning') }}</span>
         <span class="min-w-0 max-w-40 truncate">{{ folderScanName }}</span>
-        <span class="shrink-0">· {{ $t('album.edit.items_count_without_size', { count: folderScan.total > 0 ? `${folderScan.current.toLocaleString()}/${folderScan.total.toLocaleString()}` : folderScan.current.toLocaleString() }) }}</span>
+        <span class="shrink-0">· {{ $t('album.edit.files_count_without_size', { count: folderScan.total > 0 ? `${folderScan.current.toLocaleString()}/${folderScan.total.toLocaleString()}` : folderScan.current.toLocaleString() }) }}</span>
       </template>
       <span v-else-if="scanText" class="truncate text-right">{{ scanText }}</span>
     </div>

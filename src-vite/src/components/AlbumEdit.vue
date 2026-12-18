@@ -96,7 +96,7 @@
           <span class="text-sm font-normal text-base-content/70">
             <template v-if="isScanning">
               {{ scanTotalCount > 0
-                ? formatCount(scanDisplayCount, scanTotalSize, 'items')
+                ? formatCount(scanDisplayCount, scanTotalSize, 'files')
                 : $t('album.edit.scanning') }}
             </template>
             <template v-else>

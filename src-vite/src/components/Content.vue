@@ -3770,6 +3770,10 @@ async function handOffNativeDrag() {
         ? [file.file_path, file.live_photo_video_path]
         : [file.file_path],
     ))];
+    if (paths.length > MAX_NATIVE_DRAG_FILES) {
+      toast.warning(t('tooltip.drag_out.too_many', { count: MAX_NATIVE_DRAG_FILES }));
+      return;
+    }
     await startNativeFileDrag(paths, preview);
   } catch (error) {
     console.error('Native file drag failed:', error);
@@ -7470,7 +7474,11 @@ watch(() => [config.settings.groupRawJpegPairs, libConfig._libraryId] as const, 
       await reconcileRawJpegPairs(libraryId, Boolean(enabled));
       if (!isCurrent()) return;
       await updateContent(true, false);
-      if (isCurrent()) await refreshLibraryTotalCount();
+      if (isCurrent()) {
+        clearFolderFileCounts();
+        libConfig.clearLazySidebarCounts();
+        await refreshLibraryTotalCount();
+      }
     } catch (error) {
       if (isCurrent()) {
         console.error('Failed to update RAW grouping:', error);
@@ -10121,7 +10129,8 @@ const clickCopyImages = async (fallbackFile?: any) => {
     if (result.cancelled) return;
     if (result.copiedCount > 0) {
       toast.success(t('tooltip.copy_image.success', { count: result.copiedCount.toLocaleString() }));
-      if (result.requestedCount > CLIPBOARD_SELECTION_LIMIT) {
+      const totalSelected = selectMode.value && selectedCount.value > 0 ? selectedCount.value : result.requestedCount;
+      if (totalSelected > CLIPBOARD_SELECTION_LIMIT) {
         toast.warning(t('tooltip.copy_image.limit', { count: CLIPBOARD_SELECTION_LIMIT }));
       }
     } else {

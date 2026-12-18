@@ -904,12 +904,25 @@ pub fn get_library_info(id: &str) -> Result<LibraryInfo, String> {
     let conn = rusqlite::Connection::open(&db_path)
         .map_err(|e| format!("Failed to open library DB: {}", e))?;
 
+    let visible_query = format!(
+        "SELECT COUNT(*), COALESCE(SUM(COALESCE(a.size, 0) + COALESCE(comp.size, 0)), 0)
+         FROM afiles a
+         JOIN afolders b ON b.id = a.folder_id
+         LEFT JOIN afiles comp ON comp.id = a.live_photo_video_id
+         WHERE {} AND {}{}",
+        crate::t_sqlite::AFile::search_exclusion_condition("b"),
+        crate::t_sqlite::AFile::live_photo_companion_exclusion_condition(),
+        crate::t_sqlite::AFile::album_filter_sql("a"),
+    );
     let (file_count, total_size): (i64, i64) = conn
-        .query_row(
-            "SELECT COUNT(id), COALESCE(SUM(size), 0) FROM afiles",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+        .query_row(&visible_query, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .or_else(|_| {
+            conn.query_row(
+                "SELECT COUNT(id), COALESCE(SUM(size), 0) FROM afiles",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+        })
         .unwrap_or((0, 0));
 
     drop(conn);

@@ -1769,24 +1769,24 @@ impl AFolder {
         let sep = std::path::MAIN_SEPARATOR.to_string().replace('\'', "''");
 
         let query = format!(
-            "SELECT a.id, a.album_id, a.name, a.path, a.created_at, a.modified_at, a.is_favorite,
+            "SELECT af.id, af.album_id, af.name, af.path, af.created_at, af.modified_at, af.is_favorite,
                 EXISTS (
                     SELECT 1 FROM afolders xf
                     WHERE COALESCE(xf.is_excluded_from_search, 0) = 1
-                    AND xf.album_id = a.album_id
+                    AND xf.album_id = af.album_id
                     AND (
-                        a.path = xf.path
-                        OR instr(a.path, xf.path || '{}') = 1
+                        af.path = xf.path
+                        OR instr(af.path, xf.path || '{}') = 1
                     )
                 ),
-                (SELECT COUNT(*) FROM afiles f
-                 WHERE f.folder_id = a.id AND f.id NOT IN (
-                    SELECT live_photo_video_id FROM afiles WHERE live_photo_video_id IS NOT NULL
-                 ))
-            FROM afolders a
-            WHERE a.is_favorite = 1
-            ORDER BY a.name",
-            sep
+                (SELECT COUNT(*) FROM afiles a
+                 WHERE a.folder_id = af.id AND {}{})
+            FROM afolders af
+            WHERE af.is_favorite = 1
+            ORDER BY af.name",
+            sep,
+            AFile::live_photo_companion_exclusion_condition(),
+            AFile::album_filter_sql("a")
         );
 
         let mut stmt = conn.prepare(query.as_str()).map_err(|e| e.to_string())?;
@@ -2886,7 +2886,7 @@ impl AFile {
 
     /// Exclude files whose folder path is the excluded folder itself or one of its children.
     /// The caller must pass the alias for the file's joined afolders row.
-    fn search_exclusion_condition(folder_alias: &str) -> String {
+    pub(crate) fn search_exclusion_condition(folder_alias: &str) -> String {
         let sep = std::path::MAIN_SEPARATOR.to_string().replace('\'', "''");
         format!(
             "(CASE
@@ -4142,7 +4142,7 @@ impl AFile {
             .to_string()
     }
 
-    fn live_photo_companion_exclusion_condition() -> String {
+    pub(crate) fn live_photo_companion_exclusion_condition() -> String {
         format!("a.id NOT IN (SELECT primary_file.live_photo_video_id FROM afiles primary_file
             WHERE primary_file.live_photo_video_id IS NOT NULL AND {})", Self::album_scan_predicate("primary_file"))
     }
@@ -4680,7 +4680,7 @@ impl AFile {
         conditions.push(Self::album_query_predicate("a"));
     }
 
-    fn album_filter_sql(alias: &str) -> String {
+    pub(crate) fn album_filter_sql(alias: &str) -> String {
         format!(" AND {}", Self::album_query_predicate(alias))
     }
 
@@ -10803,17 +10803,20 @@ impl Face {
     /// Returns: Vec<(id, file_path, width, height)>
     pub fn get_unprocessed_image_files() -> Result<Vec<(i64, String, i64, i64)>, String> {
         let conn = open_conn()?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT a.id, f.path || '/' || a.name as file_path, a.width, a.height
-                 FROM afiles a 
-                 JOIN afolders f ON a.folder_id = f.id
-                 WHERE a.file_type = 1 
-                   AND (a.has_faces IS NULL OR a.has_faces = 0)
-                   AND a.width IS NOT NULL AND a.height IS NOT NULL
-                 ORDER BY a.id",
-            )
-            .map_err(|e| e.to_string())?;
+        let query = format!(
+            "SELECT a.id, f.path || '/' || a.name as file_path, a.width, a.height
+             FROM afiles a
+             JOIN afolders f ON a.folder_id = f.id
+             WHERE a.file_type = 1
+               AND (a.has_faces IS NULL OR a.has_faces = 0)
+               AND a.width IS NOT NULL AND a.height IS NOT NULL
+               AND {} AND {}{}
+             ORDER BY a.id",
+            AFile::search_exclusion_condition("f"),
+            AFile::live_photo_companion_exclusion_condition(),
+            AFile::album_filter_sql("a"),
+        );
+        let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
 
         let files = stmt
             .query_map([], |row| {
@@ -10843,23 +10846,8 @@ impl Face {
     /// Get statistics for face indexing
     /// Returns (processed_count, total_faces)
     pub fn get_stats() -> Result<(usize, usize), String> {
-        let conn = open_conn()?;
-
-        // Count processed files (has_faces > 0)
-        let processed: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM afiles WHERE has_faces > 0 AND file_type = 1",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
-
-        // Count total faces
-        let faces: i64 = conn
-            .query_row("SELECT COUNT(*) FROM faces", [], |row| row.get(0))
-            .unwrap_or(0);
-
-        Ok((processed as usize, faces as usize))
+        let (_, processed, _, faces) = Self::get_stats_full()?;
+        Ok((processed, faces))
     }
 
     /// Get full statistics for face indexing
@@ -10939,11 +10927,9 @@ impl ACamera {
             FROM afiles a
             JOIN afolders b ON a.folder_id = b.id
             WHERE a.e_make IS NOT NULL AND a.e_model IS NOT NULL
-                AND a.id NOT IN (
-                    SELECT live_photo_video_id FROM afiles WHERE live_photo_video_id IS NOT NULL
-                ){} AND {}
+                AND {}{} AND {}
             GROUP BY UPPER(a.e_make), a.e_model
-            ORDER BY UPPER(a.e_make), a.e_model", AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
+            ORDER BY UPPER(a.e_make), a.e_model", AFile::live_photo_companion_exclusion_condition(), AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
 
         let mut stmt = conn.prepare(query.as_str()).map_err(|e| e.to_string())?;
 
@@ -11017,11 +11003,9 @@ impl ALens {
             FROM afiles a
             JOIN afolders b ON a.folder_id = b.id
             WHERE a.e_lens_make IS NOT NULL AND a.e_lens_model IS NOT NULL
-                AND a.id NOT IN (
-                    SELECT live_photo_video_id FROM afiles WHERE live_photo_video_id IS NOT NULL
-                ){} AND {}
+                AND {}{} AND {}
             GROUP BY UPPER(a.e_lens_make), a.e_lens_model
-            ORDER BY UPPER(a.e_lens_make), a.e_lens_model", AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
+            ORDER BY UPPER(a.e_lens_make), a.e_lens_model", AFile::live_photo_companion_exclusion_condition(), AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
 
         let mut stmt = conn.prepare(query.as_str()).map_err(|e| e.to_string())?;
 
@@ -11099,11 +11083,9 @@ impl ALocation {
             WHERE (COALESCE(a.geo_cc, '') <> ''
                 OR COALESCE(a.geo_admin1, '') <> ''
                 OR COALESCE(a.geo_name, '') <> '')
-                AND a.id NOT IN (
-                    SELECT live_photo_video_id FROM afiles WHERE live_photo_video_id IS NOT NULL
-                ){} AND {}
+                AND {}{} AND {}
             GROUP BY COALESCE(a.geo_cc, ''), COALESCE(a.geo_admin1, ''), COALESCE(a.geo_name, '')
-            ORDER BY a.geo_cc, a.geo_admin1, a.geo_name", AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
+            ORDER BY a.geo_cc, a.geo_admin1, a.geo_name", AFile::live_photo_companion_exclusion_condition(), AFile::album_filter_sql("a"), AFile::search_exclusion_condition("b"));
 
         let mut stmt = conn.prepare(query.as_str()).map_err(|e| e.to_string())?;
 
