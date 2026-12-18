@@ -1938,7 +1938,7 @@ const zoomReset = (force: boolean = false) => {
   zoomImage(mousePos.x - containerPosVal.x, mousePos.y - containerPosVal.y, getActualSizeScale(), force, false);
 };
 
-let dragOutStart: { x: number; y: number; path: string; preview: number[] } | null = null;
+let dragOutStart: { x: number; y: number; paths: string[]; preview: number[] } | null = null;
 function trackImageDragOut(event: MouseEvent) {
   const start = dragOutStart;
   if (!start || !(event.buttons & 1)) return;
@@ -1946,7 +1946,7 @@ function trackImageDragOut(event: MouseEvent) {
   mouseDragNavDeltaX.value = 0;
   mouseDragNavDeltaY.value = 0;
   finishImageMouseDrag(false);
-  void startNativeFileDrag([start.path], start.preview).catch(error => {
+  void startNativeFileDrag(start.paths, start.preview).catch(error => {
     console.error('Native image drag failed:', error);
     toast.error(t('tooltip.drag_out.failed'));
   });
@@ -1961,7 +1961,10 @@ const handleImageMouseDown = (event: MouseEvent) => {
   if (event.button === 0) {     // left click: drag image
     if (!props.originalUnavailable && !props.isSlideShow && props.filePath) {
       dragOutStart = {
-        x: event.clientX, y: event.clientY, path: props.filePath,
+        x: event.clientX, y: event.clientY,
+        paths: props.rawPairPath && props.rawPairPath !== props.filePath
+          ? [props.filePath, props.rawPairPath]
+          : [props.filePath],
         preview: createDragPreview(event.target as HTMLImageElement),
       };
       document.addEventListener('mousemove', trackImageDragOut, true);

@@ -1881,7 +1881,7 @@ function revealFileInFolder() {
 }
 
 watch(
-  () => [props.fileInfo?.id, hasFileCompanion.value, props.fileInfo?.live_photo_video_id] as const,
+  () => [props.fileInfo?.id, hasFileCompanion.value, props.fileInfo?.live_photo_video_id, props.fileInfo?.live_photo_video_path] as const,
   () => {
     fileCompanionRequestSeq++;
     generalInfoTab.value = 'primary';
@@ -1957,6 +1957,10 @@ const finishRename = async () => {
     // Update local props to reflect change immediately (assuming parent passes object ref)
     props.fileInfo.name = fullNewName;
     props.fileInfo.file_path = newPath;
+    if (props.fileInfo.live_photo_video_id) {
+      const updated = await getFileInfo(props.fileInfo.id).catch(() => null);
+      if (updated) Object.assign(props.fileInfo, updated);
+    }
   } else {
     // Optionally show error
     console.error('Rename failed');

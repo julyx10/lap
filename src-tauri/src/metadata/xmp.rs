@@ -1913,7 +1913,7 @@ fn bounded_read(path: &Path) -> Result<Vec<u8>, String> {
 #[derive(Default)]
 struct ExportDirectory {
     sidecars: HashMap<String, PathBuf>,
-    media_stems: HashMap<std::ffi::OsString, usize>,
+    media_stems: HashMap<String, usize>,
 }
 
 impl ExportDirectory {
@@ -1943,7 +1943,7 @@ impl ExportDirectory {
                 }
             } else if path.to_str().is_some_and(|s| crate::t_utils::get_file_type(s).is_some()) {
                 if let Some(stem) = path.file_stem() {
-                    *index.media_stems.entry(stem.to_owned()).or_default() += 1;
+                    *index.media_stems.entry(stem.to_string_lossy().to_ascii_lowercase()).or_default() += 1;
                 }
             }
         }
@@ -2007,7 +2007,7 @@ fn destination(media: &Path, cache: &mut ExportIndex) -> Result<ExportDestinatio
     // Cache the RAW/JPEG shared-stem check together with sidecar discovery.
     if directory
         .media_stems
-        .get(std::ffi::OsStr::new(stem))
+        .get(&stem.to_ascii_lowercase())
         .copied()
         .unwrap_or(0)
         > 1

@@ -3952,6 +3952,11 @@ impl AFile {
     pub fn delete(id: i64) -> Result<usize, String> {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL WHERE live_photo_video_id = ?1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
         tx.execute("DELETE FROM athumbs WHERE file_id = ?1", params![id])
             .map_err(|e| e.to_string())?;
         let result = tx
@@ -4008,12 +4013,12 @@ impl AFile {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut updated = 0usize;
 
+        let has_pair_cols = crate::metadata::xmp::table_has_columns(
+            &tx,
+            "afiles",
+            &["media_subtype", "live_photo_video_id"],
+        )?;
         {
-            let has_pair_cols = crate::metadata::xmp::table_has_columns(
-                &tx,
-                "afiles",
-                &["media_subtype", "live_photo_video_id"],
-            )?;
             let mut unpair_stmt = if has_pair_cols {
                 Some(
                     tx.prepare_cached(
@@ -4054,6 +4059,31 @@ impl AFile {
                 let name = t_utils::get_file_name(path);
                 updated += update_stmt
                     .execute(params![new_folder_id, name, t_utils::natural_sort_key(&name.to_lowercase()), file_id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+
+        if has_pair_cols {
+            // Clear any pairing whose partner is not in the destination folder.
+            let mut clear_self = tx
+                .prepare_cached(
+                    "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL
+                     WHERE id = ?1 AND live_photo_video_id IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM afiles p WHERE p.id = afiles.live_photo_video_id AND p.folder_id = ?2)",
+                )
+                .map_err(|e| e.to_string())?;
+            let mut clear_owner = tx
+                .prepare_cached(
+                    "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL
+                     WHERE live_photo_video_id = ?1 AND folder_id != ?2",
+                )
+                .map_err(|e| e.to_string())?;
+            for (file_id, _) in moved_files {
+                clear_self
+                    .execute(params![file_id, new_folder_id])
+                    .map_err(|e| e.to_string())?;
+                clear_owner
+                    .execute(params![file_id, new_folder_id])
                     .map_err(|e| e.to_string())?;
             }
         }

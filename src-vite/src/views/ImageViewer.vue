@@ -2187,9 +2187,17 @@ async function transferFileToFolder(pane: Pane, mode: 'move' | 'copy') {
           // move_file_outside_library removes the database row. Drop the
           // viewer's stale file identity so follow-up metadata actions cannot
           // target a deleted record.
+          const removedIds = [file.id];
+          if (
+            file.live_photo_video_id
+            && (file.media_subtype === 'live_photo'
+              || (config.settings.groupRawJpegPairs && file.media_subtype === 'raw_jpeg_pair'))
+          ) {
+            removedIds.push(Number(file.live_photo_video_id));
+          }
           emit('files-deleted', {
             source: 'image-viewer',
-            fileIds: [file.id],
+            fileIds: removedIds,
             fileCount: isCompareModeSession.value ? undefined : Math.max(0, fileCount.value - 1),
             albumId: Number(file.album_id || 0),
           });
