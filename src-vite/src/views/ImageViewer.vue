@@ -1580,7 +1580,6 @@ async function loadPaneFileInfo(pane: Pane, targetId: number) {
   setFileInfoByPane(pane, resolved);
   if (pane === 'left') {
     iconRotate.value = resolved?.rotate || 0;
-    console.log('fileInfo:', resolved);
     if (isSlideShow.value) {
       scheduleNextSlide();
     }

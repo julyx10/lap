@@ -1772,6 +1772,7 @@ async function restoreFocusedFileAfterListRefresh() {
   const requestId = currentContentRequestId;
   const selectionVersion = explicitGridSelectionVersion;
   let retryForNewerRefresh = false;
+  let scrolled = false;
   try {
     const fileIndex = await resolveRefreshedFileIndex(fileId).catch((error) => {
       console.error('resolveRefreshedFileIndex error:', error);
@@ -1836,6 +1837,7 @@ async function restoreFocusedFileAfterListRefresh() {
       && currentLayoutKey === restoreEntry.layoutKey
       ? restoreEntry.scrollTop
       : null;
+    const scrollTopBefore = gridViewRef.value?.getScrollTop() ?? 0;
     viewFocusSelectionScrollSuppressed.value = isViewFocusRestore;
     await restoreRefreshedFileSelection(selectionIndex,
       () => requestId === currentContentRequestId && !pendingScopeSelectionChange
@@ -1843,6 +1845,7 @@ async function restoreFocusedFileAfterListRefresh() {
       exactScrollTop,
       isViewFocusRestore,
       fileIndex != null && fileIndex >= 0 ? fileIndex : selectionIndex);
+    scrolled = Math.abs((gridViewRef.value?.getScrollTop() ?? 0) - scrollTopBefore) > 1;
   } catch (error) {
     console.error('restoreFocusedFileAfterListRefresh error:', error);
   } finally {
@@ -1851,7 +1854,11 @@ async function restoreFocusedFileAfterListRefresh() {
     if (retryForNewerRefresh && pendingFocusedFileId && fileList.value.length > 0) {
       void restoreFocusedFileAfterListRefresh();
     } else if (!pendingFocusedFileId) {
-      flushDeferredVisibleRange();
+      if (scrolled) {
+        deferredVisibleRange = null;
+      } else {
+        flushDeferredVisibleRange();
+      }
     }
   }
 }

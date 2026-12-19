@@ -466,13 +466,38 @@ pub fn backup_databases(library_ids: &[String], dest_path: &str) -> Result<Backu
         }
     };
 
-    #[cfg(windows)]
-    if dest.exists() {
-        let _ = fs::remove_file(dest);
-    }
+    #[cfg(unix)]
     if let Err(err) = fs::rename(&staged_dest, dest) {
         let _ = fs::remove_file(&staged_dest);
         return Err(format!("Failed to finalize backup file: {}", err));
+    }
+
+    #[cfg(windows)]
+    {
+        let backup = if dest.exists() {
+            let backup_path = dest.with_file_name(format!(
+                ".{}.lap-bak-{}",
+                dest.file_name().and_then(|n| n.to_str()).unwrap_or("backup"),
+                Uuid::new_v4()
+            ));
+            if let Err(err) = fs::rename(dest, &backup_path) {
+                let _ = fs::remove_file(&staged_dest);
+                return Err(format!("Failed to backup existing destination file: {}", err));
+            }
+            Some(backup_path)
+        } else {
+            None
+        };
+        if let Err(err) = fs::rename(&staged_dest, dest) {
+            if let Some(backup_path) = backup {
+                let _ = fs::rename(&backup_path, dest);
+            }
+            let _ = fs::remove_file(&staged_dest);
+            return Err(format!("Failed to finalize backup file: {}", err));
+        }
+        if let Some(backup_path) = backup {
+            let _ = fs::remove_file(&backup_path);
+        }
     }
 
     Ok(BackupResult {

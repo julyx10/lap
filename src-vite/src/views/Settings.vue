@@ -540,8 +540,9 @@
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.ADVANCED" class="flex flex-col space-y-2">
           <!-- thumbnail cache -->
           <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.advanced.thumbnail_cache.section_thumbnail_cache') }}</span>
+            <div class="ui-section-header justify-between gap-2">
+              <span>{{ $t('settings.advanced.thumbnail_cache.section_thumbnail_cache') }}</span>
+              <span class="text-xs text-base-content/50 tabular-nums" role="status">{{ thumbnailCacheSizeText }}</span>
             </div>
 
             <!-- cache location -->
@@ -586,9 +587,7 @@
             </div>
             <div class="ui-section-row gap-4">
               <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <div>
-                  {{ $t(cleanupKey + '.title') }}<span role="status">（{{ thumbnailCacheSizeText }}）</span>
-                </div>
+                <div>{{ $t(cleanupKey + '.title') }}</div>
                 <div class="ui-section-label-desp">{{ $t(cleanupKey + '.hint') }}</div>
               </div>
               <button
@@ -603,8 +602,9 @@
 
           <!-- data -->
           <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.database.section_storage') }}</span>
+            <div class="ui-section-header justify-between gap-2">
+              <span>{{ $t('settings.database.section_storage') }}</span>
+              <span class="text-xs text-base-content/50 tabular-nums" role="status">{{ dbStorageSizeText }}</span>
             </div>
 
             <div class="ui-section-row gap-4">
@@ -895,6 +895,7 @@ import {
   changeThumbnailCacheLocation,
   cancelThumbnailCacheMigration,
   getDbStorageDir,
+  getDbStorageInfo,
   changeDbStorageDir,
   resetDbStorageDir,
   isFaceIndexing,
@@ -1041,10 +1042,42 @@ async function refreshThumbnailCacheSize(force = false) {
   }
 }
 
+const dbStorageBytes = ref<number | null>(null);
+const dbStorageSizeFailed = ref(false);
+let dbStorageSizeRequest = 0;
+const dbStorageSizeText = computed(() =>
+  dbStorageSizeFailed.value
+    ? t('msgbox.manage_libraries.unable_to_load')
+    : dbStorageBytes.value === null
+      ? t('tooltip.loading')
+      : formatFileSize(dbStorageBytes.value),
+);
+
+async function refreshDbStorageSize(force = false) {
+  if (!force && dbStorageBytes.value !== null && !dbStorageSizeFailed.value) return;
+  const request = ++dbStorageSizeRequest;
+  dbStorageBytes.value = null;
+  dbStorageSizeFailed.value = false;
+  try {
+    const info = await getDbStorageInfo();
+    if (!Array.isArray(info)) {
+      if (request === dbStorageSizeRequest) dbStorageSizeFailed.value = true;
+      return;
+    }
+    const total = info.reduce((sum: number, item: { dbFileSize?: number }) => sum + Number(item?.dbFileSize || 0), 0);
+    if (request === dbStorageSizeRequest) dbStorageBytes.value = total;
+  } catch {
+    if (request === dbStorageSizeRequest) dbStorageSizeFailed.value = true;
+  }
+}
+
 watch(
   () => config.settings.tabIndex,
   (tab) => {
-    if (tab === SETTINGS_TAB.ADVANCED) void refreshThumbnailCacheSize();
+    if (tab === SETTINGS_TAB.ADVANCED) {
+      void refreshThumbnailCacheSize();
+      void refreshDbStorageSize();
+    }
   },
   { immediate: true },
 );
@@ -1135,6 +1168,7 @@ let unlistenGridHoverInfoTooltip: (() => void) | null = null;
 const onRestoreDone = () => {
   showRestoreDialog.value = false;
   emit('libraries-changed');
+  void refreshDbStorageSize(true);
 };
 
 const languages = [
@@ -2175,6 +2209,7 @@ async function moveDbStorage() {
     toast.error(error?.message || String(error));
   } finally {
     isChangingDbStorage.value = false;
+    void refreshDbStorageSize(true);
   }
 }
 
@@ -2210,6 +2245,7 @@ async function confirmResetDbStorageDir() {
     toast.error(error?.message || String(error));
   } finally {
     isChangingDbStorage.value = false;
+    void refreshDbStorageSize(true);
   }
 }
 

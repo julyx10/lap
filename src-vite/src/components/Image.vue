@@ -2412,7 +2412,7 @@ function clampPosition(force: boolean = false) {
 };
 
 function captureFullscreenMotion() {
-  if (!isZoomFit.value || isLoading.value || isSliding.value || imageRotate.value[activeImage.value] % 360) return;
+  if (!isZoomFit.value || hasManualZoom || isLoading.value || isSliding.value || imageRotate.value[activeImage.value] % 360) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const image = container.value?.querySelector<HTMLImageElement>('img[data-active-image="true"]');
   if (!image?.complete || !image.naturalWidth) return;
