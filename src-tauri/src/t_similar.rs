@@ -299,6 +299,10 @@ fn scan(
     group_raw_pairs: bool,
     keep_rules: Option<t_dedup::KeepRules>,
 ) -> Result<(), String> {
+    let started_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
     let mut conn = get_db_conn()?;
     let vectors = load_vectors(&conn, resolve_scope(params, collection_id, file_ids, group_raw_pairs)?)?;
     {
@@ -397,8 +401,8 @@ fn scan(
     tx.execute("DELETE FROM similarity_scans", [])
         .map_err(|e| e.to_string())?;
     tx.execute(
-        "INSERT INTO similarity_scans(scope_key,source_version,status,file_count,group_count,created_at,completed_at) VALUES(?1,?2,'finished',?3,?4,?5,?5)",
-        params![scope_key, source_version, vectors.len() as i64, groups.len() as i64, now],
+        "INSERT INTO similarity_scans(scope_key,source_version,status,file_count,group_count,created_at,completed_at) VALUES(?1,?2,'finished',?3,?4,?5,?6)",
+        params![scope_key, source_version, vectors.len() as i64, groups.len() as i64, started_at, now],
     )
     .map_err(|e| e.to_string())?;
     let scan_id = tx.last_insert_rowid();

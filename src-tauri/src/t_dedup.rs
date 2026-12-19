@@ -73,6 +73,8 @@ pub struct DedupDeleteRequest {
     #[serde(default)]
     pub preview: bool,
     pub plan_token: Option<String>,
+    #[serde(default)]
+    pub library_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -140,7 +142,7 @@ pub fn start_scan(
 
     // Reset status
     {
-        let mut status = status_clone.lock().unwrap();
+        let mut status = status_clone.lock().unwrap_or_else(|e| e.into_inner());
         status.state = "running".to_string();
         status.processed = 0;
         status.total = 0;
@@ -149,7 +151,15 @@ pub fn start_scan(
         status.is_scanning = true;
     }
 
+    struct ScanGuard(Arc<AtomicBool>);
+    impl Drop for ScanGuard {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+
     std::thread::spawn(move || {
+        let guard = ScanGuard(is_scanning_clone.clone());
         let result = scan_and_hash_files(
             &app_handle,
             &status_clone,
@@ -162,7 +172,7 @@ pub fn start_scan(
             ignore_jpeg_metadata,
         );
 
-        let mut final_status = status_clone.lock().unwrap();
+        let mut final_status = status_clone.lock().unwrap_or_else(|e| e.into_inner());
         match result {
             Ok(_) => {
                 if cancel_flag_clone.load(Ordering::SeqCst) {
@@ -177,8 +187,8 @@ pub fn start_scan(
             }
         }
 
-        is_scanning_clone.store(false, Ordering::SeqCst);
         final_status.is_scanning = false;
+        drop(guard);
         let _ = app_handle.emit("dedup-scan-progress", final_status.clone());
     });
 
@@ -711,13 +721,24 @@ fn flush_hash_writes(conn: &mut Connection, writes: &mut Vec<HashWrite>) -> Resu
     if writes.is_empty() {
         return Ok(());
     }
+    let has_afiles: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'afiles')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(false);
+    let upsert_sql = if has_afiles {
+        "INSERT OR REPLACE INTO file_hashes (file_id, hash, content_hash, file_size, mtime, computed_at)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM afiles WHERE id = ?1)"
+    } else {
+        "INSERT OR REPLACE INTO file_hashes (file_id, hash, content_hash, file_size, mtime, computed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+    };
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
         let mut upsert_stmt = tx
-            .prepare_cached(
-                "INSERT OR REPLACE INTO file_hashes (file_id, hash, content_hash, file_size, mtime, computed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            )
+            .prepare_cached(upsert_sql)
             .map_err(|e| e.to_string())?;
         let mut delete_stmt = tx
             .prepare_cached("DELETE FROM file_hashes WHERE file_id = ?1")
@@ -2146,6 +2167,131 @@ pub(crate) fn similar_delete_candidates(
     Ok(files)
 }
 
+fn disk_signature_matches(path: &str, size: i64, mtime: i64) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    meta.is_file()
+        && !crate::t_utils::is_cloud_only(&meta)
+        && meta.len() as i64 == size
+        && crate::t_utils::systemtime_to_timestamp(meta.modified().ok()) == Some(mtime)
+        && File::open(path).is_ok()
+}
+
+fn filter_verified_disk_candidates(
+    conn: &Connection,
+    files: Vec<crate::t_cmds::BatchDeleteFile>,
+    similar_group_id: Option<i64>,
+    group_raw_pairs: bool,
+) -> Result<Vec<crate::t_cmds::BatchDeleteFile>, String> {
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let scan_time = match similar_group_id {
+        Some(group_id) => Some(
+            conn.query_row(
+                "SELECT s.created_at FROM similarity_groups g
+                 JOIN similarity_scans s ON s.id = g.scan_id WHERE g.id = ?1",
+                [group_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|e| e.to_string())?,
+        ),
+        None => None,
+    };
+    let mut signature_stmt = conn
+        .prepare(
+            "SELECT f.path || '/' || a.name,
+                    CASE WHEN ?2 IS NULL THEN h.file_size ELSE a.size END,
+                    CASE WHEN ?2 IS NULL THEN h.mtime
+                         WHEN a.modified_at <= ?2 AND COALESCE(a.last_scan_time, 0) / 1000 <= ?2
+                         THEN a.modified_at END
+             FROM afiles a
+             JOIN afolders f ON f.id = a.folder_id
+             LEFT JOIN file_hashes h ON h.file_id = a.id AND ?2 IS NULL
+             WHERE a.id = ?1 OR a.id = (
+                 SELECT live_photo_video_id FROM afiles WHERE id = ?1
+                 AND (media_subtype = 'live_photo' OR (?3 AND media_subtype = 'raw_jpeg_pair'))
+             )",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut verified_cache: HashMap<i64, bool> = HashMap::new();
+    let mut verify_file = |id: i64| -> Result<bool, String> {
+        if let Some(&ok) = verified_cache.get(&id) {
+            return Ok(ok);
+        }
+        let signatures = signature_stmt
+            .query_map(params![id, scan_time, group_raw_pairs], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let ok = !signatures.is_empty()
+            && signatures.iter().all(|(path, size, mtime)| {
+                matches!((size, mtime), (Some(size), Some(mtime)) if disk_signature_matches(path, *size, *mtime))
+            });
+        verified_cache.insert(id, ok);
+        Ok(ok)
+    };
+
+    let mut keep_stmt = if similar_group_id.is_some() {
+        conn.prepare("SELECT file_id FROM similarity_group_items WHERE group_id = ?1 AND is_keep = 1")
+    } else {
+        conn.prepare(
+            "SELECT k.file_id FROM duplicate_group_items dup
+             JOIN duplicate_group_items k ON k.group_id = dup.group_id AND k.is_keep = 1
+             JOIN duplicate_groups g ON g.id = dup.group_id
+             JOIN file_hashes h ON h.file_id = dup.file_id
+             JOIN file_hashes kh ON kh.file_id = k.file_id
+             JOIN afiles a ON a.id = dup.file_id
+             JOIN afiles ka ON ka.id = k.file_id
+             LEFT JOIN file_hashes c ON c.file_id = a.live_photo_video_id
+             LEFT JOIN file_hashes kc ON kc.file_id = ka.live_photo_video_id
+             WHERE dup.file_id = ?1 AND (
+                 (g.hash LIKE 'jpeg:%' AND h.content_hash = kh.content_hash)
+                 OR (g.hash NOT LIKE 'jpeg:%' AND h.hash = kh.hash AND h.file_size = kh.file_size)
+             ) AND (
+                 a.media_subtype IS NULL OR a.live_photo_video_id IS NULL
+                 OR NOT (a.media_subtype = 'live_photo' OR (?2 AND a.media_subtype = 'raw_jpeg_pair'))
+                 OR (ka.media_subtype = a.media_subtype AND c.hash = kc.hash AND c.file_size = kc.file_size)
+             )",
+        )
+    }
+    .map_err(|e| e.to_string())?;
+
+    let mut verified = Vec::with_capacity(files.len());
+    for file in files {
+        if !verify_file(file.file_id)? {
+            continue;
+        }
+        let keep_params = match similar_group_id {
+            Some(group_id) => vec![group_id],
+            None => vec![file.file_id, i64::from(group_raw_pairs)],
+        };
+        let keep_ids: Vec<i64> = keep_stmt
+            .query_map(rusqlite::params_from_iter(keep_params), |row| row.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut has_verified_keep = false;
+        for keep_id in keep_ids {
+            if verify_file(keep_id)? {
+                has_verified_keep = true;
+                break;
+            }
+        }
+        if has_verified_keep {
+            verified.push(file);
+        }
+    }
+    Ok(verified)
+}
+
 pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> {
     let mut conn = get_db_conn()?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -2191,7 +2337,9 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
                     FROM duplicate_group_items dgi
                     JOIN afiles a ON dgi.file_id = a.id
                     JOIN afolders f ON a.folder_id = f.id
-                    WHERE dgi.group_id = ?1 AND dgi.is_keep = 0 AND dgi.is_selected = 1",
+                    WHERE dgi.group_id = ?1 AND dgi.is_keep = 0 AND dgi.is_selected = 1
+                      AND EXISTS (SELECT 1 FROM duplicate_group_items k
+                                  WHERE k.group_id = dgi.group_id AND k.is_keep = 1)",
                 )
                 .map_err(|e| e.to_string())?;
 
@@ -2210,7 +2358,9 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
                  FROM duplicate_group_items dgi
                  JOIN afiles a ON dgi.file_id = a.id
                  JOIN afolders f ON a.folder_id = f.id
-                 WHERE dgi.is_keep = 0 AND dgi.is_selected = 1",
+                 WHERE dgi.is_keep = 0 AND dgi.is_selected = 1
+                   AND EXISTS (SELECT 1 FROM duplicate_group_items k
+                               WHERE k.group_id = dgi.group_id AND k.is_keep = 1)",
             )
             .map_err(|e| e.to_string())?;
         let mut iter = stmt
@@ -2227,6 +2377,9 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
     let requested_count = similar_requested_count.unwrap_or(files_to_delete.len());
     let files_to_delete = safe_dedup_delete_candidates(
         &tx, files_to_delete, request.group_raw_pairs, request.similar_group_id.is_some(),
+    )?;
+    let files_to_delete = filter_verified_disk_candidates(
+        &tx, files_to_delete, request.similar_group_id, request.group_raw_pairs,
     )?;
     let skipped_count = requested_count - files_to_delete.len();
     let (preview, components) = delete_preview(&tx, &files_to_delete, request.group_raw_pairs)?;
@@ -2268,11 +2421,7 @@ pub fn delete(request: DedupDeleteRequest) -> Result<DedupDeleteResult, String> 
         .iter()
         .filter(|file_id| candidate_ids.contains(file_id))
         .count();
-    let deleted_file_ids = if request.delete_all {
-        Vec::new()
-    } else {
-        delete_result.deleted_file_ids
-    };
+    let deleted_file_ids = delete_result.deleted_file_ids;
     let mut failures: Vec<String> = Vec::new();
 
     // Clean up empty groups. Report cleanup errors without hiding earlier partial deletes.

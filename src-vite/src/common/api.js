@@ -2118,11 +2118,12 @@ export async function dedupDelete({
   permanently = false,
   preview = false,
   planToken = null,
+  libraryId = libConfig._libraryId,
 } = {}) {
   try {
     return await invoke('dedup_delete', {
       request: {
-        groupIds, fileIds, similarGroupId, deleteAll, permanently, preview, planToken,
+        groupIds, fileIds, similarGroupId, deleteAll, permanently, preview, planToken, libraryId,
         groupRawPairs: Boolean(config.settings.groupRawJpegPairs),
       },
     });

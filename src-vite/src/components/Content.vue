@@ -4658,7 +4658,7 @@ const dedupFileIds = computed(() =>
 const dedupScanKey = computed(() => {
   if (dedupSourceVersion.value <= 0) return '';
   if (currentQuerySource.value === 'smart' && dedupFileIds.value === null) return '';
-  return `query:${JSON.stringify(dedupQueryParams.value)}|collection:${dedupCollectionId.value ?? ''}|files:${JSON.stringify(dedupFileIds.value)}|raw-pairs:${Boolean(config.settings.groupRawJpegPairs)}`;
+  return `lib:${libConfig._libraryId}|query:${JSON.stringify(dedupQueryParams.value)}|collection:${dedupCollectionId.value ?? ''}|files:${JSON.stringify(dedupFileIds.value)}|raw-pairs:${Boolean(config.settings.groupRawJpegPairs)}`;
 });
 const similarPhotoGroupingThreshold = computed(() => {
   const index = config.settings.similarPhotos?.groupingThresholdIndex ?? 1;
@@ -10704,10 +10704,21 @@ const onTrashAllDuplicates = async () => {
     const failedCount = Number(result?.failedCount || 0);
 
     if (deletedCount > 0) {
+      const deletedFileIds = (result?.deletedFileIds || []).map(Number).filter((id: number) => id > 0);
+      const compareFileCount = removeDeletedFilesFromImageViewerSession(deletedFileIds);
       await refreshFolderSidebarCounts(result?.affectedFolderPaths || []);
       await updateContent(true);
       await refreshLibraryTotalCount();
       await dedupPaneRef.value?.refreshGroups();
+      if (libConfig._libraryId !== libraryId) return;
+      tauriEmit('files-deleted', {
+        source: 'content',
+        fileIds: deletedFileIds,
+        fileCount: fileList.value.length,
+        compareFileCount,
+        selectedIndex: selectedItemIndex.value,
+        updatedFiles: [],
+      });
       toast.success(getDeleteFilesSuccessMessage(deletedCount, permanently));
     }
     if (failedCount > 0) {
@@ -10926,6 +10937,7 @@ const handleTrashMsgboxOk = async () => {
 
 const onTrashDedupFiles = async () => {
   if (!dedupDeleteFileIds.value.length) return;
+  const libraryId = libConfig._libraryId;
   const permanently = deletePermanently.value;
   const deletedFileIds: number[] = [];
   const affectedAlbumIds = new Set<number>();
@@ -10958,10 +10970,10 @@ const onTrashDedupFiles = async () => {
       const filesToRecord = new Map(fileList.value
         .filter(file => candidateIds.has(Number(file?.id)))
         .map(file => [Number(file.id), file]));
-      const missingIds = ids.filter(id => (isSimilarDedupTrash || selectedFileIds.has(Number(id))) && !filesToRecord.has(Number(id)));
+      const missingIds = ids.filter(id => !filesToRecord.has(Number(id)));
       for (let i = 0; i < missingIds.length; i += 500) {
         const files = await getFilesByIds(missingIds.slice(i, i + 500));
-        if (deleteRequestId !== currentContentRequestId) return;
+        if (libConfig._libraryId !== libraryId || deleteRequestId !== currentContentRequestId) return;
         if (!Array.isArray(files)) throw new Error('Failed to load selected files before deletion');
         for (const file of files) filesToRecord.set(Number(file.id), file);
       }
@@ -10970,7 +10982,9 @@ const onTrashDedupFiles = async () => {
         similarGroupId: isSimilarDedupTrash ? currentDedupGroupId : null,
         permanently,
         planToken: dedupDeletePreview.value?.token,
+        libraryId,
       });
+      if (libConfig._libraryId !== libraryId) return;
       if (result !== undefined) {
         for (const path of result?.affectedFolderPaths || []) affectedFolderPaths.add(path);
         const resultDeletedIds = Array.isArray(result?.deletedFileIds)
@@ -11004,10 +11018,9 @@ const onTrashDedupFiles = async () => {
         else if (primaryDeleted && !companionDeleted) needsCompanionPromotionReload = true;
       }
       const dedupUpdatedFiles: any[] = [];
-      if (needsCompanionPromotionReload) {
+      if (needsCompanionPromotionReload || !removeDeletedRows(deletedIdSet)) {
         await updateContent(true);
       } else {
-        fileList.value = fileList.value.filter((f) => !deletedIdSet.has(Number(f?.id)));
         if (dedupSurvivorIds.size > 0) {
           const survivorById = new Map<number, any>();
           for (const f of fileList.value) {
@@ -11029,9 +11042,6 @@ const onTrashDedupFiles = async () => {
           }
         }
         if (dedupUpdatedFiles.length > 0) fileInfoRevision.value++;
-        totalFileCount.value = fileList.value.length;
-        totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
-        selectedItemIndex.value = fileList.value.length > 0 ? Math.min(selectedItemIndex.value, fileList.value.length - 1) : -1;
       }
       await refreshGroupedRowsAfterDelete(deletedFileIds);
       await refreshFolderSidebarCounts([...affectedFolderPaths]);
