@@ -8456,7 +8456,7 @@ impl AFile {
         Ok(results)
     }
 
-    fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
+    pub(crate) fn cosine_similarity_blob(query: &[f32], query_norm: f32, blob: &[u8]) -> f32 {
         if query_norm == 0.0 || blob.len() % 4 != 0 {
             return 0.0;
         }
@@ -9791,14 +9791,7 @@ impl ATag {
         if crate::t_tags::find(&tx, name, parent_id)?.is_some() {
             return Err("A tag with this name already exists at this level".into());
         }
-        tx.execute(
-            "INSERT INTO atags(name,parent_id) VALUES(?1,?2)",
-            params![name, parent_id],
-        )
-        .map_err(|e| e.to_string())?;
-        let id = tx.last_insert_rowid();
-        let path = crate::t_tags::path(&tx, id)?;
-        crate::t_tags::clear_deleted_path(&tx, &path, parent_id.is_none())?;
+        let (id, path) = Self::insert(&tx, name, parent_id)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(Self {
             id,
@@ -9808,6 +9801,18 @@ impl ATag {
             count: Some(0),
             source: None,
         })
+    }
+
+    fn insert(conn: &Connection, name: &str, parent_id: Option<i64>) -> Result<(i64, String), String> {
+        conn.execute(
+            "INSERT INTO atags(name,parent_id) VALUES(?1,?2)",
+            params![name, parent_id],
+        )
+        .map_err(|e| e.to_string())?;
+        let id = conn.last_insert_rowid();
+        let path = crate::t_tags::path(conn, id)?;
+        crate::t_tags::clear_deleted_path(conn, &path, parent_id.is_none())?;
+        Ok((id, path))
     }
 
     pub fn move_tag(id: i64, parent: Option<i64>) -> Result<(), String> {
@@ -9979,6 +9984,7 @@ impl ATag {
         file_ids: &[i64],
         add_tag_ids: &[i64],
         remove_tag_ids: &[i64],
+        keywords_by_file: &HashMap<i64, Vec<String>>,
     ) -> Result<Vec<ATagFileState>, String> {
         if file_ids.is_empty() {
             return Ok(Vec::new());
@@ -10005,6 +10011,16 @@ impl ATag {
                     remove_stmt
                         .execute(params![file_id, tag_id])
                         .map_err(|e| e.to_string())?;
+                }
+                if let Some(keywords) = keywords_by_file.get(file_id) {
+                    for keyword in keywords {
+                        let name = crate::t_tags::validate_name(keyword)?;
+                        let tag_id = match crate::t_tags::find(&tx, name, None)? {
+                            Some(id) => id,
+                            None => Self::insert(&tx, name, None)?.0,
+                        };
+                        add_stmt.execute(params![file_id, tag_id]).map_err(|e| e.to_string())?;
+                    }
                 }
             }
         }

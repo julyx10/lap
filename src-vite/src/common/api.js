@@ -1801,9 +1801,9 @@ export async function getTagSelectionCounts(fileIds) {
   }
 }
 
-export async function applyTagsToFiles(fileIds, addTagIds, removeTagIds) {
+export async function applyTagsToFiles(fileIds, addTagIds, removeTagIds, options = {}) {
   try {
-    return await invoke('apply_tags_to_files', { fileIds, addTagIds, removeTagIds });
+    return await invoke('apply_tags_to_files', { fileIds, addTagIds, removeTagIds, ...options });
   } catch (error) {
     console.error('Failed to apply tags to files:', error);
     return null;

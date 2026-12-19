@@ -450,6 +450,7 @@ async fn main() {
             t_cmds::download_multilingual_image_search_model,
             t_cmds::cancel_multilingual_image_search_model_download,
             t_cmds::generate_embedding,
+            t_cmds::generate_keywords,
             t_cmds::search_similar_images,
             // person (face recognition)
             t_cmds::index_faces,

@@ -1,5 +1,6 @@
 <template>
-  <ModalDialog class="tagging-dialog w-125"
+  <ModalDialog class="h-[min(36rem,calc(100dvh-2rem))] w-125"
+    :scrollable="false"
     :title="dialogHeader.title"
     :subtitle="dialogHeader.subtitle"
     :position-key="positionKey"
@@ -14,7 +15,37 @@
         <IconTagAdd class="size-4" />{{ $t("msgbox.new_tag.title") }}
       </button></template
     >
-    <section class="flex min-h-0 flex-col gap-3">
+    <section class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+      <div v-if="(photo && fileIds.length === 1) || batchPhotoIds.length" class="flex shrink-0 flex-wrap items-center gap-2">
+        <button type="button" class="t-button-default" :disabled="!canEditTags || !!editor || generating"
+          @click="generateKeywords">{{ $t('tag.suggest_keywords') }}</button>
+        <button v-if="generating && batchPhotoIds.length" type="button" class="t-button-default"
+          :disabled="stopAfterPhoto" @click="stopAfterPhoto = true">{{ $t('tag.stop_keywords') }}</button>
+        <span v-if="generating" role="status">
+          {{ batchPhotoIds.length
+            ? $t(stopAfterPhoto ? 'tag.stopping_keywords' : 'tag.keyword_progress', { current: processedPhotos + 1, total: batchPhotoIds.length })
+            : $t('tooltip.loading') }}
+        </span>
+        <span v-else-if="batchPhotoIds.length && processedPhotos" role="status">
+          {{ $t('tag.keyword_processed', { count: processedPhotos, total: batchPhotoIds.length }) }}
+        </span>
+      </div>
+      <div v-if="keywordSources.size" class="flex max-h-[min(9rem,24dvh)] shrink-0 flex-wrap gap-1 overflow-y-auto rounded-box border border-base-content/10 p-2">
+        <button v-for="name in keywordSources.keys()" :key="name" type="button"
+          class="rounded-box border px-2 py-1 text-sm cursor-pointer disabled:cursor-default"
+          :class="!excludedKeywords.has(name)
+            ? 'border-blue-700 bg-blue-700 text-white hover:bg-blue-800'
+            : 'border-base-content/20 bg-transparent text-base-content hover:border-base-content/50'"
+          :aria-pressed="!excludedKeywords.has(name)" :disabled="isApplyingTags"
+          @click="toggleKeyword(name)">{{ name }}</button>
+      </div>
+      <p v-if="keywordErrors.length" role="alert" class="text-error">
+        {{ $t('tag.keyword_analysis_failed', { count: keywordErrors.length }) }} {{ keywordErrors[0] }}
+      </p>
+      <p v-else-if="!generating && processedPhotos && !keywordSources.size" role="status">
+        {{ $t('tag.no_keyword_matches') }}
+      </p>
+      <p v-if="keywordSaveFailed" role="alert" class="text-error">{{ $t('tag.keyword_save_failed') }}</p>
       <div class="flex items-center gap-2 shrink-0">
         <SearchInput ref="tagSearchInputRef" v-model="tagSearch" :placeholder="$t('menu.tag.search')" class="min-w-0 flex-1">
           <template #actions>
@@ -44,8 +75,7 @@
       </div>
       <div
         ref="tagListContainer"
-        class="relative min-h-0 shrink rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
-        :style="{ height: `min(50vh, max(192px, ${tagContentHeight + 2}px))` }"
+        class="relative min-h-24 flex-1 rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
         role="tree"
         :aria-busy="isLoadingCatalog || isLoadingTags"
       >
@@ -145,10 +175,10 @@
       </button>
       <button
         class="t-button-primary"
-        :disabled="!canEditTags || editor !== null"
+        :disabled="!canEditTags || editor !== null || (generating && !hasKeywordChoices)"
         @click="clickOk"
       >
-        {{ $t("msgbox.ok") }}
+        {{ $t(generating ? "tag.save_ready_tags" : hasKeywordChoices ? "tag.save_selected_tags" : "msgbox.ok") }}
       </button>
     </div>
   </ModalDialog>
@@ -188,7 +218,9 @@ import {
   isValidTagName,
   type LibraryTag,
 } from "@/common/tagTree";
-import { libConfig } from "@/common/config";
+import { invoke } from "@tauri-apps/api/core";
+import { SMART_TAG_CATEGORIES } from "@/common/smartTags";
+import { config, libConfig } from "@/common/config";
 import { useUIStore } from "@/stores/uiStore";
 import TagNameInput from "./TagNameInput.vue";
 import ModalDialog from "./ModalDialog.vue";
@@ -197,6 +229,8 @@ import VirtualScroll from "./VirtualScroll.vue";
 
 const props = defineProps({
   fileIds: { type: Array as () => number[], default: () => [] },
+  photo: Boolean,
+  batchPhotoIds: { type: Array as () => number[], default: () => [] },
   positionKey: { type: String, default: "" },
   fileName: { type: String, default: "" },
 });
@@ -204,6 +238,7 @@ const emit = defineEmits(["ok", "cancel", "states-changed", "deleted"]);
 const uiStore = useUIStore();
 const toast = useToast();
 const { t } = useI18n();
+const dialogLibraryId = libConfig._libraryId;
 const allTags = ref<LibraryTag[]>([]);
 const dialogHeader = computed(() =>
   formatSelectionDialogHeader(t('tag.edit_tag'), t, props.fileIds.length, props.fileName),
@@ -226,6 +261,7 @@ const tagLoadFailed = computed(
 );
 const canEditTags = computed(
   () =>
+    dialogLibraryId === libConfig._libraryId &&
     !isLoadingTags.value &&
     !isLoadingCatalog.value &&
     !isApplyingTags.value &&
@@ -354,6 +390,83 @@ function edit() {
   while (names.has(name.toLocaleLowerCase())) name = `${base} ${++index}`;
   editor.value = { id: null, name, parent: null };
 }
+const generating = ref(false);
+const processedPhotos = ref(0);
+const keywordErrors = ref<string[]>([]);
+const keywordSources = ref(new Map<string, Set<number>>());
+const excludedKeywords = ref(new Set<string>());
+const hasKeywordChoices = computed(() => keywordSources.value.size > excludedKeywords.value.size);
+const stopAfterPhoto = ref(false);
+const keywordSaveFailed = ref(false);
+
+function toggleKeyword(name: string) {
+  if (!excludedKeywords.value.delete(name)) excludedKeywords.value.add(name);
+}
+
+function getKeywordsByFile() {
+  const byFile = new Map<number, string[]>();
+  for (const [name, ids] of keywordSources.value) {
+    if (excludedKeywords.value.has(name)) continue;
+    for (const id of ids) {
+      const names = byFile.get(id) ?? [];
+      names.push(name);
+      byFile.set(id, names);
+    }
+  }
+  return byFile;
+}
+
+let keywordRequest = 0;
+function clearKeywords() {
+  keywordRequest++;
+  generating.value = false;
+  processedPhotos.value = 0;
+  keywordErrors.value = [];
+  keywordSources.value.clear();
+  excludedKeywords.value.clear();
+  stopAfterPhoto.value = false;
+  keywordSaveFailed.value = false;
+}
+watch(() => [libConfig._libraryId, ...props.fileIds], clearKeywords, { flush: "sync" });
+
+async function generateKeywords() {
+  clearKeywords();
+  const request = keywordRequest;
+  generating.value = true;
+  const libraryId = libConfig._libraryId;
+  const active = () => !disposed && request === keywordRequest;
+  const threshold = config.smartTagSearchThreshold;
+  const subjects = SMART_TAG_CATEGORIES.flatMap(group => group.items.map(item => ({
+    name: item.id, prompt: item.prompt, threshold: item.threshold ?? threshold,
+  })));
+  for (const name of ["flower", "tree", "mountain", "lake", "beach", "waterfall", "bird",
+    "butterfly", "dog", "cat", "bridge", "boat", "train", "airplane", "snow", "sunset"]) {
+    subjects.push({ name, prompt: `a photograph of ${name}`, threshold });
+  }
+  const suggest = (fileId: number) => invoke<string[]>("generate_keywords", { libraryId, fileId, subjects });
+  const ids = props.batchPhotoIds.length ? props.batchPhotoIds : [props.fileIds[0]];
+  try {
+    for (const fileId of ids) {
+      if (!active() || stopAfterPhoto.value) break;
+      try {
+        const names = await suggest(fileId);
+        if (!active()) break;
+        for (const name of names) {
+          const files = keywordSources.value.get(name) ?? new Set<number>();
+          files.add(fileId);
+          keywordSources.value.set(name, files);
+        }
+      } catch (cause) {
+        if (!active()) break;
+        keywordErrors.value.push(String(cause));
+      }
+      processedPhotos.value++;
+    }
+  } finally {
+    if (active()) generating.value = false;
+  }
+}
+
 async function saveEditor(value: string) {
   const target = editor.value;
   if (!target || !canEditTags.value) return;
@@ -510,14 +623,21 @@ function recordRecentAssignedTags(tagIds: number[]) {
   libConfig.tag.recentIds = [...new Set([...tagIds.slice().reverse(), ...current])].slice(0, MAX_RECENT_TAGS);
 }
 async function clickOk() {
-  if (!canEditTags.value || editor.value) return;
+  if (!canEditTags.value || editor.value || (generating.value && !hasKeywordChoices.value)) return;
+  if (generating.value) {
+    keywordRequest++;
+    generating.value = false;
+  }
+  keywordSaveFailed.value = false;
+  const keywordsByFile = getKeywordsByFile();
+  const includesKeywords = keywordsByFile.size > 0;
   const add = Array.from(tagChanges.value)
     .filter(([, action]) => action === "add")
     .map(([id]) => id);
   const remove = Array.from(tagChanges.value)
     .filter(([, action]) => action === "remove")
     .map(([id]) => id);
-  if (!add.length && !remove.length) {
+  if (!add.length && !remove.length && !includesKeywords) {
     emit("cancel");
     return;
   }
@@ -531,12 +651,15 @@ async function clickOk() {
   const branch = add.length === 0 && remove.length > 0 && allTags.value.some(tag => tag.id === tagId)
     ? subtreeIds(allTags.value, tagId) : null;
   try {
-    const result = await applyTagsToFiles(props.fileIds, add, remove);
+    const targets = add.length || remove.length ? props.fileIds : [...keywordsByFile.keys()];
+    const result = await applyTagsToFiles(targets, add, remove, { libraryId: library, keywordsByFile: Object.fromEntries(keywordsByFile) });
     if (library !== libConfig._libraryId || disposed) return;
     if (result !== null) {
       recordRecentAssignedTags(add);
-      emit("ok", result, add.length === 0 && remove.length > 0 && (filter || branch)
+      emit("ok", result, !includesKeywords && add.length === 0 && remove.length > 0 && (filter || branch)
         ? { library, tagId, branch: branch ?? new Set<number>(), filter } : null);
+    } else {
+      keywordSaveFailed.value = true;
     }
   } finally {
     isApplyingTags.value = false;
@@ -673,10 +796,3 @@ watch([tagSearch, showSelectedOnly, showRecentOnly], () => {
   tagScroller.value?.scrollToPosition(0);
 });
 </script>
-
-<style scoped>
-/* Keep the dialog body fixed; only the virtual tag viewport scrolls. */
-:deep(.tagging-dialog > div:last-child) {
-  overflow: hidden;
-}
-</style>
