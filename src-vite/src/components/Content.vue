@@ -2396,18 +2396,42 @@ const confirmReadXmp = async () => {
     if (result.savedIds.length) {
       toast.success(t('menu.file.xmp_read_success', { count: result.savedIds.length }));
       if (libraryId === libConfig._libraryId) {
-        fileInfoRevision.value++;
-        libConfig.clearLazySidebarCounts();
-        void refreshLibraryTotalCount();
-        await tauriEmit('tags-changed');
-        if (tempViewMode.value === 'none') {
-          await updateContent(true);
-        } else {
-          refreshCurrentTempQueryView();
+        const savedIdSet = new Set(result.savedIds.map(Number));
+        const loadedById = new Map<number, any>();
+        for (const item of fileList.value) {
+          if (isRealFileItem(item) && savedIdSet.has(Number(item.id))) {
+            loadedById.set(Number(item.id), item);
+          }
         }
-        if (await WebviewWindow.getByLabel('imageviewer')) {
-          for (const id of getImageViewerSyncIds(result.savedIds)) {
-            const refreshed = await getFileInfo(id).catch(() => null);
+        const hasImageViewer = Boolean(await WebviewWindow.getByLabel('imageviewer'));
+        const viewerSyncIdSet = new Set(hasImageViewer ? getImageViewerSyncIds(result.savedIds).map(Number) : []);
+        const fetchIds = Array.from(new Set([...loadedById.keys(), ...viewerSyncIdSet]));
+        const refreshedById = new Map<number, any>();
+        for (let i = 0; i < fetchIds.length; i += 500) {
+          const batch = await getFilesByIds(fetchIds.slice(i, i + 500)).catch(() => null);
+          if (Array.isArray(batch)) {
+            for (const item of batch) refreshedById.set(Number(item.id), item);
+          }
+        }
+        if (libraryId === libConfig._libraryId) {
+          for (const [id, updated] of refreshedById) {
+            const loaded = loadedById.get(id);
+            if (loaded) Object.assign(loaded, updated);
+          }
+          const session = imageViewerSession.value;
+          if (session.mode === 'compare') {
+            for (const sessionFile of session.files) {
+              const updated = refreshedById.get(Number(sessionFile?.id));
+              if (updated) Object.assign(sessionFile, updated);
+            }
+          }
+          fileInfoRevision.value++;
+          libConfig.clearLazySidebarCounts();
+          void refreshLibraryTotalCount();
+          refreshFileGeometryLayout();
+          await tauriEmit('tags-changed');
+          for (const id of viewerSyncIdSet) {
+            const refreshed = refreshedById.get(id);
             if (refreshed) void syncFileMetaToImageViewer(id, refreshed);
           }
         }
@@ -6898,7 +6922,6 @@ onMounted( async() => {
           libConfig.clearLazySidebarCounts();
           void refreshLibraryTotalCount();
           refreshFileGeometryLayout();
-          updateContent(true);
         }
         break;
       }

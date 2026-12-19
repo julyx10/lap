@@ -453,10 +453,23 @@ fn metadata_from_properties_with_raw(properties: &[&XmlNode]) -> (XmpMetadata, b
         None,
     )
     .or(digikam_flag);
-    // An explicit unflagged pick="0" must not shadow an external xmp:Rating="-1" reject
-    // (e.g., Darktable rejecting a photo previously exported with pick="0").
+    let has_darktable_metadata = properties
+        .iter()
+        .any(|node| node.uri == schema::NS_DARKTABLE && node.name != "rejected");
+    // An explicit unflagged pick="0" or stale Pick must not shadow an external xmp:Rating="-1" reject
+    // (e.g., darktable rejecting a photo previously exported with pick="0" or pick="1").
+    // Conversely, Lap never exports Rating="0" with xmpDM:pick="-1", so Rating="0" on a darktable
+    // sidecar with stale xmpDM:pick="-1"/xmpDM:good="False" means darktable un-rejected the photo.
     meta.culling_flag = match (explicit_flag, rejected) {
-        (Some(0) | None, true) => Some(2),
+        (_, true) => Some(2),
+        (Some(2), false)
+            if has_darktable_metadata
+                && meta.rating == Some(0)
+                && rejected_value.is_none()
+                && digikam_flag.is_none() =>
+        {
+            Some(0)
+        }
         (Some(flag), _) => Some(flag),
         (None, false) => culling_from_values(None, None, None, label.as_deref(), meta.rating),
     };
@@ -4122,6 +4135,49 @@ mod export_tests {
         let cleared = merge_with_culling(&flagged, 0, 0, &["Travel".into()], "", ALL).unwrap();
         assert!(cleared.contains(">0</xmpDM:pick>"));
         assert_eq!(parse_xmp_str(&cleared).unwrap().culling_flag, Some(0));
+    }
+
+    #[test]
+    fn darktable_roundtrip_handles_dates_internal_tags_and_culling() {
+        let dt_xml = format!(
+            concat!(
+                "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">",
+                "<rdf:RDF xmlns:rdf=\"{NS_RDF}\">",
+                "<rdf:Description rdf:about=\"\" xmlns:exif=\"{NS_EXIF}\" xmlns:xmp=\"{NS_XMP}\" ",
+                "xmlns:lr=\"{NS_LR}\" xmlns:dc=\"{NS_DC}\" xmlns:darktable=\"{NS_DARKTABLE}\" ",
+                "exif:DateTimeOriginal=\"2024:06:15 14:30:00.000\" xmp:Rating=\"0\" darktable:xmp_version=\"5\">",
+                "<dc:subject><rdf:Bag><rdf:li>darktable</rdf:li></rdf:Bag></dc:subject>",
+                "<lr:hierarchicalSubject><rdf:Bag><rdf:li>darktable|changed</rdf:li><rdf:li>darktable|style|film</rdf:li></rdf:Bag></lr:hierarchicalSubject>",
+                "<darktable:history><rdf:Seq/></darktable:history>",
+                "</rdf:Description></rdf:RDF></x:xmpmeta>"
+            ),
+            NS_RDF = NS_RDF,
+            NS_EXIF = NS_EXIF,
+            NS_XMP = NS_XMP,
+            NS_LR = schema::NS_LR,
+            NS_DC = NS_DC,
+            NS_DARKTABLE = NS_DARKTABLE,
+        );
+        // 1. darktable 4.0+ fractional-second EXIF date parses, and internal-only tags stay None.
+        let (parsed, _, _, date, _) = parse_xmp_with_source_text(&dt_xml).unwrap();
+        assert!(date.is_some());
+        assert_eq!(parsed.tags, None);
+
+        // 2. Lap Pick -> darktable Reject (Rating="-1") overrides stale xmpDM:pick="1".
+        let saved = merge_with_culling(&dt_xml, 0, 1, &["Travel".into()], "", ALL).unwrap();
+        assert!(saved.contains("<darktable:history><rdf:Seq/></darktable:history>"));
+        let dt_rejected = saved.replace(">0</xmp:Rating>", ">-1</xmp:Rating>");
+        assert_eq!(parse_xmp_str(&dt_rejected).unwrap().culling_flag, Some(2));
+
+        // 3. Lap Reject -> darktable un-reject (Rating="0") clears stale xmpDM:pick="-1".
+        let lap_rejected = merge_with_culling(&dt_xml, 0, 2, &[], "", ALL).unwrap();
+        let dt_unrejected = lap_rejected.replace(">-1</xmp:Rating>", ">0</xmp:Rating>");
+        assert_eq!(parse_xmp_str(&dt_unrejected).unwrap().culling_flag, Some(0));
+
+        // Starred reject (rating=3, culling=2) still stays rejected.
+        let starred_rejected = merge_with_culling(&dt_xml, 3, 2, &[], "", ALL).unwrap();
+        assert_eq!(parse_xmp_str(&starred_rejected).unwrap().rating, Some(3));
+        assert_eq!(parse_xmp_str(&starred_rejected).unwrap().culling_flag, Some(2));
     }
 
     #[test]

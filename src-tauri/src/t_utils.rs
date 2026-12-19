@@ -4620,7 +4620,12 @@ pub fn meta_date_to_timestamp(date: &str) -> Option<i64> {
     let day = date_fields[2].parse::<u32>().ok()?;
     let hour = time_fields[0].parse::<u32>().ok()?;
     let minute = time_fields[1].parse::<u32>().ok()?;
-    let second = time_fields[2].parse::<u32>().ok()?;
+    let second_str = match time_fields[2].split_once('.') {
+        Some((sec, frac)) if !frac.is_empty() && frac.bytes().all(|b| b.is_ascii_digit()) => sec,
+        Some(_) => return None,
+        None => time_fields[2],
+    };
+    let second = second_str.parse::<u32>().ok()?;
 
     let dt =
         chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;

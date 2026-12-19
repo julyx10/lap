@@ -47,15 +47,26 @@ fn is_internal_system_tag(value: &str) -> bool {
 }
 
 fn import_values(meta: &mut XmpMetadata, encoding: Encoding, values: Vec<String>) {
+    // If a sidecar property contains *only* internal system tags (e.g., darktable|changed,
+    // darktable|format|jpg), treat it as absent rather than an explicit empty clear so it
+    // does not wipe embedded IPTC/XMP keywords during merge_sidecar.
+    let had_any = !values.is_empty();
+    let non_internal: Vec<String> = values
+        .into_iter()
+        .map(|value| match encoding {
+            Encoding::Path(separator) => normalize_path(&value, separator),
+            _ => value,
+        })
+        .filter(|value| !is_internal_system_tag(value))
+        .collect();
+    if had_any && non_internal.is_empty() {
+        return;
+    }
     let tags = meta.tags.get_or_insert_with(Vec::new);
     if !matches!(encoding, Encoding::Flat) {
         meta.hierarchical_tags.get_or_insert_with(Vec::new);
     }
-    for value in values {
-        let value = match encoding {
-            Encoding::Path(separator) => normalize_path(&value, separator),
-            _ => value,
-        };
+    for value in non_internal {
         push_keyword(&value, tags);
         if let Some(paths) = meta.hierarchical_tags.as_mut() {
             if !matches!(encoding, Encoding::Flat) {
