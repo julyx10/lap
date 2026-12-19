@@ -58,29 +58,29 @@ Geïnstalleerd via de tap `julyx10/lap`? Bekijk de [migratie-instructies](https:
 - **Metadata die werkt tussen apps.** Lap leest ingebedde EXIF-, IPTC- en XMP-gegevens en bestaande XMP-sidecars (beoordelingen, tags, favorieten, selectiestatus, GPS en datums). Er is ondersteuning voor het opslaan van gewijzigde metagegevens in XMP-sidecars, waarbij de originele bestanden onaangetast blijven.
 - **Schiften.** Voorvertoning met de spatiebalk, automatisch doorgaan na beoordeling, AF-gebieden, vergelijking in vier panelen en bewaarregels voor duplicaten.
 - **Voor bibliotheken met meer dan 100.000 foto's en video's.** Een native Rust-kern verzorgt bladeren, zoeken en scannen.
-- **Gratis en opensource.** Zonder abonnement of account, in 17 talen voor macOS, Windows en Linux.
+- **Gratis en opensource.** Zonder abonnement of account, in 19 talen voor macOS, Windows en Linux.
 
 ## Functies
 
-- **Flexibel bladeren door je bibliotheek** op datum, map, locatie, camera, objectief, tags, beoordelingen en gezichten, met sortering en zoeken.
-- **Werken vanuit mappen.** Meerdere bibliotheken, import en export via slepen of klembord, batchgewijs hernoemen en synchronisatie, veilig verplaatsen, kopiëren en verwijderen.
+- **Flexibel bladeren door je bibliotheek** op datum, onlangs toegevoegd, map, locatie, camera, objectief, tags, beoordelingen en gezichten, met sortering, filters en zoeken.
+- **Werken vanuit mappen.** Meerdere bibliotheken, mappen op aanvraag indexeren, albums opnieuw koppelen, import en export via slepen of kopiëren/plakken, batchgewijs hernoemen en synchronisatie, veilig verplaatsen, kopiëren en verwijderen.
 - **Lokaal zoeken met AI** op tekst, visuele overeenkomst, onderwerpen, gezichtsgroepering en optioneel meertalig zoeken in meer dan 50 talen.
-- **Metadata importeren en naar XMP schrijven.** Lap leest ingebedde EXIF-, IPTC- en XMP-gegevens en bestaande XMP-sidecars (beoordelingen, tags, favorieten, selectiestatus, GPS en datums). Je kunt tekstvelden bewerken en je organisatiegegevens expliciet naar XMP-sidecars schrijven, waarbij de originele bestanden onaangetast blijven.
+- **Metadata bewerken en synchroniseren met XMP**: lees ingebedde EXIF-, IPTC- en XMP-gegevens en sidecars, bewerk tekstvelden, opnamedatums, GPS en IPTC-locaties en synchroniseer via **Metadata opslaan in / lezen uit XMP** of optioneel automatisch terugschrijven naar XMP.
 - **Slimme albums.** Aangepaste groepering en sortering, filters op mapnaam en doorzoekbare keuzelijsten.
 - **Importeren op datum** met een indeling per dag, maand, jaar of in één map, met behoud van originele bestandsnamen en het overslaan van duplicaten.
 - **Collecties en tags** om geselecteerde bestanden in bulk te ordenen zonder de originelen te verplaatsen of te dupliceren. Tagboom met slepen en aantallen per tak.
-- **Duplicaten opruimen.** Regels voor map, formaat, grootte en datum, vrij te maken ruimte en bulkverwijdering.
-- **Hulpmiddelen om te schiften en te vergelijken.** Voorvertoning met de spatiebalk, automatisch doorgaan na beoordeling, AF-gebieden, vergelijking in vier panelen en bewaarregels voor duplicaten.
+- **Duplicaten opruimen.** Regels voor map, formaat, grootte en datum, optionele vergelijking met negeren van JPEG-metagegevens, vrij te maken ruimte en bulkverwijdering.
+- **Hulpmiddelen om te schiften en te vergelijken.** Voorvertoning met de spatiebalk, automatisch doorgaan na beoordeling, AF-gebieden, vergelijking in vier panelen met histogrammen en bewaarregels voor duplicaten.
 - **Ingebouwde bewerking** voor bijsnijden, rechttrekken met willekeurige hoek, draaien, spiegelen, formaat wijzigen en eenvoudige beeldaanpassingen.
 - **Fotocollage** om geselecteerde foto's samen te stellen in collages als raster, uitgelijnd mozaïek of fotostapel.
 - **Apple Live Photos en Google Motion Photos** met afspelen van beweging en één gezamenlijk filter voor slimme albums.
 - **RAW + JPEG/HEIC-paren** weergegeven als één item, waarbij gekoppelde bestanden bij bestandsbewerkingen bij elkaar blijven. Bij een RAW-paar kunt u één bestand of beide verwijderen. Als één bestand blijft, blijft ook het gedeelde XMP-bestand behouden.
 - **Instelbare RAW-miniaturen en -voorbeelden** via RAW-rendering of het ingesloten voorbeeld van de camera, met instelbare helderheid en weergave van RAW+JPEG-paren.
-- **Aanpasbare bestandsinformatie.** Kiesbare velden, details op aanvraag en AF-gebieden in de viewer.
+- **Aanpasbare bestandsinformatie.** Kiesbare velden, Camera-instellingen (MakerNotes), details op aanvraag en AF-gebieden in de viewer.
 - **Interactieve kaartweergave** om foto's en video's met locatiegegevens te verkennen in clusters die je huidige filters volgen.
 - **Offline door albums bladeren** waardoor albums op ontkoppelde of netwerkopslag zichtbaar blijven met miniaturen in de cache.
 - **Bestanden die alleen online staan.** OneDrive-bestanden op aanvraag en macOS-placeholders worden zonder automatische download geïndexeerd en weergegeven.
-- **Licht en donker thema.** Met de optie om de systeemweergave te volgen.
+- **Aanpasbare lichte en donkere thema's**, met de optie om de systeemweergave te volgen.
 - **Brede formaatondersteuning** voor meer dan 60 afbeeldings-, RAW- en videoformaten. Affinity-documenten (ingesloten voorvertoning).
 
 ## Metadata en zeggenschap over gegevens
@@ -97,8 +97,8 @@ Lap leest compatibele metadata van Lightroom, digiKam, darktable en ACDSee. Welk
 
 ### Ondersteunde wijzigingen opslaan in XMP
 
-- Titel, kopregel, beschrijving, maker en copyright zijn bewerkbaar en worden lokaal in de database opgeslagen.
-- **Metagegevens opslaan in XMP** schrijft titel, kopregel, beschrijving, maker en copyright, plus tags (inclusief hiërarchische trefwoorden), beoordelingen, favorieten en selectiestatussen naar de XMP-sidecars. Andere XMP-eigenschappen blijven behouden en de originele bestanden blijven onaangetast.
+- Titel, kopregel, beschrijving, maker, copyright, opnamedatum, GPS-coördinaten en IPTC-locatievelden zijn in Lap bewerkbaar. Bewerkingen worden lokaal in de database opgeslagen.
+- **Metadata opslaan in XMP** (of optioneel automatisch terugschrijven naar XMP in **Instellingen → Metagegevens**) schrijft tags, beoordelingen, favorieten, selectiestatussen, bewerkbare tekstvelden, opnamedatums, GPS en IPTC-locaties naar sidecars, terwijl overige XMP-eigenschappen behouden blijven en originele bestanden onaangetast blijven. **Metadata lezen uit XMP** laadt ondersteunde velden op aanvraag opnieuw uit sidecars.
 - Als je bestanden **in Lap** hernoemt, verplaatst, kopieert, verwijdert of importeert, werkt Lap tegelijk zijn lokale database bij. Ook ondersteunde gegroepeerde bestanden blijven bij elkaar, zoals de onderdelen van een Apple Live Photo, XMP- en AAE-sidecars en ingeschakelde RAW + JPEG/HEIC-paren. Bij een RAW-paar kunt u één bestand of beide verwijderen. Als één bestand blijft, blijft ook de gedeelde XMP-sidecar bij het resterende bestand.
 - Als je een bewerking in de ingebouwde editor opslaat, wordt de bewerkte afbeelding naar de gekozen bestemming geschreven.
 
@@ -108,15 +108,15 @@ Lap bewaart deze bibliotheekgegevens in de lokale database of bibliotheekconfigu
 
 - Collecties, slimme albums en hun regels, groepering, sortering en volgorde
 - AI-zoekgegevens, gezichtsgegevens, miniaturen en andere index- en cachegegevens
-- Tags, beoordelingen, favorieten, selectiestatus en bewerkbare tekstvelden worden lokaal opgeslagen en kunnen naar XMP worden geschreven.
+- Tags, beoordelingen, favorieten, selectiestatus en bewerkbare metadatavelden worden lokaal opgeslagen en kunnen naar XMP worden geschreven.
 
-Wijzigingen blijven in de database totdat je ondersteunde velden expliciet opslaat in XMP. Collecties, slimme albums, AI-zoekgegevens en gezichtsgegevens worden niet in XMP opgenomen. Maak een databaseback-up; alleen de originelen kopiëren bewaart deze organisatie niet.
+Wijzigingen blijven in de database totdat je kiest voor **Metadata opslaan in XMP** (of automatisch terugschrijven naar XMP inschakelt) voor de ondersteunde velden. Collecties, slimme albums, AI-zoekgegevens en gezichtsgegevens worden niet in XMP opgenomen. Maak een databaseback-up; alleen de originelen kopiëren bewaart deze organisatie niet.
 
 ### Werken met bestanden buiten Lap
 
 Lap kan mappen opnieuw scannen en veel wijzigingen in het bestandssysteem herkennen. Maar wijzigingen buiten Lap — zoals bestanden hernoemen, verplaatsen, vervangen of kopiëren — kunnen de ordening verstoren die alleen in Lap is opgeslagen.
 
-Als metadata-import is ingeschakeld, controleert Lap ook op wijzigingen in XMP-sidecars. Hernoem en verplaats bestanden in Lap om collecties te behouden. Houd de XMP-sidecar bij het bestand. Beheer je bestanden ook buiten Lap, maak dan samen met je foto's een back-up van de database en configuratie van Lap. De databaselocatie beheren en een back-up maken doe je via **Instellingen → Opslag**.
+Als metadata-import is ingeschakeld, controleert Lap ook op wijzigingen in XMP-sidecars. Hernoem en verplaats bestanden in Lap om collecties te behouden. Als een externe map of schijf wordt verplaatst, kun je het album in Lap opnieuw koppelen om de catalogusgegevens te behouden. Gebruik **Metadata opslaan in XMP** (of schakel automatisch terugschrijven naar XMP in) en houd de XMP-sidecar bij het bestand om ondersteunde metadata met andere apps te delen. Beheer je bestanden ook buiten Lap, maak dan samen met je foto's een back-up van de database en configuratie van Lap. De databaselocatie beheren en een back-up maken doe je via **Instellingen → Geavanceerd**.
 
 Als je de database of configuratie van Lap verwijdert, verdwijnen deze lokale ordening en indexgegevens, maar je originele mediabestanden worden niet verwijderd.
 

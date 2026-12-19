@@ -58,29 +58,29 @@ Instalacja przez tap `julyx10/lap`? Zobacz [instrukcję migracji](https://github
 - **Metadane działające między aplikacjami.** Lap odczytuje osadzone dane EXIF, IPTC i XMP oraz istniejące pliki sidecar XMP (oceny, tagi, ulubione, stany selekcji, GPS i daty). Zmodyfikowane metadane można zapisywać do sidecarów XMP, pozostawiając oryginalne pliki bez zmian.
 - **Selekcja zdjęć.** Podgląd spacją, przejście po ocenie, pola AF, porównanie w czterech panelach i reguły zachowywania duplikatów.
 - **Dla bibliotek z ponad 100 000 zdjęć i filmów.** Natywny rdzeń w Rust obsługuje przeglądanie, wyszukiwanie i skanowanie.
-- **Bezpłatny i otwartoźródłowy.** Bez subskrypcji i konta, w 17 językach na macOS, Windows i Linux.
+- **Bezpłatny i otwartoźródłowy.** Bez subskrypcji i konta, w 19 językach na macOS, Windows i Linux.
 
 ## Funkcje
 
-- **Elastyczne przeglądanie biblioteki** według daty, folderu, lokalizacji, aparatu, obiektywu, tagów, ocen i twarzy, z sortowaniem i wyszukiwaniem.
-- **Praca oparta na folderach.** Wiele bibliotek, import i eksport przez przeciąganie lub schowek, zbiorcza zmiana nazw i synchronizacja, bezpieczne przenoszenie, kopiowanie i usuwanie.
+- **Elastyczne przeglądanie biblioteki** według daty, ostatnio dodanych, folderu, lokalizacji, aparatu, obiektywu, tagów, ocen i twarzy, z sortowaniem, filtrami i wyszukiwaniem.
+- **Praca oparta na folderach.** Wiele bibliotek, indeksowanie folderów na żądanie, ponowne łączenie albumów, import i eksport przez przeciąganie oraz kopiuj–wklej, zbiorcza zmiana nazw i synchronizacja, bezpieczne przenoszenie, kopiowanie i usuwanie.
 - **Lokalne wyszukiwanie AI** dla zapytań tekstowych, podobieństwa wizualnego, tematów, grupowania twarzy oraz opcjonalnego wyszukiwania wielojęzycznego w ponad 50 językach.
-- **Import metadanych i zapis do XMP**: Lap odczytuje osadzone dane EXIF, IPTC i XMP oraz istniejące pliki sidecar XMP (oceny, tagi, ulubione, stany selekcji, GPS i daty). Pola tekstowe można edytować, a swoją organizację zapisywać jawnie do sidecarów XMP, pozostawiając oryginalne pliki bez zmian.
+- **Edycja metadanych i synchronizacja XMP**: odczytuj osadzone dane EXIF, IPTC i XMP oraz pliki sidecar, edytuj pola tekstowe, daty wykonania, GPS i lokalizacje IPTC oraz synchronizuj przez **Zapisz/Wczytaj metadane do/z XMP** lub opcjonalny automatyczny zapis do XMP.
 - **Inteligentne albumy.** Własne grupowanie i sortowanie, filtry nazw folderów i wyszukiwalne listy wartości.
 - **Import z organizacją wg dat** z układami dziennym, miesięcznym, rocznym lub jednym folderem, oryginalnymi nazwami plików i pomijaniem duplikatów.
 - **Kolekcje i tagi** do masowego porządkowania wybranych plików bez przenoszenia lub duplikowania oryginałów. Drzewo tagów z przeciąganiem i licznikami gałęzi.
-- **Czyszczenie duplikatów.** Reguły według folderu, formatu, rozmiaru i daty, miejsce do odzyskania i usuwanie zbiorcze.
-- **Narzędzia selekcji i porównywania.** Podgląd spacją, przejście po ocenie, pola AF, porównanie w czterech panelach i reguły zachowywania duplikatów.
+- **Czyszczenie duplikatów.** Reguły według folderu, formatu, rozmiaru i daty, opcjonalne dopasowywanie z ignorowaniem metadanych JPEG, miejsce do odzyskania i usuwanie zbiorcze.
+- **Narzędzia selekcji i porównywania.** Podgląd spacją, przejście po ocenie, pola AF, porównanie w czterech panelach z histogramami i reguły zachowywania duplikatów.
 - **Wbudowana edycja** do kadrowania, prostowania pod dowolnym kątem, obracania, odbijania, zmiany rozmiaru i podstawowych korekt zdjęć.
 - **Kolaż zdjęć** do komponowania wybranych zdjęć w kolaże: siatkę, wyrównaną mozaikę lub stos zdjęć.
 - **Apple Live Photos i Google Motion Photos** z odtwarzaniem ruchu oraz ujednoliconym filtrem inteligentnych albumów.
 - **Pary RAW + JPEG/HEIC** wyświetlane jako jeden element, z powiązanymi plikami utrzymywanymi razem podczas operacji na plikach. Z pary RAW można usunąć jeden plik lub oba. Gdy jeden plik zostaje, wspólny sidecar XMP pozostaje z pozostałym plikiem.
 - **Konfigurowalne miniatury i podglądy RAW** przy użyciu renderowania RAW lub osadzonego podglądu z aparatu, z regulowaną jasnością i wyświetlaniem par RAW+JPEG.
-- **Konfigurowalne informacje o pliku.** Wybierane pola, szczegóły na żądanie i pola AF w podglądzie.
+- **Konfigurowalne informacje o pliku.** Wybierane pola, Ustawienia aparatu (MakerNotes), szczegóły na żądanie i pola AF w podglądzie.
 - **Interaktywny widok mapy** do eksplorowania zdjęć i filmów z geotagami w klastrach zgodnych z bieżącymi filtrami.
 - **Przeglądanie albumów offline**, dzięki któremu albumy na odłączonych lub sieciowych nośnikach pozostają widoczne wraz z buforowanymi miniaturami.
 - **Pliki dostępne tylko w chmurze.** Pliki OneDrive na żądanie i pliki zastępcze macOS są indeksowane i wyświetlane bez automatycznego pobierania.
-- **Jasny i ciemny motyw.** Opcjonalnie zgodny z wyglądem systemu.
+- **Konfigurowalne jasne i ciemne motywy**, opcjonalnie zgodne z wyglądem systemu.
 - **Szeroka obsługa formatów** — ponad 60 formatów obrazów, RAW i wideo. Dokumenty Affinity (osadzony podgląd).
 
 ## Metadane i kontrola nad danymi
@@ -97,8 +97,8 @@ Lap odczytuje zgodne metadane z Lightrooma, digiKama, darktable i ACDSee. Obsłu
 
 ### Zapisywanie obsługiwanych zmian do XMP
 
-- Tytuł, nagłówek, opis, twórcę i prawa autorskie można edytować i zapisywać w lokalnej bazie danych.
-- **Zapisz metadane do XMP** zapisuje do sidecarów tytuł, nagłówek, opis, twórcę i prawa autorskie, a także tagi (w tym hierarchiczne słowa kluczowe), oceny, ulubione i stany selekcji. Zachowuje pozostałe właściwości XMP i pozostawia oryginalne pliki bez zmian.
+- Tytuł, nagłówek, opis, twórcę, prawa autorskie, datę wykonania, współrzędne GPS i pola lokalizacji IPTC można edytować w Lap. Zmiany są zapisywane w lokalnej bazie danych.
+- **Zapisz metadane do XMP** (lub opcjonalny automatyczny zapis do XMP w **Ustawienia → Metadane**) zapisuje tagi, oceny, ulubione, stany selekcji, edytowalne pola tekstowe, daty wykonania, GPS i lokalizacje IPTC do plików sidecar, zachowując pozostałe właściwości XMP i pozostawiając oryginalne pliki bez zmian. **Wczytaj metadane z XMP** na żądanie ponownie wczytuje obsługiwane pola z plików sidecar.
 - Gdy zmieniasz nazwę, przenosisz, kopiujesz, usuwasz lub importujesz pliki **w Lap**, Lap aktualizuje jednocześnie swoją lokalną bazę danych. Utrzymuje też razem obsługiwane powiązane zasoby, takie jak składniki Apple Live Photo, sidecary XMP i AAE oraz włączone pary RAW + JPEG/HEIC. Z pary RAW można usunąć jeden plik lub oba. Gdy jeden plik zostaje, wspólny sidecar XMP pozostaje z pozostałym plikiem.
 - Zapisanie edycji wykonanej wbudowanym edytorem zapisuje wynikowy obraz do wybranego miejsca docelowego.
 
@@ -108,15 +108,15 @@ Lap przechowuje te dane w lokalnej bazie danych lub konfiguracji biblioteki.
 
 - Kolekcje, inteligentne albumy i ich reguły, grupowanie, sortowanie i kolejność
 - Dane wyszukiwania AI, dane twarzy, miniatury oraz inne dane indeksów/cache
-- Tagi, oceny, ulubione, stany selekcji i edytowalne pola tekstowe są przechowywane lokalnie i mogą zostać zapisane do XMP.
+- Tagi, oceny, ulubione, stany selekcji i edytowalne pola metadanych są przechowywane lokalnie i mogą zostać zapisane do XMP.
 
-Zmiany pozostają w bazie, dopóki jawnie nie zapiszesz obsługiwanych pól do XMP. Kolekcje, inteligentne albumy oraz dane AI i twarzy nie trafiają do XMP. Wykonaj kopię zapasową bazy danych; skopiowanie samych oryginałów nie zachowa tej organizacji.
+Zmiany pozostają w bazie, dopóki nie wybierzesz **Zapisz metadane do XMP** (lub nie włączysz automatycznego zapisu do XMP) dla obsługiwanych pól. Kolekcje, inteligentne albumy oraz dane AI i twarzy nie trafiają do XMP. Wykonaj kopię zapasową bazy danych; skopiowanie samych oryginałów nie zachowa tej organizacji.
 
 ### Praca z plikami poza Lap
 
 Lap może ponownie skanować foldery i wykrywać wiele zmian w systemie plików. Jednak zmiany dokonane poza Lap — takie jak zmiana nazwy, przenoszenie, zastępowanie lub kopiowanie plików — mogą zakłócić porządek przechowywany wyłącznie w Lap.
 
-Po włączeniu importu metadanych Lap sprawdza też zmiany w sidecarach XMP. Zmieniaj nazwy i przenoś pliki w Lap, aby zachować ich dane w lokalnej bazie, w tym przynależność do kolekcji. Aby udostępnić obsługiwane metadane innym aplikacjom, użyj funkcji **Zapisz metadane do XMP** i zachowaj sidecar razem z plikiem. Jeśli zarządzasz plikami również poza Lap, twórz kopie zapasowe bazy danych i konfiguracji Lap razem ze zdjęciami. Lokalizacją bazy danych możesz zarządzać, a kopię zapasową utworzyć w **Ustawienia → Przechowywanie**.
+Po włączeniu importu metadanych Lap sprawdza też zmiany w sidecarach XMP. Zmieniaj nazwy i przenoś pliki w Lap, aby zachować ich dane w lokalnej bazie, w tym przynależność do kolekcji. Jeśli zewnętrzny folder lub dysk zostanie przeniesiony, możesz ponownie połączyć album w Lap, aby zachować dane katalogu. Aby udostępnić obsługiwane metadane innym aplikacjom, użyj funkcji **Zapisz metadane do XMP** (lub włącz automatyczny zapis do XMP) i zachowaj sidecar razem z plikiem. Jeśli zarządzasz plikami również poza Lap, twórz kopie zapasowe bazy danych i konfiguracji Lap razem ze zdjęciami. Lokalizacją bazy danych możesz zarządzać, a kopię zapasową utworzyć w **Ustawienia → Zaawansowane**.
 
 Usunięcie bazy danych lub konfiguracji Lap usuwa te lokalne dane porządkowania i indeksów, ale nie usuwa oryginalnych plików multimedialnych.
 

@@ -58,29 +58,29 @@ A `julyx10/lap` tap segítségével telepítette? Lásd az [átállási útmutat
 - **Alkalmazások között használható metaadatok.** A Lap beágyazott EXIF-, IPTC- és XMP-adatokat és kísérőfájlokat olvas (értékelések, címkék, kedvencek, válogatási állapotok, GPS és dátumok). A módosított metaadatok XMP-kísérőfájlokba menthetők, miközben az eredeti fájlok érintetlenek maradnak.
 - **Fotóválogatás.** Előnézet szóközzel, automatikus továbblépés értékelés után, AF-területek, négypaneles összehasonlítás és duplikátum-megtartási szabályok.
 - **Több mint 100 000 fotót és videót tartalmazó könyvtárakhoz.** Natív Rust-mag végzi a böngészést, keresést és beolvasást.
-- **Ingyenes és nyílt forráskódú.** Előfizetés és fiók nélkül, 17 nyelven, macOS, Windows és Linux rendszeren.
+- **Ingyenes és nyílt forráskódú.** Előfizetés és fiók nélkül, 19 nyelven, macOS, Windows és Linux rendszeren.
 
 ## Funkciók
 
-- **Rugalmas könyvtárböngészés** dátum, mappa, helyszín, fényképezőgép, objektív, címkék, értékelések és arcok szerint, rendezéssel és kereséssel.
-- **Mappaközpontú munkafolyamat.** Több könyvtár, importálás és exportálás húzással vagy vágólapon, kötegelt átnevezés és szinkronizálás, biztonságos áthelyezés, másolás és törlés.
+- **Rugalmas könyvtárböngészés** dátum, nemrég hozzáadottak, mappa, helyszín, fényképezőgép, objektív, címkék, értékelések és arcok szerint, rendezéssel, szűrőkkel és kereséssel.
+- **Mappaközpontú munkafolyamat.** Több könyvtár, igény szerinti mappaindexelés, albumok újracsatolása, importálás és exportálás húzással és másolás-beillesztéssel, kötegelt átnevezés és szinkronizálás, biztonságos áthelyezés, másolás és törlés.
 - **Helyi AI-keresés** szöveges lekérdezésekhez, vizuális hasonlósághoz, témákhoz, arccsoportosításhoz, valamint opcionális többnyelvű kereséshez több mint 50 nyelven.
-- **Metaadat-importálás és XMP-írás** · A Lap beágyazott EXIF-, IPTC- és XMP-adatokat és kísérőfájlokat olvas (értékelések, címkék, kedvencek, válogatási állapotok, GPS és dátumok). A szövegmezők szerkeszthetők, a rendszerezési adatok XMP-be menthetők.
+- **Metaadatok szerkesztése és XMP-szinkronizálás**: beágyazott EXIF-, IPTC- és XMP-adatok, valamint kísérőfájlok olvasása, szövegmezők, felvételi dátumok, GPS és IPTC-helyszínek szerkesztése, és szinkronizálás a **Metaadatok mentése XMP-be / beolvasása XMP-ből** funkcióval vagy opcionális automatikus XMP-visszaírással.
 - **Intelligens albumok.** Egyéni csoportosítás és rendezés, mappanévszűrők és kereshető értékválasztók.
 - **Dátum szerinti importálás** napi, havi, éves vagy egyetlen mappás elrendezéssel, eredeti fájlnevekkel és a duplikátumok kihagyásával.
 - **Gyűjtemények és hierarchikus címkék** a fájlok tömeges rendszerezéséhez, húzással átrendezhető címkefával és részfa-elemszámmal.
-- **Duplikátum-tisztítás.** Szabályok mappa, formátum, méret és dátum szerint, felszabadítható hely és tömeges törlés.
-- **Válogatási és összehasonlítási eszközök.** Előnézet szóközzel, automatikus továbblépés értékelés után, AF-területek, négypaneles összehasonlítás és duplikátum-megtartási szabályok.
+- **Duplikátum-tisztítás.** Szabályok mappa, formátum, méret és dátum szerint, opcionális egyeztetés a JPEG metaadatok figyelmen kívül hagyásával, felszabadítható hely és tömeges törlés.
+- **Válogatási és összehasonlítási eszközök.** Előnézet szóközzel, automatikus továbblépés értékelés után, AF-területek, négypaneles összehasonlítás hisztogramokkal és duplikátum-megtartási szabályok.
 - **Beépített szerkesztés** vágáshoz, tetszőleges szögű kiegyenesítéshez, forgatáshoz, tükrözéshez, átméretezéshez és alapvető képmódosításokhoz.
 - **Fotókollázs** a kiválasztott fényképek rácsos, sorkizárt mozaik vagy képhalom elrendezésű összeállításához.
 - **Apple Live Photos és Google Motion Photos** mozgáslejátszással és egységes intelligens album szűrővel.
 - **RAW + JPEG/HEIC párok** egyetlen elemként megjelenítve, a kapcsolódó fájlok a fájlműveletek során együtt maradnak. RAW-pár esetén az egyik vagy mindkét fájl törölhető. Ha az egyik megmarad, a közös XMP-fájl is megmarad.
 - **Konfigurálható RAW-bélyegképek és előnézetek** RAW-rendereléssel vagy a fényképezőgép beágyazott előnézetének használatával, állítható fényerővel és RAW+JPEG páros megjelenítéssel.
-- **Testreszabható fájlinformációk.** Választható mezők, igény szerint betöltött részletek és AF-területek a nézőben.
+- **Testreszabható fájlinformációk.** Választható mezők, Kamera beállítások (MakerNotes), igény szerint betöltött részletek és AF-területek a nézőben.
 - **Interaktív térképnézet** a földrajzi címkével ellátott fényképek és videók felfedezéséhez, az aktuális szűrők szerinti csoportosításban.
 - **Offline albumböngészés**, amely a gyorsítótárazott bélyegképeknek köszönhetően láthatóan tartja a leválasztott vagy hálózati tárolókon lévő albumokat.
 - **Csak a felhőben elérhető fájlok.** A OneDrive igény szerinti fájljai és a macOS helyőrzői automatikus letöltés nélkül jelennek meg és kerülnek az indexbe. A Lap soha nem tölti le őket automatikusan.
-- **Világos és sötét téma.** Követhetik a rendszer megjelenését.
+- **Testreszabható világos és sötét témák**, amelyek opcionálisan követhetik a rendszer megjelenését.
 - **Széles körű formátumtámogatás** több mint 60 kép-, RAW- és videoformátumhoz. Affinity-dokumentumok (beágyazott előnézet).
 
 ## Metaadatok és az adatok feletti rendelkezés
@@ -97,8 +97,8 @@ A Lap beolvassa a Lightroom, a digiKam, a darktable és az ACDSee kompatibilis m
 
 ### Támogatott módosítások mentése XMP-be
 
-- A cím, címsor, leírás, készítő és szerzői jog szerkeszthető és a helyi adatbázisban tárolódik.
-- Az XMP-mentés ezeket a mezőket, a címkéket (a hierarchikus kulcsszavakkal együtt), az értékeléseket, a kedvenceket és a válogatási állapotokat kísérőfájlba írja. A többi XMP-adat és az eredeti megmarad.
+- A cím, címsor, leírás, készítő, szerzői jog, a felvétel dátuma, a GPS-koordináták és az IPTC-helyszínmezők szerkeszthetők a Lapban. A módosítások a helyi adatbázisba mentődnek.
+- A **Metaadatok mentése XMP-be** (vagy az opcionális automatikus XMP-visszaírás a **Beállítások → Metaadatok** menüpontban) a címkéket, értékeléseket, kedvenceket, válogatási állapotokat, szerkeszthető szövegmezőket, felvételi dátumokat, GPS-adatokat és IPTC-helyszíneket kísérőfájlokba írja, miközben a többi XMP-tulajdonságot megőrzi, az eredeti fájlokat pedig érintetlenül hagyja. A **Metaadatok beolvasása XMP-ből** igény szerint újratölti a támogatott mezőket a kísérőfájlokból.
 - Amikor fájlokat nevez át, helyez át, másol, töröl vagy importál **a Lapban**, a Lap ezzel egyidejűleg frissíti a helyi katalógusát. A támogatott csoportosított elemeket – például az Apple Live Photo összetevőit, az XMP- és AAE-kísérőfájlokat és az engedélyezett RAW + JPEG/HEIC párokat – együtt tartja. RAW-pár esetén az egyik vagy mindkét fájl törölhető. Ha az egyik megmarad, a közös XMP-fájl is megmarad.
 - Egy beépített képszerkesztés mentése az eredményül kapott képet a kiválasztott célhelyre írja.
 
@@ -108,15 +108,15 @@ A Lap ezeket a helyi adatbázisban vagy a könyvtár beállításaiban tárolja.
 
 - A gyűjtemények, intelligens albumok, szabályok és nézetbeállítások a helyi adatbázisban vagy konfigurációban maradnak.
 - AI-keresési adatok, arcadatok, bélyegképek és egyéb index- vagy gyorsítótár-adatok
-- A címkék, értékelések, kedvencek, válogatási állapotok és szerkeszthető szövegmezők helyben tárolódnak és XMP-be írhatók.
+- A címkék, értékelések, kedvencek, válogatási állapotok és szerkeszthető metaadatmezők helyben tárolódnak és XMP-be írhatók.
 
-A módosítások az adatbázisban maradnak, amíg a támogatott mezőket kifejezetten XMP-be nem menti. A gyűjtemények, intelligens albumok, AI- és arcadatok nem kerülnek XMP-be. Készítsen adatbázis-mentést; az eredetik másolása önmagában nem őrzi meg ezt a rendszerezést.
+A módosítások az adatbázisban maradnak, amíg a támogatott mezőkhöz nem választja a **Metaadatok mentése XMP-be** lehetőséget (vagy nem kapcsolja be az automatikus XMP-visszaírást). A gyűjtemények, intelligens albumok, AI- és arcadatok nem kerülnek XMP-be. Készítsen adatbázis-mentést; az eredetik másolása önmagában nem őrzi meg ezt a rendszerezést.
 
 ### Munka a Lapon kívüli fájlokkal
 
 A Lap képes újra beolvasni a mappákat, és sok fájlrendszer-változást érzékel. A Lapon kívül végzett módosítások – például az átnevezés, áthelyezés, csere vagy másolás – azonban megzavarhatják az olyan rendszerezést, amely csak a Lapban tárolódik.
 
-A metaadat-importálás bekapcsolásakor a Lap az XMP-kísérőfájlok változásait is ellenőrzi. A gyűjtemények megőrzéséhez a Lapban nevezze át és helyezze át a fájlokat. Tartsa az XMP-kísérőfájlokat az eredetiek mellett. Ha a fájlokat a Lapon kívül is kezeli, készítsen biztonsági mentést a Lap adatbázisáról és konfigurációjáról a fényképeivel együtt. Az adatbázis helyét a **Beállítások → Tárolás** menüpontban kezelheti, és ott biztonsági mentést is készíthet.
+A metaadat-importálás bekapcsolásakor a Lap az XMP-kísérőfájlok változásait is ellenőrzi. A gyűjtemények megőrzéséhez a Lapban nevezze át és helyezze át a fájlokat. Ha egy külső mappa vagy meghajtó áthelyezésre kerül, a katalógusadatok megőrzéséhez újracsatolhatja az albumot a Lapban. A támogatott metaadatok más alkalmazásokkal való megosztásához használja a **Metaadatok mentése XMP-be** lehetőséget (vagy kapcsolja be az automatikus XMP-visszaírást), és tartsa az XMP-kísérőfájlt az eredeti mellett. Ha a fájlokat a Lapon kívül is kezeli, készítsen biztonsági mentést a Lap adatbázisáról és konfigurációjáról a fényképeivel együtt. Az adatbázis helyét a **Beállítások → Speciális** menüpontban kezelheti, és ott biztonsági mentést is készíthet.
 
 A Lap adatbázisának vagy konfigurációjának törlése eltávolítja ezt a helyi rendszerezést és indexadatot, de nem törli az eredeti médiafájljait.
 

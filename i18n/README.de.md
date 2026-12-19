@@ -58,29 +58,29 @@ brew install --cask lap
 - **Metadaten für verschiedene Apps.** Lap liest eingebettetes EXIF, IPTC und XMP sowie Begleitdateien (Bewertungen, Tags, Favoriten, Auswahlstatus, GPS und Datumsangaben). Bearbeitete Metadaten können in XMP-Begleitdateien gespeichert werden, während die Originaldateien unverändert bleiben.
 - **Fotoauswahl.** Sofortvorschau mit der Leertaste, automatisches Weiterschalten nach der Bewertung, AF-Feldanzeige, Vierfachvergleich und Regeln zum Behalten von Duplikaten.
 - **Für Bibliotheken mit über 100.000 Fotos und Videos.** Ein nativer Rust-Kern übernimmt Durchsuchen, Suchen und Scannen.
-- **Kostenlos und quelloffen.** Ohne Abo oder Konto, in 17 Sprachen für macOS, Windows und Linux.
+- **Kostenlos und quelloffen.** Ohne Abo oder Konto, in 19 Sprachen für macOS, Windows und Linux.
 
 ## Funktionen
 
-- **Flexible Bibliotheksansichten** nach Datum, Ordner, Ort, Kamera, Objektiv, Tags, Bewertungen und Gesichtern, mit Sortierung und Suche.
-- **Ordnerbasierter Workflow.** Mehrere Bibliotheken, Import und Export per Drag-and-drop oder Zwischenablage, Stapelumbenennung und Dateisynchronisierung, sicheres Verschieben, Kopieren und Löschen.
+- **Flexible Bibliotheksansichten** nach Datum, zuletzt hinzugefügt, Ordner, Ort, Kamera, Objektiv, Tags, Bewertungen und Gesichtern, mit Sortierung, Filtern und Suche.
+- **Ordnerbasierter Workflow.** Mehrere Bibliotheken, Ordnerindizierung bei Bedarf, Neuverknüpfen von Alben, Import/Export per Drag-and-drop oder Copy-and-paste, Stapelumbenennung und Dateisynchronisierung, sicheres Verschieben, Kopieren und Löschen.
 - **Lokale KI-Suche** mit Textanfragen, visueller Ähnlichkeit, Motiven, Gesichtsgruppierung und optionaler Suche in über 50 Sprachen.
-- **Metadatenimport und Schreiben in XMP** · Lap liest eingebettetes EXIF, IPTC und XMP sowie Begleitdateien (Bewertungen, Tags, Favoriten, Auswahlstatus, GPS und Datumsangaben). Textfelder lassen sich bearbeiten und Organisationsdaten in XMP speichern.
+- **Metadatenbearbeitung und XMP-Synchronisierung**: Eingebettetes EXIF/IPTC/XMP und Begleitdateien lesen, Textfelder, Aufnahmedaten, GPS und IPTC-Orte bearbeiten sowie über **Metadaten in XMP speichern** / **Metadaten aus XMP lesen** oder optionales automatisches Speichern in XMP synchronisieren.
 - **Intelligente Alben.** Eigene Gruppierung und Sortierung, Ordnernamenfilter und durchsuchbare Werteauswahl.
 - **Import nach Datum** in Tages-, Monats-, Jahres- oder einzelne Ordner, mit ursprünglichen Dateinamen und Überspringen von Duplikaten.
 - **Sammlungen und Tags** zum gemeinsamen Organisieren ausgewählter Dateien, ohne Originale zu verschieben oder zu kopieren. Verschlagwortung mit Tag-Baum, Drag-and-drop und Zählung je Teilbaum.
-- **Duplikatbereinigung.** Regeln nach Ordner, Format, Größe und Datum, freigebbarer Speicherplatz und Stapellöschung.
-- **Auswahl- und Vergleichswerkzeuge.** Sofortvorschau mit der Leertaste, automatisches Weiterschalten nach der Bewertung, AF-Feldanzeige, Vierfachvergleich und Regeln zum Behalten von Duplikaten.
+- **Duplikatbereinigung.** Regeln nach Ordner, Format, Größe und Datum, optionaler Abgleich mit ignorierten JPEG-Metadaten, freigebbarer Speicherplatz und Stapellöschung.
+- **Auswahl- und Vergleichswerkzeuge.** Sofortvorschau mit der Leertaste, automatisches Weiterschalten nach der Bewertung, AF-Feldanzeige, Vierfachvergleich mit Histogrammen und Regeln zum Behalten von Duplikaten.
 - **Integrierte Bearbeitung** zum Zuschneiden, Geradedrehen in beliebigen Winkeln, Drehen, Spiegeln, Skalieren und für grundlegende Bildanpassungen.
 - **Fotocollage** zum Zusammenstellen ausgewählter Fotos als Raster, bündiges Mosaik oder Fotostapel.
 - **Apple Live Photos und Google Motion Photos** mit Bewegungswiedergabe und gemeinsamem Filter für intelligente Alben.
 - **RAW + JPEG/HEIC-Paare** als ein Eintrag, dessen zugehörige Dateien bei Dateiaktionen zusammenbleiben. Bei RAW-Paaren können Sie eine oder beide Dateien löschen. Bleibt eine Datei erhalten, bleibt auch die gemeinsame XMP-Begleitdatei erhalten.
 - **Wählbare RAW-Miniaturen und Vorschauen** aus RAW-Rendering oder eingebetteter Kameravorschau, mit einstellbarer Helligkeit und Anzeige von RAW+JPEG-Paaren.
-- **Anpassbare Dateiinfo.** Auswählbare Felder, bedarfsweise geladene Details und AF-Felder im Viewer.
+- **Anpassbare Dateiinfo.** Auswählbare Felder, Kameraeinstellungen (MakerNotes), bedarfsweise geladene Details und AF-Felder im Viewer.
 - **Interaktive Kartenansicht** für Fotos und Videos mit Standortdaten, gruppiert nach den aktuellen Filtern.
 - **Offline-Albenansicht** hält Alben auf getrennten oder Netzwerkspeichern mit zwischengespeicherten Miniaturen sichtbar.
 - **Reine Cloud-Dateien.** OneDrive-Dateien bei Bedarf und macOS-Platzhalter werden ohne automatischen Download indiziert und angezeigt.
-- **Helle und dunkle Designs.** Optional an das Systemdesign angepasst.
+- **Anpassbare helle und dunkle Designs**, optional an das Systemdesign angepasst.
 - **Breite Formatunterstützung** für über 60 Bild-, RAW- und Videoformate. Affinity-Dokumente (eingebettete Vorschau).
 
 ## Metadaten und Datenhoheit
@@ -97,8 +97,8 @@ Lap liest kompatible Metadaten aus Lightroom, digiKam, darktable und ACDSee. Die
 
 ### Unterstützte Änderungen in XMP speichern
 
-- Titel, Überschrift, Beschreibung, Urheber und Copyright lassen sich bearbeiten und werden in der lokalen Datenbank gespeichert.
-- Der Befehl zum Speichern von Metadaten in XMP schreibt diese Felder sowie Tags (einschließlich hierarchischer Stichwörter), Bewertungen, Favoriten und Auswahlstatus in Begleitdateien. Andere XMP-Eigenschaften und die Originaldateien bleiben erhalten.
+- Titel, Überschrift, Beschreibung, Urheber, Copyright, Aufnahmedatum, GPS-Koordinaten und IPTC-Ortsfelder lassen sich in Lap bearbeiten und werden in der lokalen Datenbank gespeichert.
+- **Metadaten in XMP speichern** (oder optionales automatisches Speichern in XMP unter **Einstellungen → Metadaten**) schreibt Tags (einschließlich hierarchischer Stichwörter), Bewertungen, Favoriten, Auswahlstatus, bearbeitbare Textfelder, Aufnahmedaten, GPS und IPTC-Orte in Begleitdateien, während andere XMP-Eigenschaften und die Originaldateien unverändert bleiben. **Metadaten aus XMP lesen** lädt unterstützte Felder bei Bedarf erneut aus Begleitdateien.
 - Wenn Sie Dateien **in Lap** umbenennen, verschieben, kopieren, löschen oder importieren, aktualisiert Lap gleichzeitig seinen lokalen Katalog. Unterstützte zusammengehörige Dateien wie Apple-Live-Photo-Komponenten, XMP- und AAE-Begleitdateien und aktivierte RAW- + JPEG/HEIC-Paare werden dabei zusammengehalten. Bei RAW-Paaren können Sie eine oder beide Dateien löschen. Bleibt eine Datei erhalten, bleibt auch die gemeinsame XMP-Begleitdatei erhalten.
 - Das Speichern einer integrierten Bildbearbeitung schreibt das resultierende Bild an den gewählten Speicherort.
 
@@ -108,15 +108,15 @@ Diese Bibliotheksdaten speichert Lap in der lokalen Datenbank oder Bibliotheksko
 
 - Sammlungen, intelligente Alben, deren Regeln sowie Gruppierung, Sortierung und Anordnung
 - KI-Suchdaten, Gesichtsdaten, Miniaturen und weitere Index- bzw. Cache-Daten
-- Tags, Bewertungen, Favoriten, Auswahlstatus und bearbeitbare Textfelder werden lokal gespeichert und können in XMP geschrieben werden.
+- Tags, Bewertungen, Favoriten, Auswahlstatus und bearbeitbare Metadatenfelder werden lokal gespeichert und können in XMP geschrieben werden.
 
-Änderungen bleiben bis zum ausdrücklichen Speichern der unterstützten Felder in XMP in der Datenbank. Sammlungen, intelligente Alben, KI-Suchdaten und Gesichtsdaten sind nicht in XMP enthalten. Sichern Sie die Datenbank; das Kopieren der Originale allein bewahrt diese Organisation nicht.
+Änderungen bleiben bis zur Auswahl von **Metadaten in XMP speichern** (oder Aktivierung des automatischen Speicherns in XMP) für die unterstützten Felder in der Datenbank. Sammlungen, intelligente Alben, KI-Suchdaten und Gesichtsdaten sind nicht in XMP enthalten. Sichern Sie die Datenbank; das Kopieren der Originale allein bewahrt diese Organisation nicht.
 
 ### Arbeiten mit Dateien außerhalb von Lap
 
 Lap kann Ordner erneut scannen und viele Änderungen im Dateisystem erkennen. Bei aktiviertem Metadatenimport prüft Lap auch XMP-Begleitdateien auf Änderungen. Werden Dateien jedoch außerhalb von Lap umbenannt, verschoben, ersetzt oder kopiert, können nur in Lap gespeicherte Organisationsdaten beeinträchtigt werden.
 
-Benennen und verschieben Sie Dateien in Lap, um die Sammlungszuordnung zu erhalten. Halten Sie XMP-Begleitdateien bei den jeweiligen Dateien. Wenn Sie Dateien auch außerhalb von Lap verwalten, sichern Sie die Datenbank und Konfiguration von Lap zusammen mit Ihren Fotos. Den Datenbankort können Sie in **Einstellungen → Speicher** verwalten und dort auch eine Sicherung erstellen.
+Benennen und verschieben Sie Dateien in Lap, um die Sammlungszuordnung zu erhalten. Wenn ein externer Ordner oder ein externes Laufwerk verschoben wird, können Sie das Album in Lap neu verknüpfen, um die Katalogdaten zu behalten. Um unterstützte Metadaten mit anderen Apps zu teilen, verwenden Sie **Metadaten in XMP speichern** (oder aktivieren Sie das automatische Speichern in XMP) und halten Sie die XMP-Begleitdateien bei den jeweiligen Dateien. Wenn Sie Dateien auch außerhalb von Lap verwalten, sichern Sie die Datenbank und Konfiguration von Lap zusammen mit Ihren Fotos. Den Datenbankort können Sie in **Einstellungen → Erweitert** verwalten und dort auch eine Sicherung erstellen.
 
 Das Löschen der Datenbank oder Konfiguration von Lap entfernt diese lokale Organisation und Indexdaten, löscht jedoch nicht Ihre Originalmediendateien.
 

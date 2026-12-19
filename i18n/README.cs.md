@@ -58,29 +58,29 @@ Instalovali jste přes tap `julyx10/lap`? Viz [pokyny k migraci](https://github.
 - **Metadata pro různé aplikace.** Lap čte vložené EXIF, IPTC a XMP i doprovodné soubory (hodnocení, štítky, oblíbené položky, stav výběru, GPS a data). Upravená metadata lze ukládat do doprovodných souborů XMP, přičemž původní soubory zůstávají beze změn.
 - **Výběr fotografií.** Náhled mezerníkem, posun po ohodnocení, zobrazení oblastí AF, porovnání ve čtyřech panelech a pravidla pro ponechání duplikátů.
 - **Pro knihovny s více než 100 000 fotografiemi a videi.** Nativní jádro v Rustu zajišťuje procházení, vyhledávání i skenování.
-- **Zdarma a s otevřeným kódem.** Bez předplatného a účtu, v 17 jazycích pro macOS, Windows a Linux.
+- **Zdarma a s otevřeným kódem.** Bez předplatného a účtu, v 19 jazycích pro macOS, Windows a Linux.
 
 ## Funkce
 
-- **Flexibilní procházení knihovny** podle data, složky, místa, fotoaparátu, objektivu, štítků, hodnocení a tváří, včetně řazení a vyhledávání.
-- **Pracovní postup založený na složkách.** Více knihoven, import a export přetažením či přes schránku, dávkové přejmenování a synchronizace, bezpečné přesouvání, kopírování a mazání.
+- **Flexibilní procházení knihovny** podle data, nedávno přidaných, složky, místa, fotoaparátu, objektivu, štítků, hodnocení a tváří, včetně řazení, filtrů a vyhledávání.
+- **Pracovní postup založený na složkách.** Více knihoven, indexování složek na vyžádání, opětovné propojení alb, import a export přetažením a kopírováním/vložením, dávkové přejmenování a synchronizace, bezpečné přesouvání, kopírování a mazání.
 - **Lokální vyhledávání pomocí AI** podle textových zadání, vizuální podobnosti, objektů, seskupování tváří a volitelné vícejazyčné vyhledávání ve více než 50 jazycích.
-- **Import metadat a zápis do XMP** · Lap čte vložené EXIF, IPTC a XMP i doprovodné soubory (hodnocení, štítky, oblíbené položky, stav výběru, GPS a data). Textová pole lze upravovat a organizační údaje uložit do XMP.
+- **Úpravy metadat a synchronizace XMP**: čtení vložených EXIF/IPTC/XMP a doprovodných souborů, úpravy textových polí, dat pořízení, GPS a polohy IPTC a synchronizace přes **Uložit/Načíst metadata do/z XMP** nebo volitelné automatické ukládání do XMP.
 - **Chytrá alba.** Vlastní seskupování a řazení, filtry podle názvu složky a prohledávatelný výběr hodnot.
 - **Import s uspořádáním podle data** do složek podle dne, měsíce, roku nebo do jediné složky, se zachováním původních názvů souborů a vynecháváním duplicit.
 - **Kolekce a štítky** umožňují hromadně organizovat vybrané soubory, aniž by se originály přesouvaly nebo duplikovaly. Strom štítků s přetahováním a počty v jednotlivých větvích.
-- **Odstraňování duplicit.** Pravidla podle složky, formátu, velikosti a data, uvolnitelné místo a hromadné odstranění.
-- **Nástroje pro výběr a porovnávání.** Náhled mezerníkem, posun po ohodnocení, zobrazení oblastí AF, porovnání ve čtyřech panelech a pravidla pro ponechání duplikátů.
+- **Odstraňování duplicit.** Pravidla podle složky, formátu, velikosti a data, volitelné porovnávání s ignorováním metadat JPEG, uvolnitelné místo a hromadné odstranění.
+- **Nástroje pro výběr a porovnávání.** Náhled mezerníkem, posun po ohodnocení, zobrazení oblastí AF, porovnání ve čtyřech panelech s histogramy a pravidla pro ponechání duplikátů.
 - **Vestavěné úpravy** ořezu, narovnání pod libovolným úhlem, otočení, převrácení, změny velikosti a základních úprav obrazu.
 - **Koláže fotografií** umožňují sestavit vybrané fotografie do mřížky, mozaiky se zarovnanými okraji nebo hromádky snímků.
 - **Apple Live Photos a Google Motion Photos** s přehráváním pohybu a jednotným filtrem pro chytrá alba.
 - **Dvojice RAW + JPEG/HEIC** se zobrazují jako jedna položka; propojené soubory zůstávají při operacích se soubory pohromadě. Z dvojice RAW lze odstranit jeden nebo oba soubory. Pokud jeden zachováte, zachová se i sdílený soubor XMP.
 - **Nastavitelné náhledy RAW** a miniatury s vykreslením RAW nebo s použitím náhledu vytvořeného fotoaparátem, s nastavitelným jasem a zobrazením dvojic RAW+JPEG.
-- **Přizpůsobitelné informace o souboru.** Volitelná pole, podrobnosti na vyžádání a oblasti AF v prohlížeči.
+- **Přizpůsobitelné informace o souboru.** Volitelná pole, Nastavení fotoaparátu (MakerNotes), podrobnosti na vyžádání a oblasti AF v prohlížeči.
 - **Interaktivní zobrazení mapy** umožňuje procházet fotografie a videa s geotagy ve skupinách, které odpovídají aktuálním filtrům.
 - **Procházení alb offline** zachovává viditelnost alb na odpojených nebo síťových úložištích díky uloženým miniaturám.
 - **Soubory dostupné pouze online.** Soubory OneDrive na vyžádání a zástupné soubory macOS se indexují a zobrazují bez automatického stažení.
-- **Světlý a tmavý motiv.** Mohou se řídit vzhledem systému.
+- **Přizpůsobitelné světlé a tmavé motivy**, které se volitelně řídí vzhledem systému.
 - **Široká podpora formátů** pro více než 60 formátů obrázků, RAW a videa. Dokumenty Affinity (vložený náhled).
 
 ## Metadata a kontrola nad daty
@@ -97,8 +97,8 @@ Lap čte kompatibilní metadata z Lightroomu, digiKamu, darktable a ACDSee. Rozs
 
 ### Uložení podporovaných změn do XMP
 
-- Název, titulek, popis, autora a autorská práva lze upravit a uložit do místní databáze.
-- Uložení do XMP zapíše tato pole, štítky (včetně hierarchických klíčových slov), hodnocení, oblíbené položky a stav výběru do doprovodných souborů. Ostatní vlastnosti XMP a originály zůstanou zachovány.
+- Název, titulek, popis, autora, autorská práva, datum pořízení, souřadnice GPS a pole polohy IPTC lze v Lap upravit. Úpravy se ukládají do místní databáze.
+- **Uložit metadata do XMP** (nebo volitelné automatické ukládání do XMP v **Nastavení → Metadata**) zapíše štítky, hodnocení, oblíbené položky, stav výběru, upravitelná textová pole, data pořízení, GPS a polohy IPTC do doprovodných souborů, přičemž ostatní vlastnosti XMP zůstanou zachovány a původní soubory nedotčeny. **Načíst metadata z XMP** na vyžádání znovu načte podporovaná pole z doprovodných souborů.
 - Když v Lap přejmenujete, přesunete, zkopírujete, odstraníte nebo importujete soubory, Lap současně aktualizuje svůj místní katalog. Zároveň zachovává pohromadě podporované skupiny souborů, například součásti Apple Live Photo, doprovodné soubory XMP a AAE a zapnuté dvojice RAW + JPEG/HEIC. Z dvojice RAW lze odstranit jeden nebo oba soubory. Pokud jeden zachováte, zachová se i sdílený soubor XMP.
 - Uložení úprav obrázku pomocí vestavěných nástrojů zapíše výsledný obrázek do vybraného umístění.
 
@@ -108,15 +108,15 @@ Tyto údaje Lap ukládá do místní databáze nebo konfigurace knihovny.
 
 - **Kolekce, chytrá alba, jejich pravidla, seskupování, řazení a pořadí**
 - Data vyhledávání AI, data o tvářích, miniatury a další data indexu a mezipaměti
-- Štítky, hodnocení, oblíbené položky, stav výběru a upravitelná textová pole jsou uloženy lokálně a lze je zapsat do XMP.
+- Štítky, hodnocení, oblíbené položky, stav výběru a upravitelná pole metadat jsou uloženy lokálně a lze je zapsat do XMP.
 
-Úpravy zůstávají v databázi, dokud podporovaná pole výslovně neuložíte do XMP. Kolekce, chytrá alba, data AI a tváří nejsou součástí XMP. Zálohujte databázi; kopírování samotných originálů toto uspořádání nezachová.
+Úpravy zůstávají v databázi, dokud pro podporovaná pole nezvolíte **Uložit metadata do XMP** (nebo nepovolíte automatické ukládání do XMP). Kolekce, chytrá alba, data AI a tváří nejsou součástí XMP. Zálohujte databázi; kopírování samotných originálů toto uspořádání nezachová.
 
 ### Práce se soubory mimo Lap
 
 Lap může znovu prohledat složky a zjistit mnoho změn v souborovém systému. Při povoleném importu metadat Lap kontroluje také změny v doprovodných souborech XMP. Změny provedené mimo Lap – například přejmenování, přesun, nahrazení nebo kopírování souborů – však mohou narušit organizaci, která je uložena pouze v Lap.
 
-Soubory přejmenovávejte a přesouvejte v Lap, aby zůstaly v kolekcích. Doprovodné soubory XMP ponechte u originálů. Pokud soubory spravujete také mimo Lap, zálohujte databázi a konfiguraci Lap společně s fotografiemi. Umístění databáze můžete spravovat a zálohu vytvořit v **Nastavení → Úložiště**.
+Soubory přejmenovávejte a přesouvejte v Lap, aby zůstaly v kolekcích. Pokud se přesune externí složka nebo disk, můžete album v Lap znovu propojit a zachovat jeho katalogová data. Chcete-li podporovaná metadata sdílet s jinými aplikacemi, použijte **Uložit metadata do XMP** (nebo povolte automatické ukládání do XMP) a ponechte doprovodný soubor XMP u originálu. Pokud soubory spravujete také mimo Lap, zálohujte databázi a konfiguraci Lap společně s fotografiemi. Umístění databáze můžete spravovat a zálohu vytvořit v **Nastavení → Pokročilé**.
 
 Odstranění databáze nebo konfigurace Lap smaže tato místní organizační a indexová data, nikoli však původní mediální soubory.
 
