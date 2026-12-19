@@ -1055,24 +1055,80 @@ fn compare_relink_directory(
     Ok(result)
 }
 
+pub(crate) fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{}", rest));
+        }
+        if let Some(rest) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+        path
+    }
+    #[cfg(not(windows))]
+    {
+        path
+    }
+}
+
+pub(crate) fn strip_path_prefix_platform(path: &Path, base: &Path) -> Option<PathBuf> {
+    if let Ok(rel) = path.strip_prefix(base) {
+        return Some(rel.to_path_buf());
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let path_comps: Vec<_> = path.components().collect();
+        let base_comps: Vec<_> = base.components().collect();
+        if base_comps.len() > path_comps.len() {
+            return None;
+        }
+        for (p, b) in path_comps.iter().zip(base_comps.iter()) {
+            if p.as_os_str().to_string_lossy().to_lowercase()
+                != b.as_os_str().to_string_lossy().to_lowercase()
+            {
+                return None;
+            }
+        }
+        let mut rel = PathBuf::new();
+        for comp in &path_comps[base_comps.len()..] {
+            rel.push(comp.as_os_str());
+        }
+        Some(rel)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
 // Filesystem preflight may wait on an offline NAS. Never run it under library/writer locks.
 pub(crate) fn validate_relink_location(
     expected_path: &str,
     target: &str,
     locations: &[String],
 ) -> Result<PathBuf, String> {
-    let target = fs::canonicalize(target).map_err(|_| "album.relink.errors.unavailable")?;
+    let target = strip_windows_verbatim_prefix(
+        fs::canonicalize(target).map_err(|_| "album.relink.errors.unavailable")?,
+    );
     if !target.is_dir() {
         return Err("album.relink.errors.unavailable".into());
     }
     fs::read_dir(&target).map_err(|_| "album.relink.errors.unavailable")?;
-    let old = fs::canonicalize(expected_path).unwrap_or_else(|_| PathBuf::from(expected_path));
-    if target == old {
+    let old = fs::canonicalize(expected_path)
+        .map(strip_windows_verbatim_prefix)
+        .unwrap_or_else(|_| strip_windows_verbatim_prefix(PathBuf::from(expected_path)));
+    if strip_path_prefix_platform(&target, &old).is_some_and(|r| r.as_os_str().is_empty()) {
         return Err("album.relink.errors.same".into());
     }
     for path in locations {
-        let other = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-        if target.starts_with(&other) || other.starts_with(&target) {
+        let other = fs::canonicalize(path)
+            .map(strip_windows_verbatim_prefix)
+            .unwrap_or_else(|_| strip_windows_verbatim_prefix(PathBuf::from(path)));
+        if strip_path_prefix_platform(&target, &other).is_some()
+            || strip_path_prefix_platform(&other, &target).is_some()
+        {
             return Err("album.relink.errors.overlap".into());
         }
     }

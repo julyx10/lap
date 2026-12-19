@@ -362,9 +362,7 @@ impl Album {
             let size = size.max(0) as u64;
             catalog.files += 1;
             catalog.size += size;
-            let relative = Path::new(&folder)
-                .strip_prefix(expected_path)
-                .ok()
+            let relative = t_utils::strip_path_prefix_platform(Path::new(&folder), Path::new(expected_path))
                 .map(|folder| folder.join(name));
             if let Some(relative) = relative.filter(|path| {
                 path.components()
@@ -403,7 +401,7 @@ impl Album {
             .map_err(|e| e.to_string())?;
         drop(stmt);
         for (id, path) in folders {
-            let Ok(relative) = Path::new(&path).strip_prefix(expected_path) else {
+            let Some(relative) = t_utils::strip_path_prefix_platform(Path::new(&path), Path::new(expected_path)) else {
                 // Do not guess, delete, or merge historical records outside the current tree.
                 continue;
             };
@@ -416,7 +414,7 @@ impl Album {
             let updated = if relative.as_os_str().is_empty() {
                 PathBuf::from(target)
             } else {
-                Path::new(target).join(relative)
+                Path::new(target).join(&relative)
             };
             tx.execute(
                 "UPDATE afolders SET path=?2,name=CASE WHEN ?3 THEN ?4 ELSE name END WHERE id=?1",

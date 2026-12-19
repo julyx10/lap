@@ -346,7 +346,7 @@ fn ensure_db_storage_change_allowed(
         );
     }
 
-    if *status_state.0.lock().unwrap() {
+    if *status_state.0.lock().unwrap_or_else(|e| e.into_inner()) {
         return Err("Cannot change database storage while face indexing is running.".to_string());
     }
 
@@ -6417,11 +6417,16 @@ pub fn get_db_storage_info() -> Result<Vec<t_storage::DbStorageInfo>, String> {
 }
 
 #[tauri::command]
-pub fn backup_databases(
+pub async fn backup_databases(
     library_ids: Vec<String>,
     dest_path: String,
 ) -> Result<t_storage::BackupResult, String> {
-    t_storage::backup_databases(&library_ids, &dest_path)
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = FILE_REFRESH_LIBRARY_LOCK.write().map_err(|e| e.to_string())?;
+        t_storage::backup_databases(&library_ids, &dest_path)
+    })
+    .await
+    .map_err(|e| format!("Failed to join backup task: {e}"))?
 }
 
 #[tauri::command]
@@ -6430,11 +6435,18 @@ pub fn parse_backup_file(path: String) -> Result<t_storage::BackupMetaData, Stri
 }
 
 #[tauri::command]
-pub fn restore_databases(
+pub async fn restore_databases(
+    app_handle: tauri::AppHandle,
     backup_path: String,
     selections: Vec<t_storage::RestoreSelection>,
 ) -> Result<t_storage::RestoreResult, String> {
-    t_storage::restore_databases(&backup_path, &selections)
+    cancel_all_library_background_jobs(&app_handle);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = FILE_REFRESH_LIBRARY_LOCK.write().map_err(|e| e.to_string())?;
+        t_storage::restore_databases(&backup_path, &selections)
+    })
+    .await
+    .map_err(|e| format!("Failed to join restore task: {e}"))?
 }
 
 #[cfg(test)]
