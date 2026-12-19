@@ -1492,10 +1492,10 @@ watch([
           placeholderLayout.height,
         );
 
-        if (containerSize.value.width > 0 && isZoomFit.value) {
+        if (containerSize.value.width > 0 && isZoomFit.value && !hasManualZoom) {
           // Orientation/aspect differences can change the placeholder layout.
           updateZoomFit(true);
-        } else if (isRawPreview && containerSize.value.width > 0) {
+        } else if ((isRawPreview || hasManualZoom) && containerSize.value.width > 0) {
           clampPosition(true);
         }
 
@@ -1760,14 +1760,22 @@ watch(() => props.isZoomFit, (newValue) => {
 // A resize changes the coordinate system, not the user's zoom intent. Apply
 // its fit/position before paint instead of displaying the old layout for 100ms
 // and then animating from that stale position (especially after Teleport).
-watch(containerSize, (size) => {
+watch(containerSize, (size, prevSize) => {
   if (size.width <= 0 || size.height <= 0) return;
   const image = imageSizeRotated.value[activeImage.value];
   if (image.width <= 0 || image.height <= 0) return;
   isResizingContainer.value = true;
   cancelAnimationFrame(resizeTransitionFrame);
-  if (isZoomFit.value) zoomFit();
-  else clampPosition();
+  if (isZoomFit.value && !hasManualZoom) {
+    zoomFit();
+  } else {
+    if (prevSize && prevSize.width > 0 && prevSize.height > 0) {
+      const pos = position.value[activeImage.value];
+      pos.x += (size.width - prevSize.width) / 2;
+      pos.y += (size.height - prevSize.height) / 2;
+    }
+    clampPosition();
+  }
   // Keep transitions disabled through a painted frame, including consecutive
   // resize notifications from the native fullscreen animation.
   resizeTransitionFrame = requestAnimationFrame(() => {
@@ -1782,7 +1790,7 @@ let debounceTimeout: NodeJS.Timeout | null = null;
 watch(() => imageSize.value, () => {
   if (debounceTimeout) clearTimeout(debounceTimeout);
   debounceTimeout = setTimeout(() => {
-    if (isZoomFit.value) {
+    if (isZoomFit.value && !hasManualZoom) {
       zoomFit();
     } else {
       clampPosition();
