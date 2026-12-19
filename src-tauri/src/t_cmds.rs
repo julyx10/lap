@@ -443,6 +443,11 @@ fn cancel_all_library_background_jobs(app_handle: &tauri::AppHandle) {
     if let Some(state) = app_handle.try_state::<crate::t_similar::SimilarState>() {
         state.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    if let Some(state) = app_handle.try_state::<ImportCancellation>() {
+        let mut import = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        import.cancelled = true;
+    }
+    t_utils::cancel_folder_mtime_sync();
 }
 
 /// remove a library (also deletes the database file)
@@ -3131,6 +3136,7 @@ pub fn import_and_organize(
     completed_paths: Vec<String>,
     group_raw_jpeg_pairs: bool,
 ) -> Result<(), String> {
+    let import_library_id = t_config::current_library_id()?;
     {
         let mut import = state.0.lock().map_err(|_| "Import cancellation state is unavailable")?;
         if import.running {
@@ -3139,21 +3145,33 @@ pub fn import_and_organize(
         import.cancelled = false;
         import.running = true;
     }
-    let cancellation = state.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = t_utils::import_and_organize(
-            album_id,
-            &source_path,
-            &destination_path,
-            &layout,
-            completed_paths.into_iter().collect(),
-            group_raw_jpeg_pairs,
-            |progress| { let _ = app_handle.emit("import-organize-progress", progress); },
-            || cancellation.lock().map(|import| import.cancelled).unwrap_or(true),
-        );
-        if let Ok(mut import) = cancellation.lock() {
+    struct ImportRunGuard(std::sync::Arc<std::sync::Mutex<ImportState>>);
+    impl Drop for ImportRunGuard {
+        fn drop(&mut self) {
+            let mut import = self.0.lock().unwrap_or_else(|e| e.into_inner());
             import.running = false;
         }
+    }
+    let cancellation = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let guard = ImportRunGuard(cancellation.clone());
+        let cancel_library_id = import_library_id.clone();
+        let result = with_current_library(&import_library_id, || {
+            t_utils::import_and_organize(
+                album_id,
+                &source_path,
+                &destination_path,
+                &layout,
+                completed_paths.into_iter().collect(),
+                group_raw_jpeg_pairs,
+                |progress| { let _ = app_handle.emit("import-organize-progress", progress); },
+                || {
+                    cancellation.lock().map(|import| import.cancelled).unwrap_or(true)
+                        || t_config::current_library_id().ok().as_deref() != Some(cancel_library_id.as_str())
+                },
+            )
+        });
+        drop(guard);
         let payload = match result {
             Ok(result) => ImportOrganizeFinished { result: Some(result), error: None },
             Err(error) => ImportOrganizeFinished { result: None, error: Some(error) },
@@ -3211,6 +3229,7 @@ async fn import_url_inner(
     folder_id: i64,
     folder_path: String,
 ) -> Result<Option<AFile>, String> {
+    let library_id = t_config::current_library_id()?;
     let response = reqwest::get(url)
         .await
         .map_err(|e| format!("Failed to download image: {}", e))?;
@@ -3258,10 +3277,18 @@ async fn import_url_inner(
             })
             .or_else(|| t_utils::save_bytes_to_folder(&bytes, &mime, &dest_folder))
             .ok_or_else(|| "Failed to save downloaded image".to_string())?;
-        let file_type = t_utils::get_file_type(&new_path)
-            .ok_or_else(|| format!("Unsupported file type: {}", new_path))?;
+        let file_type = t_utils::get_file_type(&new_path).ok_or_else(|| {
+            let _ = std::fs::remove_file(&new_path);
+            format!("Unsupported file type: {}", new_path)
+        })?;
         let now = chrono::Utc::now().timestamp_millis();
-        let (file, _) = AFile::add_to_db(folder_id, &new_path, file_type, now)?;
+        let (file, _) = with_current_library(&library_id, || {
+            AFile::add_to_db(folder_id, &new_path, file_type, now)
+        })
+        .map_err(|err| {
+            let _ = std::fs::remove_file(&new_path);
+            err
+        })?;
         Ok(Some(file))
     })
     .await
@@ -3345,6 +3372,7 @@ pub async fn import_file_bytes(
     if bytes.is_empty() {
         return Err("Dropped file is empty".to_string());
     }
+    let library_id = t_config::current_library_id()?;
     let dest_folder = folder_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let new_path = t_utils::save_bytes_with_name(&bytes, &name, &dest_folder)
@@ -3354,7 +3382,13 @@ pub async fn import_file_bytes(
             format!("Unsupported file type: {}", new_path)
         })?;
         let now = chrono::Utc::now().timestamp_millis();
-        let (file, _) = AFile::add_to_db(folder_id, &new_path, file_type, now)?;
+        let (file, _) = with_current_library(&library_id, || {
+            AFile::add_to_db(folder_id, &new_path, file_type, now)
+        })
+        .map_err(|err| {
+            let _ = std::fs::remove_file(&new_path);
+            err
+        })?;
         Ok(Some(file))
     })
     .await

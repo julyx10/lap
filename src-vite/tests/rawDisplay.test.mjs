@@ -179,6 +179,7 @@ test('save-as keeps the clicked source and edit parameters while checking filena
   const filenameCheck = new Promise(resolve => { filenameChecked = resolve; });
   const clickSave = new Function('state', 'editImage', 'checkFileExists', 'uiStore', 'sendToParent', `
     const cropStatus = { value: 0 }, effectiveSaveAsNew = { value: true };
+    const libConfig = { _libraryId: 'test-lib' };
     const isSaving = { value: false }, showOverwriteConfirm = { value: false };
     const isProcessing = { get value() { return isSaving.value; } };
     const editorTargetId = { get value() { return state.target; } };
@@ -207,5 +208,5 @@ test('save-as keeps the clicked source and edit parameters while checking filena
     sourceFilePath: '/album/photo.heic', destFilePath: '/album/photo_1.jpg', outputFormat: 'jpg', crop: { x: 12 },
   }]);
   assert.deepEqual(versions, ['/album/photo.heic', '/album/photo_1.jpg']);
-  assert.deepEqual(results, [{ type: 'success', sourceFileId: 42, saveAsNew: true, filePath: '/album/photo_1.jpg' }]);
+  assert.deepEqual(results, [{ type: 'success', sourceFileId: 42, saveAsNew: true, filePath: '/album/photo_1.jpg', libraryId: 'test-lib' }]);
 });

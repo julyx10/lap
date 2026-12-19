@@ -1434,7 +1434,7 @@ pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Option<String>
 /// Checks if a path exists, and if so, returns a new unique path
 /// by appending a number like (1), (2), etc.
 fn get_unique_path(path: PathBuf) -> PathBuf {
-    if !path.exists() {
+    if fs::symlink_metadata(&path).is_err() {
         return path;
     }
 
@@ -1454,7 +1454,7 @@ fn get_unique_path(path: PathBuf) -> PathBuf {
 
         let new_path = parent_dir.join(&new_name);
 
-        if !new_path.exists() {
+        if fs::symlink_metadata(&new_path).is_err() {
             return new_path;
         }
         i += 1;
@@ -2395,6 +2395,32 @@ fn validate_image_bytes(ext: &str, bytes: &[u8]) -> bool {
 
 /// Save bytes to a folder preserving the original file name.
 /// If the target already exists, append a numeric suffix like `(1)`.
+fn write_unique_bytes(base_dest: PathBuf, bytes: &[u8]) -> Option<String> {
+    for _ in 0..1024 {
+        let destination = get_unique_path(base_dest.clone());
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destination)
+        {
+            Ok(mut file) => {
+                if let Err(e) = std::io::Write::write_all(&mut file, bytes) {
+                    eprintln!("Failed to write file: {}", e);
+                    let _ = fs::remove_file(&destination);
+                    return None;
+                }
+                return destination.to_str().map(|s| s.to_string());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                eprintln!("Failed to create file: {}", e);
+                return None;
+            }
+        }
+    }
+    None
+}
+
 pub fn save_bytes_with_name(bytes: &[u8], name: &str, dest_folder: &str) -> Option<String> {
     let filename = Path::new(name)
         .file_name()
@@ -2402,16 +2428,7 @@ pub fn save_bytes_with_name(bytes: &[u8], name: &str, dest_folder: &str) -> Opti
         .filter(|item| !item.trim().is_empty())?;
     let mut destination = PathBuf::from(dest_folder);
     destination.push(filename);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved with name: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
 /// Save downloaded bytes to a folder preserving the original file name when possible.
@@ -2450,16 +2467,7 @@ pub fn save_downloaded_bytes_with_name(
 
     let mut destination = PathBuf::from(dest_folder);
     destination.push(filename);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved from URL: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
 /// Save downloaded bytes to a folder with auto-generated name.
@@ -2476,16 +2484,7 @@ pub fn save_bytes_to_folder(bytes: &[u8], content_type: &str, dest_folder: &str)
     let name = format!("IMG_{}.{}", now.format("%Y%m%d_%H%M%S"), ext);
     let mut destination = PathBuf::from(dest_folder);
     destination.push(&name);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved from URL: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
 pub(crate) fn is_case_only_rename(old: &Path, new: &Path) -> bool {
@@ -2958,6 +2957,10 @@ pub async fn wait_for_album_scan_end(album_id: i64) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn cancel_folder_mtime_sync() {
+    FOLDER_SYNC_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn sync_generation_valid(generation: u64) -> bool {
     FOLDER_SYNC_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation
 }
@@ -3112,7 +3115,13 @@ fn sync_dirty_folders_by_mtime(
         };
         dirty_folder_count += 1;
 
-        let child_scan = scan_new_child_folders(folder.album_id, &folder.path, false, &mut folder_path_migrations)?;
+        let child_scan = match scan_new_child_folders(folder.album_id, &folder.path, false, &mut folder_path_migrations) {
+            Ok(scan) => scan,
+            Err(error) => {
+                eprintln!("Skipping unreadable folder during mtime sync ({}): {}", folder.path, error);
+                continue;
+            }
+        };
         new_folder_count += child_scan.folders.len() as u32;
         deleted_folder_count += child_scan.deleted_folder_count;
         if !deferred_albums.contains(&folder.album_id) {
@@ -3121,12 +3130,18 @@ fn sync_dirty_folders_by_mtime(
             }
         }
 
-        let outcome = sync_folder_direct_files(
+        let outcome = match sync_folder_direct_files(
             folder_id,
             folder.album_id,
             &folder.path,
             FolderSyncOptions { generation, full_live_photo_reindex: needs_live_photo_reindex, ..Default::default() },
-        )?;
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                eprintln!("Skipping folder direct sync ({}): {}", folder.path, error);
+                continue;
+            }
+        };
         if sync_generation_valid(generation) {
             FolderScanState::save_counts([(folder_id, &outcome.counts)])?;
         }
