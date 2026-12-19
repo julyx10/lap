@@ -378,8 +378,10 @@ impl AiEngine {
             (vals, false)
         } else if let Some(vals) = outputs.get("last_hidden_state") {
             (vals, true)
-        } else {
+        } else if outputs.len() > 0 {
             (&outputs[0], true)
+        } else {
+            return Err("Text ONNX model returned no outputs".to_string());
         };
 
         Self::extract_text_embedding(embedding, first_token_only)
@@ -449,8 +451,10 @@ impl AiEngine {
             vals
         } else if let Some(vals) = outputs.get("image_embeds") {
             vals
-        } else {
+        } else if outputs.len() > 0 {
             &outputs[0]
+        } else {
+            return Err("Vision ONNX model returned no outputs".to_string());
         };
 
         let (_, embedding_data) = embedding

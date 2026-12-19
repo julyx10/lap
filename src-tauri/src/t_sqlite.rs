@@ -8220,7 +8220,7 @@ impl AFile {
         params: &ImageSearchParams,
     ) -> Result<Option<Vec<f32>>, String> {
         if !params.search_text.is_empty() {
-            let mut engine = state.0.lock().unwrap();
+            let mut engine = state.0.lock().map_err(|e| e.to_string())?;
             Ok(Some(engine.encode_text(&params.search_text)?))
         } else if let Some(file_id) = params.file_id.filter(|&id| id > 0) {
             match Self::get_embedding_by_id(file_id) {
@@ -8266,7 +8266,7 @@ impl AFile {
         }
 
         // 4. Generate embedding
-        let mut engine = state.0.lock().unwrap();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
 
         let encode_original = |engine: &mut t_ai::AiEngine| {
             if !t_utils::content_readable(&file_path) {

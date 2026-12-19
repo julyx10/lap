@@ -62,7 +62,7 @@ pub struct MontageParams {
 
 fn parse_hex_color(color: &str) -> Result<Rgba<u8>, String> {
     let hex = color.trim_start_matches('#');
-    if hex.len() != 6 {
+    if hex.len() != 6 || !hex.is_ascii() {
         return Err(format!("Invalid color: {}", color));
     }
     let channel = |i: usize| {
@@ -260,8 +260,9 @@ fn apply_rotate(img: DynamicImage, rotate: i32) -> DynamicImage {
 fn write_montage(canvas: RgbaImage, dest: &Path, format: &str, quality: u8) -> Result<(), String> {
     let rgb = DynamicImage::ImageRgba8(canvas).into_rgb8();
     let tmp_path = dest.with_file_name(format!(
-        "{}.part",
-        dest.file_name().and_then(|n| n.to_str()).unwrap_or("montage")
+        ".{}.lap-montage-{}.part",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("montage"),
+        uuid::Uuid::new_v4()
     ));
 
     let result = (|| {
@@ -272,8 +273,9 @@ fn write_montage(canvas: RgbaImage, dest: &Path, format: &str, quality: u8) -> R
             _ => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, quality).encode_image(&rgb),
         }
         .map_err(|e| e.to_string())?;
-        writer.into_inner().map_err(|e| e.to_string())?; // flush, reporting write errors
-        std::fs::rename(&tmp_path, dest).map_err(|e| e.to_string())
+        let file = writer.into_inner().map_err(|e| e.to_string())?; // flush, reporting write errors
+        let _ = file.sync_all();
+        crate::t_batch_rename::rename_exclusive(&tmp_path, dest)
     })();
 
     if result.is_err() {

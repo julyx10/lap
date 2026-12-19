@@ -163,7 +163,7 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                         let previous = t_sqlite::AThumb::fetch_record(file_id)?.and_then(|(thumb, _)| thumb.id);
                         let thumb = t_sqlite::AThumb::get_or_create_thumb(file_id, file.file_path.as_deref().unwrap_or_default(),
                             file.file_type.unwrap_or(0), file.e_orientation.unwrap_or(1) as i32,
-                            thumbnail_size, options, repair && t_sqlite::AThumb::auto_repair_allowed(&file, thumbnail_size, options), file.duration.map(|d| d as u64), None, repair)?;
+                            thumbnail_size, options, repair && t_sqlite::AThumb::auto_repair_allowed(&file, thumbnail_size, options), file.duration.filter(|&d| d > 0).map(|d| d as u64), None, repair)?;
                         if repair && thumb.as_ref().is_some_and(|thumb| thumb.error_code == 0 && thumb.thumb_data.is_some()
                             && previous != thumb.id) {
                             use tauri::Emitter;

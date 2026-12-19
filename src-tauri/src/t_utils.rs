@@ -5172,6 +5172,7 @@ async fn process_thumbnail_task(
         .map_err(|e| format!("Failed to acquire embedding permit: {}", e))?;
 
     let app_handle_for_embedding = app_handle.clone();
+    let embedding_library_id = task.library_id.clone();
     let file_id = task.file_id;
     let file_path = task.file_path.clone();
     let embedding_ok = tauri::async_runtime::spawn_blocking(move || {
@@ -5180,7 +5181,9 @@ async fn process_thumbnail_task(
             return false;
         }
         let ai_state: State<crate::t_ai::AiState> = app_handle_for_embedding.state();
-        match crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id) {
+        match crate::t_cmds::with_current_library(&embedding_library_id, || {
+            crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id)
+        }) {
             Ok(_) => true,
             Err(e) => {
                 eprintln!("Failed to generate embedding for {}: {}", file_path, e);

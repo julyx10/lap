@@ -539,7 +539,7 @@ pub async fn get_video_thumbnail(
     };
     let seek_time = if duration > 10 {
         let percent = seek_percent.unwrap_or(10).clamp(1, 99) as u64;
-        ((duration * percent) / 100).max(1)
+        (duration.saturating_mul(percent) / 100).max(1)
     } else {
         0
     };
@@ -882,7 +882,12 @@ async fn is_moov_at_start_async(file_path: &str) -> Result<bool, String> {
             if pos + 16 > n {
                 break;
             }
-            u64::from_be_bytes(buf[pos + 8..pos + 16].try_into().unwrap_or([0; 8])) as usize
+            let ext_size =
+                u64::from_be_bytes(buf[pos + 8..pos + 16].try_into().unwrap_or([0; 8]));
+            if ext_size < 16 {
+                break;
+            }
+            usize::try_from(ext_size).unwrap_or(usize::MAX)
         } else if size32 < 8 {
             break;
         } else {
@@ -1354,18 +1359,28 @@ pub async fn prepare_video(
         let final_status = loop {
             // Priority Check: Abort if global deadline passed → tell user to use external player
             if tokio::time::Instant::now() > deadline {
-                let child = state
-                    .active_processes
-                    .lock()
-                    .await
-                    .remove(&player_id)
-                    .map(|(_, child)| child);
+                let mut guard = state.active_processes.lock().await;
+                let own_request = guard
+                    .get(&player_id)
+                    .is_some_and(|(pid, _)| *pid == request_id);
+                let child = if own_request {
+                    guard.remove(&player_id).map(|(_, child)| child)
+                } else {
+                    None
+                };
+                drop(guard);
                 if let Some(mut child) = child {
                     let _ = child.start_kill();
                 }
-                let _ = tokio::fs::remove_file(&tmp_path).await;
+                if own_request {
+                    let _ = tokio::fs::remove_file(&tmp_path).await;
+                }
                 finish_video_request(&state, &player_id, request_id).await;
-                return Err(EXTERNAL_PLAYER_REQUIRED_ERROR.to_string());
+                return Err(if own_request {
+                    EXTERNAL_PLAYER_REQUIRED_ERROR.to_string()
+                } else {
+                    "Task preempted".to_string()
+                });
             }
 
             {
@@ -1385,6 +1400,7 @@ pub async fn prepare_video(
                         Err(e) => {
                             guard.remove(&player_id);
                             drop(guard);
+                            let _ = tokio::fs::remove_file(&tmp_path).await;
                             finish_video_request(&state, &player_id, request_id).await;
                             return Err(format!("Process crashed: {}", e));
                         }
@@ -1425,6 +1441,7 @@ pub async fn prepare_video(
                     action: current_action,
                 });
             }
+            let _ = tokio::fs::remove_file(&tmp_path).await;
             finish_video_request(&state, &player_id, request_id).await;
             return Err("Rename failed".to_string());
         } else {
