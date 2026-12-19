@@ -27,6 +27,7 @@ use tokenizers::Tokenizer;
 use tokio::io::AsyncWriteExt;
 
 pub struct AiEngine {
+    keyword_vectors: std::collections::HashMap<String, Vec<f32>>,
     text_model: Option<Session>,
     vision_model: Option<Session>,
     tokenizer: Option<Tokenizer>,
@@ -171,6 +172,7 @@ fn restore_interrupted_multilingual_model(model_dir: &Path) {
 impl AiEngine {
     pub fn new() -> Self {
         Self {
+            keyword_vectors: Default::default(),
             text_model: None,
             vision_model: None,
             tokenizer: None,
@@ -302,6 +304,7 @@ impl AiEngine {
             self.text_model_kind = previous_model_kind;
             return Err(error);
         }
+        self.keyword_vectors.clear();
         Ok(())
     }
 
@@ -322,6 +325,14 @@ impl AiEngine {
 
     pub fn is_loaded(&self) -> bool {
         self.text_model.is_some() && self.vision_model.is_some() && self.tokenizer.is_some()
+    }
+
+    pub fn keyword_vector(&mut self, prompt: &str) -> Result<&[f32], String> {
+        if !self.keyword_vectors.contains_key(prompt) {
+            let vector = self.encode_text(prompt)?;
+            self.keyword_vectors.insert(prompt.to_owned(), vector);
+        }
+        Ok(&self.keyword_vectors[prompt])
     }
 
     pub fn encode_text(&mut self, text: &str) -> Result<Vec<f32>, String> {

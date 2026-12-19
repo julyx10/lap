@@ -27,6 +27,7 @@ mod t_embedded_jpeg;
 mod t_face;
 mod t_heif;
 mod t_http;
+mod t_keywords;
 mod t_affinity;
 mod t_image;
 mod t_dng_preview;
@@ -431,6 +432,10 @@ async fn main() {
             t_cmds::remove_tag_from_file,
             t_cmds::get_tag_selection_counts,
             t_cmds::apply_tags_to_files,
+            t_keywords::builtin_keywords,
+            t_keywords::keyword_models,
+            t_keywords::suggest_keywords,
+            t_keywords::save_keywords,
             // calendar
             t_cmds::get_taken_dates,
             // camera

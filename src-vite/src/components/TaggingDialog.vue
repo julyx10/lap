@@ -15,6 +15,8 @@
       </button></template
     >
     <section class="flex min-h-0 flex-col gap-3">
+      <KeywordGenerator :file-ids="fileIds" :disabled="!canEditTags || !!editor || tagChanges.size > 0"
+        @busy="generating = $event" @saved="generatedTagsSaved" />
       <div class="flex items-center gap-2 shrink-0">
         <SearchInput ref="tagSearchInputRef" v-model="tagSearch" :placeholder="$t('menu.tag.search')" class="min-w-0 flex-1">
           <template #actions>
@@ -190,6 +192,7 @@ import {
 } from "@/common/tagTree";
 import { libConfig } from "@/common/config";
 import { useUIStore } from "@/stores/uiStore";
+import KeywordGenerator from "./KeywordGenerator.vue";
 import TagNameInput from "./TagNameInput.vue";
 import ModalDialog from "./ModalDialog.vue";
 import { formatSelectionDialogHeader } from "@/common/utils";
@@ -217,6 +220,7 @@ const collapsed = ref<number[]>([]);
 const focusedTagIndex = ref(-1);
 const isLoadingTags = ref(true);
 const isLoadingCatalog = ref(true);
+const generating = ref(false);
 const isApplyingTags = ref(false);
 const isCreatingTag = ref(false);
 const catalogLoadFailed = ref(false);
@@ -226,6 +230,7 @@ const tagLoadFailed = computed(
 );
 const canEditTags = computed(
   () =>
+    !generating.value &&
     !isLoadingTags.value &&
     !isLoadingCatalog.value &&
     !isApplyingTags.value &&
@@ -548,6 +553,12 @@ function toggleFilterFlag(kind: 'selected' | 'recent', event: MouseEvent) {
   else showRecentOnly.value = !showRecentOnly.value;
 }
 
+async function generatedTagsSaved(states: { file_id: number; has_tags: boolean }[]) {
+  emit("states-changed", states);
+  await tauriEmit("tags-changed", { source: tagsChangeSource });
+  await loadAllTags();
+  if (!disposed) await loadExistingTagsForFiles();
+}
 function clickCancel() {
   if (!isApplyingTags.value) emit("cancel");
 }
