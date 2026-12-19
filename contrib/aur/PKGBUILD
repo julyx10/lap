@@ -39,15 +39,11 @@ optdepends=(
 options=('!lto')
 _commit=25f41f357e05df5c8123f78b4f5b111803c50dc7
 _libraw=b860248a89d9082b8e0a1e202e516f46af9adb29
-_libde265=3cd9fbf15ae30edafa22a29fdd8a89355ad52ad0
-_libheif=62f1b8c76ed4d8305071fdacbe74ef9717bacac5
 _libjpegturbo=9217719d3a58633923b096af4c1d50d304768a64
 DLAGENTS=('https::/usr/bin/bash ./fetch-source.sh %u %o')
 source=(
   "lap-${_commit}.tar.gz::https://github.com/julyx10/lap/archive/${_commit}.tar.gz"
   "LibRaw-${_libraw}.tar.gz::https://github.com/LibRaw/LibRaw/archive/${_libraw}.tar.gz"
-  "libde265-${_libde265}.tar.gz::https://github.com/strukturag/libde265/archive/${_libde265}.tar.gz"
-  "libheif-${_libheif}.tar.gz::https://github.com/strukturag/libheif/archive/${_libheif}.tar.gz"
   "libjpeg-turbo-${_libjpegturbo}.tar.gz::https://github.com/libjpeg-turbo/libjpeg-turbo/archive/${_libjpegturbo}.tar.gz"
   "tokenizer.json::https://huggingface.co/openai/clip-vit-base-patch32/resolve/3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268/tokenizer.json"
   "text_model.onnx::https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/d15189d7028b43f1d3e65039190477f6af591c2a/onnx/text_model_quantized.onnx"
@@ -64,8 +60,6 @@ source=(
 sha256sums=(
   'd04e1ed5492a82f3feca2662191e6b74fdc4ea23ee189d338bc9216c10f79576'
   'f5da1e522ea195b54b30f3ff105ef2193daa04ea165dea825b4d6fe9d886395b'
-  '62abf58c74076577eec4bd6b6831824cb8c210392f46666966df932cabb3adcb'
-  '3238dbed24a1f1cbde9611e59ecd5f14fbf85a6997d465d8c09dfed1bcc9b40a'
   '7cf1ad7af15e3c4bf0694334f9682d862f81d8cacb93f8daf37fd9e5adbe5984'
   'b556ac8c99757ffb677208af34bc8c6721572114111a6e0aaf5fa69ff0b8d842'
   '73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'
@@ -96,12 +90,8 @@ prepare() {
   patch -p1 -d "${root}" -i "${srcdir}/fix-optional-aptabase-exit.patch"
   rm -rf \
     "${third}/LibRaw" \
-    "${third}/libde265" \
-    "${third}/libheif" \
     "${third}/libjpeg-turbo"
   mv "${srcdir}/LibRaw-${_libraw}" "${third}/LibRaw"
-  mv "${srcdir}/libde265-${_libde265}" "${third}/libde265"
-  mv "${srcdir}/libheif-${_libheif}" "${third}/libheif"
   mv "${srcdir}/libjpeg-turbo-${_libjpegturbo}" "${third}/libjpeg-turbo"
 
   install -d "${root}/src-tauri/resources/models" "${root}/src-tauri/resources/ffmpeg"
