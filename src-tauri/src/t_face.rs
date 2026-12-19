@@ -147,9 +147,12 @@ impl FaceEngine {
         // Optimization: For small images (like thumbnails ~512px), use their native size slightly rounded up.
         // For large images, downscale to 640px max dimension.
         let max_dim = original_width.max(original_height);
+        if max_dim <= 0.0 || !max_dim.is_finite() {
+            return Ok(Vec::new());
+        }
         let target_size = if max_dim < 640.0 {
             // Round up to nearest multiple of 32
-            ((max_dim as u32 + 31) / 32) * 32
+            (((max_dim as u32).saturating_add(31)) / 32).max(1) * 32
         } else {
             640
         };
@@ -348,18 +351,30 @@ impl FaceEngine {
     ) -> Result<Vec<f32>, String> {
         // Crop face region with some padding
         let padding = 0.2;
-        let x = (bbox.x - bbox.width * padding).max(0.0) as u32;
-        let y = (bbox.y - bbox.height * padding).max(0.0) as u32;
-        let w = (bbox.width * (1.0 + 2.0 * padding)) as u32;
-        let h = (bbox.height * (1.0 + 2.0 * padding)) as u32;
+        if img.width() == 0 || img.height() == 0
+            || !bbox.x.is_finite() || !bbox.y.is_finite()
+            || !bbox.width.is_finite() || !bbox.height.is_finite()
+            || bbox.width <= 0.0 || bbox.height <= 0.0
+        {
+            return Err("Invalid face bounding box".to_string());
+        }
+        let x = ((bbox.x - bbox.width * padding).max(0.0) as u32).min(img.width().saturating_sub(1));
+        let y = ((bbox.y - bbox.height * padding).max(0.0) as u32).min(img.height().saturating_sub(1));
+        let w = (bbox.width * (1.0 + 2.0 * padding)).max(1.0) as u32;
+        let h = (bbox.height * (1.0 + 2.0 * padding)).max(1.0) as u32;
 
-        let max_x = (x + w).min(img.width());
-        let max_y = (y + h).min(img.height());
+        let max_x = x.saturating_add(w).min(img.width());
+        let max_y = y.saturating_add(h).min(img.height());
+        let crop_w = max_x.saturating_sub(x);
+        let crop_h = max_y.saturating_sub(y);
+        if crop_w == 0 || crop_h == 0 {
+            return Err("Empty face crop".to_string());
+        }
 
         // Optimize: check if we can reuse the crop or if we need to resize
         // MobileFaceNet expects 112x112
         let target_size = 112;
-        let face_crop = img.crop_imm(x, y, max_x - x, max_y - y);
+        let face_crop = img.crop_imm(x, y, crop_w, crop_h);
         let rgb_buf;
         let rgb_face = if face_crop.width() == target_size && face_crop.height() == target_size {
             if let Some(buf) = face_crop.as_rgb8() {
@@ -621,9 +636,11 @@ pub fn run_face_indexing(
     // Use provided epsilon or default to 0.42
     let epsilon = cluster_epsilon.unwrap_or(0.42);
 
+    let scan_library_id = crate::t_config::current_library_id()?;
+
     // Check if already running
     {
-        let mut running = status_token.lock().unwrap();
+        let mut running = status_token.lock().unwrap_or_else(|e| e.into_inner());
         if *running {
             return Err("Face indexing is already running".to_string());
         }
@@ -631,28 +648,36 @@ pub fn run_face_indexing(
     }
 
     // Reset cancellation flag
-    *cancel_token.lock().unwrap() = false;
+    *cancel_token.lock().unwrap_or_else(|e| e.into_inner()) = false;
 
     // Reset progress
     {
-        let mut progress = progress_token.lock().unwrap();
+        let mut progress = progress_token.lock().unwrap_or_else(|e| e.into_inner());
         progress.current = 0;
         progress.total = 0;
         progress.faces_found = 0;
         progress.phase = "indexing".to_string();
     }
 
+    struct FaceStatusGuard(Arc<Mutex<bool>>);
+    impl Drop for FaceStatusGuard {
+        fn drop(&mut self) {
+            let mut running = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            *running = false;
+        }
+    }
+
     tauri::async_runtime::spawn(async move {
+        let _status_guard = FaceStatusGuard(status_token.clone());
         // 1. Initialization
         let reset_status = || {
-            if let Ok(mut running) = status_token.lock() {
-                *running = false;
-            }
+            let mut running = status_token.lock().unwrap_or_else(|e| e.into_inner());
+            *running = false;
         };
 
         // Load models if not already loaded
         {
-            let mut engine = face_state.0.lock().unwrap();
+            let mut engine = face_state.0.lock().unwrap_or_else(|e| e.into_inner());
             if !engine.is_loaded() {
                 if let Err(e) = engine.load_models(&app_handle) {
                     eprintln!("Failed to load face models: {}", e);
@@ -742,7 +767,9 @@ pub fn run_face_indexing(
         };
 
         for (file_id, file_path, width, height) in files {
-            if *cancel_token.lock().unwrap() {
+            if *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+                || crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str())
+            {
                 cancelled = true;
                 break;
             }
@@ -751,12 +778,18 @@ pub fn run_face_indexing(
 
             // Optimization: Try to use thumbnail first
             // We need to know if we used a thumbnail to scale the bbox
-            let thumb = t_sqlite::AThumb::fetch(file_id);
+            let thumb = crate::t_cmds::with_current_library(&scan_library_id, || {
+                t_sqlite::AThumb::fetch(file_id)
+            });
+            if crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str()) {
+                cancelled = true;
+                break;
+            }
             // Reading the online-only original would download it; retry once it is local.
             if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some()) && crate::t_utils::is_cloud_only_path(&file_path) {
                 continue;
             }
-            let mut engine = face_state.0.lock().unwrap();
+            let mut engine = face_state.0.lock().unwrap_or_else(|e| e.into_inner());
             let load_original = |engine: &mut FaceEngine| {
                 if !crate::t_utils::content_readable(&file_path) {
                     return Err("Skipped: the original is not local".to_string());
@@ -867,7 +900,7 @@ pub fn run_face_indexing(
 
         // 4. Clustering
         {
-            let mut progress = progress_token.lock().unwrap();
+            let mut progress = progress_token.lock().unwrap_or_else(|e| e.into_inner());
             progress.phase = "clustering".to_string();
         }
 
@@ -882,30 +915,34 @@ pub fn run_face_indexing(
         );
 
         let cancel_token_cluster = cancel_token.clone();
-        let total_persons = match t_cluster::cluster_faces(
-            epsilon,
-            |progress| {
-                let _ = app_handle.emit(
-                    "cluster_progress",
-                    serde_json::json!({
-                        "phase": progress.phase,
-                        "current": progress.current,
-                        "total": progress.total,
-                    }),
-                );
-            },
-            || {
-                // Check if user has cancelled
-                *cancel_token_cluster.lock().unwrap()
-            },
-        ) {
+        let cluster_library_id = scan_library_id.clone();
+        let total_persons = match crate::t_cmds::with_current_library(&scan_library_id, || {
+            t_cluster::cluster_faces(
+                epsilon,
+                |progress| {
+                    let _ = app_handle.emit(
+                        "cluster_progress",
+                        serde_json::json!({
+                            "phase": progress.phase,
+                            "current": progress.current,
+                            "total": progress.total,
+                        }),
+                    );
+                },
+                || {
+                    *cancel_token_cluster.lock().unwrap_or_else(|e| e.into_inner())
+                        || crate::t_config::current_library_id().ok().as_deref() != Some(cluster_library_id.as_str())
+                },
+            )
+        }) {
             Ok(count) => count,
             Err(e) => {
                 eprintln!("Clustering failed: {}", e);
                 0
             }
         };
-        let cancelled_during_cluster = *cancel_token.lock().unwrap();
+        let cancelled_during_cluster = *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+            || crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str());
 
         // 5. Finished
         let _ = app_handle.emit(

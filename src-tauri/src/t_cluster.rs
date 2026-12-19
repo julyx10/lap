@@ -90,6 +90,10 @@ where
 {
     const K_NEIGHBORS: usize = t_common::K_NEIGHBORS;
 
+    if is_cancelled_fn() {
+        return Ok(0);
+    }
+
     // 1. Reset all existing assignments and delete persons
     Face::reset_all_assignments()?;
 

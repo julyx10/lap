@@ -922,11 +922,43 @@ pub(crate) fn migrate_tag_tree(conn: &Connection) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let result = (|| {
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let has_file_tags: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='afile_tags')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
         tx.execute_batch(
             "CREATE TABLE atags_tree (
             id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
             parent_id INTEGER REFERENCES atags(id) ON DELETE CASCADE);
             INSERT INTO atags_tree(id,name) SELECT id,name FROM atags;
+            CREATE TEMP TABLE _tag_dedup AS
+            SELECT t.id AS dup_id, k.keep_id
+            FROM atags_tree t
+            JOIN (
+                SELECT MIN(id) AS keep_id, name COLLATE NOCASE AS kname
+                FROM atags_tree
+                GROUP BY name COLLATE NOCASE
+                HAVING COUNT(*) > 1
+            ) k ON t.name = k.kname COLLATE NOCASE
+            WHERE t.id != k.keep_id;",
+        )
+        .map_err(|e| e.to_string())?;
+        if has_file_tags {
+            tx.execute_batch(
+                "INSERT OR IGNORE INTO afile_tags(file_id, tag_id)
+                SELECT ft.file_id, d.keep_id
+                FROM afile_tags ft
+                JOIN _tag_dedup d ON ft.tag_id = d.dup_id;
+                DELETE FROM afile_tags WHERE tag_id IN (SELECT dup_id FROM _tag_dedup);",
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.execute_batch(
+            "DELETE FROM atags_tree WHERE id IN (SELECT dup_id FROM _tag_dedup);
+            DROP TABLE _tag_dedup;
             UPDATE sqlite_sequence SET seq=MAX(seq,COALESCE(
                 (SELECT seq FROM sqlite_sequence WHERE name='atags'),0)) WHERE name='atags_tree';
             DROP TABLE atags;
@@ -1032,9 +1064,29 @@ mod tag_tree_migration_tests {
     }
 
     #[test]
+    fn case_colliding_tags_are_merged_without_losing_file_links() {
+        let conn = fixture();
+        conn.execute("INSERT INTO atags(id,name,group_id) VALUES(30,'PARIS',1)", [])
+            .unwrap();
+        conn.execute("INSERT INTO afiles(id) VALUES(2)", [])
+            .unwrap();
+        conn.execute("INSERT INTO afile_tags(file_id,tag_id) VALUES(2,30)", [])
+            .unwrap();
+        migrate_tag_tree(&conn).unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM atags WHERE name='Paris' COLLATE NOCASE", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        let linked: i64 = conn
+            .query_row("SELECT COUNT(*) FROM afile_tags WHERE file_id=2 AND tag_id=10", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(linked, 1);
+    }
+
+    #[test]
     fn failed_migration_rolls_back_and_restores_foreign_keys() {
         let conn = fixture();
-        conn.execute("INSERT INTO atags(name,group_id) VALUES('PARIS',1)", [])
+        conn.execute("CREATE TABLE atags_tree(id INTEGER)", [])
             .unwrap();
         assert!(migrate_tag_tree(&conn).is_err());
         assert!(!table_has_column(&conn, "atags", "parent_id").unwrap());

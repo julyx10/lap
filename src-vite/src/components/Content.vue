@@ -2948,22 +2948,20 @@ async function removeFileFromCurrentCollection(index: number) {
 
 async function removeSelectedFromCollection() {
   if (!selectMode.value || selectedCount.value === 0 || !currentCollectionId.value) return;
-  const selectedItems = getActionableSelectedItems();
+  const libraryId = libConfig._libraryId;
+  const collectionId = currentCollectionId.value;
+  const selectedItems = await getActionableSelectedItemsForAction();
+  if (!selectedItems || libConfig._libraryId !== libraryId || currentCollectionId.value !== collectionId) return;
   const fileIds = selectedItems.map((item: any) => Number(item.id)).filter((id: number) => id > 0);
   if (fileIds.length === 0) return;
-  await removeFilesFromCollection(currentCollectionId.value, fileIds);
-  if (groupedModeActive.value || currentQuerySource.value === 'search') {
+  await removeFilesFromCollection(collectionId, fileIds);
+  if (libConfig._libraryId !== libraryId || currentCollectionId.value !== collectionId) return;
+  const removedIdSet = new Set(fileIds);
+  for (const id of removedIdSet) selectedFileIds.delete(id);
+  if (groupedModeActive.value || currentQuerySource.value === 'search' || !removeDeletedRows(removedIdSet)) {
     await updateContent(true);
-  } else {
-    const removedIdSet = new Set(fileIds);
-    fileList.value = fileList.value.filter(f => !removedIdSet.has(Number(f?.id)));
-    totalFileCount.value = fileList.value.length;
-    totalFileSize.value = fileList.value.reduce((total, file) => total + getMediaItemSize(file), 0);
-    selectedItemIndex.value = fileList.value.length > 0 ? Math.min(selectedItemIndex.value, fileList.value.length - 1) : -1;
-    selectedCount.value = Math.max(0, selectedCount.value - fileIds.length);
-    selectedSize.value = Math.max(0, selectedSize.value - selectedItems.reduce((total, item) => total + getMediaItemSize(item), 0));
   }
-  void tauriEmit('collection-files-dropped', { collectionId: currentCollectionId.value });
+  void tauriEmit('collection-files-dropped', { collectionId });
   toast.success(t('collection.removed_toast', { count: fileIds.length }));
 }
 
@@ -11421,14 +11419,15 @@ const toggleFavorite = (advance = false) => {
 // set selected files' favorite status (selectMode = true)
 const selectModeSetFavorites = async (isFavorite: boolean) => {
   if (selectMode.value && selectedCount.value > 0) {
+    const libraryId = libConfig._libraryId;
     const items = await getActionableSelectedItemsForAction();
-    if (!items) return;
-    if (!await confirmLargeBatch(items.length)) return;
+    if (!items || libConfig._libraryId !== libraryId) return;
+    if (!await confirmLargeBatch(items.length) || libConfig._libraryId !== libraryId) return;
     const result = await batchUpdateFileMetadata({
       fileIds: items.map(item => item.id),
       isFavorite,
     });
-    if (result === null) return;
+    if (result === null || libConfig._libraryId !== libraryId) return;
     items.forEach(item => {
       item.is_favorite = isFavorite;
     });
@@ -11441,8 +11440,9 @@ const selectModeSetFavorites = async (isFavorite: boolean) => {
 
 const toggleSelectModeFavorite = async () => {
   if (!selectMode.value || selectedCount.value === 0) return;
+  const libraryId = libConfig._libraryId;
   const selectedItems = await getActionableSelectedItemsForAction();
-  if (!selectedItems || selectedItems.length === 0) return;
+  if (!selectedItems || selectedItems.length === 0 || libConfig._libraryId !== libraryId) return;
   const shouldFavorite = !Boolean(selectedItems[0].is_favorite);
   await selectModeSetFavorites(shouldFavorite);
 };
@@ -11451,15 +11451,16 @@ const setSelectedFileRating = (rating: number, advance = false) => setSelectedMe
 
 const selectModeSetRatings = async (rating: number) => {
   if (selectMode.value && selectedCount.value > 0) {
+    const libraryId = libConfig._libraryId;
     const normalized = Math.max(0, Math.min(5, rating));
     const items = await getActionableSelectedItemsForAction();
-    if (!items) return;
-    if (!await confirmLargeBatch(items.length)) return;
+    if (!items || libConfig._libraryId !== libraryId) return;
+    if (!await confirmLargeBatch(items.length) || libConfig._libraryId !== libraryId) return;
     const result = await batchUpdateFileMetadata({
       fileIds: items.map(item => item.id),
       rating: normalized,
     });
-    if (result === null) return;
+    if (result === null || libConfig._libraryId !== libraryId) return;
     items.forEach(item => {
       item.rating = normalized;
     });
@@ -11474,15 +11475,16 @@ const setSelectedFileCullingFlag = (flag: number, advance = false) => setSelecte
 
 const selectModeSetCullingFlags = async (cullingFlag: number) => {
   if (!selectMode.value || selectedCount.value === 0) return;
+  const libraryId = libConfig._libraryId;
   const items = await getActionableSelectedItemsForAction();
-  if (!items) return;
-  if (!await confirmLargeBatch(items.length)) return;
+  if (!items || libConfig._libraryId !== libraryId) return;
+  if (!await confirmLargeBatch(items.length) || libConfig._libraryId !== libraryId) return;
   const normalized = Math.max(0, Math.min(2, cullingFlag));
   const result = await batchUpdateFileMetadata({
     fileIds: items.map(item => item.id),
     cullingFlag: normalized,
   });
-  if (result === null) return;
+  if (result === null || libConfig._libraryId !== libraryId) return;
   items.forEach(item => {
     item.culling_flag = normalized;
   });
@@ -11582,14 +11584,15 @@ const clickRotate = () => rotateSelected(90);
 const rotateSelected = async (rotateDelta: number, singleFile = false) => {
   if (singleFile !== true && selectMode.value && selectedCount.value === 0) return;
   if (singleFile !== true && selectMode.value && selectedCount.value > 0) {
+    const libraryId = libConfig._libraryId;
     const items = await getActionableSelectedItemsForAction();
-    if (!items) return;
-    if (!await confirmLargeBatch(items.length)) return;
+    if (!items || libConfig._libraryId !== libraryId) return;
+    if (!await confirmLargeBatch(items.length) || libConfig._libraryId !== libraryId) return;
     const result = await batchUpdateFileMetadata({
       fileIds: items.map(item => item.id),
       rotateDelta,
     });
-    if (result === null) return;
+    if (result === null || libConfig._libraryId !== libraryId) return;
     items.forEach(item => {
       item.rotate = (Number(item.rotate) || 0) + rotateDelta;
     });
@@ -11918,8 +11921,27 @@ const selectNoneInCurrentList = () => {
 };
 
 const invertSelectionInCurrentList = async () => {
+  const libraryId = libConfig._libraryId;
+  const requestId = currentContentRequestId;
+  const previousSelected = new Set(selectedFileIds);
+  const hasPlaceholders = fileList.value.some(isPendingFileItem);
+  let allIds: number[] | null = null;
+  if (hasPlaceholders) {
+    const ids = await getCurrentQueryFileIds();
+    if (libConfig._libraryId !== libraryId || requestId !== currentContentRequestId) return;
+    if (!Array.isArray(ids)) {
+      toast.error(t('info_panel.selection_load_failed'));
+      return;
+    }
+    allIds = ids.map(Number).filter(id => Number.isFinite(id) && id > 0);
+  }
+
   selectedFileIds.clear();
-  let nextCount = 0;
+  if (allIds) {
+    for (const id of allIds) {
+      if (!previousSelected.has(id)) selectedFileIds.add(id);
+    }
+  }
   let nextSize = 0;
   for (let i = 0; i < fileList.value.length; i++) {
     const file = fileList.value[i];
@@ -11928,16 +11950,17 @@ const invertSelectionInCurrentList = async () => {
       file.isSelected = false;
       continue;
     }
-    file.isSelected = !file.isSelected;
-    if (file.isSelected) {
-      selectedFileIds.add(Number(file.id));
-      nextCount++;
+    const id = Number(file.id);
+    const nextSelected = allIds ? selectedFileIds.has(id) : !previousSelected.has(id);
+    file.isSelected = nextSelected;
+    if (nextSelected) {
+      selectedFileIds.add(id);
       nextSize += getMediaItemSize(file);
     }
   }
   recomputeLoadedGroupSelectedCounts();
-  selectedCount.value = nextCount;
-  selectedSize.value = nextCount === totalFileCount.value ? totalFileSize.value : nextSize;
+  selectedCount.value = selectedFileIds.size;
+  selectedSize.value = selectedFileIds.size === totalFileCount.value ? totalFileSize.value : nextSize;
   syncSelectionVersions();
   selectMode.value = true;
 };

@@ -5303,7 +5303,9 @@ pub async fn index_album_worker(
                 .ok()
                 .map(|info| info.inode as i64)
                 .filter(|inode| *inode != 0);
-            AFolder::migrate_path_by_inode(album_id, &directory_path, inode)?;
+            crate::t_cmds::with_current_library(&scan_library_id, || {
+                AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
+            })?;
             let depth = entry.depth();
             directory_state_stack.truncate(depth);
             if let Some(&parent_index) = directory_state_stack.last() {
@@ -5352,16 +5354,22 @@ pub async fn index_album_worker(
                 if let Some(marker) = &index_marker {
                     marker.record_file(&path_str);
                 }
-                if let Some(outcome) = index_single_file(
-                    &album.path,
-                    album_id,
-                    &path_str,
-                    ftype,
-                    thumbnail_size,
-                    prefer_embedded_raw_thumbnail,
-                    current_scan_time,
-                    album.small_image_filter,
-                ) {
+                let index_outcome = crate::t_cmds::with_current_library(&scan_library_id, || {
+                    Ok(index_single_file(
+                        &album.path,
+                        album_id,
+                        &path_str,
+                        ftype,
+                        thumbnail_size,
+                        prefer_embedded_raw_thumbnail,
+                        current_scan_time,
+                        album.small_image_filter,
+                    ))
+                });
+                let Ok(outcome_opt) = index_outcome else {
+                    break;
+                };
+                if let Some(outcome) = outcome_opt {
                     let file_size = outcome
                         .task
                         .as_ref()
@@ -5460,100 +5468,104 @@ pub async fn index_album_worker(
         .map(|flags| flags.get(&album_id) == Some(&true))
         .unwrap_or(true);
     let scan_complete = !is_cancelled && !scan_failed;
-    if scan_complete {
-        let _ = Album::update_progress(album_id, final_snapshot.processed, final_snapshot.total);
-    } else if scan_failed {
-        final_snapshot.failed += 1;
-        let _ = Album::update_progress(album_id, previous_indexed, previous_total);
-    }
-
-    // Delete files that are in DB but not in file system (Mark-and-Sweep)
-    if scan_complete {
-        if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
-            eprintln!(
-                "Failed to persist folder subfolder states for album {}: {}",
-                album_id, error
-            );
-        }
-        if let Err(error) = AFolder::delete_unseen_in_album(
-            album_id,
-            &folder_subfolder_states,
-        ) {
-            eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
+    let (merged_count, _merged_size) = crate::t_cmds::with_current_library(&scan_library_id, || -> Result<(u64, u64), String> {
+        if scan_complete {
+            let _ = Album::update_progress(album_id, final_snapshot.processed, final_snapshot.total);
+        } else if scan_failed {
+            final_snapshot.failed += 1;
+            let _ = Album::update_progress(album_id, previous_indexed, previous_total);
         }
 
-        let folders = AFolder::get_in_album(album_id)?;
-        if let Err(error) = FolderScanState::save_counts(folders.iter()
-            .filter_map(|folder| Some((folder.id?, directory_counts.get(&folder.path)?)))) {
-            eprintln!("Failed to save directory scan counts for album {album_id}: {error}");
-        }
+        // Delete files that are in DB but not in file system (Mark-and-Sweep)
+        if scan_complete {
+            if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
+                eprintln!(
+                    "Failed to persist folder subfolder states for album {}: {}",
+                    album_id, error
+                );
+            }
+            if let Err(error) = AFolder::delete_unseen_in_album(
+                album_id,
+                &folder_subfolder_states,
+            ) {
+                eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
+            }
 
-        println!("Cleaning up removed files from DB for album {}", album_id);
-        let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
-        if deleted_count > 0 {
-            println!("Deleted {} stale records from DB.", deleted_count);
-        }
+            let folders = AFolder::get_in_album(album_id)?;
+            if let Err(error) = FolderScanState::save_counts(folders.iter()
+                .filter_map(|folder| Some((folder.id?, directory_counts.get(&folder.path)?)))) {
+                eprintln!("Failed to save directory scan counts for album {album_id}: {error}");
+            }
 
-        if let Err(error) = pair_live_photos_after_album_index(album_id) {
-            eprintln!(
-                "Failed to pair Live Photos after indexing album {}: {}",
-                album_id, error
-            );
-        }
-        if let Err(error) = reconcile_raw_jpeg_pairs_after_album_index(
-            album_id,
-            group_raw_jpeg_pairs,
-        ) {
-            eprintln!(
-                "Failed to pair RAW+JPEG files after indexing album {}: {}",
-                album_id, error
-            );
-        }
-    }
+            println!("Cleaning up removed files from DB for album {}", album_id);
+            let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
+            if deleted_count > 0 {
+                println!("Deleted {} stale records from DB.", deleted_count);
+            }
 
-    let (merged_count, merged_size) = if scan_complete {
-        Album::merged_file_stats_in_album(album_id).unwrap_or((0, 0))
-    } else {
-        (0, 0)
-    };
-
-    if scan_complete {
-        // Only a successful explicit full scan restores automatic reconciliation.
-        if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
-            if let Err(error) = Album::clear_relink_protection(album_id) {
-                eprintln!("Failed to clear Relink protection for album {album_id}: {error}");
+            if let Err(error) = pair_live_photos_after_album_index(album_id) {
+                eprintln!(
+                    "Failed to pair Live Photos after indexing album {}: {}",
+                    album_id, error
+                );
+            }
+            if let Err(error) = reconcile_raw_jpeg_pairs_after_album_index(
+                album_id,
+                group_raw_jpeg_pairs,
+            ) {
+                eprintln!(
+                    "Failed to pair RAW+JPEG files after indexing album {}: {}",
+                    album_id, error
+                );
             }
         }
-        // Update last scan time only after a complete filesystem traversal.
-        let _ = Album::update_last_scan_time(album_id, current_scan_time);
-        let _ = Album::update_last_scan_results(
-            album_id,
-            final_snapshot.skipped,
-            final_snapshot.skipped_size,
-            final_snapshot.failed,
-            final_snapshot.failed_size,
-            merged_count,
-            merged_size,
-        );
 
-        // Recount only after a complete traversal so an offline disk cannot
-        // replace the existing album totals with a partial result.
-        let _ = Album::recount_album(album_id);
-    }
+        let (merged_count, merged_size) = if scan_complete {
+            Album::merged_file_stats_in_album(album_id).unwrap_or((0, 0))
+        } else {
+            (0, 0)
+        };
 
-    // Record the final indexed count after recounting the visible files.
-    if scan_complete {
-        if let Ok(album) = Album::get_album_by_id(album_id) {
-            let total = album.total.unwrap_or(0) as u64;
-            let _ = Album::update_progress(album_id, total, total);
+        if scan_complete {
+            // Only a successful explicit full scan restores automatic reconciliation.
+            if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
+                if let Err(error) = Album::clear_relink_protection(album_id) {
+                    eprintln!("Failed to clear Relink protection for album {album_id}: {error}");
+                }
+            }
+            // Update last scan time only after a complete filesystem traversal.
+            let _ = Album::update_last_scan_time(album_id, current_scan_time);
+            let _ = Album::update_last_scan_results(
+                album_id,
+                final_snapshot.skipped,
+                final_snapshot.skipped_size,
+                final_snapshot.failed,
+                final_snapshot.failed_size,
+                merged_count,
+                merged_size,
+            );
+
+            // Recount only after a complete traversal so an offline disk cannot
+            // replace the existing album totals with a partial result.
+            let _ = Album::recount_album(album_id);
         }
-    }
 
-    // 5. Set album cover if needed (must happen before index_finished event)
-    // so frontend refresh gets the latest cover_file_id immediately.
-    if scan_complete {
-        let _ = Album::auto_set_cover(album_id);
-    }
+        // Record the final indexed count after recounting the visible files.
+        if scan_complete {
+            if let Ok(album) = Album::get_album_by_id(album_id) {
+                let total = album.total.unwrap_or(0) as u64;
+                let _ = Album::update_progress(album_id, total, total);
+            }
+        }
+
+        // 5. Set album cover if needed (must happen before index_finished event)
+        // so frontend refresh gets the latest cover_file_id immediately.
+        if scan_complete {
+            let _ = Album::auto_set_cover(album_id);
+        }
+        Ok((merged_count, merged_size))
+    })
+    .unwrap_or((0, 0));
 
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();

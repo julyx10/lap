@@ -233,10 +233,17 @@ pub fn start_scan(
         groups: 0,
         is_scanning: true,
     };
+    struct SimilarScanGuard(Arc<AtomicBool>);
+    impl Drop for SimilarScanGuard {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
     let status = state.status.clone();
     let running = state.is_scanning.clone();
     let cancel = state.cancel_flag.clone();
     std::thread::spawn(move || {
+        let guard = SimilarScanGuard(running.clone());
         let result = scan(
             &app,
             &status,
@@ -250,7 +257,7 @@ pub fn start_scan(
             group_raw_pairs,
             keep_rules,
         );
-        let mut current = status.lock().unwrap();
+        let mut current = status.lock().unwrap_or_else(|e| e.into_inner());
         current.state = if result.is_ok() && !cancel.load(Ordering::SeqCst) {
             "finished".into()
         } else if cancel.load(Ordering::SeqCst) {
@@ -259,7 +266,7 @@ pub fn start_scan(
             "error".into()
         };
         current.is_scanning = false;
-        running.store(false, Ordering::SeqCst);
+        drop(guard);
         let _ = app.emit("similar-scan-progress", current.clone());
     });
     Ok(())
@@ -269,7 +276,7 @@ pub fn cancel_scan(state: tauri::State<'_, SimilarState>) {
     state.cancel_flag.store(true, Ordering::SeqCst);
 }
 pub fn get_status(state: tauri::State<'_, SimilarState>) -> SimilarScanStatus {
-    state.status.lock().unwrap().clone()
+    state.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 fn cosine(a: &[f32], b: &[f32]) -> f32 {

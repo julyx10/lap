@@ -425,12 +425,45 @@ pub fn edit_library(id: &str, name: &str) -> Result<(), String> {
     t_config::edit_library(id, name)
 }
 
+fn cancel_all_library_background_jobs(app_handle: &tauri::AppHandle) {
+    if let Some(state) = app_handle.try_state::<IndexCancellation>() {
+        if let Ok(mut flags) = state.0.lock() {
+            for flag in flags.values_mut() {
+                *flag = true;
+            }
+        }
+    }
+    if let Some(state) = app_handle.try_state::<crate::t_face::FaceIndexCancellation>() {
+        let mut cancelled = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        *cancelled = true;
+    }
+    if let Some(state) = app_handle.try_state::<crate::t_dedup::DedupState>() {
+        state.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    if let Some(state) = app_handle.try_state::<crate::t_similar::SimilarState>() {
+        state.cancel_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// remove a library (also deletes the database file)
 #[tauri::command]
-pub async fn remove_library(id: String) -> Result<(), String> {
+pub async fn remove_library(app_handle: tauri::AppHandle, id: String) -> Result<(), String> {
+    let removing_active = t_config::current_library_id().ok().as_deref() == Some(id.as_str());
+    if removing_active {
+        cancel_all_library_background_jobs(&app_handle);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = FILE_REFRESH_LIBRARY_LOCK.write().map_err(|e| e.to_string())?;
-        t_config::remove_library(&id)
+        let is_active = t_config::current_library_id().ok().as_deref() == Some(id.as_str());
+        if is_active {
+            t_utils::clear_album_accessibility();
+            t_sqlite::clear_conn_pool();
+        }
+        t_config::remove_library(&id)?;
+        if is_active {
+            let _ = t_sqlite::create_db();
+        }
+        Ok(())
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -443,6 +476,7 @@ pub fn is_database_corrupted() -> bool {
 /// switch to a different library
 #[tauri::command]
 pub async fn switch_library(app_handle: tauri::AppHandle, id: String) -> Result<(), String> {
+    cancel_all_library_background_jobs(&app_handle);
     // The blocking task reports whether the target library turned out to be corrupt, deciding from
     // create_db's returned error itself rather than re-reading the process-global flag afterwards
     // (which a concurrent switch could resolve against a different library).
