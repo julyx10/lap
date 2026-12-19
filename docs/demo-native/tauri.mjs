@@ -53,6 +53,7 @@ const nativeFolder = (f) => ({
   album_id: f.album,
   is_accessible: true,
   is_favorite: !!f.favorite,
+  is_search_excluded: !!f.searchExcluded,
   is_expanded: false,
   has_subfolders: false,
   children: [],
@@ -62,9 +63,9 @@ const nativeFolder = (f) => ({
 const nativeAlbum = (a) => ({
   ...a,
   cover_file_id: a.cover || 9,
-  file_types: 7,
-  small_image_filter: 0,
-  excluded_folders: [],
+  file_types: a.file_types ?? 7,
+  small_image_filter: a.small_image_filter ?? 0,
+  excluded_folders: a.excluded_folders ?? [],
   total: live().filter((p) => p.album === a.id).length,
   indexed: live().filter((p) => p.album === a.id).length,
   last_scan_count: 20,
@@ -73,7 +74,7 @@ const nativeAlbum = (a) => ({
   modified_at: 1740000000,
   is_accessible: true,
   is_favorite: false,
-  description: "Browser sample album",
+  description: a.description ?? "Browser sample album",
   has_subfolders: true,
 });
 function nativeFile(p) {
@@ -114,6 +115,13 @@ function nativeFile(p) {
     e_description: "Demo metadata",
     e_copyright: "Sample",
     e_title: p.name.replace(/\.[^.]+$/, ""),
+    e_headline: "",
+    e_flash: 16,
+    e_sublocation: p.location,
+    e_city: p.location,
+    e_state: p.location,
+    e_country: p.location,
+    e_country_code: { Austria: "AT", Italy: "IT", Switzerland: "CH" }[p.location] || "",
     icc_profile: "sRGB",
     color_space: "sRGB",
     bit_depth: 8,
@@ -602,8 +610,9 @@ export class PhysicalPosition extends LogicalPosition {
 export class Channel {
   onmessage = () => {};
 }
+const APP_VERSION = typeof __LAP_APP_VERSION__ === "string" ? __LAP_APP_VERSION__ : "0.0.0";
 export const getName = async () => "Lap";
-export const getVersion = async () => "0.3.3";
+export const getVersion = async () => APP_VERSION;
 export const locale = async () => "en-US";
 export const platform = () => "macos";
 export const type = () => "macos";
@@ -684,16 +693,25 @@ export async function invoke(command, args = {}) {
   const list = () => query(params, collection);
   if (command === "get_app_config")
     return {
-      current_library_id: 1,
+      current_library_id: "1",
+      auto_write_xmp: Boolean(db.autoWriteXmp),
       libraries: [
         {
-          id: 1,
+          id: "1",
           name: "Default Library",
           is_hidden: false,
           path: "/Pictures/Lap Demo",
         },
       ],
     };
+  if (command === "get_xmp_writeback_status")
+    return { libraryId: "1", pending: 0, failed: 0, failures: [] };
+  if (command === "set_xmp_auto_write") {
+    db.autoWriteXmp = Boolean(args.enabled);
+    save();
+    return db.autoWriteXmp;
+  }
+  if (command === "get_xmp_import_settings") return { enabled: true };
   if (
     command === "get_current_library_state" ||
     command === "get_library_state"
@@ -904,6 +922,38 @@ export async function invoke(command, args = {}) {
     }));
     return { savedIds: [], failures };
   }
+  if (command === "read_xmp_metadata") {
+    const failures = (args.fileIds || []).map(fileId => ({
+      fileId,
+      error: "XMP reading is available in the desktop app.",
+    }));
+    return { savedIds: [], failures };
+  }
+  if (command === "get_gps_map_points") {
+    return list()
+      .filter(
+        (f) =>
+          f.gps_latitude != null &&
+          f.gps_longitude != null &&
+          f.gps_latitude !== "" &&
+          f.gps_longitude !== "" &&
+          Number.isFinite(Number(f.gps_latitude)) &&
+          Number.isFinite(Number(f.gps_longitude)),
+      )
+      .map((f, rank) => ({
+        rank,
+        lat: Number(f.gps_latitude),
+        lon: Number(f.gps_longitude),
+        count: 1,
+        file_id: f.id,
+      }));
+  }
+  if (command === "get_af_areas") {
+    return args.filePath
+      ? [{ x: 0.42, y: 0.38, width: 0.16, height: 0.16, focused: true }]
+      : [];
+  }
+  if (command === "cancel_file_metadata_requests") return null;
   if (command === "get_file_thumb" || command === "get_file_thumb_by_id")
     return {
       file_id: Number(args.fileId),
@@ -1063,6 +1113,30 @@ export async function invoke(command, args = {}) {
       return { whiteBalance: { values: ["Auto"], source: "EXIF" } };
     if (args.section === "source")
       return { credit: { values: ["Lap demo library"], source: "IPTC" } };
+    if (args.section === "location")
+      return {
+        direction: { values: ["135° SE"], source: "EXIF" },
+        directionRef: { values: ["True North"], source: "EXIF" },
+      };
+    if (args.section === "cameraSettings") {
+      const isCanon = p.camera.startsWith("Canon");
+      return isCanon
+        ? {
+            pictureStyle: { values: ["Standard"], source: "MakerNotes" },
+            autoLightingOptimizer: { values: ["Standard"], source: "MakerNotes" },
+            highlightTonePriority: { values: ["Disable"], source: "MakerNotes" },
+            contrast: { values: ["0"], source: "MakerNotes" },
+            saturation: { values: ["0"], source: "MakerNotes" },
+            sharpness: { values: ["3"], source: "MakerNotes" },
+          }
+        : {
+            creativeStyle: { values: ["Standard"], source: "MakerNotes" },
+            dynamicRangeOptimizer: { values: ["Auto"], source: "MakerNotes" },
+            contrast: { values: ["0"], source: "MakerNotes" },
+            saturation: { values: ["0"], source: "MakerNotes" },
+            sharpness: { values: ["0"], source: "MakerNotes" },
+          };
+    }
     return {};
   }
   if (command === "rename_file") {
@@ -1155,9 +1229,75 @@ export async function invoke(command, args = {}) {
   }
   if (command === "edit_album") {
     const a = db.albums.find((a) => a.id === args.id);
-    Object.assign(a, { name: args.name, description: args.description });
+    if (!a) return null;
+    Object.assign(a, {
+      name: args.name,
+      description: args.description,
+      file_types: args.fileTypes ?? a.file_types ?? 7,
+      small_image_filter: args.smallImageFilter ?? a.small_image_filter ?? 0,
+      excluded_folders: args.excludedFolders ?? a.excluded_folders ?? [],
+    });
     save();
     return nativeAlbum(a);
+  }
+  if (command === "remove_album") {
+    const id = args.id ?? args.albumId;
+    const removed = db.albums.find((a) => a.id === id);
+    db.albums = db.albums.filter((a) => a.id !== id);
+    db.folders = db.folders.filter((f) => f.album !== id);
+    db.photos.forEach((p) => {
+      if (p.album === id) p.deleted = true;
+    });
+    changed();
+    return removed ? nativeAlbum(removed) : null;
+  }
+  if (command === "get_album_scan_counts") {
+    return { skippedCount: 0, skippedSize: 0, failedCount: 0, failedSize: 0 };
+  }
+  if (command === "preview_album_relink") {
+    return {
+      albumId: args.albumId,
+      oldPath: args.expectedPath || "",
+      target: args.target || null,
+      totalFiles: 0,
+      matchedFiles: 0,
+      missingFiles: 0,
+      extraFiles: 0,
+      canRelink: false,
+    };
+  }
+  if (command === "relink_album") {
+    const a = db.albums.find((a) => a.id === args.albumId);
+    return a ? nativeAlbum(a) : null;
+  }
+  if (command === "cancel_album_relink") return true;
+  if (command === "reorder_albums") {
+    if (Array.isArray(args.items)) {
+      const order = new Map(
+        args.items.map((item, idx) => [
+          Array.isArray(item) ? item[0] : (item?.id ?? item),
+          Array.isArray(item) ? item[1] : (item?.sort_order ?? item?.sortOrder ?? idx),
+        ]),
+      );
+      db.albums.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      save();
+    }
+    return true;
+  }
+  if (command === "set_folder_favorite") {
+    const f = db.folders.find((f) => f.id === args.folderId);
+    if (f) f.favorite = Boolean(args.isFavorite);
+    save();
+    return true;
+  }
+  if (command === "set_folder_search_excluded") {
+    const f = db.folders.find((f) => folderPath(f.id) === args.folderPath);
+    if (f) f.searchExcluded = Boolean(args.isExcluded ?? args.excluded);
+    save();
+    return true;
+  }
+  if (command === "get_favorite_folders") {
+    return db.folders.filter((f) => f.favorite).map(nativeFolder);
   }
   if (command === "create_folder") {
     const a =
@@ -1217,6 +1357,26 @@ export async function invoke(command, args = {}) {
   if (command === "delete_collection") {
     db.collections = db.collections.filter((c) => c.id !== args.id);
     save();
+    return true;
+  }
+  if (command === "clear_collection") {
+    db.photos.forEach((p) => {
+      p.collectionIds = p.collectionIds.filter((id) => id !== args.collectionId);
+    });
+    changed();
+    return true;
+  }
+  if (command === "reorder_collections") {
+    if (Array.isArray(args.items)) {
+      const order = new Map(
+        args.items.map((item, idx) => [
+          Array.isArray(item) ? item[0] : (item?.id ?? item),
+          Array.isArray(item) ? item[1] : (item?.sort_order ?? item?.sortOrder ?? idx),
+        ]),
+      );
+      db.collections.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      save();
+    }
     return true;
   }
   if (
@@ -1336,6 +1496,17 @@ export async function invoke(command, args = {}) {
     changed();
     return true;
   }
+  if (command === "delete_tags") {
+    const ids = [...new Set((args.tagIds || []).flatMap((id) => subtreeTags(id)))];
+    const names = new Set(ids.map((id) => db.tagNames[id - 1]));
+    for (const id of ids) {
+      db.tagNames[id - 1] = null;
+      delete db.tagParents[id];
+    }
+    db.photos.forEach((p) => (p.tags = p.tags.filter((tag) => !names.has(tag))));
+    changed();
+    return true;
+  }
   if (command === "get_tag_name")
     return tagRecords().find((t) => t.id === args.tagId)?.name || "";
   if (command === "add_tag" || command === "create_tag") {
@@ -1380,6 +1551,9 @@ export async function invoke(command, args = {}) {
     return command === "get_persons"
       ? persons
       : { persons, total: 1, has_more: false, selected_person_visible: true };
+  }
+  if (command === "get_person_thumbnail") {
+    return photo(2)?.base64 || fixtures.photos[0].base64;
   }
   if (command === "get_face_stats")
     return {
@@ -1497,12 +1671,15 @@ export async function invoke(command, args = {}) {
   if (command === "get_thumbnail_cache_size") {
     return live().length * 128 * 1024;
   }
+  if (command === "clean_unused_thumbnail_cache") {
+    return { filesRemoved: 0, bytesFreed: 0 };
+  }
   if (command === "get_library_info") {
     const files = query({});
     return {
       fileCount: files.length,
       totalSize: files.reduce((total, file) => total + file.size, 0),
-      dbFileSize: 0,
+      dbFileSize: 100000,
       dbFilePath: '/demo/library.db',
     };
   }
@@ -1542,7 +1719,7 @@ export async function invoke(command, args = {}) {
   if (command === "get_package_info")
     return {
       name: "Lap",
-      version: "0.3.3",
+      version: APP_VERSION,
       authors: ["Lap"],
       license: "GPL-3.0-or-later",
       repository: "https://github.com/julyx10/lap",
@@ -1553,11 +1730,16 @@ export async function invoke(command, args = {}) {
   if (command === "get_db_storage_info")
     return [
       {
-        library_id: "1",
-        library_name: "Default Library",
-        db_file_size: 100000,
+        libraryId: "1",
+        libraryName: "Default Library",
+        dbFileSize: 100000,
       },
     ];
+  if (command === "reconcile_raw_jpeg_pairs")
+    return { paired: 0, unpaired: 0 };
+  if (command === "get_external_app_display_name")
+    return String(args.appPath || args.path || "").split(/[\\/]/).pop()?.replace(/\.app$/i, "") || "Preview";
+  if (command === "get_ffmpeg_backed_image_extensions") return [];
   if (command === "get_storage_file_info")
     return {
       file_name: "sample.db",

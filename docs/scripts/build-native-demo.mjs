@@ -20,6 +20,9 @@ const { build } = await load("vite");
 const { default: vue } = await load("@vitejs/plugin-vue");
 const { default: tailwind } = await load("@tailwindcss/vite");
 const { default: svg } = await load("vite-svg-loader");
+const appPackage = JSON.parse(
+  readFileSync(new URL("../../src-vite/package.json", import.meta.url), "utf8"),
+);
 const root = fileURLToPath(new URL("../demo-native/", import.meta.url));
 const app = fileURLToPath(new URL("../../src-vite/src/", import.meta.url));
 const out = fileURLToPath(new URL("../public/demos/lap/", import.meta.url));
@@ -94,6 +97,9 @@ await build({
   configFile: false,
   root,
   base: "./",
+  define: {
+    __LAP_APP_VERSION__: JSON.stringify(appPackage.version),
+  },
   plugins: [
     {
       name: "clean-superseded-demo-bundles",

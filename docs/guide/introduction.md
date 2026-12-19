@@ -18,14 +18,15 @@ It works directly with your existing folders, keeps your library on your own dev
 - **Multilingual Search**: Search in 50+ languages with optional multilingual models, available as an additional download when needed.
 - **Interactive Map View**: Explore geotagged photos and videos in clusters that follow your current filters.
 - **Live and Motion Photos**: Play Apple Live Photos and supported Google Motion Photos, with a unified Smart Album filter.
-- **Practical Organization**: Use Smart Albums, collections, tag groups, ratings, and bulk duplicate cleanup to organize your library.
+- **Practical Organization**: Use Smart Albums, collections, hierarchical tags, ratings, and bulk duplicate cleanup to organize your library.
+- **Metadata & XMP Sync**: Read embedded EXIF/IPTC/XMP and sidecars, edit text, capture dates, GPS, and IPTC locations, and sync via manual or opt-in automatic XMP writeback.
 - **Flexible Viewing**: Browse by date, use random sorting, switch between Grid, Filmstrip, and Map, compare four images, and customize thumbnail size and corners for your display.
 - **RAW Support**: Group RAW + JPEG/HEIC pairs and choose RAW rendering or embedded previews for thumbnails and viewing.
 - **Broad Video Support**: Open MP4, MOV, AVI, MKV, and 20+ other video formats across platforms.
 - **Built-in Editing Tools**: Crop, rotate, straighten horizons, adjust colors, and save changes without leaving the app.
 - **Photo Collage**: Arrange selected photos in grid, mosaic, or picture-pile layouts, then export or print the result.
 - **Offline Albums**: Browse cached thumbnails and metadata when removable or network storage is disconnected.
-- **Fifteen UI Languages**: Choose from fifteen interface languages, with dates formatted using your system region by default.
+- **Nineteen UI Languages**: Choose from nineteen interface languages, with dates formatted using your system region by default.
 - **Folder-Based Workflow**: Lap reflects your real folder structure instead of forcing an import-only library model.
 - **Date-Organized Import**: Import into day, month, year, or single-folder layouts, preserving filenames and skipping duplicate content.
 
@@ -36,10 +37,10 @@ It works directly with your existing folders, keeps your library on your own dev
 Lap is currently available for macOS, Linux, and Windows.
 
 - [Download the latest release](https://github.com/julyx10/lap/releases)
-- macOS: Install with Homebrew: `brew tap julyx10/lap && brew install --cask lap`, or download the `_aarch64.dmg` / `_x64.dmg` file manually.
+- macOS: Install with Homebrew: `brew install --cask lap`, or download the `_aarch64.dmg` / `_x64.dmg` file manually.
 - Linux: Install the `_amd64.deb` or `_arm64.deb` package on Debian-based distributions, or run the `_amd64.AppImage` / `_aarch64.AppImage` package.
 - Windows: Download the `_x64_en-US.msi` or `_arm64_en-US.msi` installer and complete the setup wizard.
-- [Check out what's new in v0.4.1](/guide/release-notes/v0.4.1)
+- [Check out what's new in v0.4.2](/guide/release-notes/v0.4.2)
 
 ## Interactive Demo
 
