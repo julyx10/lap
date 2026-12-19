@@ -934,10 +934,10 @@ function warmImage(filePath?: string) {
     warmImageTimeout = null;
     if (props.nextFilePath !== filePath || filePath === props.filePath) return;
 
-    const runWarmup = () => {
+    const runWarmup = async () => {
       warmImageIdleId = null;
-      if (props.nextFilePath !== filePath || filePath === props.filePath) return;
-
+      if (request !== warmImageRequest || props.nextFilePath !== filePath || filePath === props.filePath) return;
+      if (await isCloudOnlyFile(filePath)) return;
       if (request !== warmImageRequest || props.nextFilePath !== filePath || filePath === props.filePath) return;
       void loadImageResource(filePath).catch(() => {
         // Ignore preload failures and let the main load path surface errors.

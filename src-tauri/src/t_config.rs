@@ -889,7 +889,26 @@ pub struct LibraryInfo {
     pub total_size: i64,
 }
 
+/// Validate that a library ID is a single safe path segment and belongs to `config.libraries`.
+pub fn validate_registered_library_id(id: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id == "."
+        || id == ".."
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains('\0')
+    {
+        return Err(format!("Invalid library ID: {}", id));
+    }
+    let config = load_app_config()?;
+    if !config.libraries.iter().any(|l| l.id == id) {
+        return Err(format!("Library not found: {}", id));
+    }
+    Ok(())
+}
+
 pub fn get_library_info(id: &str) -> Result<LibraryInfo, String> {
+    validate_registered_library_id(id)?;
     let _lease = t_storage::DbConnectionLease::acquire()?;
     let db_path = t_storage::get_library_db_path(id)?;
 

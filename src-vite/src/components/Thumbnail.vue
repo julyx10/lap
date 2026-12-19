@@ -570,12 +570,12 @@ function startAnimatedImagePreview() {
 
   const request = ++animatedImagePreviewRequest;
   const filePath = props.file?.file_path || '';
-  animatedImagePreviewTimer = setTimeout(() => {
+  animatedImagePreviewTimer = setTimeout(async () => {
     animatedImagePreviewTimer = null;
-    if (!canPreviewAnimatedImage.value) return;
+    if (!canPreviewAnimatedImage.value || !filePath) return;
     // The catalog flag can be stale; loading an online-only image would download it.
-    if (request !== animatedImagePreviewRequest || props.file?.file_path !== filePath
-      || !canPreviewAnimatedImage.value) return;
+    if (await isCloudOnlyFile(filePath) || request !== animatedImagePreviewRequest
+      || props.file?.file_path !== filePath || !canPreviewAnimatedImage.value) return;
     isAnimatedImagePreviewReady.value = false;
     showAnimatedImagePreview.value = true;
   }, 400);

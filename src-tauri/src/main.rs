@@ -504,6 +504,7 @@ async fn main() {
                     }
                 }
                 tauri::RunEvent::Exit { .. } => {
+                    app_handle.state::<t_video::VideoManager>().kill_all_active_processes();
                     metadata::xmp::writeback::shutdown();
                     t_utils::clear_active_index_markers_on_exit();
                     if aptabase_enabled {

@@ -8766,7 +8766,10 @@ impl AThumb {
     pub fn clean_unused_cache(library_id: Option<&str>) -> Result<ThumbnailCacheCleanupResult, String> {
         // Resolve target library: explicit id (any library) or current (legacy behavior).
         let target_library_id = match library_id {
-            Some(id) if !id.is_empty() => id.to_string(),
+            Some(id) if !id.is_empty() => {
+                crate::t_config::validate_registered_library_id(id)?;
+                id.to_string()
+            }
             _ => Self::get_current_library_id(),
         };
 

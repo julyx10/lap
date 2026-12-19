@@ -80,6 +80,24 @@ impl Default for VideoManager {
     }
 }
 
+impl VideoManager {
+    /// Terminate any running FFmpeg child processes during application exit.
+    pub fn kill_all_active_processes(&self) {
+        let _ = tauri::async_runtime::block_on(async {
+            if let Ok(mut processes) = tokio::time::timeout(
+                std::time::Duration::from_millis(500),
+                self.active_processes.lock(),
+            )
+            .await
+            {
+                for (_, (_, mut child)) in processes.drain() {
+                    let _ = child.start_kill();
+                }
+            }
+        });
+    }
+}
+
 async fn is_video_request_active(state: &VideoManager, player_id: &str, request_id: u64) -> bool {
     state.active_requests.lock().await.get(player_id) == Some(&request_id)
 }

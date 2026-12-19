@@ -958,6 +958,9 @@ pub async fn count_folder(path: String, file_types: Option<i64>, excluded_folder
 /// create a new folder
 #[tauri::command]
 pub fn create_folder(path: &str, folder_name: &str) -> Option<String> {
+    if crate::t_batch_rename::validate_name(folder_name).is_err() {
+        return None;
+    }
     let folder_path = t_utils::get_file_path(path, folder_name);
     t_utils::create_new_folder(&folder_path)
 }
@@ -965,6 +968,7 @@ pub fn create_folder(path: &str, folder_name: &str) -> Option<String> {
 /// rename a folder
 #[tauri::command]
 pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Result<Option<String>, String> {
+    crate::t_batch_rename::validate_name(new_folder_name)?;
     let _xmp_activity = crate::metadata::files::SidecarLease::mutation()?;
     let new_folder_path = t_utils::rename_folder(folder_path, new_folder_name);
 
@@ -3009,7 +3013,17 @@ pub async fn import_file(
     .map_err(|error| format!("Failed to import file: {error}"))?
 }
 
+fn validate_import_destination(folder_id: i64, folder_path: &str) -> Result<(), String> {
+    let folder = AFolder::fetch(folder_path)?
+        .ok_or_else(|| format!("Import destination folder is not in the library: {}", folder_path))?;
+    if folder.id != Some(folder_id) {
+        return Err(format!("Import destination folder ID mismatch for: {}", folder_path));
+    }
+    Ok(())
+}
+
 fn import_single_file(file_path: &str, folder_id: i64, folder_path: &str) -> Result<AFile, String> {
+    validate_import_destination(folder_id, folder_path)?;
     t_utils::require_local_content(Path::new(file_path)).map_err(|error| error.to_string())?;
     // Validate the source is a supported type *before* copying.
     t_utils::get_file_type(file_path)
@@ -3058,6 +3072,7 @@ pub async fn import_files(
 ) -> Result<Vec<(String, String)>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library_id, || {
+            validate_import_destination(folder_id, &folder_path)?;
             let paths = file_paths.iter().map(Path::new).collect::<Vec<_>>();
             // Small selections can afford content-ID verification; large batches
             // use the same filename pairing as folder imports to stay linear.
@@ -3230,6 +3245,9 @@ async fn import_url_inner(
     folder_path: String,
 ) -> Result<Option<AFile>, String> {
     let library_id = t_config::current_library_id()?;
+    with_current_library(&library_id, || {
+        validate_import_destination(folder_id, &folder_path)
+    })?;
     let response = reqwest::get(url)
         .await
         .map_err(|e| format!("Failed to download image: {}", e))?;
@@ -3696,6 +3714,7 @@ pub(crate) fn import_clipboard_paths(
     folder_path: &str,
     group_raw_jpeg_pairs: bool,
 ) -> Result<Vec<AFile>, String> {
+    validate_import_destination(folder_id, folder_path)?;
     let mut seen = HashSet::new();
     let paths = paths.into_iter().filter_map(|path| {
         let path = path.as_ref();
