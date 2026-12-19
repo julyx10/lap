@@ -700,6 +700,12 @@ const doSwitchLibrary = async (libraryId: string) => {
     
     // Cancel face indexing if running
     await cancelFaceIndex();
+
+    // Close open ImageEditor window so in-flight edits from the old library cannot save into the new one
+    try {
+      const editorWindow = await WebviewWindow.getByLabel('imageeditor');
+      if (editorWindow) await editorWindow.destroy();
+    } catch {}
     
     await switchLibrary(libraryId);
 

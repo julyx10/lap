@@ -7028,8 +7028,9 @@ onMounted( async() => {
   });
 
   unlistenImageEditor = await listen('message-from-image-editor', async (event: any) => {
-    const { type, saveAsNew, filePath, sourceFileId } = event.payload as any;
+    const { type, saveAsNew, filePath, sourceFileId, libraryId } = event.payload as any;
     const sourceId = Number(sourceFileId || 0);
+    if (libraryId && libraryId !== libConfig._libraryId) return;
     if (type === 'success') {
       const saveAsContext = sourceId > 0 ? imageEditorSaveAsContexts.get(sourceId) || null : null;
       if (sourceId > 0) imageEditorSaveAsContexts.delete(sourceId);
@@ -10086,7 +10087,7 @@ const onFileSaved = async (success: boolean, payload: SavedFilePayload = {}) => 
         await setFileRotate(savedFile.id, 0);
         await syncFileMetaToImageViewer(savedFile.id, { rotate: 0 });
       }
-      if (savedIndex >= 0) await updateFile(savedFile);
+      if (savedFile) await updateFile(savedFile);
       if (savedFile) {
         await tauriEmit('message-from-content', {
           message: 'file-saved',

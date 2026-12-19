@@ -1453,7 +1453,7 @@ pub fn resolve_file_transfer_destination(
     resolve_transfer_destination(Path::new(file_path), dest_folder, policy)
 }
 
-fn paths_refer_to_same_item(left: &Path, right: &Path) -> bool {
+pub(crate) fn paths_refer_to_same_item(left: &Path, right: &Path) -> bool {
     match (left.canonicalize(), right.canonicalize()) {
         (Ok(left), Ok(right)) => left == right,
         _ => left == right,

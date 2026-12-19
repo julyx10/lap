@@ -530,7 +530,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch, type CSSPropert
 import { useRouter } from 'vue-router';
 import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
-import { config } from '@/common/config';
+import { config, libConfig } from '@/common/config';
 import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, formatSelectionTitle, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
 import { getRawDisplayOptions, type RawDisplayOptions } from '@/common/rawDisplay';
 import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/common/api';
@@ -1152,6 +1152,7 @@ const combinedFormatOptions = computed(() => {
 
 const canOverwriteOriginal = computed(() => {
   if (editorTargetId.value !== Number(fileInfo.value?.id || 0)) return false;
+  if (fileInfo.value?.media_subtype === 'motion_photo') return false;
   const ext = getFileExtension(fileInfo.value?.name || fileInfo.value?.file_path || '').toLowerCase();
   return ['jpg', 'jpeg', 'jfif', 'png', 'webp'].includes(ext);
 });
@@ -1848,10 +1849,10 @@ const updateCropFromCropBox = (cached?: { imageRect?: DOMRect | null; containerR
   const scaleY = bbH / imageRect.value.height;
 
   crop.value = {
-    left: Math.round(scaleX * (cropBox.value.left + containerRect.value.left - imageRect.value.left)),
-    top: Math.round(scaleY * (cropBox.value.top + containerRect.value.top - imageRect.value.top)),
-    width: Math.round(scaleX * cropBox.value.width),
-    height: Math.round(scaleY * cropBox.value.height),
+    left: Math.max(0, Math.round(scaleX * (cropBox.value.left + containerRect.value.left - imageRect.value.left))),
+    top: Math.max(0, Math.round(scaleY * (cropBox.value.top + containerRect.value.top - imageRect.value.top))),
+    width: Math.max(0, Math.round(scaleX * cropBox.value.width)),
+    height: Math.max(0, Math.round(scaleY * cropBox.value.height)),
   };
 };
 
@@ -2188,7 +2189,7 @@ const setEditParams = (destFilePath: string, outputFormat: string) => {
     orientation: fileInfo.value.e_orientation || 1,
     flipHorizontal: isFlippedX.value,
     flipVertical: isFlippedY.value,
-    rotate: rotate.value,
+    rotate: ((rotate.value % 360) + 360) % 360,
     cropAngle: cropAngle.value,
     crop: {
       x: crop.value.left,
@@ -2225,9 +2226,9 @@ const executeSave = async (sourceFileId: number, params: ReturnType<typeof setEd
       if (uiStore.activeAdjustments.filePath === sourceFilePath) {
         uiStore.clearActiveAdjustments();
       }
-      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: destFilePath });
+      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: destFilePath, libraryId: libConfig._libraryId });
     } else {
-      sendToParent({ type: 'failed', sourceFileId });
+      sendToParent({ type: 'failed', sourceFileId, libraryId: libConfig._libraryId });
     }
   }
 };

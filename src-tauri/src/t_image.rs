@@ -929,106 +929,115 @@ pub struct EditParams {
     saturation: Option<f32>, // multiplier, 1.0 is normal
 }
 
-/// edit an image and save to dest file
-pub async fn edit_image(params: EditParams) -> bool {
-    if let Ok(img) = get_edited_image(&params).await {
-        let path = Path::new(&params.dest_file_path);
-        let format = match params.output_format.as_str() {
-            "png" => image::ImageFormat::Png,
-            "webp" => image::ImageFormat::WebP,
-            _ => image::ImageFormat::Jpeg,
-        };
-
-        // Snapshot original metadata before overwriting the file.
-        // For overwrite (source == dest) we must copy the original to a
-        // temp location first — once we File::create the destination the
-        // original EXIF is gone. For save-as-new the source is untouched.
-        let metadata_backup_path = if format == image::ImageFormat::Jpeg
-            || format == image::ImageFormat::WebP
-        {
-            match prepare_metadata_backup_path(&params.source_file_path, &params.dest_file_path) {
-                Ok(path) => path,
-                Err(_) => return false,
-            }
-        } else {
-            None
-        };
-
-        let metadata_source = metadata_backup_path
-            .as_ref()
-            .map(|p| p.as_path())
-            .unwrap_or_else(|| Path::new(&params.source_file_path));
-
-        let quality = params.quality.unwrap_or(80);
-        let save_ok = if format == image::ImageFormat::Jpeg {
-            if let Ok(file) = std::fs::File::create(path) {
-                let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality);
-                encoder.encode_image(&img).is_ok()
-            } else {
-                false
-            }
-        } else {
-            img.save_with_format(path, format).is_ok()
-        };
-
-        if !save_ok {
-            cleanup_metadata_backup(&metadata_backup_path);
-            return false;
-        }
-
-        if format == image::ImageFormat::Jpeg || format == image::ImageFormat::WebP {
-            if let Err(_) = copy_metadata_to_output(metadata_source, path) {
-                if metadata_backup_path.is_some() {
-                    let _ = fs::copy(metadata_source, path);
-                } else {
-                    let _ = fs::remove_file(path);
-                }
-                cleanup_metadata_backup(&metadata_backup_path);
-                return false;
-            }
-
-            cleanup_metadata_backup(&metadata_backup_path);
-        }
-
-        return true;
-    }
-    false
+fn is_writable_edit_extension(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .as_deref(),
+        Some("jpg" | "jpeg" | "jfif" | "png" | "webp")
+    )
 }
 
-fn prepare_metadata_backup_path(
-    source_file_path: &str,
-    dest_file_path: &str,
-) -> Result<Option<PathBuf>, String> {
-    if source_file_path != dest_file_path {
-        return Ok(None);
+fn replace_edit_destination(staged: &Path, dest: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        fs::rename(staged, dest).map_err(|e| format!("Failed to finalize edited image: {e}"))
+    }
+    #[cfg(windows)]
+    {
+        if !dest.exists() {
+            return fs::rename(staged, dest)
+                .map_err(|e| format!("Failed to finalize edited image: {e}"));
+        }
+        let backup = dest.with_file_name(format!(
+            ".{}.lap-edit-bak-{}",
+            dest.file_name().and_then(|n| n.to_str()).unwrap_or("img"),
+            Uuid::new_v4()
+        ));
+        fs::rename(dest, &backup).map_err(|e| format!("Failed to backup destination: {e}"))?;
+        if let Err(err) = fs::rename(staged, dest) {
+            let _ = fs::rename(&backup, dest);
+            return Err(format!("Failed to finalize edited image: {err}"));
+        }
+        let _ = fs::remove_file(&backup);
+        Ok(())
+    }
+}
+
+/// edit an image and save to dest file atomically
+pub async fn edit_image(params: EditParams) -> bool {
+    let source_path = Path::new(&params.source_file_path);
+    let dest_path = Path::new(&params.dest_file_path);
+    let format = match params.output_format.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" | "jfif" => image::ImageFormat::Jpeg,
+        "png" => image::ImageFormat::Png,
+        "webp" => image::ImageFormat::WebP,
+        _ => return false,
+    };
+    let is_overwrite = params.source_file_path == params.dest_file_path
+        || crate::t_utils::paths_refer_to_same_item(source_path, dest_path);
+    if is_overwrite && !is_writable_edit_extension(dest_path) {
+        return false;
     }
 
-    let source_path = Path::new(source_file_path);
-    let extension = source_path
+    let Ok(img) = get_edited_image(&params).await else {
+        return false;
+    };
+
+    let ext = dest_path
         .extension()
-        .and_then(|ext| ext.to_str())
+        .and_then(|e| e.to_str())
         .unwrap_or("tmp");
-    let backup_path = std::env::temp_dir().join(format!(
-        "lap-edit-metadata-{}.{}",
+    let staged_path = dest_path.with_file_name(format!(
+        ".lap-edit-{}.{}",
         Uuid::new_v4(),
-        extension
+        ext
     ));
 
-    fs::copy(source_path, &backup_path)
-        .map_err(|e| format!("Failed to create metadata backup: {}", e))?;
+    let quality = params.quality.unwrap_or(80);
+    let save_ok = if format == image::ImageFormat::Jpeg {
+        std::fs::File::create(&staged_path)
+            .and_then(|mut file| {
+                let mut encoder =
+                    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, quality);
+                encoder
+                    .encode_image(&img)
+                    .map_err(|e| std::io::Error::other(e.to_string()))?;
+                file.sync_all()
+            })
+            .is_ok()
+    } else {
+        img.save_with_format(&staged_path, format).is_ok()
+    };
 
-    Ok(Some(backup_path))
-}
-
-fn cleanup_metadata_backup(path: &Option<PathBuf>) {
-    if let Some(path) = path {
-        let _ = fs::remove_file(path);
+    if !save_ok {
+        let _ = fs::remove_file(&staged_path);
+        return false;
     }
+
+    if format == image::ImageFormat::Jpeg || format == image::ImageFormat::WebP {
+        if copy_metadata_to_output(source_path, &staged_path, format).is_err() {
+            let _ = fs::remove_file(&staged_path);
+            return false;
+        }
+    }
+
+    if replace_edit_destination(&staged_path, dest_path).is_err() {
+        let _ = fs::remove_file(&staged_path);
+        return false;
+    }
+
+    true
 }
 
 /// Copies metadata from source to destination.
 /// Prefers little_exif for JPEGs and falls back to kamadak-exif for RAW formats.
-fn copy_metadata_to_output(source_path: &Path, dest_path: &Path) -> Result<(), String> {
+fn copy_metadata_to_output(
+    source_path: &Path,
+    dest_path: &Path,
+    dest_format: image::ImageFormat,
+) -> Result<(), String> {
     let source_path_buf = source_path.to_path_buf();
 
     // Check file type to detect RAW formats
@@ -1065,6 +1074,15 @@ fn copy_metadata_to_output(source_path: &Path, dest_path: &Path) -> Result<(), S
     }
 
     if little_exif_worked {
+        return Ok(());
+    }
+
+    // The kamadak-exif fallback writes a JPEG APP1 segment and only applies to JPEG outputs.
+    // For WebP outputs from RAW/HEIC/AVIF/JXL sources, keep the valid WebP without EXIF rather than failing.
+    if dest_format != image::ImageFormat::Jpeg {
+        if !little_exif_error.is_empty() {
+            eprintln!("Skipping EXIF copy to WebP output: {little_exif_error}");
+        }
         return Ok(());
     }
 
