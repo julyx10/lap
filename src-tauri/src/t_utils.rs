@@ -558,6 +558,7 @@ impl FileNode {
     /// Recurse sub-folders
     fn recurse_nodes(path: &Path, is_recursive: bool, sort: i64, album: Option<&Album>) -> Result<Vec<Self>, String> {
         let mut nodes: Vec<FileNode> = Vec::new();
+        let mut sync_timestamps: Vec<Option<i64>> = Vec::new();
 
         for entry in WalkDir::new(path)
             .min_depth(1)
@@ -571,6 +572,7 @@ impl FileNode {
 
             if entry.file_type().is_dir() {
                 let metadata = fs::metadata(entry_path).ok();
+                let sync_ts = metadata.as_ref().and_then(folder_sync_timestamp);
                 let mut node = FileNode::new(
                     &path_str,
                     true,
@@ -592,11 +594,12 @@ impl FileNode {
                 }
 
                 nodes.push(node);
+                sync_timestamps.push(sync_ts);
             }
         }
 
         if !is_recursive {
-            Self::hydrate_subfolder_states(&mut nodes);
+            Self::hydrate_subfolder_states(&mut nodes, &sync_timestamps);
         }
 
         match sort {
@@ -627,16 +630,16 @@ impl FileNode {
     /// Resolve direct-child state from the cache in one database query.  A
     /// shallow directory read is only needed when a folder has changed since
     /// it was indexed (or has not yet been indexed).
-    fn hydrate_subfolder_states(nodes: &mut [Self]) {
+    fn hydrate_subfolder_states(nodes: &mut [Self], sync_timestamps: &[Option<i64>]) {
         let paths = nodes.iter().map(|node| node.path.clone()).collect::<Vec<_>>();
         let cached = FolderSubfolderState::get_many(&paths).unwrap_or_else(|error| {
             eprintln!("Failed to read folder subfolder-state cache: {}", error);
             HashMap::new()
         });
-        for node in nodes {
+        for (node, sync_ts) in nodes.iter_mut().zip(sync_timestamps.iter().copied()) {
             let cached_state = cached.get(&node.path);
-            if let (Some(current_mtime), Some(state)) = (node.modified_at, cached_state) {
-                if state.modified_at == Some(current_mtime) {
+            if let (Some(current_ts), Some(state)) = (sync_ts, cached_state) {
+                if state.modified_at == Some(current_ts) {
                     node.has_subfolders = state.has_subfolders;
                     continue;
                 }
@@ -2997,7 +3000,31 @@ pub fn start_folder_mtime_sync(app_handle: tauri::AppHandle) {
     });
 }
 
-/// Check every known folder in the current library using directory mtime.
+/// Effective directory change timestamp for startup and incremental folder sync.
+/// On Unix (notably macOS File Provider volumes such as OneDrive under
+/// `~/Library/CloudStorage`), syncing a new subfolder or file can update
+/// `st_ctime` on the parent directory while leaving `st_mtime` at an older
+/// cloud timestamp. Taking `max(mtime, ctime)` detects both without a schema
+/// migration.
+fn folder_sync_timestamp(metadata: &fs::Metadata) -> Option<i64> {
+    let modified = systemtime_to_timestamp(metadata.modified().ok());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let ctime = metadata.ctime();
+        if ctime > 0 {
+            return Some(modified.map_or(ctime, |m| m.max(ctime)));
+        }
+    }
+    modified
+}
+
+fn folder_sync_timestamp_for_path(folder_path: &str) -> Result<Option<i64>, String> {
+    let metadata = fs::metadata(Path::new(folder_path)).map_err(|e| e.to_string())?;
+    Ok(folder_sync_timestamp(&metadata))
+}
+
+/// Check every known folder in the current library using directory mtime/ctime.
 /// Dirty folders are synced in the background without touching unrelated views.
 fn sync_dirty_folders_by_mtime(
     generation: u64,
@@ -3057,8 +3084,8 @@ fn sync_dirty_folders_by_mtime(
         if !root_accessible {
             continue;
         }
-        let info = match FileInfo::new(&folder.path) {
-            Ok(info) => info,
+        let folder_ts = match folder_sync_timestamp_for_path(&folder.path) {
+            Ok(ts) => ts,
             Err(e) => {
                 if is_path_not_found(&e) {
                     // A missing folder may have been renamed or moved outside
@@ -3077,8 +3104,8 @@ fn sync_dirty_folders_by_mtime(
             .id
             .map(|id| pending_live_photo_folders.contains(&id))
             .unwrap_or(true);
-        if info.modified != folder.modified_at || needs_live_photo_reindex {
-            queue.push((folder, info.modified, needs_live_photo_reindex));
+        if folder_ts != folder.modified_at || needs_live_photo_reindex {
+            queue.push((folder, folder_ts, needs_live_photo_reindex));
         }
     }
 
@@ -3151,11 +3178,8 @@ fn sync_dirty_folders_by_mtime(
         rename_count += outcome.rename_count;
         tasks.extend(outcome.tasks);
 
-        let modified_at = latest_mtime.or_else(|| {
-            FileInfo::new(&folder.path)
-                .ok()
-                .and_then(|info| info.modified)
-        });
+        let modified_at = latest_mtime
+            .or_else(|| folder_sync_timestamp_for_path(&folder.path).ok().flatten());
         let _ = FolderSubfolderState::update_after_scan(folder.album_id, &[FolderSubfolderState {
             path: folder.path,
             created_at: None,
@@ -3779,8 +3803,8 @@ pub fn sync_single_folder(
         return Err(format!("Album folder is not accessible: {}", album.path));
     }
 
-    let info = match FileInfo::new(folder_path) {
-        Ok(info) => info,
+    let folder_ts = match folder_sync_timestamp_for_path(folder_path) {
+        Ok(ts) => ts,
         Err(e) => {
             if !refresh_tree && is_path_not_found(&e) {
                 // Keep missing folders until an explicit parent refresh can
@@ -3847,13 +3871,13 @@ pub fn sync_single_folder(
             FolderScanState::LIVE_PHOTO_PAIRING_VERSION,
         )?;
         let (cloud_flags_changed, needs_cloud_indexing) =
-            if info.modified == folder.modified_at && !needs_live_photo_reindex {
+            if folder_ts == folder.modified_at && !needs_live_photo_reindex {
                 AFile::refresh_cloud_state(resolved_folder_id, folder_path)?
             } else {
                 (false, false)
             };
         let scan_failed = FolderScanState::directory_scan_failed(resolved_folder_id)?;
-        let needs_file_sync = refresh_tree || scan_failed.is_none() || info.modified != folder.modified_at
+        let needs_file_sync = refresh_tree || scan_failed.is_none() || folder_ts != folder.modified_at
             || needs_live_photo_reindex || needs_cloud_indexing
             || (scan_failed != Some(true) && folder_files_changed(&album, resolved_folder_id, folder_path, false)?);
         let failed_file_count = if needs_file_sync {
@@ -3885,7 +3909,7 @@ pub fn sync_single_folder(
         let state_update = FolderSubfolderState::update_after_scan(album_id, &[FolderSubfolderState {
             path: folder_path.to_string(),
             created_at: None,
-            modified_at: info.modified,
+            modified_at: folder_ts,
             inode: None,
             has_subfolders: child_scan.has_subfolders,
         }]);
@@ -4099,6 +4123,36 @@ mod folder_refresh_tests {
 
         fs::remove_file(&file).unwrap();
         assert!(folder_files_changed(&album, 1, folder_path, true).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_sync_timestamp_uses_ctime_when_mtime_is_older() {
+        use std::os::unix::fs::MetadataExt;
+        let root = Fixture(std::env::temp_dir().join(format!(
+            "lap-folder-ctime-{}",
+            uuid::Uuid::new_v4()
+        )));
+        fs::create_dir(&root.0).unwrap();
+        let folder = root.0.join("2026");
+        fs::create_dir(&folder).unwrap();
+
+        // Simulate macOS File Provider (OneDrive) where creating a subfolder
+        // leaves the parent directory's st_mtime at an older cloud timestamp
+        // while st_ctime reflects the local update.
+        let old_mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        let dir_handle = fs::File::open(&folder).unwrap();
+        dir_handle.set_modified(old_mtime).unwrap();
+
+        let meta = fs::metadata(&folder).unwrap();
+        let mtime = systemtime_to_timestamp(meta.modified().ok()).unwrap();
+        let ctime = meta.ctime();
+        assert_eq!(mtime, 1_700_000_000);
+        assert!(ctime > mtime);
+        assert_eq!(
+            folder_sync_timestamp_for_path(folder.to_str().unwrap()).unwrap(),
+            Some(ctime)
+        );
     }
 
     #[test]
@@ -5363,9 +5417,7 @@ pub async fn index_album_worker(
             let directory_path = entry.path().to_string_lossy().to_string();
             directory_counts.entry(directory_path.clone()).or_default();
             let metadata = entry.metadata().ok();
-            let modified_at = metadata
-                .as_ref()
-                .and_then(|metadata| systemtime_to_timestamp(metadata.modified().ok()));
+            let modified_at = metadata.as_ref().and_then(folder_sync_timestamp);
             let created_at = metadata
                 .as_ref()
                 .and_then(|metadata| systemtime_to_timestamp(metadata.created().ok()));
