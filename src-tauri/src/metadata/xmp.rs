@@ -2225,12 +2225,22 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         file.write_all(&encode_xmp_text(&output, source_bytes))
             .map_err(|e| e.to_string())?;
         if before.is_some() {
-            file.set_permissions(
-                fs::metadata(&dest)
-                    .map_err(|e| e.to_string())?
-                    .permissions(),
-            )
-            .map_err(|e| e.to_string())?;
+            let perms = fs::metadata(&dest)
+                .map_err(|e| e.to_string())?
+                .permissions();
+            if let Err(err) = file.set_permissions(perms) {
+                #[cfg(target_os = "macos")]
+                let unsupported = err.kind() == std::io::ErrorKind::Unsupported
+                    || matches!(err.raw_os_error(), Some(libc::ENOTSUP) | Some(libc::EOPNOTSUPP));
+                #[cfg(all(unix, not(target_os = "macos")))]
+                let unsupported = err.kind() == std::io::ErrorKind::Unsupported
+                    || matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP));
+                #[cfg(not(unix))]
+                let unsupported = err.kind() == std::io::ErrorKind::Unsupported;
+                if !unsupported {
+                    return Err(err.to_string());
+                }
+            }
         }
         file.sync_all().map_err(|e| e.to_string())?;
         drop(file);
