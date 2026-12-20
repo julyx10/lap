@@ -28,6 +28,38 @@ const config = useConfigStore() // Use the config store
 const currentWindowLabel = getCurrentWebviewWindow().label
 const isMainWindow = currentWindowLabel === 'main'
 const isSettingsWindow = currentWindowLabel === 'settings'
+
+function reportFrontendError(source, err, info = '') {
+  const message = err instanceof Error
+    ? (err.message || String(err))
+    : typeof err === 'string'
+      ? err
+      : String(err ?? 'Unknown error')
+  const stack = err instanceof Error && err.stack
+    ? (info ? `${info}\n${err.stack}` : err.stack)
+    : (info || null)
+  invoke('log_frontend_error', {
+    window: currentWindowLabel,
+    source,
+    message,
+    stack,
+  }).catch(() => {})
+}
+
+app.config.errorHandler = (err, _instance, info) => {
+  console.error('[Vue error]', info, err)
+  reportFrontendError('vue', err, info || '')
+}
+
+window.addEventListener('error', (event) => {
+  const err = event.error ?? event.message ?? 'Uncaught error'
+  const loc = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : ''
+  reportFrontendError('window.error', err, loc)
+})
+
+window.addEventListener('unhandledrejection', (event) => {
+  reportFrontendError('unhandledrejection', event.reason)
+})
 let settingsSyncRequest = 0
 const originalMediaReady = initializeOriginalMedia().then(() => true, error => {
   console.error(error)

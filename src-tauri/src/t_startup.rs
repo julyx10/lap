@@ -32,10 +32,9 @@ pub fn mark(app: &AppHandle, stage: &str) {
     let state = app.state::<StartupState>();
     if let Ok(mut stages) = state.stages.lock() {
         if stages.insert(stage.into()) {
-            println!(
-                "[startup] {}: {} ms",
-                stage,
-                state.started.elapsed().as_millis()
+            crate::t_log::info(
+                "startup",
+                &format!("{}: {} ms", stage, state.started.elapsed().as_millis()),
             );
         }
     }

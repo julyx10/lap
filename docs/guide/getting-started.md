@@ -71,3 +71,21 @@ On macOS and Windows, use the built-in updater or install the latest package ove
 For AppImage installations, download the new AppImage instead of using the built-in updater. AppImage packages include embedded update information and companion `.zsync` files for delta updates through compatible external tools such as AppImageUpdate.
 
 See the [v0.4.2 release notes](/guide/release-notes/v0.4.2) for the latest changes.
+
+## Troubleshooting
+
+Lap keeps local logs, including startup events, frontend errors and Rust panics. Recent logs are stored in the following locations:
+
+- Linux: `~/.local/share/com.julyx10.lap/logs/lap.log` (or under `$XDG_DATA_HOME`)
+- macOS: `~/Library/Application Support/com.julyx10.lap/logs/lap.log`
+- Windows: `%LOCALAPPDATA%\com.julyx10.lap\logs\lap.log`
+
+For more detailed diagnostics, quit Lap and launch it with `--verbose` or set the environment variable `LAP_LOG=debug` before launching. For example, on Linux:
+
+```bash
+LAP_LOG=debug Lap
+```
+
+On Windows, verbose mode can also attach to the parent terminal for live output.
+
+If Lap crashes, include the relevant part of the log when reporting the issue. Review the log before sharing, as error messages may contain local file paths.

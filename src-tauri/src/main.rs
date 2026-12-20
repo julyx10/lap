@@ -35,6 +35,7 @@ mod t_jpeg;
 mod t_jxl;
 mod t_lens;
 mod t_libraw;
+mod t_log;
 mod t_raw_display;
 mod t_menu;
 mod t_migration;
@@ -54,9 +55,9 @@ mod t_video;
 /// The main function is the entry point for the Tauri application.
 #[tokio::main]
 async fn main() {
-    std::panic::set_hook(Box::new(|panic_info| {
-        eprintln!("Unhandled panic: {}", panic_info);
-    }));
+    let context = tauri::generate_context!();
+    t_config::set_app_identifier(&context.config().identifier);
+    t_log::init();
 
     let startup = t_startup::StartupState::default();
     let builder = tauri::Builder::default();
@@ -138,13 +139,12 @@ async fn main() {
         .setup(|_app| {
             t_startup::mark(&_app.handle(), "setup-started");
             t_video::init_ffmpeg_path(&_app.handle());
-            t_config::set_app_identifier(&_app.config().identifier);
             t_menu::install_app_menu(&_app.handle())?;
 
             #[cfg(not(target_os = "macos"))]
             if let Some(window) = _app.get_webview_window("main") {
                 if let Err(e) = window.set_decorations(false) {
-                    eprintln!("Failed to disable main window decorations: {}", e);
+                    t_log::warn("window", &format!("Failed to disable main window decorations: {e}"));
                 }
             }
 
@@ -160,7 +160,7 @@ async fn main() {
                 Ok(()) => t_startup::mark(&_app.handle(), "database-ready"),
                 Err(error) => {
                     t_startup::mark(&_app.handle(), "database-failed");
-                    eprintln!("Failed to initialize database: {}", error);
+                    t_log::error("startup", &format!("Failed to initialize database: {error}"));
                 }
             }
 
@@ -171,11 +171,11 @@ async fn main() {
 
             if !t_sqlite::is_database_corrupted() {
                 if let Err(e) = t_utils::restore_album_scopes(&_app.handle()) {
-                    eprintln!("Failed to restore asset scopes: {}", e);
+                    t_log::warn("startup", &format!("Failed to restore asset scopes: {e}"));
                 }
             }
             if let Err(error) = t_http::init_original_media_server(_app.handle()) {
-                eprintln!("Failed to initialize original media server: {error}");
+                t_log::error("startup", &format!("Failed to initialize original media server: {error}"));
             }
 
             t_startup::mark(&_app.handle(), "setup-ready");
@@ -228,7 +228,8 @@ async fn main() {
         .on_menu_event(|app, event| {
             t_menu::handle_menu_event(app, event);
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(t_log::trace_invokes(tauri::generate_handler![
+            t_log::log_frontend_error,
             t_startup::record_startup_stage,
             t_startup::finish_startup,
             t_startup::get_ai_initialization_status,
@@ -493,20 +494,23 @@ async fn main() {
             t_cmds::backup_databases,
             t_cmds::parse_backup_file,
             t_cmds::restore_databases,
-        ])
-        .build(tauri::generate_context!());
+        ]))
+        .build(context);
 
     match run_result {
         Ok(app) => {
             app.run(move |app_handle, event| match event {
                 tauri::RunEvent::Ready => {
+                    t_log::info("app", "Application ready");
                     if aptabase_enabled {
                         let _ = app_handle.track_event("app_started", None);
                     }
                 }
                 tauri::RunEvent::Exit { .. } => {
+                    t_log::info("app", "Application exiting");
                     metadata::xmp::writeback::shutdown();
                     t_utils::clear_active_index_markers_on_exit();
+                    t_log::flush_pending();
                 }
 
                 // macOS: clicking the Dock icon of a running app reopens it.
@@ -522,7 +526,8 @@ async fn main() {
             });
         }
         Err(err) => {
-            eprintln!("Error while running application: {}", err);
+            t_log::error("app", &format!("Error while running application: {err}"));
+            t_log::flush_pending();
         }
     }
 }
