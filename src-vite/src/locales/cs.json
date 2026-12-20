@@ -410,7 +410,14 @@
     "add_child": "Nový podřízený štítek",
     "invalid_name": "Název štítku nesmí obsahovat , ; ani {'|'}.",
     "invalid_move": "Štítek nelze přesunout do jeho vlastních podřízených štítků.",
-    "delete_tree": "Tento štítek i jeho podřízené štítky budou odebrány. Obrázky zůstanou zachovány."
+    "delete_tree": "Tento štítek i jeho podřízené štítky budou odebrány. Obrázky zůstanou zachovány.",
+    "suggest": "Navrhnout",
+    "suggest_tooltip": "Přiřadit existující štítky k této fotce pomocí místní AI",
+    "suggest_matched": "Nalezeno štítků: {count}",
+    "suggest_already_selected": "Všechny odpovídající štítky jsou již vybrány",
+    "suggest_no_matches": "Nebyly nalezeny žádné odpovídající štítky.",
+    "suggest_multilingual_hint": "Pro neanglické štítky zapněte vícejazyčný model v Nastavení → Hledání.",
+    "suggest_failed": "Nepodařilo se přiřadit štítky. Zkuste to znovu."
   },
   "subject": {
     "title": "Objekty",

@@ -410,7 +410,14 @@
     "add_child": "Új gyermekcímke",
     "invalid_name": "A címkenév nem tartalmazhat , ; vagy {'|'} karaktert.",
     "invalid_move": "A címke nem helyezhető át a saját részfájába.",
-    "delete_tree": "A címke és az alcímkéi eltávolításra kerülnek. A képek megmaradnak."
+    "delete_tree": "A címke és az alcímkéi eltávolításra kerülnek. A képek megmaradnak.",
+    "suggest": "Javaslat",
+    "suggest_tooltip": "Meglévő címkék párosítása ehhez a fotóhoz helyi AI segítségével",
+    "suggest_matched": "{count} címke egyezett",
+    "suggest_already_selected": "Minden egyező címke már ki van választva",
+    "suggest_no_matches": "Nem található egyező címke.",
+    "suggest_multilingual_hint": "Nem angol címkékhez kapcsold be a többnyelvű modellt a Beállítások → Keresés menüben.",
+    "suggest_failed": "Nem sikerült címkéket párosítani. Próbáld újra."
   },
   "subject": {
     "title": "Témák",

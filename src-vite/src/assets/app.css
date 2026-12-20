@@ -15,15 +15,11 @@ html, body {
   overscroll-behavior: none;
 }
 
-.no-scrollbar::-webkit-scrollbar,
-.modal-dialog::-webkit-scrollbar:vertical,
-.modal-dialog ::-webkit-scrollbar:vertical {
+.no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
-.no-scrollbar,
-.modal-dialog,
-.modal-dialog * {
+.no-scrollbar {
   -ms-overflow-style: none;  /* IE/Edge */
   scrollbar-width: none;     /* Firefox */
 }

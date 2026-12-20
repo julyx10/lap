@@ -410,7 +410,14 @@
     "add_child": "子タグを作成",
     "invalid_name": "タグ名に , ; {'|'} は使えません。",
     "invalid_move": "タグを自身やその子タグの下へ移動できません。",
-    "delete_tree": "このタグと子タグを削除します。画像は保持されます。"
+    "delete_tree": "このタグと子タグを削除します。画像は保持されます。",
+    "suggest": "自動提案",
+    "suggest_tooltip": "ローカルAIで既存のタグからこの写真に合うものを一致させます",
+    "suggest_matched": "{count} 件のタグが一致しました",
+    "suggest_already_selected": "一致するタグはすべて選択済みです",
+    "suggest_no_matches": "一致するタグが見つかりませんでした。",
+    "suggest_multilingual_hint": "英語以外のタグを一致させるには、「設定 → 検索」で多言語モデルを有効にしてください。",
+    "suggest_failed": "タグの一致に失敗しました。もう一度お試しください。"
   },
   "subject": {
     "title": "被写体",

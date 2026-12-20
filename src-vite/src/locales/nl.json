@@ -410,7 +410,14 @@
     "add_child": "Nieuwe subtag",
     "invalid_name": "Tagnamen mogen geen , ; of {'|'} bevatten.",
     "invalid_move": "Een tag kan niet binnen zijn eigen boom worden verplaatst.",
-    "delete_tree": "Deze tag en de onderliggende tags worden verwijderd. Afbeeldingen blijven behouden."
+    "delete_tree": "Deze tag en de onderliggende tags worden verwijderd. Afbeeldingen blijven behouden.",
+    "suggest": "Voorstellen",
+    "suggest_tooltip": "Bestaande tags aan deze foto koppelen met lokale AI",
+    "suggest_matched": "{count} tag(s) gevonden",
+    "suggest_already_selected": "Alle overeenkomende tags zijn al geselecteerd",
+    "suggest_no_matches": "Geen overeenkomende tags gevonden.",
+    "suggest_multilingual_hint": "Schakel het meertalige model in via Instellingen → Zoeken voor niet-Engelse tags.",
+    "suggest_failed": "Kan tags niet koppelen. Probeer het opnieuw."
   },
   "subject": {
     "title": "Onderwerpen",

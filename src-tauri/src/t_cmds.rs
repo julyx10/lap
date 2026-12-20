@@ -6169,6 +6169,112 @@ pub async fn generate_embedding(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSuggestionResult {
+    pub tag_ids: Vec<i64>,
+    pub needs_multilingual_model: bool,
+}
+
+fn tag_match_query(name: &str, path: Option<&str>) -> String {
+    if let Some(path) = path {
+        let parts: Vec<&str> = path
+            .split('|')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect();
+        if parts.len() >= 2 {
+            return format!("{} {}", parts[parts.len() - 2], parts[parts.len() - 1]);
+        }
+        if let Some(only) = parts.first() {
+            return (*only).to_string();
+        }
+    }
+    name.trim().to_string()
+}
+
+fn cosine_similarity_slices(a: &[f32], a_norm: f32, b: &[f32], b_norm: f32) -> f32 {
+    if a_norm == 0.0 || b_norm == 0.0 || a.len() != b.len() {
+        return 0.0;
+    }
+    let dot: f32 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
+    dot / (a_norm * b_norm)
+}
+
+#[tauri::command]
+pub async fn suggest_tags_for_file(
+    app_handle: AppHandle,
+    library_id: Option<String>,
+    file_id: i64,
+    threshold: Option<f32>,
+    max_results: Option<usize>,
+) -> Result<TagSuggestionResult, String> {
+    let library_id = library_id.unwrap_or(t_config::current_library_id()?);
+    let threshold = threshold.unwrap_or(0.26).clamp(0.0, 1.0);
+    let max_results = max_results.unwrap_or(6).clamp(1, 20);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::t_startup::ensure_ai(&app_handle, None)?;
+        let state = app_handle.state::<t_ai::AiState>();
+        let (embedding, tags) = with_current_library(&library_id, || {
+            let file = AFile::get_file_info(file_id)?
+                .ok_or_else(|| "File not found".to_string())?;
+            if !matches!(file.file_type, Some(1 | 3)) {
+                return Ok((Vec::new(), Vec::new()));
+            }
+            let tags = ATag::get_all(0)?;
+            if tags.is_empty() {
+                return Ok((Vec::new(), Vec::new()));
+            }
+            let embedding = match AFile::get_embedding_by_id(file_id) {
+                Ok(vec) if !vec.is_empty() => vec,
+                _ => {
+                    AFile::generate_embedding(&state, file_id)?;
+                    AFile::get_embedding_by_id(file_id)?
+                }
+            };
+            Ok((embedding, tags))
+        })?;
+        if embedding.is_empty() || tags.is_empty() {
+            return Ok(TagSuggestionResult {
+                tag_ids: Vec::new(),
+                needs_multilingual_model: false,
+            });
+        }
+        let img_norm = embedding.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+        let is_multilingual = engine.text_model_kind() == t_ai::ImageSearchTextModel::Multilingual;
+        let mut needs_multilingual_model = false;
+        let mut matches: Vec<(f32, i64)> = Vec::new();
+        for tag in tags {
+            let query = tag_match_query(&tag.name, Some(tag.path.as_str()));
+            if query.is_empty() {
+                continue;
+            }
+            if !is_multilingual && !query.is_ascii() {
+                needs_multilingual_model = true;
+                continue;
+            }
+            let (tag_vec, tag_norm) = engine.cached_text_vector(&query)?;
+            let score = cosine_similarity_slices(tag_vec, tag_norm, &embedding, img_norm);
+            if score >= threshold {
+                matches.push((score, tag.id));
+            }
+        }
+        matches.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let tag_ids = matches
+            .into_iter()
+            .take(max_results)
+            .map(|(_, id)| id)
+            .collect();
+        Ok(TagSuggestionResult {
+            tag_ids,
+            needs_multilingual_model,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // search similar images
 #[tauri::command]
 pub async fn search_similar_images(
@@ -6842,5 +6948,26 @@ mod culling_persistence_tests {
         assert_eq!(dirty2, None);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tag_match_query_and_cosine_similarity_behave_as_expected() {
+        assert_eq!(super::tag_match_query("Sunset", None), "Sunset");
+        assert_eq!(
+            super::tag_match_query("Kingfisher", Some("Animals|Birds|Kingfisher")),
+            "Birds Kingfisher"
+        );
+        assert_eq!(
+            super::tag_match_query("京都", Some("旅行|日本|京都")),
+            "日本 京都"
+        );
+        assert_eq!(super::tag_match_query("  ", Some("")), "");
+
+        let a = [1.0f32, 0.0, 0.0];
+        let b = [1.0f32, 0.0, 0.0];
+        let c = [0.0f32, 1.0, 0.0];
+        assert!((super::cosine_similarity_slices(&a, 1.0, &b, 1.0) - 1.0).abs() < 1e-6);
+        assert!((super::cosine_similarity_slices(&a, 1.0, &c, 1.0)).abs() < 1e-6);
+        assert_eq!(super::cosine_similarity_slices(&a, 0.0, &b, 1.0), 0.0);
     }
 }

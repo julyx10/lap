@@ -410,7 +410,14 @@
     "add_child": "Nuovo tag figlio",
     "invalid_name": "I nomi dei tag non possono contenere , ; o {'|'}.",
     "invalid_move": "Un tag non può essere spostato nel proprio sottoalbero.",
-    "delete_tree": "Questo tag e i suoi tag secondari verranno rimossi. Le immagini verranno conservate."
+    "delete_tree": "Questo tag e i suoi tag secondari verranno rimossi. Le immagini verranno conservate.",
+    "suggest": "Suggerisci",
+    "suggest_tooltip": "Abbina i tag esistenti a questa foto con l’IA locale",
+    "suggest_matched": "{count} tag abbinati",
+    "suggest_already_selected": "Tutti i tag corrispondenti sono già selezionati",
+    "suggest_no_matches": "Nessun tag corrispondente trovato.",
+    "suggest_multilingual_hint": "Abilita il modello multilingue in Impostazioni → Ricerca per i tag non inglesi.",
+    "suggest_failed": "Impossibile abbinare i tag. Riprova."
   },
   "subject": {
     "title": "Soggetti",

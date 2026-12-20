@@ -410,7 +410,14 @@
     "add_child": "하위 태그 만들기",
     "invalid_name": "태그 이름에 , ; {'|'} 문자를 사용할 수 없습니다.",
     "invalid_move": "태그를 자신이나 하위 태그로 이동할 수 없습니다.",
-    "delete_tree": "이 태그와 하위 태그가 제거됩니다. 이미지는 유지됩니다."
+    "delete_tree": "이 태그와 하위 태그가 제거됩니다. 이미지는 유지됩니다.",
+    "suggest": "자동 추천",
+    "suggest_tooltip": "로컬 AI로 기존 태그 중 이 사진과 일치하는 태그를 찾습니다",
+    "suggest_matched": "{count}개의 태그가 일치했습니다",
+    "suggest_already_selected": "일치하는 태그가 이미 모두 선택되어 있습니다",
+    "suggest_no_matches": "일치하는 태그를 찾지 못했습니다.",
+    "suggest_multilingual_hint": "영어가 아닌 태그를 일치시키려면 설정 → 검색에서 다국어 모델을 활성화하세요.",
+    "suggest_failed": "태그 일치에 실패했습니다. 다시 시도해 주세요."
   },
   "subject": {
     "title": "주제",

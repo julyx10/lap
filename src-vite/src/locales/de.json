@@ -410,7 +410,14 @@
     "add_child": "Neues Untertag",
     "invalid_name": "Tag-Namen dürfen kein , ; oder {'|'} enthalten.",
     "invalid_move": "Ein Tag kann nicht unter sich selbst verschoben werden.",
-    "delete_tree": "Dieses Tag und seine Untertags werden entfernt. Bilder bleiben erhalten."
+    "delete_tree": "Dieses Tag und seine Untertags werden entfernt. Bilder bleiben erhalten.",
+    "suggest": "Vorschlagen",
+    "suggest_tooltip": "Vorhandene Tags per lokaler KI diesem Foto zuordnen",
+    "suggest_matched": "{count} Tag(s) zugeordnet",
+    "suggest_already_selected": "Alle passenden Tags sind bereits ausgewählt",
+    "suggest_no_matches": "Keine passenden Tags gefunden.",
+    "suggest_multilingual_hint": "Aktiviere das mehrsprachige Modell unter Einstellungen → Suche für nicht-englische Tags.",
+    "suggest_failed": "Tags konnten nicht zugeordnet werden. Erneut versuchen."
   },
   "subject": {
     "title": "Motive",

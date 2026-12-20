@@ -410,7 +410,14 @@
     "add_child": "Yeni alt etiket",
     "invalid_name": "Etiket adları , ; veya {'|'} karakterlerini içeremez.",
     "invalid_move": "Bir etiket kendi alt ağacına taşınamaz.",
-    "delete_tree": "Bu etiket ve alt etiketleri kaldırılacak. Fotoğraflar korunacak."
+    "delete_tree": "Bu etiket ve alt etiketleri kaldırılacak. Fotoğraflar korunacak.",
+    "suggest": "Öner",
+    "suggest_tooltip": "Yerel yapay zeka ile mevcut etiketleri bu fotoğrafla eşleştir",
+    "suggest_matched": "{count} etiket eşleşti",
+    "suggest_already_selected": "Eşleşen tüm etiketler zaten seçili",
+    "suggest_no_matches": "Eşleşen etiket bulunamadı.",
+    "suggest_multilingual_hint": "İngilizce dışındaki etiketler için Ayarlar → Arama bölümünden çok dilli modeli etkinleştirin.",
+    "suggest_failed": "Etiketler eşleştirilemedi. Tekrar deneyin."
   },
   "subject": {
     "title": "Konular",

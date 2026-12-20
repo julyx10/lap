@@ -410,7 +410,14 @@
     "add_child": "Nowy tag podrzędny",
     "invalid_name": "Nazwy tagów nie mogą zawierać , ; ani {'|'}.",
     "invalid_move": "Nie można przenieść tagu do jego własnego poddrzewa.",
-    "delete_tree": "Ten tag i jego tagi podrzędne zostaną usunięte. Obrazy zostaną zachowane."
+    "delete_tree": "Ten tag i jego tagi podrzędne zostaną usunięte. Obrazy zostaną zachowane.",
+    "suggest": "Sugeruj",
+    "suggest_tooltip": "Dopasuj istniejące tagi do tego zdjęcia za pomocą lokalnej AI",
+    "suggest_matched": "Dopasowano tagów: {count}",
+    "suggest_already_selected": "Wszystkie pasujące tagi są już zaznaczone",
+    "suggest_no_matches": "Nie znaleziono pasujących tagów.",
+    "suggest_multilingual_hint": "Włącz model wielojęzyczny w Ustawienia → Wyszukiwanie dla tagów innych niż angielskie.",
+    "suggest_failed": "Nie udało się dopasować tagów. Spróbuj ponownie."
   },
   "subject": {
     "title": "Tematy",

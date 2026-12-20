@@ -657,6 +657,7 @@
   <TaggingDialog 
     v-if="showTaggingDialog"
     :fileIds="fileIdsToTag"
+    :photo="[1, 3].includes(Number(fileList.find(file => file?.id === fileIdsToTag[0])?.file_type))"
     :file-name="fileList.find(file => file?.id === fileIdsToTag[0])?.name || ''"
     position-key="edit-tag"
     @ok="updateFileHasTags"

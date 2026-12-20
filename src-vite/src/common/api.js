@@ -1810,6 +1810,15 @@ export async function applyTagsToFiles(fileIds, addTagIds, removeTagIds) {
   }
 }
 
+export async function suggestTagsForFile(libraryId, fileId, threshold, maxResults = 6) {
+  return await invoke('suggest_tags_for_file', {
+    libraryId,
+    fileId,
+    threshold,
+    maxResults,
+  });
+}
+
 // calendar
 
 // get taken dates

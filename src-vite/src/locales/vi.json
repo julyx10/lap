@@ -410,7 +410,14 @@
     "add_child": "Thẻ con mới",
     "invalid_name": "Tên thẻ không được chứa , ; hoặc {'|'}.",
     "invalid_move": "Không thể di chuyển thẻ vào cây con của chính nó.",
-    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị gỡ bỏ. Ảnh vẫn được giữ lại."
+    "delete_tree": "Thẻ này và các thẻ con của nó sẽ bị gỡ bỏ. Ảnh vẫn được giữ lại.",
+    "suggest": "Gợi ý",
+    "suggest_tooltip": "Khớp thẻ hiện có với ảnh này bằng AI cục bộ",
+    "suggest_matched": "Đã khớp {count} thẻ",
+    "suggest_already_selected": "Tất cả thẻ phù hợp đã được chọn",
+    "suggest_no_matches": "Không tìm thấy thẻ phù hợp.",
+    "suggest_multilingual_hint": "Bật mô hình đa ngôn ngữ trong Cài đặt → Tìm kiếm để khớp thẻ không phải tiếng Anh.",
+    "suggest_failed": "Không thể khớp thẻ. Vui lòng thử lại."
   },
   "subject": {
     "title": "Chủ đề",

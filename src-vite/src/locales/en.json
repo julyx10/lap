@@ -410,7 +410,14 @@
     "add_child": "New child tag",
     "invalid_name": "Tag names cannot contain , ; or {'|'}.",
     "invalid_move": "A tag cannot be moved into its own subtree.",
-    "delete_tree": "This tag and its subtags will be removed. Images will be kept."
+    "delete_tree": "This tag and its subtags will be removed. Images will be kept.",
+    "suggest": "Suggest",
+    "suggest_tooltip": "Match existing tags to this photo using local AI",
+    "suggest_matched": "Matched {count} tag(s)",
+    "suggest_already_selected": "All matching tags are already selected",
+    "suggest_no_matches": "No matching tags found.",
+    "suggest_multilingual_hint": "Enable the Multilingual model in Settings → Search to match non-English tags.",
+    "suggest_failed": "Failed to match tags. Try again."
   },
   "subject": {
     "title": "Subjects",

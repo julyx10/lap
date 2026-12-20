@@ -410,7 +410,14 @@
     "add_child": "新建子标签",
     "invalid_name": "标签名称不能包含 , ; {'|'}。",
     "invalid_move": "不能将标签移动到自身或其子标签下。",
-    "delete_tree": "将移除此标签及其子标签，保留照片。"
+    "delete_tree": "将移除此标签及其子标签，保留照片。",
+    "suggest": "自动匹配",
+    "suggest_tooltip": "使用本地 AI 从已有标签中匹配当前照片",
+    "suggest_matched": "已匹配 {count} 个标签",
+    "suggest_already_selected": "匹配的标签均已选中",
+    "suggest_no_matches": "未匹配到相关标签。",
+    "suggest_multilingual_hint": "如需匹配非英文标签，请在「设置 → 搜索」中启用多语言模型。",
+    "suggest_failed": "标签匹配失败，请重试。"
   },
   "subject": {
     "title": "主题",

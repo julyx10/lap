@@ -410,7 +410,14 @@
     "add_child": "Nueva etiqueta secundaria",
     "invalid_name": "Los nombres de las etiquetas no pueden contener , ; ni {'|'}.",
     "invalid_move": "Una etiqueta no se puede mover dentro de su propio árbol.",
-    "delete_tree": "Se eliminarán esta etiqueta y sus subetiquetas. Las imágenes se conservarán."
+    "delete_tree": "Se eliminarán esta etiqueta y sus subetiquetas. Las imágenes se conservarán.",
+    "suggest": "Sugerir",
+    "suggest_tooltip": "Asociar etiquetas existentes a esta foto con IA local",
+    "suggest_matched": "{count} etiqueta(s) coincidente(s)",
+    "suggest_already_selected": "Todas las etiquetas coincidentes ya están seleccionadas",
+    "suggest_no_matches": "No se encontraron etiquetas coincidentes.",
+    "suggest_multilingual_hint": "Activa el modelo multilingüe en Configuración → Búsqueda para etiquetas que no estén en inglés.",
+    "suggest_failed": "No se pudieron asociar etiquetas. Inténtalo de nuevo."
   },
   "subject": {
     "title": "Temas",

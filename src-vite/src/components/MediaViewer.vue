@@ -484,7 +484,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { capturePreviewViewport, previewWindowLayoutSuspended, runPreviewWindowOperation, recoverPreviewWindowFocus, setWindowsFullscreen } from '@/common/previewWindow';
 import { config, libConfig } from '@/common/config';
 import { useToast } from '@/common/toast';
-import { isWin, isMac, isLinux, getSlideShowInterval } from '@/common/utils';
+import { isWin, isMac, isLinux, getSlideShowInterval, SCALE_VALUES } from '@/common/utils';
 import { getShortcutLabel, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
 import { getMotionPhotoVideoPath, checkFileAccessibility, hasXmpSidecar } from '@/common/api';
@@ -827,7 +827,12 @@ const filenameMaxWidth = computed(() => {
   }
   return 200; // Fallback
 });
-const showExtraIcons = computed(() => containerWidth.value > 600);
+const showExtraIcons = computed(() => {
+  const scale = SCALE_VALUES.find(value => value === Number(config.settings.scale)) ?? 1;
+  // Reserve room for the complete button row, floating padding and slideshow interval.
+  const minimumWidth = 720 + (props.isSlideShow && props.canSlideShow ? 56 : 0);
+  return containerWidth.value >= minimumWidth * scale;
+});
 // Window control state (Windows + ImageViewer mode)
 const showDesktopWindowControls = isWin || isLinux;
 // Preview owns its fullscreen session; the standalone viewer delegates to its window.

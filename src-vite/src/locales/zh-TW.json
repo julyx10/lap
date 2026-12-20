@@ -410,7 +410,14 @@
     "add_child": "新增子標籤",
     "invalid_name": "標籤名稱不能包含 , ; {'|'}。",
     "invalid_move": "無法將標籤移至自身或其子標籤下。",
-    "delete_tree": "將移除此標籤及其子標籤，保留照片。"
+    "delete_tree": "將移除此標籤及其子標籤，保留照片。",
+    "suggest": "自動匹配",
+    "suggest_tooltip": "使用本機 AI 從現有標籤中匹配目前相片",
+    "suggest_matched": "已匹配 {count} 個標籤",
+    "suggest_already_selected": "匹配的標籤均已選取",
+    "suggest_no_matches": "未匹配到相關標籤。",
+    "suggest_multilingual_hint": "如需匹配非英文標籤，請在「設定 → 搜尋」中啟用多語言模型。",
+    "suggest_failed": "標籤匹配失敗，請重試。"
   },
   "subject": {
     "title": "主題",
