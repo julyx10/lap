@@ -1591,7 +1591,9 @@
         "Locatie",
         "Camera",
         "Objectief",
-        "Belichting"
+        "Belichting",
+        "Tags",
+        "Personen"
       ],
       "show_thumbnail_badges": "Badges op miniaturen",
       "thumbnail_badge_options": [

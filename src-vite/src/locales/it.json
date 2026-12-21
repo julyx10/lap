@@ -1591,7 +1591,9 @@
         "Luogo",
         "Fotocamera",
         "Obiettivo",
-        "Esposizione"
+        "Esposizione",
+        "Tag",
+        "Persone"
       ],
       "show_thumbnail_badges": "Badge sulle miniature",
       "thumbnail_badge_options": [

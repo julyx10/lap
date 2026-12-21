@@ -1591,7 +1591,9 @@
         "地點",
         "相機",
         "鏡頭",
-        "曝光參數"
+        "曝光參數",
+        "標籤",
+        "人物"
       ],
       "show_thumbnail_badges": "縮圖標記",
       "thumbnail_badge_options": [

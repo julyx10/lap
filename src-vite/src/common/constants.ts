@@ -52,6 +52,31 @@ export const THUMBNAIL_BADGE = {
 
 export type ThumbnailBadge = (typeof THUMBNAIL_BADGE)[keyof typeof THUMBNAIL_BADGE];
 
+// Card view label selection. Values are persisted in settings.
+export const GRID_LABEL = {
+  EMPTY: 0,
+  NAME: 1,
+  SIZE: 2,
+  DIMENSION: 3,
+  TIME: 4,
+  LOCATION: 5,
+  CAMERA: 6,
+  LENS: 7,
+  EXPOSURE: 8,
+  TAGS: 9,
+  PEOPLE: 10,
+} as const;
+
+export const GRID_LABEL_ORDER = [
+  GRID_LABEL.EMPTY, GRID_LABEL.NAME, GRID_LABEL.SIZE, GRID_LABEL.DIMENSION, GRID_LABEL.TIME,
+  GRID_LABEL.TAGS, GRID_LABEL.PEOPLE, GRID_LABEL.LOCATION, GRID_LABEL.CAMERA, GRID_LABEL.LENS, GRID_LABEL.EXPOSURE,
+] as const;
+
+export type CardLabels = {
+  tags: [name: string, path: string][];
+  people: string[];
+};
+
 // date sort enum
 export const DATE_SORT = {
   TAKEN_DESC: 1,

@@ -1591,7 +1591,9 @@
         "Konum",
         "Kamera",
         "Lens",
-        "Pozlama"
+        "Pozlama",
+        "Etiketler",
+        "Kişiler"
       ],
       "show_thumbnail_badges": "Küçük resim rozetleri",
       "thumbnail_badge_options": [

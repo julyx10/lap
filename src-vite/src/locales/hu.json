@@ -1591,7 +1591,9 @@
         "Hely",
         "Kamera",
         "Objektív",
-        "Expozíció"
+        "Expozíció",
+        "Címkék",
+        "Személyek"
       ],
       "show_thumbnail_badges": "Bélyegképjelvények",
       "thumbnail_badge_options": [

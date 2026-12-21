@@ -238,12 +238,14 @@
       <span 
         class="w-full text-sm leading-5 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.primaryLineHeight / 16}rem` }"
+        :title="getCardLabelTitle(config.settings.grid.labelPrimary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelPrimary) }}
       </span>
       <span 
         class="w-full text-xs leading-4 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.secondaryLineHeight / 16}rem` }"
+        :title="getCardLabelTitle(config.settings.grid.labelSecondary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelSecondary) }}
       </span>
@@ -276,9 +278,10 @@ import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
 import { cardItemMetrics } from '@/common/thumbnailSpacing';
+import { formatTagBreadcrumb } from '@/common/tagTree';
 
 const labelMetrics = computed(() => cardItemMetrics(1, true, true, config.settings.grid.spacing));
-import { THUMBNAIL_BADGE } from '@/common/constants';
+import { THUMBNAIL_BADGE, GRID_LABEL, type CardLabels } from '@/common/constants';
 import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation } from '@/common/utils';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
@@ -335,6 +338,10 @@ const props = defineProps({
   gridSize: {
     type: Number,
     required: true,
+  },
+  cardLabels: {
+    type: Object as () => CardLabels,
+    default: undefined,
   },
 });
 
@@ -782,18 +789,25 @@ const menuItems = useFileMenuItems(
 
 const getGridLabelText = (file: any, option: number) => {
   switch (option) {
-    case 0: return '';
-    case 1: return shortenFilename(file.name) || ' ';
-    case 2: return formatFileSize(getMediaItemSize(file)) || ' ';
-    case 3: return formatDimensionText(file.width, file.height) || ' ';
-    case 4: return formatTimestamp(file.taken_date, 'date_time') || ' ';
-    case 5: return file.geo_name || ' ';
-    case 6: return formatCameraInfo(file.e_make, file.e_model) || ' ';
-    case 7: return file.e_lens_model || ' ';
-    case 8: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
+    case GRID_LABEL.EMPTY: return '';
+    case GRID_LABEL.NAME: return shortenFilename(file.name) || ' ';
+    case GRID_LABEL.SIZE: return formatFileSize(getMediaItemSize(file)) || ' ';
+    case GRID_LABEL.DIMENSION: return formatDimensionText(file.width, file.height) || ' ';
+    case GRID_LABEL.TIME: return formatTimestamp(file.taken_date, 'date_time') || ' ';
+    case GRID_LABEL.LOCATION: return file.geo_name || ' ';
+    case GRID_LABEL.CAMERA: return formatCameraInfo(file.e_make, file.e_model) || ' ';
+    case GRID_LABEL.LENS: return file.e_lens_model || ' ';
+    case GRID_LABEL.EXPOSURE: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
+    case GRID_LABEL.TAGS: return props.cardLabels?.tags.map(([name]) => name).join(' · ') || ' ';
+    case GRID_LABEL.PEOPLE: return props.cardLabels?.people.join(' · ') || ' ';
     default: return '';
   }
 };
+
+function getCardLabelTitle(option: number): string | undefined {
+  if (option === GRID_LABEL.TAGS) return props.cardLabels?.tags.map(([, path]) => formatTagBreadcrumb(path)).join('\n') || undefined;
+  if (option === GRID_LABEL.PEOPLE) return props.cardLabels?.people.join('\n') || undefined;
+}
 
 type ThumbnailBadge = {
   key: string;

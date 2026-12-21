@@ -1591,7 +1591,9 @@
         "Location",
         "Camera",
         "Lens",
-        "Exposure"
+        "Exposure",
+        "Tags",
+        "People"
       ],
       "show_thumbnail_badges": "Thumbnail badges",
       "thumbnail_badge_options": [

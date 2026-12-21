@@ -139,7 +139,7 @@
           <div v-if="mode === 'card'" class="flex items-center justify-between gap-2">
             <span>{{ $t('settings.grid.label_primary') }}</span>
             <select v-model="captionField" class="select select-bordered select-xs w-40">
-              <option v-for="(label, index) in localeMsg.settings.grid.label_options" :key="index" :value="index">{{ label }}</option>
+              <option v-for="value in GRID_LABEL_ORDER" :key="value" :value="value">{{ localeMsg.settings.grid.label_options[value] }}</option>
             </select>
           </div>
           <button class="btn btn-sm w-full" @click="shuffle">
@@ -248,7 +248,7 @@
         :disabled="isProcessing"
         @click="closeWindow"
       >{{ $t('msgbox.image_editor.cancel') }}</button>
-      <button class="btn btn-sm" :disabled="isProcessing || files.length < 2" @click="printCollage">
+      <button class="btn btn-sm" :disabled="isProcessing || captionLabelsLoading || files.length < 2" @click="printCollage">
         <IconPrint class="size-4" />{{ $t('menu.file.print') }}
       </button>
       <select v-model="combinedFormatKey" class="select select-bordered select-xs">
@@ -256,7 +256,7 @@
       </select>
       <button
         class="btn btn-sm btn-primary px-4"
-        :disabled="isProcessing || files.length < 2"
+        :disabled="isProcessing || captionLabelsLoading || files.length < 2"
         @click="clickSave"
       >{{ $t('msgbox.image_editor.save_as_new') }}</button>
     </div>
@@ -292,7 +292,7 @@
         <p class="min-h-6 px-1 text-xs text-error wrap-break-word">{{ saveError }}</p>
         <div class="flex justify-end space-x-4">
           <button class="t-button-default" :disabled="isProcessing" @click="closeSaveDialog">{{ $t('msgbox.image_editor.cancel') }}</button>
-          <button class="t-button-primary" :disabled="isProcessing" @click="confirmSave">
+          <button class="t-button-primary" :disabled="isProcessing || captionLabelsLoading" @click="confirmSave">
             <span v-if="isProcessing" class="loading loading-spinner loading-xs mr-2"></span>{{ $t('msgbox.image_editor.save_as_new') }}
           </button>
         </div>
@@ -303,13 +303,13 @@
 </template>
 
 <script setup lang="ts">
-import { MONTAGE_MAX_PHOTOS, MONTAGE_BACKGROUND_PRESETS, MONTAGE_PAGE_SIZES } from '@/common/constants';
+import { GRID_LABEL, GRID_LABEL_ORDER, MONTAGE_MAX_PHOTOS, MONTAGE_BACKGROUND_PRESETS, MONTAGE_PAGE_SIZES, type CardLabels } from '@/common/constants';
 import { ref, toRefs, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
 import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, formatSelectionTitle, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
-import { getFileInfo, checkFileExists, renderMontage } from '@/common/api';
+import { getFileInfo, checkFileExists, renderMontage, getCardLabels } from '@/common/api';
 import { computeMontageLayout, shuffled, type MontageItem } from '@/common/montageLayout';
 import { getAspectRatio } from '@/common/layout';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -377,6 +377,30 @@ function toExportPx(percent: number) {
 }
 
 const fileById = computed(() => new Map(files.value.map(file => [Number(file.id), file])));
+const libraryId = String(router.currentRoute.value.query.libraryId || '');
+const captionLabels = ref<Record<number, CardLabels>>({});
+const captionLabelsLoading = ref(false);
+const captionLabelsError = ref('');
+const captionFileIds = computed(() => files.value.map(file => Number(file.id)).sort((a, b) => a - b).join(','));
+
+watch([mode, captionField, captionFileIds], async ([currentMode, field, ids], _, onCleanup) => {
+  captionLabels.value = {};
+  captionLabelsLoading.value = false;
+  captionLabelsError.value = '';
+  if (currentMode !== 'card' || !ids || (field !== GRID_LABEL.TAGS && field !== GRID_LABEL.PEOPLE)) return;
+
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
+  captionLabelsLoading.value = true;
+  try {
+    const labels = await getCardLabels(libraryId, ids.split(',').map(Number), field === GRID_LABEL.TAGS, field === GRID_LABEL.PEOPLE);
+    if (!cancelled) captionLabels.value = labels;
+  } catch (error) {
+    if (!cancelled) captionLabelsError.value = String(error);
+  } finally {
+    if (!cancelled) captionLabelsLoading.value = false;
+  }
+});
 
 const preservedFreeformLayout = ref<MontageItem[] | null>(null);
 const baseLayout = computed(() => mode.value === 'pile' && preservedFreeformLayout.value
@@ -441,9 +465,11 @@ const captions = computed(() => {
     const height = captionHeight(item);
     if (!height) continue;
     const file = fileById.value.get(item.fileId);
+    const labels = captionLabels.value[item.fileId];
     const fields = ['', file.name, formatFileSize(file.size), formatDimensionText(file.width, file.height),
       formatTimestamp(file.taken_date, 'date_time'), file.geo_name, formatCameraInfo(file.e_make, file.e_model),
-      file.e_lens_model, formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias)];
+      file.e_lens_model, formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias),
+      labels?.tags.map(([name]) => name).join(' · '), labels?.people.join(' · ')];
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round((item.w - 2 * item.border) * pageSize.value[0]));
     canvas.height = Math.max(1, Math.round(height * pageSize.value[0]));
@@ -458,8 +484,14 @@ const captions = computed(() => {
     const maxWidth = Math.max(0, canvas.width - canvas.height * 0.5);
     if (ctx.measureText(text).width > maxWidth) {
       const chars = Array.from(text);
-      while (chars.length && ctx.measureText(chars.join('') + '…').width > maxWidth) chars.pop();
-      text = chars.length ? chars.join('') + '…' : '';
+      let low = 0;
+      let high = chars.length;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (ctx.measureText(chars.slice(0, mid).join('') + '…').width <= maxWidth) low = mid;
+        else high = mid - 1;
+      }
+      text = low ? chars.slice(0, low).join('') + '…' : '';
     }
     ctx.fillText(text, canvas.width / 2, canvas.height / 2);
     result.set(item.fileId, canvas.toDataURL('image/png'));
@@ -671,7 +703,7 @@ const saveError = ref('');
 const saveNameRef = ref<HTMLInputElement | null>(null);
 
 async function clickSave() {
-  if (isProcessing.value || files.value.length < 2) return;
+  if (isProcessing.value || captionLabelsLoading.value || files.value.length < 2) return;
   saveError.value = '';
   saveFolder.value = getFolderPath(files.value[0].file_path);
   let counter = 1;
@@ -697,6 +729,7 @@ async function browseFolder() {
 }
 
 function renderParams() {
+  if (captionLabelsError.value) throw new Error(captionLabelsError.value);
   return {
     width: pageSize.value[0],
     height: pageSize.value[1],
@@ -712,7 +745,7 @@ function renderParams() {
 
 const printImageView = ref<InstanceType<typeof PrintImage> | null>(null);
 async function printCollage() {
-  if (isProcessing.value || files.value.length < 2) return;
+  if (isProcessing.value || captionLabelsLoading.value || files.value.length < 2) return;
   isProcessing.value = true;
   try {
     const params = renderParams();
@@ -726,7 +759,7 @@ async function printCollage() {
 }
 
 async function confirmSave() {
-  if (isProcessing.value) return;
+  if (isProcessing.value || captionLabelsLoading.value) return;
   const folderPath = saveFolder.value.trim().replace(/[\\/]+$/, '');
   const name = saveName.value.trim();
   if (!folderPath) {

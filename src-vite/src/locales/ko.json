@@ -1591,7 +1591,9 @@
         "위치",
         "카메라",
         "렌즈",
-        "노출"
+        "노출",
+        "태그",
+        "인물"
       ],
       "show_thumbnail_badges": "썸네일 배지",
       "thumbnail_badge_options": [

@@ -1591,7 +1591,9 @@
         "地点",
         "相机",
         "镜头",
-        "曝光参数"
+        "曝光参数",
+        "标签",
+        "人物"
       ],
       "show_thumbnail_badges": "缩略图标记",
       "thumbnail_badge_options": [

@@ -6007,6 +6007,108 @@ pub fn get_tags_for_file(file_id: i64) -> Result<Vec<ATag>, String> {
         .map_err(|e| format!("Error while getting tags for file: {}", e))
 }
 
+#[derive(Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardLabels {
+    tags: Vec<(String, String)>,
+    people: Vec<String>,
+}
+
+fn read_card_labels(
+    conn: &rusqlite::Connection,
+    file_ids: &[i64],
+    tags: bool,
+    people: bool,
+) -> Result<HashMap<i64, CardLabels>, String> {
+    let mut labels: HashMap<i64, CardLabels> = file_ids.iter().map(|id| (*id, CardLabels::default())).collect();
+    if file_ids.is_empty() { return Ok(labels); }
+    let ids = serde_json::to_string(file_ids).map_err(|e| e.to_string())?;
+    if tags {
+        let mut stmt = conn.prepare(
+            "WITH RECURSIVE paths(file_id,tag_id,name,parent_id,path) AS (
+                SELECT ft.file_id,t.id,t.name,t.parent_id,t.name
+                FROM json_each(?1) requested JOIN afile_tags ft ON ft.file_id=requested.value
+                JOIN atags t ON t.id=ft.tag_id
+                UNION ALL
+                SELECT p.file_id,p.tag_id,p.name,t.parent_id,t.name || '|' || p.path
+                FROM paths p JOIN atags t ON t.id=p.parent_id
+             )
+             SELECT file_id,name,path FROM paths WHERE parent_id IS NULL
+             ORDER BY file_id,path COLLATE NOCASE,tag_id"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([&ids], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (id, name, path) = row.map_err(|e| e.to_string())?;
+            if let Some(label) = labels.get_mut(&id) { label.tags.push((name, path)); }
+        }
+    }
+    if people {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT f.file_id,p.name
+             FROM json_each(?1) requested JOIN faces f ON f.file_id=requested.value
+             JOIN persons p ON p.id=f.person_id
+             WHERE p.name IS NOT NULL AND trim(p.name) <> ''
+             ORDER BY f.file_id,p.name COLLATE NOCASE,p.name"
+        ).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([&ids], |row| Ok((row.get::<_, i64>(0)?, row.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (id, name) = row.map_err(|e| e.to_string())?;
+            if let Some(label) = labels.get_mut(&id) { label.people.push(name); }
+        }
+    }
+    Ok(labels)
+}
+
+#[cfg(test)]
+mod card_label_tests {
+    use super::*;
+
+    #[test]
+    fn card_labels_are_scoped_and_include_only_named_people() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE atags(id INTEGER PRIMARY KEY,name TEXT,parent_id INTEGER);
+             CREATE TABLE afile_tags(file_id INTEGER,tag_id INTEGER);
+             CREATE TABLE persons(id INTEGER PRIMARY KEY,name TEXT);
+             CREATE TABLE faces(file_id INTEGER,person_id INTEGER);
+             INSERT INTO atags VALUES(1,'Furniture',NULL),(2,'Table',1),(3,'Wood',NULL);
+             INSERT INTO afile_tags VALUES(10,2),(10,3),(20,1);
+             INSERT INTO persons VALUES(1,'Alex'),(2,''),(3,NULL),(4,'Sam');
+             INSERT INTO faces VALUES(10,1),(10,1),(10,2),(10,3),(20,4);"
+        ).unwrap();
+        let rows = read_card_labels(&conn, &[10, 30], true, true).unwrap();
+        assert_eq!(rows[&10].tags, vec![
+            ("Table".to_string(), "Furniture|Table".to_string()),
+            ("Wood".to_string(), "Wood".to_string()),
+        ]);
+        assert_eq!(rows[&10].people, vec!["Alex"]);
+        assert!(rows[&30].tags.is_empty() && rows[&30].people.is_empty());
+        assert!(!rows.contains_key(&20));
+
+        let rows = read_card_labels(&conn, &[10], false, true).unwrap();
+        assert!(rows[&10].tags.is_empty());
+        assert_eq!(rows[&10].people, vec!["Alex"]);
+    }
+}
+
+#[tauri::command]
+pub async fn get_card_labels(
+    library_id: String,
+    file_ids: Vec<i64>,
+    tags: bool,
+    people: bool,
+) -> Result<HashMap<i64, CardLabels>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            let conn = t_sqlite::open_conn()?;
+            let ids: Vec<_> = file_ids.into_iter().filter(|id| *id > 0).collect::<HashSet<_>>().into_iter().collect();
+            read_card_labels(&conn, &ids, tags, people)
+        })
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// add a tag to a file
 #[tauri::command]
 pub fn add_tag_to_file(file_id: i64, tag_id: i64) -> Result<(), String> {
@@ -6414,8 +6516,10 @@ pub fn cancel_face_index(state: State<t_face::FaceIndexCancellation>) -> Result<
 
 /// reset all faces (delete all faces and persons)
 #[tauri::command]
-pub fn reset_faces() -> Result<(), String> {
-    t_sqlite::Face::reset_all().map_err(|e| format!("Error while resetting faces: {}", e))
+pub fn reset_faces(app: AppHandle) -> Result<(), String> {
+    t_sqlite::Face::reset_all().map_err(|e| format!("Error while resetting faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
 }
 
 /// check if face indexing is running, return (is_running, progress)
@@ -6448,14 +6552,18 @@ pub fn get_persons_page(request: PersonPageRequest) -> Result<PersonPage, String
 
 /// rename a person
 #[tauri::command]
-pub fn rename_person(person_id: i64, name: String) -> Result<usize, String> {
-    Person::rename(person_id, &name).map_err(|e| format!("Error while renaming person: {}", e))
+pub fn rename_person(app: AppHandle, person_id: i64, name: String) -> Result<usize, String> {
+    let result = Person::rename(person_id, &name).map_err(|e| format!("Error while renaming person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(result)
 }
 
 /// delete a person
 #[tauri::command]
-pub fn delete_person(person_id: i64) -> Result<usize, String> {
-    Person::delete(person_id).map_err(|e| format!("Error while deleting person: {}", e))
+pub fn delete_person(app: AppHandle, person_id: i64) -> Result<usize, String> {
+    let result = Person::delete(person_id).map_err(|e| format!("Error while deleting person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(result)
 }
 
 /// get faces for a file

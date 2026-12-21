@@ -1591,7 +1591,9 @@
         "Lieu",
         "Appareil",
         "Objectif",
-        "Exposition"
+        "Exposition",
+        "Tags",
+        "Personnes"
       ],
       "show_thumbnail_badges": "Badges sur les miniatures",
       "thumbnail_badge_options": [

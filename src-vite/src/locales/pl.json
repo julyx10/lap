@@ -1591,7 +1591,9 @@
         "Lokalizacja",
         "Aparat",
         "Obiektyw",
-        "Ekspozycja"
+        "Ekspozycja",
+        "Tagi",
+        "Osoby"
       ],
       "show_thumbnail_badges": "Znaczniki miniatur",
       "thumbnail_badge_options": [

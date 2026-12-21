@@ -428,6 +428,7 @@ async fn main() {
             t_cmds::delete_tag,
             t_cmds::delete_tags,
             t_cmds::get_tags_for_file,
+            t_cmds::get_card_labels,
             t_cmds::add_tag_to_file,
             t_cmds::remove_tag_from_file,
             t_cmds::get_tag_selection_counts,

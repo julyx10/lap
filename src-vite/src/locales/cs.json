@@ -1591,7 +1591,9 @@
         "Místo",
         "Fotoaparát",
         "Objektiv",
-        "Expozice"
+        "Expozice",
+        "Štítky",
+        "Lidé"
       ],
       "show_thumbnail_badges": "Štítky miniatur",
       "thumbnail_badge_options": [

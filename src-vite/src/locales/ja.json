@@ -1591,7 +1591,9 @@
         "場所",
         "カメラ",
         "レンズ",
-        "露出"
+        "露出",
+        "タグ",
+        "人物"
       ],
       "show_thumbnail_badges": "サムネイルバッジ",
       "thumbnail_badge_options": [

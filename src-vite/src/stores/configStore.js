@@ -130,7 +130,7 @@ export const useConfigStore = defineStore('configStore', {
       border: 1.5,             // border width: 0–4% of page width, step: 0.25%; default: 1.5%
       scaling: 1,              // card/grid: 0: Fit, 1: Crop to fill, 2: Stretch; default: 1
       captionField: 1,         // card caption: 0: None, 1: Name, 2: Size, 3: Dimension, 4: Time,
-                              // 5: Location, 6: Camera, 7: Lens, 8: Capture settings; default: 1
+                              // 5: Location, 6: Camera, 7: Lens, 8: Capture settings, 9: Tags, 10: People; default: 1
       maxRotation: 12,         // pile random rotation: ±0–30 degrees, step: 1; default: ±12 degrees
       shadow: true,            // shadow enabled: true | false; default: true
       format: 0,               // export format: 0: JPEG, 1: PNG, 2: WEBP; default: 0

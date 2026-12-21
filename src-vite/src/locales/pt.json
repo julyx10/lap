@@ -1591,7 +1591,9 @@
         "Local",
         "Câmera",
         "Lente",
-        "Exposição"
+        "Exposição",
+        "Tags",
+        "Pessoas"
       ],
       "show_thumbnail_badges": "Emblemas de miniaturas",
       "thumbnail_badge_options": [

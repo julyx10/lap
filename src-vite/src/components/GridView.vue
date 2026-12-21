@@ -84,6 +84,7 @@
           :key="getThumbnailKey(item, index)"
           :id="'item-' + getFileIndex(item, index)"
           :file="getFileItem(item)"
+          :card-labels="cardLabels.get(Number(getFileItem(item).id))"
           :is-selected="selectMode ? Boolean(getFileItem(item).isSelected) : getFileIndex(item, index) === selectedItemIndex"
           :is-active="getFileIndex(item, index) === selectedItemIndex"
           :select-mode="selectMode"
@@ -123,14 +124,16 @@
 
 <script setup lang="ts">
 
-import { watch, ref, onMounted, onBeforeUnmount, computed, nextTick, toRaw } from 'vue';
+import { watch, ref, onMounted, onBeforeUnmount, computed, nextTick, toRaw, shallowReactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
-import { config } from '@/common/config';
+import { config, libConfig } from '@/common/config';
+import { listen } from '@tauri-apps/api/event';
+import { getCardLabels } from '@/common/api';
 import { thumbnailProfile } from '@/common/thumbnailProfiles';
 import Thumbnail from '@/components/Thumbnail.vue';
 import VirtualScroll from '@/components/VirtualScroll.vue';
-import { GROUP, GROUP_HEADER_HEIGHT } from '@/common/constants';
+import { GROUP, GROUP_HEADER_HEIGHT, GRID_LABEL, type CardLabels } from '@/common/constants';
 import { pickViewportAnchorFileId } from '@/common/viewportAnchor';
 import { calculateJustifiedLayout, calculateLinearRowLayout, calculateLinearColumnLayout, calculateMasonryLayout, type Geometry } from '@/common/layout';
 import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
@@ -317,6 +320,70 @@ function isGeometryGridStyle(style: number) {
 const isFilmstripView = computed(() => config.settings.grid.viewMode === 'filmstrip');
 const spacing = computed(() => thumbnailSpacing(config.settings.grid.spacing, config.settings.scale));
 const renderItems = computed(() => props.fileList);
+const labelRange = ref({ start: 0, end: 0 });
+const needsTagLabels = computed(() => config.settings.grid.style === 0 &&
+  [config.settings.grid.labelPrimary, config.settings.grid.labelSecondary].includes(GRID_LABEL.TAGS));
+const needsPeopleLabels = computed(() => config.settings.grid.style === 0 &&
+  [config.settings.grid.labelPrimary, config.settings.grid.labelSecondary].includes(GRID_LABEL.PEOPLE));
+const visibleLabelIds = computed(() => {
+  if (!needsTagLabels.value && !needsPeopleLabels.value) return [];
+  const { start, end } = labelRange.value;
+  return [...new Set(renderItems.value.slice(start, end).flatMap(item => {
+    const file = getFileItem(item);
+    const id = Number(file?.id);
+    return !file?.isPlaceholder && id > 0 ? [id] : [];
+  }))];
+});
+const cardLabels = shallowReactive(new Map<number, CardLabels>());
+const labelRevision = ref(0);
+let labelRequest: Promise<Record<number, CardLabels>> | undefined;
+
+watch([visibleLabelIds, () => libConfig._libraryId, needsTagLabels, needsPeopleLabels, labelRevision],
+  ([visible, library, tags, people, revision], [, oldLibrary, oldTags, oldPeople, oldRevision], onCleanup) => {
+    if (library !== oldLibrary || tags !== oldTags || people !== oldPeople || revision !== oldRevision) cardLabels.clear();
+    // Keep only the current viewport's labels, reusing overlapping items when scrolling.
+    const visibleIds = new Set(visible);
+    for (const id of cardLabels.keys()) {
+      if (!visibleIds.has(id)) cardLabels.delete(id);
+    }
+    const missing = visible.filter(id => !cardLabels.has(id));
+    if (!missing.length) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      await labelRequest?.catch(() => {});
+      if (cancelled) return;
+      try {
+        labelRequest = getCardLabels(library, missing, tags, people);
+        const result = await labelRequest;
+        if (!cancelled) {
+          for (const id of missing) cardLabels.set(id, result[id]);
+        }
+      } catch (error) {
+        console.error('Failed to load card labels:', error);
+      } finally {
+        labelRequest = undefined;
+      }
+    }, 40);
+    onCleanup(() => {
+      cancelled = true;
+      clearTimeout(timer);
+    });
+  });
+
+watch([needsTagLabels, needsPeopleLabels], ([tags, people], _, onCleanup) => {
+  const events = [...(tags ? ['tags-changed'] : []), ...(people ? ['people-changed', 'face_index_finished'] : [])];
+  for (const event of events) {
+    let cancelled = false;
+    const listener = listen<{ library?: string }>(event, ({ payload }) => {
+      if (!cancelled && (!payload?.library || payload.library === libConfig._libraryId)) labelRevision.value++;
+    });
+    onCleanup(() => {
+      cancelled = true;
+      void listener.then(unlisten => unlisten());
+    });
+  }
+}, { immediate: true });
 const hasGroupRows = computed(() =>
   !isFilmstripView.value &&
   (Number(props.groupBy || 0) > 0 || isGroupRow(renderItems.value[0]))
@@ -721,6 +788,9 @@ function onGestureChange(e: any) {
 }
 
 function onUpdate(startIndex: number, endIndex: number) {
+  if (labelRange.value.start !== startIndex || labelRange.value.end !== endIndex) {
+    labelRange.value = { start: startIndex, end: endIndex };
+  }
   emit('visible-range-update', { startIndex, endIndex });
 }
 

@@ -1819,6 +1819,10 @@ export async function suggestTagsForFile(libraryId, fileId, threshold, maxResult
   });
 }
 
+export async function getCardLabels(libraryId, fileIds, tags, people) {
+  return invoke('get_card_labels', { libraryId, fileIds, tags, people });
+}
+
 // calendar
 
 // get taken dates

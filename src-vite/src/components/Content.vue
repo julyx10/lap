@@ -13035,7 +13035,7 @@ async function createMontageWindow() {
   const { x, y } = position.toLogical(scaleFactor);
 
   const newWindow = new WebviewWindow('montage', {
-    url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}`,
+    url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}&libraryId=${encodeURIComponent(libConfig._libraryId)}`,
     title: 'Montage',
     width,
     height,

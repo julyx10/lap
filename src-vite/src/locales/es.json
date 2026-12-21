@@ -1591,7 +1591,9 @@
         "Ubicación",
         "Cámara",
         "Lente",
-        "Exposición"
+        "Exposición",
+        "Etiquetas",
+        "Personas"
       ],
       "show_thumbnail_badges": "Insignias de miniaturas",
       "thumbnail_badge_options": [

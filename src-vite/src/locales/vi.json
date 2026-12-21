@@ -1591,7 +1591,9 @@
         "Địa điểm",
         "Máy ảnh",
         "Ống kính",
-        "Phơi sáng"
+        "Phơi sáng",
+        "Thẻ",
+        "Mọi người"
       ],
       "show_thumbnail_badges": "Nhãn trên ảnh thu nhỏ",
       "thumbnail_badge_options": [

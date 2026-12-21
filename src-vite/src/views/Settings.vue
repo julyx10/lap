@@ -885,7 +885,7 @@ import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
+import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
 import {
   getAppConfig,
   cleanUnusedThumbnailCache,
@@ -1360,13 +1360,7 @@ const mapMarkerSizeOptions = computed(() => {
 // Define the grid label options
 const gridLabelOptions = computed(() => {
   const options = localeMsg.value.settings.grid.label_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
+  return GRID_LABEL_ORDER.map(value => ({ label: options[value], value }));
 });
 
 const thumbnailBadgeOptions = computed(() => {

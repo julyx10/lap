@@ -1591,7 +1591,9 @@
         "Ort",
         "Kamera",
         "Objektiv",
-        "Belichtung"
+        "Belichtung",
+        "Tags",
+        "Personen"
       ],
       "show_thumbnail_badges": "Miniatur-Abzeichen",
       "thumbnail_badge_options": [
