@@ -11231,6 +11231,7 @@ impl AGpsMapPoint {
     }
 }
 
+const MAX_IDLE_DB_CONNECTIONS: usize = 16;
 /// get connection to the db
 static CONN_POOL: Mutex<Vec<(String, Connection)>> = Mutex::new(Vec::new());
 /// Path of the library db currently known to be corrupt. Corruption state is stored per-path
@@ -11332,7 +11333,10 @@ impl Drop for PooledConn {
         }
         if let Some(entry) = self.0.take() {
             if let Ok(mut pool) = CONN_POOL.lock() {
-                pool.push(entry);
+                // Excess idle connections retain database/WAL file descriptors.
+                if pool.len() < MAX_IDLE_DB_CONNECTIONS {
+                    pool.push(entry);
+                }
             }
         }
     }

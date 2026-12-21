@@ -517,6 +517,8 @@ async function handleAlbumFolderDrop(event: DragEvent) {
       if (directoryNames.length > 0 && paths.length === 0) return;
     }
     const knownAlbums = await getAllAlbums();
+    if (libraryId !== libConfig._libraryId) return;
+    if (!Array.isArray(knownAlbums)) throw new Error('Failed to load albums');
     let foundDirectory = false;
     for (const path of [...new Set(paths)]) {
       if (libraryId !== libConfig._libraryId) break;
@@ -992,13 +994,15 @@ onMounted( async () => {
     // Startup defers the full filesystem probe until the first content paint.
     const loadedAlbums = await getAllAlbums(uiStore.startupReady || !isMainPane.value);
     if (disposed) return;
-    albums.value = loadedAlbums;
-    void refreshAlbumVisibleCounts();
-    await loadAlbumCovers();
-    if (disposed) return;
+    if (Array.isArray(loadedAlbums)) {
+      albums.value = loadedAlbums;
+      void refreshAlbumVisibleCounts();
+      await loadAlbumCovers();
+      if (disposed) return;
+    }
     isLoading.value = false;
 
-    if (selection.albumId.value > 0) {
+    if (Array.isArray(loadedAlbums) && selection.albumId.value > 0) {
       // expand and select the current album and folder
       clickFinalSubFolder(selection.albumId.value, selection.folderPath.value);
     }
@@ -1016,7 +1020,7 @@ onMounted( async () => {
       } else {
         // indexing finished update, reload album to get new cover
         const updatedAlbums = await getAllAlbums();
-        const updatedAlbum = updatedAlbums.find((a: Album) => a.id === eventAlbumId);
+        const updatedAlbum = updatedAlbums?.find((a: Album) => a.id === eventAlbumId);
         if (updatedAlbum) {
           album.cover_file_id = updatedAlbum.cover_file_id;
         }
@@ -1220,16 +1224,17 @@ const clickNewAlbum = () => {
 const refreshAlbums = async () => {
   isLoading.value = true;
   try {
-    albums.value = await getAllAlbums();
+    const loadedAlbums = await getAllAlbums();
+    if (disposed || !Array.isArray(loadedAlbums)) return;
+    albums.value = loadedAlbums;
     refreshFolderSearchFolders();
+    selection.albumId.value = 0;      // show all files
+    selection.folderPath.value = "";
+    selection.selected.value = false;
   } catch (error) {
     console.error('Failed to refresh albums:', error);
   } finally {
     isLoading.value = false;
-    
-    selection.albumId.value = 0;      // show all files
-    selection.folderPath.value = "";
-    selection.selected.value = false;
   }
 };
 

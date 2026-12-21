@@ -279,6 +279,7 @@ onBeforeUnmount(() => {
 
 async function loadAlbumRoots() {
   const albums = await getAllAlbums();
+  if (!Array.isArray(albums)) return;
   albumRootPaths.value = new Map<number, string>(albums
     .map((album: any) => [Number(album.id), String(album.path || '')] as const)
     .filter(([, path]) => Boolean(path)));
