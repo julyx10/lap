@@ -9,6 +9,40 @@ const photosOf = (n: number) => Array.from({ length: n }, (_, i) => ({ fileId: i
 const style = { spacing: 0.01, border: 0.008, rotation: 15 };
 const pageRatios = [297 / 210, 210 / 297, 16 / 9, 1];
 
+test('page margin insets all layouts equally in physical page coordinates', () => {
+  const margin = 0.08;
+  for (const mode of ['card', 'grid', 'mosaic', 'masonry', 'pile'] as MontageMode[]) {
+    for (const ratio of pageRatios) {
+      const photos = photosOf(7);
+      assert.deepEqual(computeMontageLayout(photos, ratio, mode, { ...style, margin: 0 }, 7),
+        computeMontageLayout(photos, ratio, mode, style, 7));
+      const items = computeMontageLayout(photos, ratio, mode, { ...style, margin }, 7);
+      assert.equal(items.length, photos.length);
+      for (const item of items) {
+        assert.ok(item.x >= margin - EPS && item.x + item.w <= 1 - margin + EPS);
+        assert.ok(item.y >= margin * ratio - EPS && item.y + item.h <= 1 - margin * ratio + EPS);
+      }
+    }
+  }
+  const grid = computeMontageLayout(photosOf(4), 1, 'grid', { ...style, margin }, 7);
+  assert.ok(Math.abs(grid[0].x - (margin + style.spacing)) < EPS);
+  assert.ok(Math.abs(grid[0].y - (margin + style.spacing)) < EPS);
+  assert.ok(Math.abs(grid[0].border - style.border) < EPS);
+});
+
+test('custom narrow and tall pages keep all photo frames valid', () => {
+  for (const mode of ['card', 'grid', 'mosaic', 'masonry', 'pile'] as MontageMode[]) {
+    for (const pageRatio of [12000, 1 / 12000, 8, 1 / 8]) {
+      const items = computeMontageLayout(photosOf(100), pageRatio, mode, { spacing: 0.05, border: 0.04, rotation: 15 }, 7);
+      assert.equal(items.length, 100);
+      for (const item of items) {
+        assert.ok(item.w > 0 && item.h > 0);
+        assert.ok(item.x >= -EPS && item.y >= -EPS && item.x + item.w <= 1 + EPS && item.y + item.h <= 1 + EPS, mode);
+      }
+    }
+  }
+});
+
 function overlaps(a: MontageItem, b: MontageItem) {
   return a.x + a.w > b.x + EPS && b.x + b.w > a.x + EPS && a.y + a.h > b.y + EPS && b.y + b.h > a.y + EPS;
 }

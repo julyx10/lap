@@ -13,6 +13,7 @@ use std::path::Path;
 use crate::t_image;
 
 const MAX_PAGE_SIDE: u32 = 12000;
+const MAX_PAGE_PIXELS: u64 = 40_000_000;
 // drop shadow, relative to the page width (same values as the preview in Montage.vue)
 const SHADOW_OFFSET: f32 = 0.004;
 const SHADOW_BLUR: f32 = 0.004; // gaussian sigma
@@ -46,6 +47,8 @@ pub struct MontageParams {
     raw_display_options: crate::t_raw_display::RawDisplayOptions,
     width: u32,
     height: u32,
+    #[serde(default)]
+    margin: u32,
     background: String, // "#rrggbb"
     #[serde(rename = "borderColor")]
     border_color: String, // "#rrggbb"
@@ -294,10 +297,29 @@ fn thumbnail_is_sufficient(img: &DynamicImage, item: &MontageItem, width: u32, h
     if item.scaling == Some(0) { sx.min(sy) <= 1.0 } else { sx.max(sy) <= 1.0 }
 }
 
+fn apply_page_margin(canvas: &mut RgbaImage, margin: u32) {
+    if margin == 0 { return; }
+    let row_bytes = canvas.width() as usize * 4;
+    let side_bytes = margin as usize * 4;
+    let top_bytes = row_bytes * margin as usize;
+    let pixels: &mut [u8] = canvas.as_mut();
+    let bottom_start = pixels.len() - top_bytes;
+    pixels[..top_bytes].fill(255);
+    pixels[bottom_start..].fill(255);
+    for row in pixels[top_bytes..bottom_start].chunks_exact_mut(row_bytes) {
+        row[..side_bytes].fill(255);
+        row[row_bytes - side_bytes..].fill(255);
+    }
+}
+
 /// Render at the output resolution, reusing sufficiently large cached thumbnails.
 pub async fn render_montage(params: MontageParams) -> Result<Option<String>, String> {
-    if params.width == 0 || params.height == 0 || params.width > MAX_PAGE_SIDE || params.height > MAX_PAGE_SIDE {
+    if params.width == 0 || params.height == 0 || params.width > MAX_PAGE_SIDE || params.height > MAX_PAGE_SIDE
+        || u64::from(params.width) * u64::from(params.height) > MAX_PAGE_PIXELS {
         return Err(format!("Invalid montage size: {}x{}", params.width, params.height));
+    }
+    if params.margin.saturating_mul(2) >= params.width.min(params.height) {
+        return Err("Invalid montage margin".to_string());
     }
     if params.items.is_empty() {
         return Err("No photos in the montage".to_string());
@@ -331,6 +353,7 @@ pub async fn render_montage(params: MontageParams) -> Result<Option<String>, Str
         .map_err(|e| format!("Failed to join montage task: {}", e))??;
     }
 
+    apply_page_margin(&mut canvas, params.margin);
     if params.for_print {
         return tauri::async_runtime::spawn_blocking(move || {
             let mut bytes = std::io::Cursor::new(Vec::new());
@@ -347,6 +370,28 @@ pub async fn render_montage(params: MontageParams) -> Result<Option<String>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_margin_is_white_and_does_not_change_inner_pixels() {
+        let color = Rgba([20, 40, 60, 255]);
+        let mut canvas = RgbaImage::from_pixel(8, 6, color);
+        apply_page_margin(&mut canvas, 0);
+        assert!(canvas.pixels().all(|pixel| *pixel == color));
+        apply_page_margin(&mut canvas, 2);
+        for (x, y, pixel) in canvas.enumerate_pixels() {
+            assert_eq!(*pixel, if (2..6).contains(&x) && (2..4).contains(&y) { color } else { Rgba([255; 4]) });
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_page_is_rejected_before_rendering() {
+        let params: MontageParams = serde_json::from_value(serde_json::json!({
+            "width": 12000, "height": 12000, "background": "#ffffff",
+            "borderColor": "#ffffff", "shadow": false, "items": [],
+            "destFilePath": "", "outputFormat": "png"
+        })).unwrap();
+        assert_eq!(render_montage(params).await.unwrap_err(), "Invalid montage size: 12000x12000");
+    }
 
     fn item(x: f32, y: f32, w: f32, h: f32, rotation: f32, border: f32) -> MontageItem {
         MontageItem { file_id: 0, path: String::new(), orientation: 1, rotate: 0, x, y, w, h, rotation, border, caption: None, caption_height: 0.0, scaling: None }

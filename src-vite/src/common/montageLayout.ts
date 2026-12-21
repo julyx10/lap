@@ -25,6 +25,7 @@ export interface MontageStyle {
   spacing: number;  // grid / mosaic gap, relative to the page width
   border: number;   // photo border, relative to the page width (0 = none)
   rotation: number; // pile: maximum random rotation, in degrees
+  margin?: number;  // equal page margins, relative to the full page width
 }
 
 // Deterministic PRNG (mulberry32): the same seed always gives the same montage.
@@ -187,19 +188,31 @@ export function computeMontageLayout(
   seed: number, // pile placement; photos keep the given order in every mode
 ): MontageItem[] {
   if (photos.length === 0 || !(pageRatio > 0)) return [];
-  const pageH = 1 / pageRatio;
+  const fullPageH = 1 / pageRatio;
+  const margin = Math.max(0, Math.min(style.margin ?? 0, Math.min(1, fullPageH) / 4));
+  const contentWidth = 1 - 2 * margin;
+  const pageH = (fullPageH - 2 * margin) / contentWidth;
+  const spacing = style.spacing / contentWidth;
+  const border = style.border / contentWidth;
 
-  const boxes = mode === 'pile'
-    ? pileLayout(photos, pageH, style.border, style.rotation, createRandom(seed))
-    : (mode === 'mosaic' ? mosaicLayout : mode === 'masonry' ? masonryLayout : gridLayout)(photos, pageH, style.spacing).map(box => ({ ...box, rotation: 0 }));
+  const pileBorder = Math.min(border, Math.min(1, pageH) / 4);
+  const layout = mode === 'mosaic' ? mosaicLayout : mode === 'masonry' ? masonryLayout : gridLayout;
+  let boxes = mode === 'pile'
+    ? pileLayout(photos, pageH, pileBorder, style.rotation, createRandom(seed))
+    : layout(photos, pageH, spacing).map(box => ({ ...box, rotation: 0 }));
+  // A narrow custom page may be smaller than the configured spacing.
+  if (mode !== 'pile' && (boxes.length !== photos.length || boxes.some(box => !(box.w > 0 && box.h > 0)))) {
+    const gap = Math.min(spacing, Math.min(1, pageH) / (photos.length + 1) / 2);
+    boxes = layout(photos, pageH, gap).map(box => ({ ...box, rotation: 0 }));
+  }
 
   return boxes.map(box => ({
     fileId: box.fileId,
-    x: box.x,
-    y: box.y / pageH,
-    w: box.w,
-    h: box.h / pageH,
+    x: margin + box.x * contentWidth,
+    y: (margin + box.y * contentWidth) / fullPageH,
+    w: box.w * contentWidth,
+    h: box.h * contentWidth / fullPageH,
     rotation: box.rotation,
-    border: mode === 'pile' ? style.border : Math.min(style.border, box.w / 4, box.h / 4),
+    border: (mode === 'pile' ? pileBorder : Math.min(border, box.w / 4, box.h / 4)) * contentWidth,
   }));
 }

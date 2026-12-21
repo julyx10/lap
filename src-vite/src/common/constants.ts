@@ -158,6 +158,8 @@ export type SettingsTab = (typeof SETTINGS_TAB)[keyof typeof SETTINGS_TAB];
 export const RIGHT_PANEL_MIN_WIDTH = 160;
 export const PANEL_ANIMATION_MS = 200;
 export const MONTAGE_MAX_PHOTOS = 100;
+export const MONTAGE_MAX_PAGE_SIDE = 12000;
+export const MONTAGE_MAX_PAGE_PIXELS = 40_000_000;
 export const LARGE_BATCH_CONFIRM_THRESHOLD = 1000;
 export const EXTERNAL_OPEN_WARNING_THRESHOLD = 100;
 export const SETTINGS_BASE_WIDTH = 640;
@@ -165,7 +167,12 @@ export const SETTINGS_BASE_HEIGHT = 640;
 export const MONTAGE_BACKGROUND_PRESETS = ['#ffffff', '#f5f0e6', '#202020'];
 // Export size in pixels, landscape; print formats use 300 dpi.
 export const MONTAGE_PAGE_SIZES = {
+  a3: [4961, 3508],
   a4: [3508, 2480],
+  a5: [2480, 1748],
+  letter: [3300, 2550],
+  legal: [4200, 2550],
+  tabloid: [5100, 3300],
   photo: [1772, 1181],
   screen: [3840, 2160],
   square: [3000, 3000],

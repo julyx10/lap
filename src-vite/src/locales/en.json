@@ -1161,6 +1161,7 @@
       "page_size": "Size",
       "page_screen": "Screen 16:9",
       "page_square": "Square",
+      "margin": "Margin",
       "orientation": "Orientation",
       "landscape": "Landscape",
       "portrait": "Portrait",

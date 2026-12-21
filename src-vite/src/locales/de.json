@@ -1161,6 +1161,7 @@
       "page_size": "Format",
       "page_screen": "Bildschirm 16:9",
       "page_square": "Quadrat",
+      "margin": "Seitenrand",
       "orientation": "Ausrichtung",
       "landscape": "Querformat",
       "portrait": "Hochformat",

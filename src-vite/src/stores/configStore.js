@@ -119,8 +119,11 @@ export const useConfigStore = defineStore('configStore', {
 
     montage: {
       mode: 'grid',             // card | grid | mosaic | masonry | pile; default: grid
-      pageKey: 'a4',            // a4 | photo (10 × 15 cm) | screen | square; default: a4
-      landscape: true,          // true: landscape, false: portrait (ignored for square); default: true
+      pageKey: 'a4',            // preset or custom; default: a4
+      customWidth: 3508,
+      customHeight: 2480,
+      landscape: true,          // true: landscape, false: portrait (preset sizes only)
+      margin: 0,               // page margin in millimeters
       background: '#ffffff',   // background color in #RRGGBB; default: #ffffff (white)
       lastCustomBackground: '#7c2d12', // last custom swatch in #RRGGBB; default: #7c2d12
       spacing: 1,              // non-pile spacing: 0–5% of page width, step: 0.25%; default: 1%

@@ -13019,10 +13019,6 @@ async function createMontageWindow() {
     toast.warning(t('msgbox.montage.not_enough_photos'));
     return;
   }
-  if (imageIds.length > MONTAGE_MAX_PHOTOS) {
-    toast.warning(t('msgbox.montage.too_many_photos', { count: MONTAGE_MAX_PHOTOS }));
-  }
-
   // the save dialog proposes the first photo's folder, like the image editor's "save as new"
   montageSaveAsContext = getCurrentSaveAsContext(images[0]);
   montageSourceFolder = getFolderPath(images[0].file_path);
@@ -13035,7 +13031,7 @@ async function createMontageWindow() {
   const { x, y } = position.toLogical(scaleFactor);
 
   const newWindow = new WebviewWindow('montage', {
-    url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}&libraryId=${encodeURIComponent(libConfig._libraryId)}`,
+    url: `/montage?fileIds=${imageIds.slice(0, MONTAGE_MAX_PHOTOS).join(',')}&libraryId=${encodeURIComponent(libConfig._libraryId)}&photoLimitExceeded=${imageIds.length > MONTAGE_MAX_PHOTOS ? 1 : 0}`,
     title: 'Montage',
     width,
     height,

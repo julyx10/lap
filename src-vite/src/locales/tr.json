@@ -1161,6 +1161,7 @@
       "page_size": "Boyut",
       "page_screen": "Ekran 16:9",
       "page_square": "Kare",
+      "margin": "Kenar boşluğu",
       "orientation": "Yönelim",
       "landscape": "Yatay",
       "portrait": "Dikey",
