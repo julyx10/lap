@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Snímek",
         "Prolnutí",
-        "Žádné"
+        "Žádné",
+        "Přiblížení",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Délka přechodu",
       "section_video": "Video",
       "auto_play_video": "Automaticky přehrávat video",
       "loop_video": "Přehrávat video ve smyčce"

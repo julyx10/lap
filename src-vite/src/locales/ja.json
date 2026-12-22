@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "スライド",
         "フェード",
-        "なし"
+        "なし",
+        "ズーム",
+        "Ken Burns 効果"
       ],
+      "slide_show_transition_duration": "切り替え時間",
       "section_video": "ビデオ",
       "auto_play_video": "動画自動再生",
       "loop_video": "動画を繰り返す"

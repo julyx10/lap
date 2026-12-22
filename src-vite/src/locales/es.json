@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Deslizar",
         "Fundido",
-        "Ninguna"
+        "Ninguna",
+        "Zoom",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Duración de la transición",
       "section_video": "Vídeo",
       "auto_play_video": "Autoreproducir vídeo",
       "loop_video": "Repetir vídeo"

@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "انزلاق",
         "تلاشي",
-        "بدون"
+        "بدون",
+        "تكبير",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "مدة الانتقال",
       "section_video": "الفيديو",
       "auto_play_video": "تشغيل الفيديو تلقائيًا",
       "loop_video": "تكرار الفيديو"

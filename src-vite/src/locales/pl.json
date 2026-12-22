@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Przesunięcie",
         "Rozjaśnienie",
-        "Brak"
+        "Brak",
+        "Powiększenie",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Czas przejścia",
       "section_video": "Wideo",
       "auto_play_video": "Automatycznie odtwarzaj filmy",
       "loop_video": "Zapętlaj filmy"

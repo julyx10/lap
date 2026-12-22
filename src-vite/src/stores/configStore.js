@@ -211,7 +211,8 @@ export const useConfigStore = defineStore('configStore', {
       imageFitMode: 'fit',
       mouseWheelMode: 1,         // 0: previous/next, 1: zoom in/out (default)
       slideShowInterval: 1,      // slide show interval in seconds [1, 3, 5, 10, 30, 60]
-      slideShowTransition: 0,    // 0: Slide, 1: Fade, 2: None
+      slideShowTransition: 0,    // 0: Slide, 1: Fade, 2: None, 3: Zoom, 4: Ken Burns
+      slideShowTransitionDuration: 600, // slide show transition duration in ms [300, 600, 1000, 1500, 2000]
       navigatorViewMode: 0,      // 0: Auto, 1: Always show, 2: Always hide
       navigatorViewSize: 240,    // navigator view size (160, 240, 320, 400)
       navigatorSharpnessGrid: false,
@@ -430,6 +431,9 @@ export const useConfigStore = defineStore('configStore', {
     },
     setSlideShowTransition(slideShowTransition) {
       this.settings.slideShowTransition = slideShowTransition;
+    },
+    setSlideShowTransitionDuration(slideShowTransitionDuration) {
+      this.settings.slideShowTransitionDuration = slideShowTransitionDuration;
     },
     setAutoPlayVideo(autoPlayVideo) {
       this.settings.autoPlayVideo = autoPlayVideo;

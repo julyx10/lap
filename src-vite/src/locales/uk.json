@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Зсув",
         "Затухання",
-        "Немає"
+        "Немає",
+        "Масштаб",
+        "Ефект Кена Бернса"
       ],
+      "slide_show_transition_duration": "Тривалість переходу",
       "section_video": "Відео",
       "auto_play_video": "Автоматично відтворювати відео",
       "loop_video": "Повторювати відео"

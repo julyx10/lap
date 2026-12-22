@@ -111,7 +111,7 @@ test('AF overlay inherits slide and fade transitions from its own image buffer',
         if (overlays.length) {
           const nodes = descendants(overlays[0]);
           const layout = nodes.find(node => node.props?.style?.transform);
-          const image = wrapper.children.find(node => node.type === 'img');
+          const image = descendants(wrapper).find(node => node.type === 'img');
           assert.equal(layout.props.style.transform, image.props.style.transform);
           const box = nodes.find(node => node.props?.class?.includes('af-area'));
           assert.equal(box.props.style['--af-stroke'], `${2 / (index ? 4 : 2)}px`);

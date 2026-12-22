@@ -407,6 +407,8 @@
           :isZoomFit="isZoomFit"
           :isSlideShow="isSlideShow"
           :slideShowTransitionMode="slideShowTransitionMode"
+          :slideShowTransitionDuration="slideShowTransitionDuration"
+          :slideShowIntervalMs="getSlideShowInterval(effectiveSlideShowIntervalIndex) * 1000"
           @update:isZoomFit="(val: boolean) => $emit('update:isZoomFit', val)"
           @scale="handleScale"
           @viewport-change="handleViewportChange"
@@ -1001,6 +1003,7 @@ const effectiveSlideShowIntervalIndex = computed(() => {
 });
 const currentSlideShowIntervalLabel = computed(() => `${getSlideShowInterval(effectiveSlideShowIntervalIndex.value)}s`);
 const slideShowTransitionMode = computed(() => Number(config.settings.slideShowTransition ?? 0));
+const slideShowTransitionDuration = computed(() => Number(config.settings.slideShowTransitionDuration ?? 600));
 const viewBackgroundColors = ['transparent', '#000000', '#333333', '#808080', '#d3d3d3', '#ffffff'];
 const viewBackgroundSwatches: CSSProperties[] = [
   { background: 'linear-gradient(135deg, var(--color-base-100) 0 50%, var(--color-base-300) 50% 100%)' },

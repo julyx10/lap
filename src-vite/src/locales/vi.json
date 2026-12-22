@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Trượt",
         "Mờ dần",
-        "Không"
+        "Không",
+        "Thu phóng",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Thời gian chuyển",
       "section_video": "Video",
       "auto_play_video": "Tự động phát video",
       "loop_video": "Lặp lại video"

@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Kaydırma",
         "Soldurma",
-        "Yok"
+        "Yok",
+        "Yakınlaştırma",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Geçiş süresi",
       "section_video": "Video",
       "auto_play_video": "Videoyu otomatik oynat",
       "loop_video": "Videoyu döngüye al"

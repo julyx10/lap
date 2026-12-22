@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Csúsztatás",
         "Áttűnés",
-        "Nincs"
+        "Nincs",
+        "Nagyítás",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Áttűnés időtartama",
       "section_video": "Videó",
       "auto_play_video": "Videó automatikus lejátszása",
       "loop_video": "Videó ismétlése"

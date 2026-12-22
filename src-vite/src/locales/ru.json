@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Сдвиг",
         "Затухание",
-        "Нет"
+        "Нет",
+        "Масштаб",
+        "Эффект Кена Бёрнса"
       ],
+      "slide_show_transition_duration": "Длительность смены",
       "section_video": "Видео",
       "auto_play_video": "Автовоспроизведение видео",
       "loop_video": "Зациклить видео"

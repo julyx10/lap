@@ -157,6 +157,10 @@ export type SettingsTab = (typeof SETTINGS_TAB)[keyof typeof SETTINGS_TAB];
 // UI limits, dimensions and interaction timing
 export const RIGHT_PANEL_MIN_WIDTH = 160;
 export const PANEL_ANIMATION_MS = 200;
+// Persisted values; new transitions are appended so stored settings keep their meaning.
+export const SLIDE_SHOW_TRANSITION = { SLIDE: 0, FADE: 1, NONE: 2, ZOOM: 3, KEN_BURNS: 4 } as const;
+export const SLIDE_SHOW_TRANSITION_ORDER = [0, 1, 3, 4, 2]; // settings menu order
+export const SLIDE_SHOW_TRANSITION_DURATIONS = [300, 600, 1000, 1500, 2000]; // ms
 export const MONTAGE_MAX_PHOTOS = 100;
 export const MONTAGE_MAX_PAGE_SIDE = 12000;
 export const MONTAGE_MAX_PAGE_PIXELS = 40_000_000;

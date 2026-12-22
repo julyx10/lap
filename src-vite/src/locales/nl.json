@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Schuiven",
         "Vervagen",
-        "Geen"
+        "Geen",
+        "Zoomen",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Duur van overgang",
       "section_video": "Video",
       "auto_play_video": "Video automatisch afspelen",
       "loop_video": "Video herhalen"

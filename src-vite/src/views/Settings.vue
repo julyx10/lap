@@ -268,6 +268,15 @@
                   <option v-for="(option, index) in slideShowTransitionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.slide_show_transition_duration') }}</div>
+              </div>
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.slideShowTransitionDuration"
+                :disabled="config.settings.slideShowTransition === SLIDE_SHOW_TRANSITION.NONE">
+                <option v-for="duration in SLIDE_SHOW_TRANSITION_DURATIONS" :key="duration" :value="duration">{{ formatTransitionDuration(duration) }}</option>
+              </select>
+            </div>
           </div>
 
           <!-- navigator -->
@@ -885,7 +894,7 @@ import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
+import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, SLIDE_SHOW_TRANSITION, SLIDE_SHOW_TRANSITION_ORDER, SLIDE_SHOW_TRANSITION_DURATIONS } from '@/common/constants';
 import {
   getAppConfig,
   cleanUnusedThumbnailCache,
@@ -1410,14 +1419,12 @@ const viewBackgroundOptions = computed(() => {
 });
 const slideShowTransitionOptions = computed(() => {
   const options = localeMsg.value.settings.image_view.slide_show_transition_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
+  return SLIDE_SHOW_TRANSITION_ORDER
+    .filter(value => options[value])
+    .map(value => ({ label: options[value], value }));
 });
+const formatTransitionDuration = (ms: number) =>
+  `${(ms / 1000).toLocaleString(String(locale.value), { maximumFractionDigits: 1 })} s`;
 
 // Define the similarity options
 const similarityOptions = computed(() => {
@@ -1995,6 +2002,9 @@ watch(() => config.settings.viewBackground, (newValue) => {
 });
 watch(() => config.settings.slideShowTransition, (newValue) => {
   emit('settings-slideShowTransition-changed', newValue);
+});
+watch(() => config.settings.slideShowTransitionDuration, (newValue) => {
+  emit('settings-slideShowTransitionDuration-changed', newValue);
 });
 watch(() => config.settings.autoPlayVideo, (newValue) => {
   emit('settings-autoPlayVideo-changed', newValue);

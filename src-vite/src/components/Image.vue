@@ -3,6 +3,7 @@
     ref="container"
     class="relative isolate w-full h-full overflow-hidden cursor-default"
     style="touch-action: none;"
+    :style="slideShowStyle"
     @wheel="handleImageWheel"
   >
 
@@ -60,41 +61,44 @@
     </transition>
 
     <!-- main image -->
-    <TransitionGroup :name="transitionName" @after-leave="handleTransitionEnd">
+    <TransitionGroup :name="transitionName" @before-leave="handleTransitionStart" @after-leave="handleTransitionEnd">
       <div 
         v-for="(src, index) in imageSrc"
         v-show="activeImage === index"
         :key="`img-${imageFilePath[index] || 'empty'}-${index}`"
         class="slide-wrapper absolute inset-0 w-full h-full pointer-events-none overflow-hidden"
       >
-        <img
-          ref="activeImageEl"
-          :data-active-image="index === activeImage"
-          :src="src"
-          :class="isGrabbing ? (isDraggingImage ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
-          :style="getImageStyle(index)"
-          draggable="false"
-          @mousedown="handleImageMouseDown"
-          @mousemove="handleImageMouseMove"
-          @mouseup="handleImageMouseUp"
-          @mouseleave="handleImageMouseLeave"
-          @dblclick.stop="toggleZoomFit"
-          @contextmenu.prevent.stop="$emit('context-menu', $event)"
-        />
-        <!-- AF areas share the image buffer's layout and outer transition. -->
-        <div v-if="showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
-          class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
-            <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
-              class="af-area absolute box-border"
-              :class="{ 'af-point': region.width === 0 && region.height === 0 }"
-              :style="{
-                left: `${(region.x + region.width * 0.025) * 100}%`,
-                top: `${(region.y + region.height * 0.025) * 100}%`,
-                width: `${region.width * 95}%`, height: `${region.height * 95}%`,
-                color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
-                ...getAfOutlineStyle(region, index),
-              }" />
+        <!-- Ken Burns animates this layer so it never fights the image's own zoom/pan transform. -->
+        <div class="absolute inset-0" :class="{ 'ken-burns': isKenBurns }" :style="isKenBurns ? getKenBurnsStyle(index) : undefined">
+          <img
+            ref="activeImageEl"
+            :data-active-image="index === activeImage"
+            :src="src"
+            :class="isGrabbing ? (isDraggingImage ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
+            :style="getImageStyle(index)"
+            draggable="false"
+            @mousedown="handleImageMouseDown"
+            @mousemove="handleImageMouseMove"
+            @mouseup="handleImageMouseUp"
+            @mouseleave="handleImageMouseLeave"
+            @dblclick.stop="toggleZoomFit"
+            @contextmenu.prevent.stop="$emit('context-menu', $event)"
+          />
+          <!-- AF areas share the image buffer's layout and outer transition. -->
+          <div v-if="showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
+            class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+            <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
+              <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
+                class="af-area absolute box-border"
+                :class="{ 'af-point': region.width === 0 && region.height === 0 }"
+                :style="{
+                  left: `${(region.x + region.width * 0.025) * 100}%`,
+                  top: `${(region.y + region.height * 0.025) * 100}%`,
+                  width: `${region.width * 95}%`, height: `${region.height * 95}%`,
+                  color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
+                  ...getAfOutlineStyle(region, index),
+                }" />
+            </div>
           </div>
         </div>
       </div>
@@ -209,7 +213,7 @@ import { ref, shallowRef, triggerRef, watch, onMounted, onBeforeUnmount, compute
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { SIDEBAR, GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD } from '@/common/constants';
+import { SIDEBAR, GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD, SLIDE_SHOW_TRANSITION } from '@/common/constants';
 import {
   getAssetSrc,
   getPreviewUrl,
@@ -262,6 +266,14 @@ const props = defineProps({
     default: false,
   },
   slideShowTransitionMode: {
+    type: Number,
+    default: 0,
+  },
+  slideShowTransitionDuration: { // ms
+    type: Number,
+    default: 600,
+  },
+  slideShowIntervalMs: {
     type: Number,
     default: 0,
   },
@@ -427,8 +439,13 @@ const gestureType = ref<'none' | 'zoom' | 'nav'>('none');
 let horizontalDeltaAccumulator = 0;
 let verticalDeltaAccumulator = 0;
 let gestureResetTimeout: NodeJS.Timeout | null = null;
-let hasNavigatedThisGesture = false;
-let lastDeltaX = 0;
+// After a swipe navigates, the rest of that swipe (including macOS momentum events, which
+// keep arriving after the fingers lift) is ignored, so one swipe moves exactly one photo.
+// A clear new flick (reversal, or re-acceleration after momentum has died down) unlocks it.
+let swipeNavLock: { direction: number; at: number; minAbsDelta: number } | null = null;
+const SWIPE_NAV_MIN_INTERVAL_MS = 250;
+const SWIPE_MOMENTUM_TAIL_DELTA = 3;
+const SWIPE_NEW_FLICK_DELTA = 30;
 
 const isWheelZooming = ref(false);
 let wheelZoomTimeout: NodeJS.Timeout | null = null;
@@ -454,17 +471,57 @@ const isTouchActive = ref(false);
 
 // Swipe state
 const navDirection = ref<'next' | 'prev' | ''>('');
+// Normally cleared when the slide-out finishes; this fallback covers navigation that never
+// switches images (first/last photo) or a photo that takes too long to load.
+const NAV_DIRECTION_TIMEOUT_MS = 1500;
+let navDirectionTimer: ReturnType<typeof setTimeout> | undefined;
+let navGeneration = 0;
+const navLeaveGenerations = new WeakMap<Element, number>();
+
+function clearNavDirection() {
+  clearTimeout(navDirectionTimer);
+  navDirectionTimer = undefined;
+  navDirection.value = '';
+}
+
+function armNavDirectionTimeout() {
+  clearTimeout(navDirectionTimer);
+  navDirectionTimer = setTimeout(clearNavDirection, NAV_DIRECTION_TIMEOUT_MS);
+}
+
+function beginNavTransition(direction: 'next' | 'prev') {
+  navGeneration++;
+  navDirection.value = direction;
+  armNavDirectionTimeout();
+}
+
+function handleTransitionStart(el: Element) {
+  if (navDirection.value && (el as HTMLElement).style.display !== 'none') {
+    navLeaveGenerations.set(el, navGeneration);
+    armNavDirectionTimeout();
+  }
+}
+
+function handleTransitionEnd(el: Element) {
+  const generation = navLeaveGenerations.get(el);
+  navLeaveGenerations.delete(el);
+  if (generation === navGeneration) clearNavDirection();
+}
 const isSliding = computed(() => {
   if (props.isSlideShow) {
-    return props.slideShowTransitionMode === 0;
+    return props.slideShowTransitionMode === SLIDE_SHOW_TRANSITION.SLIDE;
   }
   return navDirection.value !== '';
 });
 const transitionName = computed(() => {
   if (props.isSlideShow) {
-    if (props.slideShowTransitionMode === 1) return 'slideshow-fade';
-    if (props.slideShowTransitionMode === 2) return '';
-    return 'slide-next';
+    switch (props.slideShowTransitionMode) {
+      case SLIDE_SHOW_TRANSITION.FADE:
+      case SLIDE_SHOW_TRANSITION.KEN_BURNS: return 'slideshow-fade';
+      case SLIDE_SHOW_TRANSITION.ZOOM: return 'slideshow-zoom';
+      case SLIDE_SHOW_TRANSITION.NONE: return '';
+      default: return 'slide-next';
+    }
   }
   if (navDirection.value) {
     return navDirection.value === 'next' ? 'slide-next' : 'slide-prev';
@@ -472,15 +529,48 @@ const transitionName = computed(() => {
   return '';
 });
 
+// Transitions stay shorter than the interval so consecutive slides never overlap.
+const slideShowDurationMs = computed(() => {
+  const duration = Math.max(0, Number(props.slideShowTransitionDuration) || 0);
+  return props.slideShowIntervalMs > 0 ? Math.min(duration, Math.round(props.slideShowIntervalMs * 0.8)) : duration;
+});
+const slideShowStyle = computed(() => props.isSlideShow ? {
+  '--slideshow-duration': `${slideShowDurationMs.value}ms`,
+  // Ken Burns keeps moving through the outgoing crossfade.
+  '--ken-burns-duration': `${props.slideShowIntervalMs + slideShowDurationMs.value}ms`,
+} : undefined);
+const isKenBurns = computed(() => props.isSlideShow && props.slideShowTransitionMode === SLIDE_SHOW_TRANSITION.KEN_BURNS);
+
+// Pan/zoom paths; each photo picks one from its path so consecutive slides vary.
+const KEN_BURNS_PATHS = [
+  ['scale(1) translate(0, 0)', 'scale(1.12) translate(-2%, -1.5%)'],
+  ['scale(1.12) translate(2%, 1.5%)', 'scale(1) translate(0, 0)'],
+  ['scale(1.04) translate(-2%, 1%)', 'scale(1.12) translate(2%, -1%)'],
+  ['scale(1.12) translate(1.5%, -2%)', 'scale(1.04) translate(-1.5%, 1%)'],
+];
+function getKenBurnsStyle(index: number) {
+  const path = String(imageFilePath.value[index] || '');
+  let hash = 0;
+  for (let i = 0; i < path.length; i++) hash = (hash * 31 + path.charCodeAt(i)) | 0;
+  const [from, to] = KEN_BURNS_PATHS[Math.abs(hash) % KEN_BURNS_PATHS.length];
+  return { '--kb-from': from, '--kb-to': to };
+}
+
+// The image box uses the photo's natural size and is scaled down by transform. As its own
+// compositing layer, a large photo is rasterized at full size and smears while it slides in.
+// During slide transitions, paint it into the viewport-sized wrapper layer instead.
+const flattenImageLayer = computed(() => props.isSlideShow || navDirection.value !== '');
+
 const getImageTransform = (index: number) => {
   const centered = props.animateContainerResize;
   const size = imageSize.value[index];
   const x = position.value[index].x - (centered ? (containerSize.value.width - size.width) / 2 : 0);
   const y = position.value[index].y - (centered ? (containerSize.value.height - size.height) / 2 : 0);
+  const translate = flattenImageLayer.value ? `translate(${x}px, ${y}px)` : `translate3d(${x}px, ${y}px, 0)`;
   return {
     left: centered ? `calc(50% - ${size.width / 2}px)` : undefined,
     top: centered ? `calc(50% - ${size.height / 2}px)` : undefined,
-    transform: `translate3d(${x}px, ${y}px, 0) scale(${scale.value[index]}) rotate(${imageRotate.value[index]}deg)`,
+    transform: `${translate} scale(${scale.value[index]}) rotate(${imageRotate.value[index]}deg)`,
   };
 };
 
@@ -501,8 +591,8 @@ const getImageStyle = (index: number) => ({
   maxWidth: 'none', // Override Tailwind's img max-width: 100%; zoom handles fitting.
   ...getImageTransform(index),
   transition: imageTransformTransition.value,
-  willChange: 'transform',
-  backfaceVisibility: 'hidden',
+  willChange: flattenImageLayer.value ? 'auto' : 'transform',
+  backfaceVisibility: flattenImageLayer.value ? undefined : 'hidden',
   pointerEvents: 'auto',
   filter: adjustmentStyle.value(index === activeImage.value ? imageSrc.value[activeImage.value] : imageSrc.value[index]),
 });
@@ -1122,6 +1212,7 @@ onBeforeUnmount(() => {
   if (navigatorAutoHideTimer) {
     clearTimeout(navigatorAutoHideTimer);
   }
+  clearTimeout(navDirectionTimer);
   cancelWarmImageScheduling();
 });
 
@@ -1234,7 +1325,7 @@ function handlePinchPointerMove(event: PointerEvent) {
       const absY = Math.abs(totalY);
       if (absX >= MOUSE_DRAG_NAV_THRESHOLD && absX > absY) {
         const direction = totalX < 0 ? 'next' : 'prev';
-        navDirection.value = direction;
+        beginNavTransition(direction);
         emit('message-from-image-viewer', { message: direction });
         touchSwipeTriggered = true;
         isDraggingImage.value = false;
@@ -2030,7 +2121,7 @@ function finishImageMouseDrag(navigate: boolean) {
   latestMouseEvent.value = null;
   if (navigate && mouseDragNavTriggered.value && Math.abs(mouseDragNavDeltaX.value) >= MOUSE_DRAG_NAV_THRESHOLD) {
     const direction = mouseDragNavDeltaX.value > 0 ? 'prev' : 'next';
-    navDirection.value = direction;
+    beginNavTransition(direction);
     emit('message-from-image-viewer', { message: direction });
   }
   dragOutStart = null;
@@ -2107,18 +2198,14 @@ function resetSwipeState() {
   gestureType.value = 'none';
   horizontalDeltaAccumulator = 0;
   verticalDeltaAccumulator = 0;
-  hasNavigatedThisGesture = false;
-  lastDeltaX = 0;
-  navDirection.value = '';
+  swipeNavLock = null;
+  // navDirection is left alone: clearing it here (150 ms after the last wheel event) would
+  // switch transitions and re-promote the image layer in the middle of the slide.
   noTransition.value = false;
   if (gestureResetTimeout) {
     clearTimeout(gestureResetTimeout);
     gestureResetTimeout = null;
   }
-}
-
-function handleTransitionEnd() {
-  navDirection.value = '';
 }
 
 // mouse wheel zoom
@@ -2155,18 +2242,19 @@ function handleImageWheel(event: WheelEvent) {
   }, 150);
 
   if (isTouchPad) {
-    // If already navigated this gesture, check if speed increased
-    if (hasNavigatedThisGesture) {
-      const speedIncreased = Math.abs(event.deltaX) > Math.abs(lastDeltaX) + 5;
-      if (!speedIncreased) {
-        lastDeltaX = event.deltaX;
-        return; // Block - not a new intentional flick
+    if (swipeNavLock) {
+      const absX = Math.abs(event.deltaX);
+      swipeNavLock.minAbsDelta = Math.min(swipeNavLock.minAbsDelta, absX);
+      const reversed = Math.sign(event.deltaX) === -swipeNavLock.direction && absX >= SWIPE_NEW_FLICK_DELTA;
+      const reaccelerated = swipeNavLock.minAbsDelta <= SWIPE_MOMENTUM_TAIL_DELTA && absX >= SWIPE_NEW_FLICK_DELTA;
+      if (performance.now() - swipeNavLock.at < SWIPE_NAV_MIN_INTERVAL_MS || !(reversed || reaccelerated)) {
+        return; // still the same swipe or its momentum
       }
-      // Speed increased - allow new navigation
-      hasNavigatedThisGesture = false;
+      swipeNavLock = null;
+      gestureType.value = 'none';
       horizontalDeltaAccumulator = 0;
+      verticalDeltaAccumulator = 0;
     }
-    lastDeltaX = event.deltaX;
 
     // Determine gesture direction
     if (gestureType.value === 'none') {
@@ -2188,8 +2276,8 @@ function handleImageWheel(event: WheelEvent) {
       // Trigger navigation when threshold reached
       if (Math.abs(horizontalDeltaAccumulator) >= HORIZONTAL_NAV_THRESHOLD) {
         const direction = horizontalDeltaAccumulator > 0 ? 'next' : 'prev';
-        navDirection.value = direction;
-        hasNavigatedThisGesture = true;
+        beginNavTransition(direction);
+        swipeNavLock = { direction: Math.sign(horizontalDeltaAccumulator), at: performance.now(), minAbsDelta: Infinity };
         horizontalDeltaAccumulator = 0;
         gestureType.value = 'none'; // Allow new image to be centered
         emit('message-from-image-viewer', { message: direction });
@@ -2538,7 +2626,7 @@ defineExpose({
 .slide-next-leave-active,
 .slide-prev-enter-active,
 .slide-prev-leave-active {
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--slideshow-duration, 0.6s) cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
   backface-visibility: hidden;
   transform: translateZ(0);
@@ -2571,40 +2659,91 @@ defineExpose({
   z-index: 1;
 }
 
-.slideshow-fade-enter-active,
-.slideshow-fade-leave-active {
-  transition:
-    opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.5s ease;
-  will-change: opacity, filter;
-}
-
+/* Crossfade: the new photo fades in on top while the old one stays opaque until late, so
+   the frame never dips toward the background halfway. Opacity only, which compositors
+   animate cheaply. */
 .slideshow-fade-enter-active {
+  transition: opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: opacity;
   z-index: 2;
 }
 
 .slideshow-fade-leave-active {
+  transition: opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.7, 0, 0.84, 0);
+  will-change: opacity;
   z-index: 1;
 }
 
-.slideshow-fade-enter-from {
-  opacity: 0;
-  filter: brightness(0.88);
-}
-
-.slideshow-fade-enter-to {
-  opacity: 1;
-  filter: brightness(1);
-}
-
-.slideshow-fade-leave-from {
-  opacity: 1;
-  filter: brightness(1);
-}
-
+.slideshow-fade-enter-from,
 .slideshow-fade-leave-to {
   opacity: 0;
-  filter: brightness(0.72);
+}
+
+/* zoom: the new photo grows into place while the old one zooms past */
+.slideshow-zoom-enter-active,
+.slideshow-zoom-leave-active {
+  transition:
+    opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--slideshow-duration, 0.6s) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.slideshow-zoom-enter-active {
+  z-index: 2;
+}
+
+.slideshow-zoom-leave-active {
+  z-index: 1;
+}
+
+.slideshow-zoom-enter-from {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.slideshow-zoom-leave-to {
+  opacity: 0;
+  transform: scale(1.06);
+}
+
+/* Ken Burns: slow pan and zoom for the whole time a photo is on screen */
+.ken-burns {
+  animation: ken-burns var(--ken-burns-duration, 6s) linear both;
+  will-change: transform;
+}
+
+@keyframes ken-burns {
+  from { transform: var(--kb-from); }
+  to { transform: var(--kb-to); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ken-burns {
+    animation: none;
+  }
+  .slideshow-zoom-enter-from,
+  .slideshow-zoom-leave-to {
+    transform: none;
+  }
+  /* Slide (slideshow and swipe navigation) becomes a short crossfade instead of motion. */
+  .slide-next-enter-active,
+  .slide-prev-enter-active {
+    transition: opacity 0.3s ease;
+  }
+  /* Nothing changes on the old photo; the duration only keeps it under the fade-in. */
+  .slide-next-leave-active,
+  .slide-prev-leave-active {
+    transition: opacity 0.3s;
+  }
+  .slide-next-enter-from,
+  .slide-prev-enter-from {
+    transform: none;
+    opacity: 0;
+  }
+  .slide-next-leave-to,
+  .slide-prev-leave-to {
+    transform: none;
+  }
 }
 
 </style>

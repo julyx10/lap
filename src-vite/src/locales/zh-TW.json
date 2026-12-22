@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "滑動",
         "淡入淡出",
-        "無"
+        "無",
+        "縮放",
+        "Ken Burns 效果"
       ],
+      "slide_show_transition_duration": "轉場時長",
       "section_video": "影片",
       "auto_play_video": "自動播放影片",
       "loop_video": "循環播放影片"

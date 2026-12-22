@@ -1666,8 +1666,11 @@
       "slide_show_transition_options": [
         "Scorrimento",
         "Dissolvenza",
-        "Nessuna"
+        "Nessuna",
+        "Zoom",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Durata transizione",
       "section_video": "Video",
       "auto_play_video": "Riproduci video automaticamente",
       "loop_video": "Ripeti video"

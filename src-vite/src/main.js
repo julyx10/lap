@@ -284,6 +284,9 @@ if (isMainWindow) {
   listen('settings-slideShowTransition-changed', (event) => {
     config.setSlideShowTransition(event.payload)
   })
+  listen('settings-slideShowTransitionDuration-changed', (event) => {
+    config.setSlideShowTransitionDuration(event.payload)
+  })
   listen('settings-imageSearchThresholdIndex-changed', (event) => {
     config.setImageSearchThresholdIndex(event.payload)
   })
