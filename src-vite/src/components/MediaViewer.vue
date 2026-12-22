@@ -391,12 +391,14 @@
           :filePath="file?.file_path"
           :fileId="file?.id"
           :fileType="file?.file_type"
+          :editVersion="file?.edit_version_id || ''"
+          :pairedEditVersion="file?.paired_edit_version_id || ''"
           :originalUnavailable="originalUnavailable"
           :rawPairPath="file?.media_subtype === 'raw_jpeg_pair' ? file?.live_photo_video_path : ''"
           :livePhotoVideoPath="file?.media_subtype === 'live_photo' ? file?.live_photo_video_path : ''"
           :fileVersion="file?.modified_at || 0"
-          :imageWidth="file?.width"
-          :imageHeight="file?.height"
+          :imageWidth="getEditedDimensions(file)?.[0] || file?.width"
+          :imageHeight="getEditedDimensions(file)?.[1] || file?.height"
           :thumbnailSrc="file?.thumbnail || ''"
           :showThumbnailPlaceholder="showThumbnailPlaceholder"
           :showInlineLoading="mode === 2"
@@ -486,7 +488,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { capturePreviewViewport, previewWindowLayoutSuspended, runPreviewWindowOperation, recoverPreviewWindowFocus, setWindowsFullscreen } from '@/common/previewWindow';
 import { config, libConfig } from '@/common/config';
 import { useToast } from '@/common/toast';
-import { isWin, isMac, isLinux, getSlideShowInterval, SCALE_VALUES } from '@/common/utils';
+import { isWin, isMac, isLinux, getSlideShowInterval, SCALE_VALUES, getEditedDimensions } from '@/common/utils';
 import { getShortcutLabel, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
 import { getMotionPhotoVideoPath, checkFileAccessibility, hasXmpSidecar } from '@/common/api';

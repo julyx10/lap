@@ -221,7 +221,8 @@ fn album_trees(source: &Path, library_ids: &[String]) -> Result<Vec<PathBuf>, St
         }
         for entry in fs::read_dir(&library).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
-            if entry.file_name().to_string_lossy().parse::<i64>().is_ok() {
+            if entry.file_name().to_string_lossy().parse::<i64>().is_ok()
+                || entry.file_name() == "edit-previews" {
                 let kind = entry.file_type().map_err(|e| e.to_string())?;
                 if kind.is_symlink() {
                     return Err("Cannot migrate a symlinked thumbnail album directory.".into());

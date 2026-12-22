@@ -2120,6 +2120,14 @@ pub struct AFile {
     pub cloud_only: bool, // online-only placeholder when last scanned
     #[serde(default)]
     pub metadata_pending: bool, // content extraction or schema backfill is pending
+    #[serde(default)]
+    pub edit_version_id: Option<String>,
+    #[serde(default)]
+    pub paired_edit_version_id: Option<String>,
+    #[serde(default)]
+    pub edit_dimensions: Option<[u32; 2]>,
+    #[serde(default)]
+    pub paired_edit_dimensions: Option<[u32; 2]>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -3428,6 +3436,10 @@ impl AFile {
             album_visible: true,
             cloud_only: false,
             metadata_pending: false,
+            edit_version_id: None,
+            paired_edit_version_id: None,
+            edit_dimensions: None,
+            paired_edit_dimensions: None,
         };
 
         Ok((file, embedded_read_ok))
@@ -4191,12 +4203,18 @@ impl AFile {
                 a.e_city,
                 a.e_state,
                 a.e_country,
-                a.e_country_code
+                a.e_country_code,
+                json_extract(ed.active, '$.version.id') AS edit_version_id,
+                json_extract(ped.active, '$.version.id') AS paired_edit_version_id,
+                json_extract(ed.active, '$.version.outputSize') AS edit_dimensions,
+                json_extract(ped.active, '$.version.outputSize') AS paired_edit_dimensions
             FROM afiles a
             LEFT JOIN afolders b ON a.folder_id = b.id
             LEFT JOIN albums c ON b.album_id = c.id
             LEFT JOIN afiles lpv ON a.live_photo_video_id = lpv.id
-            LEFT JOIN afolders lpf ON lpv.folder_id = lpf.id",
+            LEFT JOIN afolders lpf ON lpv.folder_id = lpf.id
+            LEFT JOIN aimage_edits ed ON ed.file_id = a.id
+            LEFT JOIN aimage_edits ped ON ped.file_id = a.live_photo_video_id AND a.media_subtype = 'raw_jpeg_pair'",
             Self::album_joined_filter_predicate("a", "b", "c")
         )
     }
@@ -4291,6 +4309,10 @@ impl AFile {
             motion_photo_offset: row.get(61)?,
             cloud_only: row.get(62)?,
             metadata_pending: row.get(63)?,
+            edit_version_id: row.get("edit_version_id").unwrap_or_default(),
+            paired_edit_version_id: row.get("paired_edit_version_id").unwrap_or_default(),
+            edit_dimensions: row.get::<_, Option<String>>("edit_dimensions").ok().flatten().and_then(|v| serde_json::from_str(&v).ok()),
+            paired_edit_dimensions: row.get::<_, Option<String>>("paired_edit_dimensions").ok().flatten().and_then(|v| serde_json::from_str(&v).ok()),
         })
     }
 
@@ -5085,15 +5107,22 @@ impl AFile {
         extracted_software: Option<Option<&str>>,
         embedded_text: Option<&[Option<String>; 10]>,
     ) -> Result<bool, String> {
-        if !crate::metadata::xmp::is_xmp_import_enabled() { return Ok(false); }
         let conn = open_conn()?;
+        let edits_changed = match crate::t_image_edits::refresh(file_id, file_path, &conn) {
+            Ok(changed) => changed,
+            Err(error) => {
+                eprintln!("Edit version import failed for {file_path}: {error}");
+                false
+            }
+        };
+        if !crate::metadata::xmp::is_xmp_import_enabled() { return Ok(edits_changed); }
         let result = if let Some(text) = embedded_text {
             crate::metadata::xmp::import_initial_scan(file_id, file_path, &conn, extracted_software, text[4].as_deref())
         } else {
             crate::metadata::xmp::import_with_system(file_id, file_path, &conn, mode, None, extracted_software, None)
         };
         match result {
-            Ok(changed) => Ok(changed),
+            Ok(changed) => Ok(changed || edits_changed),
             Err(error) => {
                 Self::mark_metadata_import_failed(&conn, file_id, embedded_text.cloned().unwrap_or_default())?;
                 remember_refresh_failure(refresh_failure_key("metadata", file_id), metadata_failure_version(file_path),
@@ -5167,6 +5196,9 @@ impl AFile {
             });
         }
         let mut system_metadata = None;
+        if let Err(error) = open_conn().and_then(|conn| crate::t_image_edits::refresh(file_id, path, &conn)) {
+            eprintln!("Edit version refresh failed for {path}: {error}");
+        }
         let import_needed = crate::metadata::xmp::is_xmp_import_enabled()
             && old.metadata_needs_refresh(&mut system_metadata)?;
         let source_changed = old.size != info.len() as i64
@@ -5409,6 +5441,10 @@ impl AFile {
         // update the file info
         Self::update(file_id, &new_file_info, import_xmp, embedded_read_ok)?;
         Self::update_column(file_id, "cloud_only", &false)?;
+
+        if let Err(error) = open_conn().and_then(|conn| crate::t_image_edits::refresh(file_id, file_path, &conn)) {
+            eprintln!("Edit version refresh failed for {file_path}: {error}");
+        }
 
         let mut import_error = None;
         if import_xmp {
@@ -8504,6 +8540,8 @@ pub struct AThumb {
 
     // output only
     pub thumb_data_base64: Option<String>, // fetch thumbnail data as base64 string (for webview)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_version_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -8514,6 +8552,19 @@ pub struct ThumbnailCacheCleanupResult {
 }
 
 impl AThumb {
+    pub(crate) fn edit_reference(file: &AFile, options: crate::t_raw_display::RawDisplayOptions) -> Option<Self> {
+        let edit_version_id = if options.prefer_pair && file.media_subtype.as_deref() == Some("raw_jpeg_pair") {
+            file.paired_edit_version_id.clone()
+        } else {
+            file.edit_version_id.clone()
+        }?;
+        Some(Self {
+            id: None, file_id: file.id?, error_code: 0, thumb_data: None,
+            thumb_key: None, thumb_mtime: None, thumb_size: None, updated_at: None,
+            thumb_data_base64: None, edit_version_id: Some(edit_version_id),
+        })
+    }
+
     const CACHE_EXTENSIONS: [&'static str; 6] = ["jpg", "png", "gif", "webp", "bmp", "avif"];
     // Cache files are written before their database row is updated. Keep recent
     // unreferenced files so maintenance cannot race thumbnail generation.
@@ -8776,29 +8827,27 @@ impl AThumb {
         // Read referenced thumb_keys from the target library's DB. When it's the
         // current library, reuse the pooled connection; otherwise open a transient
         // connection to that library's DB file (same pattern as get_library_info).
-        let referenced_keys: HashSet<String> = if target_library_id == Self::get_current_library_id() {
-            let conn = open_conn()?;
-            let mut stmt = conn
-                .prepare("SELECT thumb_key FROM athumbs WHERE thumb_key IS NOT NULL")
+        let read_keys = |conn: &Connection| -> Result<HashSet<String>, String> {
+            let mut stmt = conn.prepare("SELECT thumb_key FROM athumbs WHERE thumb_key IS NOT NULL")
                 .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |row| row.get(0))
-                .map_err(|e| e.to_string())?;
-            rows.map(|row| row.map_err(|e| e.to_string()))
-                .collect::<Result<HashSet<String>, String>>()?
+            let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| e.to_string())?;
+            let mut keys = rows.collect::<Result<HashSet<String>, _>>().map_err(|e| e.to_string())?;
+            if conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='aimage_edits')", [], |row| row.get::<_, bool>(0)).map_err(|e| e.to_string())? {
+                let mut stmt = conn.prepare("SELECT json_extract(active, '$.version.id') FROM aimage_edits WHERE active IS NOT NULL")
+                    .map_err(|e| e.to_string())?;
+                let ids = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+                keys.extend(ids.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?);
+            }
+            Ok(keys)
+        };
+        let referenced_keys = if target_library_id == Self::get_current_library_id() {
+            read_keys(&*open_conn()?)?
         } else {
             let _lease = t_storage::DbConnectionLease::acquire()?;
             let db_path = crate::t_storage::get_library_db_path(&target_library_id)?;
             let conn = rusqlite::Connection::open(&db_path)
                 .map_err(|e| format!("Failed to open library DB: {}", e))?;
-            let mut stmt = conn
-                .prepare("SELECT thumb_key FROM athumbs WHERE thumb_key IS NOT NULL")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |row| row.get(0))
-                .map_err(|e| e.to_string())?;
-            rows.map(|row| row.map_err(|e| e.to_string()))
-                .collect::<Result<HashSet<String>, String>>()?
+            read_keys(&conn)?
         };
 
         let _cache_access = crate::t_cache_storage::access()?;
@@ -8815,18 +8864,19 @@ impl AThumb {
             bytes_freed: 0,
         };
         for entry in WalkDir::new(cache_root).into_iter().filter_map(|entry| entry.ok()) {
-            if !entry.file_type().is_file()
-                || !entry.path().extension().and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| Self::CACHE_EXTENSIONS.contains(&ext))
-            {
-                continue;
-            }
-
-            let Some(thumb_key) = entry.path().file_stem().and_then(|stem| stem.to_str()) else {
-                continue;
-            };
-            if referenced_keys.contains(thumb_key) {
-                continue;
+            if !entry.file_type().is_file() { continue; }
+            let edited = entry.path().parent().and_then(Path::file_name)
+                .is_some_and(|name| name == "edit-thumbnails" || name == "edit-previews");
+            let Some(thumb_key) = entry.path().file_stem().and_then(|stem| stem.to_str()) else { continue; };
+            if edited {
+                if entry.path().extension().is_some() { continue; }
+                let Some((version_id, _)) = thumb_key.split_once('_') else { continue; };
+                if referenced_keys.contains(version_id) { continue; }
+            } else {
+                if !entry.path().extension().and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| Self::CACHE_EXTENSIONS.contains(&ext)) || referenced_keys.contains(thumb_key) {
+                    continue;
+                }
             }
 
             let Ok(metadata) = entry.metadata() else {
@@ -9062,7 +9112,7 @@ impl AThumb {
             thumb_mtime,
             thumb_size: Some(thumbnail_size as i64),
             updated_at: Some(Self::now_ts()),
-            thumb_data_base64: None,
+            thumb_data_base64: None, edit_version_id: None,
         }))
     }
 
@@ -9160,7 +9210,7 @@ impl AThumb {
                         thumb_size: row.get(5)?,
                         updated_at: row.get(6)?,
                         thumb_data: None,
-                        thumb_data_base64: None,
+                        thumb_data_base64: None, edit_version_id: None,
                     },
                     row.get(7)?,
                 ))
@@ -9309,7 +9359,7 @@ impl AThumb {
                         thumb_mtime: row.get(5)?,
                         thumb_size: row.get(6)?,
                         updated_at: row.get(7)?,
-                        thumb_data_base64: None,
+                        thumb_data_base64: None, edit_version_id: None,
                     })
                 },
             )
@@ -9355,7 +9405,7 @@ impl AThumb {
                     thumb_mtime: row.get(5)?,
                     thumb_size: row.get(6)?,
                     updated_at: row.get(7)?,
-                    thumb_data_base64: None,
+                    thumb_data_base64: None, edit_version_id: None,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -9445,7 +9495,7 @@ impl AThumb {
                 thumb_mtime: Self::get_source_mtime(file_path),
                 thumb_size: Some(thumbnail_size as i64),
                 updated_at: Some(Self::now_ts()),
-                thumb_data_base64: None,
+                thumb_data_base64: None, edit_version_id: None,
             },
         };
 
@@ -12301,6 +12351,10 @@ mod album_filter_tests {
             motion_photo_offset: None,
             cloud_only: false,
             metadata_pending: false,
+            edit_version_id: None,
+            paired_edit_version_id: None,
+            edit_dimensions: None,
+            paired_edit_dimensions: None,
         };
         let read_loc = |conn: &Connection| {
             conn.query_row("SELECT e_city, e_country FROM afiles WHERE id=1", [], |r| {
@@ -12637,7 +12691,7 @@ mod raw_display_cache_tests {
         let legacy = AThumb {
             id: Some(1), file_id: 42, error_code: 2, thumb_data: None,
             thumb_key: None, thumb_mtime: Some(123), thumb_size: Some(256),
-            updated_at: Some(123), thumb_data_base64: None,
+            updated_at: Some(123), thumb_data_base64: None, edit_version_id: None,
         };
         assert!(AThumb::resolve_fetched_thumb_if_available(legacy, "small.jpg", false, true)
             .unwrap().is_none());
@@ -12654,7 +12708,7 @@ mod raw_display_cache_tests {
             thumb_mtime: Some(123),
             thumb_size: Some(256),
             updated_at: Some(123),
-            thumb_data_base64: Some("AQID".into()),
+            thumb_data_base64: Some("AQID".into()), edit_version_id: None,
         };
         let retained = AThumb::resolve_fetched_thumb_if_available(
             thumb,
@@ -12677,7 +12731,7 @@ mod raw_display_cache_tests {
             id: Some(1), file_id: 42, error_code: 0,
             thumb_data: Some(vec![1, 2, 3]), thumb_key: Some("cloud-cache-key".into()),
             thumb_mtime: Some(123), thumb_size: Some(256), updated_at: Some(123),
-            thumb_data_base64: Some("AQID".into()),
+            thumb_data_base64: Some("AQID".into()), edit_version_id: None,
         };
         let retained = AThumb::resolve_fetched_thumb_if_available(
             thumb, &path, true, true,
@@ -12694,7 +12748,7 @@ mod raw_display_cache_tests {
         // file_id -1: nothing to delete in the real catalog if the guard is missing.
         let thumb = |error_code| AThumb {
             id: Some(1), file_id: -1, error_code, thumb_data: None, thumb_key: None,
-            thumb_mtime: Some(123), thumb_size: Some(256), updated_at: Some(123), thumb_data_base64: None,
+            thumb_mtime: Some(123), thumb_size: Some(256), updated_at: Some(123), thumb_data_base64: None, edit_version_id: None,
         };
         let resolve = |t| AThumb::resolve_fetched_thumb_if_available(
             t, &path, false, true,
@@ -12712,7 +12766,7 @@ mod raw_display_cache_tests {
             id: Some(1), file_id: 42, error_code: 0,
             thumb_data: Some(vec![1, 2, 3]), thumb_key: Some("offline-cache-key".into()),
             thumb_mtime: Some(123), thumb_size: Some(256), updated_at: Some(123),
-            thumb_data_base64: Some("AQID".into()),
+            thumb_data_base64: Some("AQID".into()), edit_version_id: None,
         };
         // Even an apparently readable source must not be probed or regenerated
         // once its album has been classified as offline.
@@ -13220,7 +13274,7 @@ mod file_refresh_policy_tests {
             for key in [Some("stored-key".to_string()), None] {
                 let cached = AThumb {
                     id: Some(1), file_id: 10, error_code: 0,
-                    thumb_data: Some(vec![1, 2, 3]), thumb_data_base64: Some("AQID".into()),
+                    thumb_data: Some(vec![1, 2, 3]), thumb_data_base64: Some("AQID".into()), edit_version_id: None,
                     thumb_key: key.clone(), thumb_mtime: stamp, thumb_size: Some(256), updated_at: Some(1),
                 };
                 let result = AThumb::resolve_fetched_thumb_if_available(cached, path.to_str().unwrap(), false, true)
@@ -13235,7 +13289,7 @@ mod file_refresh_policy_tests {
         }
         for data in [None, Some(Vec::new())] {
             let cached = AThumb { id: Some(1), file_id: 10, error_code: 0, thumb_data: data,
-                thumb_data_base64: None, thumb_key: Some("missing-cache".into()), thumb_mtime: Some(1),
+                thumb_data_base64: None, edit_version_id: None, thumb_key: Some("missing-cache".into()), thumb_mtime: Some(1),
                 thumb_size: Some(256), updated_at: Some(1) };
             assert!(AThumb::resolve_fetched_thumb_if_available(cached, path.to_str().unwrap(), false, true).unwrap().is_none());
         }

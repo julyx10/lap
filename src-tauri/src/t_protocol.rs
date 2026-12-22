@@ -3,6 +3,25 @@ use tauri::{Builder, Wry};
 use crate::{t_image, t_sqlite};
 use crate::t_raw_display::{RawDisplayOptions, RawPreviewMode};
 
+fn edited_display(file: &t_sqlite::AFile, options: RawDisplayOptions) -> Result<Option<(String, crate::t_image_edits::ActiveEdit)>, String> {
+    if options.prefer_pair && file.media_subtype.as_deref() == Some("raw_jpeg_pair") {
+        if let Some(id) = file.live_photo_video_id {
+            if file.paired_edit_version_id.is_none() { return Ok(None); }
+            if let Some(edit) = crate::t_image_edits::active(id)? {
+                if let Some(companion) = t_sqlite::AFile::get_file_info(id)? {
+                    if let Some(path) = companion.file_path.filter(|path| std::path::Path::new(path).is_file()) {
+                        return Ok(Some((path, edit)));
+                    }
+                }
+            }
+            return Ok(None);
+        }
+    }
+    if file.edit_version_id.is_none() { return Ok(None); }
+    let Some(path) = file.file_path.clone() else { return Ok(None); };
+    Ok(crate::t_image_edits::active(file.id.unwrap_or_default())?.map(|edit| (path, edit)))
+}
+
 fn text_response(status: http::StatusCode, body: &str) -> http::Response<Vec<u8>> {
     http::Response::builder()
         .status(status)
@@ -138,19 +157,33 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
             let repair = query.split('&').any(|p| p == "repair=true");
             let app = _ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
-                if !repair {
-                    let lookup_library = library_id.clone();
-                    let cached = tauri::async_runtime::spawn_blocking(move || {
-                        crate::t_cmds::with_current_library(&lookup_library, || {
-                            let file = t_sqlite::AFile::get_file_info(file_id)?.ok_or("File not found")?;
+                let lookup_library = library_id.clone();
+                let lookup = tauri::async_runtime::spawn_blocking(move || {
+                    crate::t_cmds::with_current_library(&lookup_library, || {
+                        let file = t_sqlite::AFile::get_file_info(file_id)?.ok_or("File not found")?;
+                        let edited = edited_display(&file, options)?;
+                        let cached = if !repair && edited.is_none() {
                             let path = file.file_path.as_deref().unwrap_or_default();
-                            if let Some(thumb) = t_sqlite::AThumb::get_thumb_if_available(file_id, path, false, file.album_accessible)? {
-                                if let Some(data) = thumb.thumb_data { return Ok(Some((data, file.file_type == Some(3)))); }
-                            }
-                            Ok(None)
-                        })
-                    }).await;
-                    if let Ok(Ok(Some((data, raw)))) = cached { responder.respond(if raw { raw_image_response(data) } else { image_response(data) }); return; }
+                            t_sqlite::AThumb::get_thumb_if_available(file_id, path, false, file.album_accessible)?
+                                .and_then(|thumb| thumb.thumb_data)
+                        } else { None };
+                        Ok((file, edited, cached))
+                    })
+                }).await;
+                let (file, edited, cached) = match lookup {
+                    Ok(Ok(value)) => value,
+                    _ => { responder.respond(text_response(http::StatusCode::NOT_FOUND, "file not found")); return; }
+                };
+                if let Some((path, edit)) = edited {
+                    responder.respond(match edit.bytes(&library_id, &path, Some(thumbnail_size), file.album_id, false, false, None).await {
+                        Ok(data) => raw_image_response(data),
+                        Err(_) => text_response(http::StatusCode::NOT_FOUND, "edited thumbnail not available"),
+                    });
+                    return;
+                }
+                if let Some(data) = cached {
+                    responder.respond(if file.file_type == Some(3) { raw_image_response(data) } else { image_response(data) });
+                    return;
                 }
                 let permits = t_sqlite::thumb_background_generation_permits();
                 let Ok(permit) = permits.acquire_owned().await else {
@@ -195,6 +228,8 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                 .any(|param| param == "forEditing=true");
             let has_raw_mode = request.uri().query().unwrap_or_default().split('&')
                 .any(|param| param.starts_with("rawPreviewMode="));
+            let full_size = request.uri().query().unwrap_or_default().split('&')
+                .any(|param| param == "rawFullSize=true");
             let raw_request = request.uri().query().unwrap_or_default().split('&')
                 .find_map(|param| param.strip_prefix("rawViewerId="))
                 .map(t_image::register_raw_preview_request);
@@ -211,8 +246,9 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
             tauri::async_runtime::spawn(async move {
                 // Scheme callbacks can run on the UI thread. Never wait for a
                 // library lock, configuration IO or SQLite there.
+                let lookup_library = library_id.clone();
                 let lookup = tauri::async_runtime::spawn_blocking(move || {
-                    crate::t_cmds::with_current_library(&library_id, || {
+                    crate::t_cmds::with_current_library(&lookup_library, || {
                         let file = t_sqlite::AFile::get_file_info(file_id)?
                             .ok_or_else(|| "File not found".to_string())?;
                         let companion = if !options.prefer_pair {
@@ -222,10 +258,17 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                         } else {
                             crate::t_raw_display::paired_file(file_id, options)
                         };
-                        Ok((file, companion))
+                        let edited = if !for_editing {
+                            if let Some(companion) = companion.as_ref() {
+                                edited_display(companion, RawDisplayOptions::default())?
+                            } else {
+                                edited_display(&file, options)?
+                            }
+                        } else { None };
+                        Ok((file, companion, edited))
                     })
                 }).await;
-                let (file, companion) = match lookup {
+                let (file, companion, edited) = match lookup {
                     Ok(Ok(files)) => files,
                     _ => {
                         responder.respond(text_response(http::StatusCode::NOT_FOUND, "file not found"));
@@ -240,6 +283,19 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                         return;
                     }
                 };
+                if let Some((path, edit)) = edited {
+                    let pair_label = companion.as_ref().and_then(|file| file.file_path.as_ref()).map(|path| {
+                        if t_image::is_heic_path(path) { "HEIC" } else { "JPEG" }
+                    }).unwrap_or("");
+                    let result = edit.bytes(&library_id, &path, None, None, full_size, cached_only, raw_request).await;
+                    let response = match result {
+                        Ok(data) if is_raw => raw_preview_response(data, if companion.is_some() { "pair" } else { edit.raw_source() }, false, pair_label),
+                        Ok(data) => raw_image_response(data),
+                        Err(_) => text_response(http::StatusCode::NOT_FOUND, "edited preview not available"),
+                    };
+                    responder.respond(response);
+                    return;
+                }
                 if cached_only {
                     let paired_cache = options.prefer_pair.then(|| companion.as_ref()
                         .and_then(|file| file.file_path.as_deref())
@@ -286,7 +342,6 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     }
                 }
                 if is_raw {
-                    let full_size = request.uri().query().unwrap_or_default().split('&').any(|param| param == "rawFullSize=true");
                     let response = match t_image::get_raw_preview_cached(&file_path, options, full_size, raw_request).await {
                         Ok((data, source, unavailable)) => raw_preview_response(data, source, unavailable, pair_label),
                         Err(_) => text_response(http::StatusCode::NOT_FOUND, "RAW preview not found"),

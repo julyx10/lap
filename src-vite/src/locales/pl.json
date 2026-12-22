@@ -1048,6 +1048,9 @@
       "failed": "Błędy: {count}"
     },
     "image_editor": {
+      "discard_changes": "Odrzuć zmiany",
+      "discard_changes_confirm": "Odrzucić niezapisane zmiany?",
+      "revert_original": "Przywróć oryginał",
       "title": "Edycja",
       "tab_edit": "Ogólne",
       "tab_adjust": "Dopracuj",

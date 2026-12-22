@@ -1048,6 +1048,9 @@
       "failed": "失敗：{count}"
     },
     "image_editor": {
+      "discard_changes": "変更を破棄",
+      "discard_changes_confirm": "未保存の変更を破棄しますか？",
+      "revert_original": "オリジナルに戻す",
       "title": "編集",
       "tab_edit": "一般",
       "tab_adjust": "調整",

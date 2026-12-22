@@ -5255,10 +5255,13 @@ pub async fn get_file_thumb(
     thumbnail_seek_percent: Option<u8>,
     album_id: Option<i64>,
 ) -> Result<Option<AThumb>, String> {
+    let file = AFile::get_file_info(file_id)?;
+    if let Some(thumb) = file.as_ref().and_then(|file| AThumb::edit_reference(file, raw_display_options)) {
+        return Ok(Some(thumb));
+    }
     let album_id = match album_id.filter(|id| *id > 0) {
         Some(id) => id,
-        None => AFile::get_file_info(file_id)
-            .map_err(|e| format!("Error while getting file info for thumbnail: {}", e))?
+        None => file
             .and_then(|file| file.album_id)
             .unwrap_or(0),
     };
@@ -5307,6 +5310,9 @@ pub async fn get_file_thumb_by_id(
     let Some(file_path) = file.file_path.clone() else {
         return Ok(None);
     };
+    if let Some(thumb) = AThumb::edit_reference(&file, raw_display_options) {
+        return Ok(Some(thumb));
+    }
 
     let file_type = file.file_type.unwrap_or(0);
     let orientation = file.e_orientation.unwrap_or(1) as i32;
@@ -5366,6 +5372,10 @@ pub async fn get_file_thumbs(
                     thumbs.push(None);
                     continue;
                 };
+                if let Some(thumb) = AThumb::edit_reference(&file, raw_display_options) {
+                    thumbs.push(Some(thumb));
+                    continue;
+                }
                 let Some(path) = file.file_path.as_deref() else {
                     thumbs.push(None);
                     continue;

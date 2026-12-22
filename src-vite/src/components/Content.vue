@@ -818,7 +818,7 @@ import { isWin, isMac, isLinux, separator,
          getCachedThumbnailDataUrl,
          clearCachedThumbnailDataUrl,
          extractFileName, getFolderPath, getFolderName, getSelectOptions,
-         getCountryName, getMediaItemSize, formatSelectionDialogHeader, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument } from '@/common/utils';
+         getCountryName, getMediaItemSize, formatSelectionDialogHeader, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument, getActiveEditVersion, getThumbUrl, getDisplayGeometry } from '@/common/utils';
 
 import ProgressBar from '@/components/ProgressBar.vue';
 import GridView  from '@/components/GridView.vue';
@@ -7021,9 +7021,9 @@ onMounted( async() => {
         if (targetFileId > 0) {
           const file = fileList.value.find(file => Number(file?.id) === targetFileId);
           if (file) {
-            const previousAspectRatio = getAspectRatio(file);
+            const previousAspectRatio = getAspectRatio(getDisplayGeometry(file));
             Object.assign(file, changes);
-            if (!Object.is(previousAspectRatio, getAspectRatio(file))) refreshFileGeometryLayout();
+            if (!Object.is(previousAspectRatio, getAspectRatio(getDisplayGeometry(file)))) refreshFileGeometryLayout();
           }
           if (changes.culling_flag !== undefined || changes.cullingFlag !== undefined) {
             void tauriEmit('culling-status-updated', { fileIds: [targetFileId], cullingFlag: changes.culling_flag ?? changes.cullingFlag });
@@ -7059,7 +7059,7 @@ onMounted( async() => {
   });
 
   unlistenImageEditor = await listen('message-from-image-editor', async (event: any) => {
-    const { type, saveAsNew, filePath, sourceFileId, libraryId } = event.payload as any;
+    const { type, saveAsNew, filePath, sourceFileId, libraryId, nonDestructive, warning } = event.payload as any;
     const sourceId = Number(sourceFileId || 0);
     if (libraryId && libraryId !== libConfig._libraryId) return;
     if (type === 'success') {
@@ -7078,7 +7078,8 @@ onMounted( async() => {
         if (!saveAsNew && filePath) {
           uiStore.updateFileVersion(filePath);
         }
-        await onFileSaved(true, { saveAsNew, filePath, saveAsContext, sourceFileId: sourceId });
+        await onFileSaved(true, { saveAsNew, filePath, saveAsContext, sourceFileId: sourceId, nonDestructive });
+        if (warning) toast.warning(warning);
       } catch (error) {
         console.error('Failed handling ImageEditor save success:', error);
       }
@@ -10112,13 +10113,27 @@ const onFileSaved = async (success: boolean, payload: SavedFilePayload = {}) => 
         uiStore.updateFileVersion(savedFile.file_path);
         clearPreviewPreloadCache(savedFile.file_path);
       }
-      if (savedFile && Number(savedFile.rotate || 0) !== 0) {
+      if (savedFile && payload.nonDestructive) {
+        const updated = await getFileInfo(savedFile.id);
+        if (updated) {
+          Object.assign(savedFile, updated);
+          clearCachedThumbnailDataUrl(savedFile.id, config.settings.thumbnailSize);
+          await getFileListThumb([savedFile], { bustCache: true, viewportBound: false });
+          refreshFileGeometryLayout();
+          await updateSelectedImage(selectedItemIndex.value);
+          const savedPath = savedFile.file_path;
+          savedFile.file_path = '';
+          await nextTick();
+          savedFile.file_path = savedPath;
+          fileInfoRevision.value++;
+        }
+      } else if (savedFile && Number(savedFile.rotate || 0) !== 0) {
         savedFile.rotate = 0;
         refreshFileGeometryLayout();
         await setFileRotate(savedFile.id, 0);
         await syncFileMetaToImageViewer(savedFile.id, { rotate: 0 });
       }
-      if (savedFile) await updateFile(savedFile);
+      if (savedFile && !payload.nonDestructive) await updateFile(savedFile);
       if (savedFile) {
         await tauriEmit('message-from-content', {
           message: 'file-saved',
@@ -11272,6 +11287,12 @@ function getNextVideoThumbnailRefreshPercent(file: any) {
 const updateThumbForFile = async (file: any) => {
   file.rawThumbnailStale = true;
   clearCachedThumbnailDataUrl(file.id, config.settings.thumbnailSize);
+  const editVersion = getActiveEditVersion(file);
+  if (editVersion) {
+    file.thumbnail = getThumbUrl(file.id, true, config.settings.thumbnailSize, Number(file.modified_at || 0), editVersion);
+    file.rawThumbnailStale = false;
+    return;
+  }
   const thumb = await getFileThumb(
     file.id,
     file.file_path,
@@ -11314,6 +11335,7 @@ type SavedFilePayload = {
   filePath?: string;
   saveAsContext?: SaveAsContext | null;
   sourceFileId?: number;
+  nonDestructive?: boolean;
 };
 
 const insertIndexedFileIntoList = async (indexedFile: any) => {
@@ -12760,6 +12782,13 @@ async function getFileListThumb(files: any[], { bustCache = false, viewportBound
     && (bustCache || !file.thumbnail || file.rawThumbnailStale || !checkedThumbnailFiles.has(Number(file.id)))
     && (!viewportBound || thumbnailPriorities.has(Number(file.id))));
   const load = async (file: any) => {
+    const editVersion = getActiveEditVersion(file);
+    if (editVersion) {
+      file.thumbnail = getThumbUrl(file.id, bustCache, thumbnailSize, Number(file.modified_at || 0), editVersion);
+      file.rawThumbnailStale = false;
+      checkedThumbnailFiles.add(Number(file.id));
+      return;
+    }
     // Explicit setting changes survive file-object replacement and album switches.
     const policyKey = Number(file.file_type) === 3 && rawThumbnailPolicyRevision > 0
       ? `${rawThumbnailPolicyRevision}:${libConfig._libraryId}:${file.id}` : '';
@@ -13100,11 +13129,6 @@ async function openImageEditor(index: number) {
       minimizable: false,
     }),
   });
-
-  newWindow.once('tauri://created', () => {
-    newWindow?.show();
-  });
-
 }
 
 const printImageView = ref<InstanceType<typeof PrintImage> | null>(null);
@@ -13122,15 +13146,17 @@ async function printImage(index: number) {
   const fileType = Number(selectedFile.file_type || 1);
 
   try {
-    const source = shouldUseBackendPreview(selectedFile.file_path, fileType)
+    const editVersion = getActiveEditVersion(selectedFile);
+    const source = editVersion || shouldUseBackendPreview(selectedFile.file_path, fileType)
       ? getPreviewUrl(
         fileId,
         selectedFile.file_path,
         false,
         Number(selectedFile.modified_at || 0),
+        false, undefined, editVersion,
       )
       : getAssetSrc(selectedFile.file_path, Number(selectedFile.modified_at || 0));
-    await printImageView.value?.print(source);
+    await printImageView.value?.print(editVersion ? `${source}${source.includes('?') ? '&' : '?'}rawFullSize=true` : source);
   } catch (error) {
     console.error('Failed to prepare image for printing:', error);
   }

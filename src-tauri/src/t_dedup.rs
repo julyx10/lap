@@ -570,6 +570,10 @@ fn get_files_for_dedup_scan(conn: &Connection, ignore_jpeg_metadata: bool) -> Re
                 motion_photo_offset: None,
                 cloud_only: false,
                 metadata_pending: false,
+                edit_version_id: None,
+                paired_edit_version_id: None,
+                edit_dimensions: None,
+                paired_edit_dimensions: None,
             })
         })
         .map_err(|e| e.to_string())?;

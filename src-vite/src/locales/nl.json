@@ -1048,6 +1048,9 @@
       "failed": "Mislukt: {count}"
     },
     "image_editor": {
+      "discard_changes": "Wijzigingen negeren",
+      "discard_changes_confirm": "Niet-opgeslagen wijzigingen negeren?",
+      "revert_original": "Terug naar origineel",
       "title": "Bewerken",
       "tab_edit": "Algemeen",
       "tab_adjust": "Aanpassen",

@@ -1048,6 +1048,9 @@
       "failed": "Échecs : {count}"
     },
     "image_editor": {
+      "discard_changes": "Ignorer les modifications",
+      "discard_changes_confirm": "Ignorer les modifications non enregistrées ?",
+      "revert_original": "Revenir à l’original",
       "title": "Modifier",
       "tab_edit": "Général",
       "tab_adjust": "Ajuster",

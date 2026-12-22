@@ -137,7 +137,7 @@ import { GROUP, GROUP_HEADER_HEIGHT, GRID_LABEL, type CardLabels } from '@/commo
 import { pickViewportAnchorFileId } from '@/common/viewportAnchor';
 import { calculateJustifiedLayout, calculateLinearRowLayout, calculateLinearColumnLayout, calculateMasonryLayout, type Geometry } from '@/common/layout';
 import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
-import { buildFolderBreadcrumbs, formatFolderBreadcrumb, isWithinRootPath } from '@/common/utils';
+import { buildFolderBreadcrumbs, formatFolderBreadcrumb, isWithinRootPath, getDisplayGeometry } from '@/common/utils';
 import Breadcrumb from '@/components/Breadcrumb.vue';
 import {
   IconCalendarDay,
@@ -397,6 +397,12 @@ function getLayoutItems(): any[] {
   return toRaw(items);
 }
 
+function getGeometryItems(): any[] {
+  const items = getLayoutItems();
+  return items.some(item => item?.edit_dimensions || item?.paired_edit_dimensions)
+    ? items.map(getDisplayGeometry) : items;
+}
+
 const fileIndexToRowIndex = computed(() => {
   const map = new Map<number, number>();
   if (!hasGroupRows.value) return map;
@@ -489,7 +495,7 @@ const groupedLayoutGeometryResult = computed(() => {
       y += groupHeaderHeight.value;
       return;
     }
-    groupFiles.push(getFileItem(item));
+    groupFiles.push(getDisplayGeometry(getFileItem(item)));
     groupRowIndices.push(rowIndex);
   });
   flushGroup();
@@ -515,19 +521,19 @@ const layoutGeometryResult = computed(previous => {
       const isVertical = config.settings.grid.previewPosition >= 2;
       if (isVertical) {
         if (containerWidth.value <= 0) return { boxes: [], contentSize: 0 };
-        const result = calculateLinearColumnLayout(getLayoutItems(), containerWidth.value, spacing.value.pixels);
+        const result = calculateLinearColumnLayout(getGeometryItems(), containerWidth.value, spacing.value.pixels);
         return { boxes: result.boxes, contentSize: result.containerHeight };
       }
-      const result = calculateLinearRowLayout(getLayoutItems(), size, spacing.value.pixels);
+      const result = calculateLinearRowLayout(getGeometryItems(), size, spacing.value.pixels);
       return { boxes: result.boxes, contentSize: result.containerWidth };
     }
   } else {
     if (style === 2 && containerWidth.value > 0) {
-      const result = calculateJustifiedLayout(getLayoutItems(), containerWidth.value, size, spacing.value.pixels);
+      const result = calculateJustifiedLayout(getGeometryItems(), containerWidth.value, size, spacing.value.pixels);
       return { boxes: result.boxes, contentSize: result.containerHeight };
     }
     else if (style === 3 && containerWidth.value > 0) {
-      const result = calculateMasonryLayout(getLayoutItems(), containerWidth.value, size + spacing.value.pixels, spacing.value.pixels);
+      const result = calculateMasonryLayout(getGeometryItems(), containerWidth.value, size + spacing.value.pixels, spacing.value.pixels);
       return { boxes: result.boxes, contentSize: result.containerHeight };
     }
   }

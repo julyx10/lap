@@ -1048,6 +1048,9 @@
       "failed": "Başarısız: {count}"
     },
     "image_editor": {
+      "discard_changes": "Değişiklikleri yoksay",
+      "discard_changes_confirm": "Kaydedilmemiş değişiklikler yoksayılsın mı?",
+      "revert_original": "Orijinale dön",
       "title": "Düzenle",
       "tab_edit": "Genel",
       "tab_adjust": "Ayarla",

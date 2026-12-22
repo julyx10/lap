@@ -1048,6 +1048,9 @@
       "failed": "فشل: {count}"
     },
     "image_editor": {
+      "discard_changes": "تجاهل التغييرات",
+      "discard_changes_confirm": "تجاهل التغييرات غير المحفوظة؟",
+      "revert_original": "العودة إلى الأصل",
       "title": "تحرير",
       "tab_edit": "عام",
       "tab_adjust": "ضبط",

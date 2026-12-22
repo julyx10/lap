@@ -230,9 +230,9 @@ test("Compare histogram sources are lazy and track only current visible photos",
   });
   const ids = ref({ left: 1, right: 2, bottomLeft: 3, bottomRight: 4 });
   const requests = [];
-  const sources = new Function("computed", "showCompareHistograms", "isCompareModeSession", "splitCount", "visiblePanes", "getFileInfoByPane", "getFileIdByPane", "getThumbUrl", "config",
+  const sources = new Function("computed", "showCompareHistograms", "isCompareModeSession", "splitCount", "visiblePanes", "getFileInfoByPane", "getFileIdByPane", "getThumbUrl", "config", "getActiveEditVersion",
     ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return compareHistogramSources;",
-  )(computed, enabled, compare, split, panes, pane => files.value[pane], pane => ids.value[pane], id => { requests.push(id); return `cached:${id}`; }, { settings: { thumbnailSize: 512 } });
+  )(computed, enabled, compare, split, panes, pane => files.value[pane], pane => ids.value[pane], id => { requests.push(id); return `cached:${id}`; }, { settings: { thumbnailSize: 512 } }, () => "");
   assert.deepEqual(sources.value, {});
   assert.deepEqual(requests, []);
   enabled.value = true;

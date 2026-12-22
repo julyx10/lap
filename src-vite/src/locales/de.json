@@ -1048,6 +1048,9 @@
       "failed": "Fehlgeschlagen: {count}"
     },
     "image_editor": {
+      "discard_changes": "Änderungen verwerfen",
+      "discard_changes_confirm": "Ungespeicherte Änderungen verwerfen?",
+      "revert_original": "Auf Original zurücksetzen",
       "title": "Bearbeiten",
       "tab_edit": "Allgemein",
       "tab_adjust": "Anpassen",

@@ -336,14 +336,27 @@ pub async fn render_montage(params: MontageParams) -> Result<Option<String>, Str
     // One photo at a time: only a single decoded original is in memory.
     for item in params.items {
         let (path, file_id, orientation, rotate, options) = (item.path.clone(), item.file_id, item.orientation, item.rotate, params.raw_display_options);
-        let thumbnail = tauri::async_runtime::spawn_blocking(move || {
-            let bytes = crate::t_sqlite::AThumb::cached_montage_bytes(file_id, &path, orientation, options)?;
-            image::load_from_memory(&bytes).ok().map(|img| apply_rotate(img, rotate))
-        }).await.map_err(|e| e.to_string())?;
-        let img = match thumbnail.filter(|img| thumbnail_is_sufficient(img, &item, params.width, params.height)) {
-            Some(img) => img,
-            None => apply_rotate(t_image::load_oriented_image(&item.path, item.orientation)
-                .await.map_err(|e| format!("{}: {}", item.path, e))?, item.rotate),
+        let edited = tauri::async_runtime::spawn_blocking(move || {
+            let companion = crate::t_raw_display::paired_file(file_id, options);
+            let (id, source) = match companion {
+                Some(file) => (file.id.unwrap_or(file_id), file.file_path.unwrap_or_default()),
+                None => (file_id, path),
+            };
+            crate::t_image_edits::active(id).map(|edit| edit.map(|edit| (source, edit)))
+        }).await.map_err(|e| e.to_string())??;
+        let img = if let Some((source, edit)) = edited {
+            apply_rotate(edit.render(&source).await?, item.rotate)
+        } else {
+            let path = item.path.clone();
+            let thumbnail = tauri::async_runtime::spawn_blocking(move || {
+                let bytes = crate::t_sqlite::AThumb::cached_montage_bytes(file_id, &path, orientation, options)?;
+                image::load_from_memory(&bytes).ok().map(|img| apply_rotate(img, rotate))
+            }).await.map_err(|e| e.to_string())?;
+            match thumbnail.filter(|img| thumbnail_is_sufficient(img, &item, params.width, params.height)) {
+                Some(img) => img,
+                None => apply_rotate(t_image::load_oriented_image(&item.path, item.orientation)
+                    .await.map_err(|e| format!("{}: {}", item.path, e))?, item.rotate),
+            }
         };
         canvas = tauri::async_runtime::spawn_blocking(move || {
             draw_item(&mut canvas, img, &item, border_color, shadow).map_err(|e| format!("{}: {}", item.path, e))?;

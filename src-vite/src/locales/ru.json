@@ -1048,6 +1048,9 @@
       "failed": "Ошибок: {count}"
     },
     "image_editor": {
+      "discard_changes": "Отменить изменения",
+      "discard_changes_confirm": "Отменить несохранённые изменения?",
+      "revert_original": "Вернуться к оригиналу",
       "title": "Редактировать",
       "tab_edit": "Общее",
       "tab_adjust": "Настройка",

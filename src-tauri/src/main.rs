@@ -29,6 +29,7 @@ mod t_heif;
 mod t_http;
 mod t_affinity;
 mod t_image;
+mod t_image_edits;
 mod t_dng_preview;
 mod t_af_area;
 mod t_jpeg;
@@ -347,6 +348,8 @@ async fn main() {
             t_cmds::get_folder_thumb_count,
             // file operations
             t_cmds::edit_image,
+            t_image_edits::load_image_versions,
+            t_image_edits::change_image_version,
             t_cmds::render_montage,
             t_cmds::copy_edited_image,
             t_cmds::copy_images,

@@ -1048,6 +1048,9 @@
       "failed": "Falhas: {count}"
     },
     "image_editor": {
+      "discard_changes": "Descartar alterações",
+      "discard_changes_confirm": "Descartar as alterações não salvas?",
+      "revert_original": "Reverter para o original",
       "title": "Editar",
       "tab_edit": "Geral",
       "tab_adjust": "Ajustar",

@@ -282,7 +282,7 @@ import { formatTagBreadcrumb } from '@/common/tagTree';
 
 const labelMetrics = computed(() => cardItemMetrics(1, true, true, config.settings.grid.spacing));
 import { THUMBNAIL_BADGE, GRID_LABEL, type CardLabels } from '@/common/constants';
-import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation } from '@/common/utils';
+import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation, getActiveEditVersion } from '@/common/utils';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -306,6 +306,7 @@ import {
   IconFlagFilled,
   IconFlagOff,
   IconLivePhoto,
+  IconImageEdit,
   IconZoomIn
 } from '@/common/icons';
 
@@ -391,7 +392,7 @@ const isAnimatableImageFile = computed(() => ANIMATABLE_IMAGE_EXTENSIONS.has(
 const isGifFile = computed(() => getFileExtension(props.file?.name || props.file?.file_path || '').toLowerCase() === 'gif');
 const animatedImagePreviewSrc = computed(() => getAssetSrc(props.file?.file_path || '', Number(props.file?.modified_at || 0)));
 const canPreviewAnimatedImage = computed(() => !originalUnavailable.value && !props.file?.cloud_only
-  && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
+  && !getActiveEditVersion(props.file) && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
 const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
 const isHovered = ref(false);
 // In normal mode `isSelected` marks the active item, not a multi-selection.
@@ -445,7 +446,7 @@ function retryThumbnail() {
   }
   thumbnailRetryCount++;
   isThumbnailLoaded.value = false;
-  const retryUrl = getThumbUrl(props.file.id, true, config.settings.thumbnailSize, Number(props.file.modified_at || 0));
+  const retryUrl = getThumbUrl(props.file.id, true, config.settings.thumbnailSize, Number(props.file.modified_at || 0), getActiveEditVersion(props.file));
   thumbnailSrc.value = `${retryUrl}${retryUrl.includes('?') ? '&' : '?'}repair=true`;
 }
 
@@ -493,7 +494,7 @@ watch(() => props.file.rotate, () => {
   }, 500);
 });
 
-watch(() => [props.file.file_path, props.file.live_photo_video_path], () => {
+watch(() => [props.file.file_path, props.file.live_photo_video_path, getActiveEditVersion(props.file)], () => {
   stopMediaPreview();
 });
 
@@ -898,6 +899,7 @@ const statusBadges = computed<ThumbnailBadge[]>(() => {
   }
   if (props.file.has_tags) badges.push({ key: 'tag', icon: IconTag });
   if (props.file.has_collections) badges.push({ key: 'collection', icon: IconCollection });
+  if (getActiveEditVersion(props.file)) badges.push({ key: 'edited', icon: IconImageEdit });
 
   return badges;
 });

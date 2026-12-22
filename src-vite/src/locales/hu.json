@@ -1048,6 +1048,9 @@
       "failed": "Sikertelen: {count}"
     },
     "image_editor": {
+      "discard_changes": "Módosítások elvetése",
+      "discard_changes_confirm": "Elveti a nem mentett módosításokat?",
+      "revert_original": "Visszaállítás az eredetire",
       "title": "Szerkesztés",
       "tab_edit": "Általános",
       "tab_adjust": "Korrekció",

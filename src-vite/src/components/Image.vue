@@ -191,7 +191,7 @@
       <ImageNavigator
         class="h-full w-full outline outline-gray-50 shadow-lg shadow-gray-500"
         :style="{ width: `${navContainerSize.width}px`, height: `${navContainerSize.height}px` }"
-        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion)"
+        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion)"
         :viewport="navigatorViewport"
         :sharpness="config.settings.navigatorSharpnessGrid"
         @mouseenter="pauseNavigatorAutoHide"
@@ -285,6 +285,8 @@ const props = defineProps({
     type: Number,
     default: 1,
   },
+  editVersion: { type: String, default: '' },
+  pairedEditVersion: { type: String, default: '' },
   rawPairPath: {
     type: String,
     default: '',
@@ -632,6 +634,8 @@ let rawUpgradeRetryAt = 0;
 const rawViewerId = crypto.randomUUID();
 let rawUpgradeTimer: ReturnType<typeof setTimeout> | null = null;
 const requestedRawOptions = computed(() => rawOverride.value || getRawDisplayOptions());
+const activeEditVersion = computed(() => Number(props.fileType) === 3 && requestedRawOptions.value.preferPair && props.rawPairPath
+  ? props.pairedEditVersion : props.editVersion);
 // The RAW's own preview mode, independent of whether the paired JPEG/HEIC is
 // the source currently on screen — the RAW button always shows this mode.
 const rawModeSource = computed<'embedded' | 'rendered' | 'brightened'>(() => {
@@ -657,6 +661,9 @@ const rawPreviewButtons = [
 type RawMode = typeof rawPreviewButtons[number]['mode'];
 const failedRawModes = ref(new Set<RawMode>());
 function rawModeDisabled(mode: RawMode) {
+  if (props.editVersion && rawSource.value && rawSource.value !== 'pair') {
+    return mode !== rawSource.value;
+  }
   return failedRawModes.value.has(mode)
     || (mode === 'embedded' && (!rawSource.value || rawEmbeddedUnavailable.value));
 }
@@ -697,7 +704,7 @@ watch(() => props.filePath, () => {
   rawRequestPending.value = false;
   rawFullSize.value = false;
 }, { flush: 'sync' });
-watch([rawDisplayKey, rawSelectionVersion, () => props.fileVersion, () => props.filePath], () => {
+watch([rawDisplayKey, rawSelectionVersion, () => props.fileVersion, () => props.filePath, activeEditVersion], () => {
   rawFullSize.value = false;
   rawUpgradeFailed = false;
   rawUpgradeRetryAt = 0;
@@ -710,6 +717,8 @@ async function loadRawImage(filePath: string, fullSize = false): Promise<LoadedI
   rawAbortController = controller;
   const url = new URL(getPreviewUrl(props.fileId, filePath, false, props.fileVersion));
   const options = requestedRawOptions.value;
+  const version = options.preferPair && props.rawPairPath ? props.pairedEditVersion : props.editVersion;
+  if (version) url.searchParams.set('editVersion', version);
   appendRawDisplayParams(url.searchParams, options);
   url.searchParams.set('rawViewerId', rawViewerId);
   if (fullSize) url.searchParams.set('rawFullSize', 'true');
@@ -747,7 +756,8 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
   const natural = imageNaturalSize.value[index];
   const layout = imageSize.value[index];
   const pixelScale = scale.value[index] * (window.devicePixelRatio || 1);
-  if (Number(props.fileType) !== 3 || !['rendered', 'brightened'].includes(rawSource.value)
+  const edited = !!activeEditVersion.value;
+  if ((!edited && (Number(props.fileType) !== 3 || !['rendered', 'brightened'].includes(rawSource.value)))
     || rawFullSize.value || rawUpgradeFailed || rawRequestPending.value || isLoading.value
     || imageFilePath.value[index] !== props.filePath || props.originalUnavailable
     || (layout.width * pixelScale <= natural.width && layout.height * pixelScale <= natural.height)) return;
@@ -767,7 +777,7 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
       }
       // A full-size render that fell back to the embedded preview must not
       // replace the sharper rendered preview or flip the user's selected mode.
-      if (loaded.raw && loaded.raw.source !== 'rendered' && loaded.raw.source !== 'brightened') {
+      if (!edited && loaded.raw && loaded.raw.source !== 'rendered' && loaded.raw.source !== 'brightened') {
         URL.revokeObjectURL(loaded.src);
         rawObjectUrls.delete(loaded.src);
         rawUpgradeFailed = true;
@@ -784,17 +794,18 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
       setImageSlot(slot, filePath, loaded.src, loaded.naturalWidth, loaded.naturalHeight, size.width, size.height);
       imageRotate.value[slot] = rotate;
       imageSizeRotated.value[slot] = rotated;
-      if (loaded.raw) {
+      if (loaded.raw && Number(props.fileType) === 3) {
         rawSource.value = loaded.raw.source;
         rawEmbeddedUnavailable.value ||= loaded.raw.unavailable;
         rawFullSize.value = loaded.raw.source === 'rendered' || loaded.raw.source === 'brightened';
       }
+      if (edited) rawFullSize.value = true;
       if (rawObjectUrls.delete(previous)) URL.revokeObjectURL(previous);
     } catch {
       if (loadingId === currentLoadingId.value && selectionVersion === rawSelectionVersion.value) {
         rawUpgradeFailed = true;
         rawUpgradeRetryAt = Date.now() + 5000;
-        toast.warning(t('image_viewer.raw_render_unavailable'), { placement: 'bottom-right' });
+        if (Number(props.fileType) === 3) toast.warning(t('image_viewer.raw_render_unavailable'), { placement: 'bottom-right' });
       }
     } finally {
       if (loadingId === currentLoadingId.value && selectionVersion === rawSelectionVersion.value) rawRequestPending.value = false;
@@ -830,10 +841,11 @@ function waitForNextPaint() {
 
 // inline loading for formats that require backend preview decoding
 const showInlineLoading = computed(() =>
-  props.showInlineLoading || (shouldUseBackendPreview(props.filePath, Number(props.fileType || 0)) && !!displayThumbnailSrc.value)
+  props.showInlineLoading || ((activeEditVersion.value || shouldUseBackendPreview(props.filePath, Number(props.fileType || 0))) && !!displayThumbnailSrc.value)
 );
 
 async function getEffectiveThumbnailSrc() {
+  if (activeEditVersion.value) return getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion.value);
   if (props.thumbnailSrc) return props.thumbnailSrc;
   const fileId = props.fileId;
   if (!fileId) return '';
@@ -921,6 +933,10 @@ function loadImageResource(filePath?: string) {
   }
 
   if (Number(props.fileType) === 3) return loadRawImage(filePath);
+
+  if (filePath === props.filePath && props.editVersion) {
+    return loadRawImage(filePath);
+  }
 
   const cached = preloadCache.get(filePath);
   if (cached) {
@@ -1422,7 +1438,8 @@ watch([
   () => props.fileVersion,
   () => Number(props.fileType || 0) === 3 ? `${rawDisplayKey()}:${rawSelectionVersion.value}:${JSON.stringify(rawOverride.value)}` : '',
   () => props.originalUnavailable,
-], async ([newFilePath, newFileVersion, newRawThumbnailSource], [oldFilePath, oldFileVersion, oldRawThumbnailSource, oldUnavailable]) => {
+  activeEditVersion,
+], async ([newFilePath, newFileVersion, newRawThumbnailSource, , newEditVersion], [oldFilePath, oldFileVersion, oldRawThumbnailSource, oldUnavailable, oldEditVersion]) => {
   // Cancel previous loading
   if (rawUpgradeTimer) { clearTimeout(rawUpgradeTimer); rawUpgradeTimer = null; }
   rawAbortController?.abort();
@@ -1432,7 +1449,7 @@ watch([
   if (
     newFilePath
     && newFilePath === oldFilePath
-    && (newFileVersion !== oldFileVersion || newRawThumbnailSource !== oldRawThumbnailSource || (oldUnavailable && !props.originalUnavailable))
+    && (newFileVersion !== oldFileVersion || newRawThumbnailSource !== oldRawThumbnailSource || newEditVersion !== oldEditVersion || (oldUnavailable && !props.originalUnavailable))
   ) {
     preloadCache.delete(newFilePath);
   }
@@ -1464,7 +1481,7 @@ watch([
     isLoading.value = true;
   }, 500);
 
-  const usesBackendPreview = shouldUseBackendPreview(newFilePath, Number(props.fileType || 0));
+  const usesBackendPreview = !!activeEditVersion.value || shouldUseBackendPreview(newFilePath, Number(props.fileType || 0));
   const ffmpegExtensionsPromise = getFfmpegBackedPreviewExtensions();
   const isRawPreview = Number(props.fileType || 0) === 3;
   const requested = requestedRawOptions.value;
@@ -1553,7 +1570,7 @@ watch([
         // RAW-only requests do not query companions; retain the known pair.
         if (loaded.raw.pair !== null) resolvedRawPairLabel.value = loaded.raw.pair;
         rawEmbeddedUnavailable.value ||= loaded.raw.unavailable;
-        if (attemptedMode && loaded.raw.source !== attemptedMode && loaded.raw.source !== 'image') {
+        if (!activeEditVersion.value && attemptedMode && loaded.raw.source !== attemptedMode && loaded.raw.source !== 'image') {
           failedRawModes.value.add(attemptedMode);
         }
       }
@@ -1597,7 +1614,7 @@ watch([
         const nextImageIndex = activeIndex ^ 1;
         scale.value[nextImageIndex] = 1;
         position.value[nextImageIndex] = { x: 0, y: 0 };
-        const layout = isRawPreview
+        const layout = isRawPreview || activeEditVersion.value
           ? getCompatibleLayout(loaded.naturalWidth, loaded.naturalHeight, props.imageWidth, props.imageHeight)
           : { width: loaded.naturalWidth, height: loaded.naturalHeight };
         setImageSlot(
@@ -1662,7 +1679,7 @@ watch(displayThumbnailSrc, async (newThumbSrc) => {
   if (!currentFilePath) return;
   const loadingId = currentLoadingId.value;
 
-  const usesBackendPreview = shouldUseBackendPreview(currentFilePath, Number(props.fileType || 0));
+  const usesBackendPreview = !!activeEditVersion.value || shouldUseBackendPreview(currentFilePath, Number(props.fileType || 0));
   const ffmpegExtensions = await getFfmpegBackedPreviewExtensions();
   if (loadingId !== currentLoadingId.value || props.filePath !== currentFilePath) return;
   if (!usesBackendPreview || ffmpegExtensions.has(getFileExtension(currentFilePath).toLowerCase())) return;

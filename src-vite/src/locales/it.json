@@ -1048,6 +1048,9 @@
       "failed": "Non riusciti: {count}"
     },
     "image_editor": {
+      "discard_changes": "Scarta modifiche",
+      "discard_changes_confirm": "Scartare le modifiche non salvate?",
+      "revert_original": "Ripristina originale",
       "title": "Modifica",
       "tab_edit": "Generali",
       "tab_adjust": "Regola",

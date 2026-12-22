@@ -1048,6 +1048,9 @@
       "failed": "실패: {count}"
     },
     "image_editor": {
+      "discard_changes": "변경 사항 버리기",
+      "discard_changes_confirm": "저장되지 않은 변경 사항을 버리시겠습니까?",
+      "revert_original": "원본으로 되돌리기",
       "title": "편집",
       "tab_edit": "일반",
       "tab_adjust": "조정",

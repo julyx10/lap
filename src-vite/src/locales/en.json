@@ -1048,6 +1048,9 @@
       "failed": "Failed: {count}"
     },
     "image_editor": {
+      "discard_changes": "Discard changes",
+      "discard_changes_confirm": "Discard unsaved changes?",
+      "revert_original": "Revert to Original",
       "title": "Edit",
       "tab_edit": "General",
       "tab_adjust": "Adjust",

@@ -1048,6 +1048,9 @@
       "failed": "失败：{count}"
     },
     "image_editor": {
+      "discard_changes": "放弃修改",
+      "discard_changes_confirm": "放弃未保存的修改？",
+      "revert_original": "恢复原图",
       "title": "编辑",
       "tab_edit": "通用",
       "tab_adjust": "调整",

@@ -1076,6 +1076,7 @@ pub fn import_scanned_description(
 /// Import writes restore the prior dirty mask within the same transaction.
 pub fn initialize(conn: &Connection) -> Result<(), String> {
     crate::t_tags::initialize(conn)?;
+    crate::t_image_edits::initialize(conn)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS axmp_imports (
         file_id INTEGER PRIMARY KEY REFERENCES afiles(id) ON DELETE CASCADE,
@@ -2064,6 +2065,81 @@ fn encode_xmp_text<'a>(text: &'a str, original: Option<&[u8]>) -> std::borrow::C
     }
 }
 
+const EDIT_SETTINGS: schema::XmpProperty = schema::XmpProperty {
+    uri: schema::NS_LAP,
+    prefix: "lap",
+    name: "EditSettings",
+};
+
+fn edit_settings(xml: &str) -> Result<Option<String>, String> {
+    if !xml.contains("EditSettings") { return Ok(None); }
+    let root = parse_xml(xml)?;
+    let mut properties = Vec::new();
+    collect_properties(&root, &mut properties);
+    let mut edits = properties.into_iter().filter(|p| EDIT_SETTINGS.matches(&p.uri, &p.name));
+    let value = edits.next().map(XmlNode::value);
+    if edits.next().is_some() {
+        return Err("Duplicate Lap edit settings".into());
+    }
+    Ok(value.filter(|value| !value.is_empty()))
+}
+
+pub(crate) fn read_edit_sidecar(path: &Path) -> Result<Option<String>, String> {
+    edit_settings(&read_xmp_content(path)?)
+}
+
+pub(crate) fn read_edit_settings(media: &Path) -> Result<Option<String>, String> {
+    match find_xmp_sidecar(media) {
+        Some(path) => read_edit_sidecar(&path),
+        None => {
+            // Distinguish an unavailable folder from a confirmed missing sidecar.
+            if !media.parent().is_some_and(Path::is_dir) {
+                return Err("Original folder is unavailable".into());
+            }
+            Ok(None)
+        }
+    }
+}
+
+pub(crate) fn shared_edit_sidecar(media: &Path) -> Result<bool, String> {
+    Ok(destination(media, &mut ExportIndex::default())?.seed.is_some())
+}
+
+pub(crate) fn write_edit_settings(
+    media: &Path, expected: Option<&str>, settings: &str,
+) -> Result<(), String> {
+    let _lease = crate::metadata::files::SidecarLease::write()?;
+    crate::t_utils::require_local_content(media).map_err(|e| e.to_string())?;
+    let dest = destination(media, &mut ExportIndex::default())?;
+    let before = match fs::symlink_metadata(&dest.target) {
+        Ok(_) => Some(bounded_read(&dest.target)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    let seed = if before.is_none() {
+        dest.seed.as_deref().map(bounded_read).transpose()?
+    } else { None };
+    let source = before.as_deref().or(seed.as_deref());
+    let xml = match source {
+        Some(bytes) => crate::metadata::embedded::decode_xmp_text(bytes)
+            .ok_or("Invalid XMP encoding")?,
+        None => format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"></rdf:RDF></x:xmpmeta>"),
+    };
+    if edit_settings(&xml)?.as_deref() != expected {
+        return Err("Edit versions changed externally. Reopen the editor and retry.".into());
+    }
+    let output = merge_with_capture(&xml, 0, 0, false, &[], None, "", 0,
+        &[(EDIT_SETTINGS, settings)], false, None, None)?;
+    if let (Some(path), Some(bytes)) = (dest.seed.as_deref(), seed.as_deref()) {
+        if bounded_read(path)? != bytes {
+            return Err("Shared sidecar changed externally. Retry.".into());
+        }
+    }
+    write_packet(&dest.target, before.as_deref(), &encode_xmp_text(&output, source))?;
+    sidecars_changed(std::slice::from_ref(&dest.target));
+    Ok(())
+}
+
 fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic: Option<(i64, i32)>) -> Result<(), String> {
     // Capture the queued revision and catalog values in the same snapshot.
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -2178,12 +2254,19 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     let mask = if mask & 3 != 0 { mask | 3 } else { mask };
     let capture_date = e_date_time.as_deref().filter(|s| !s.trim().is_empty()).and(taken_date);
     let capture_gps = gps_latitude.zip(gps_longitude).map(|(lat, lon)| (lat, lon, gps_altitude));
-    let text: Vec<_> = schema::EDITABLE_XMP_TEXT.iter().zip(&values)
+    let mut text: Vec<_> = schema::EDITABLE_XMP_TEXT.iter().zip(&values)
         .filter(|((_, _, bit), _)| before.is_none() || automatic.map_or(dirty & bit != 0, |(_, mask)| mask & bit != 0))
         .filter_map(|((_, key, _), value)| {
             let property = schema::DETAIL_FIELDS.iter().find(|field| field.key == *key)?.xmp?;
             Some((property, value.as_deref()?))
         }).collect();
+    if seed_bytes.is_some() {
+        if let Some(settings) = edit_settings(&xml)? {
+            if !crate::t_image_edits::belongs_to_source(&settings, media)? {
+                text.push((EDIT_SETTINGS, ""));
+            }
+        }
+    }
     // Preserve an explicit local unflag on a newly created sidecar so it overrides
     // any embedded XMP pick/reject flag on subsequent imports.
     let explicit_unflagged = before.is_none()
@@ -2211,6 +2294,40 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         };
         writeback::check_external(conn, file_id, external_path, source_bytes, mask, &output)?;
     }
+    write_packet(&dest, before.as_deref(), &encode_xmp_text(&output, source_bytes))?;
+    sidecars_changed(std::slice::from_ref(&dest));
+    // File operations are excluded by the writer's sidecar lease. Acknowledge
+    // our publication without discarding the directory index for this batch.
+    cache.1 = SIDECAR_REVISION.load(Ordering::Acquire);
+    cache.published(&dest);
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    writeback::record_saved(&tx, file_id, &dest, &output, queued.map(|(revision, _)| revision))?;
+    for ((column, _, bit), value) in schema::EDITABLE_XMP_TEXT.iter().zip(&values) {
+        if dirty & bit == 0 || value.is_none() || (automatic.is_some() && mask & bit == 0) {
+            continue;
+        }
+        // Keep IPTC location local-edit protection bits (2048..32768) persistent so
+        // refreshing with XMP import disabled never overwrites local edits/clears back
+        // to embedded file values, while unedited fields still refresh from the file.
+        if schema::IPTC_LOCATION_COLUMNS.contains(column) {
+            continue;
+        }
+        // A newer edit remains pending if it differs from the published snapshot.
+        tx.execute(
+            &format!("UPDATE axmp_imports SET dirty=dirty & ~?2 WHERE file_id=?1
+                AND EXISTS(SELECT 1 FROM afiles WHERE id=?1 AND {column} IS ?3)"),
+            rusqlite::params![file_id, bit, value],
+        ).map_err(|e| e.to_string())?;
+    }
+    // Saving capture date or GPS must not clear their local-edit protection
+    // bits (512 / 1024), so subsequent Refresh File Info / Rescan will not
+    // overwrite catalog edits back to embedded EXIF when XMP import is off or
+    // the sidecar omits cleared fields.
+    tx.commit().map_err(|e| e.to_string())
+}
+
+fn write_packet(dest: &Path, before: Option<&[u8]>, bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() > MAX_XMP_BYTES { return Err("XMP exceeds 16 MiB".into()); }
     let temp = dest.with_file_name(format!(
         ".lap-xmp-{}-{}.tmp",
         std::process::id(),
@@ -2222,10 +2339,10 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
         .open(&temp)
         .map_err(|e| e.to_string())?;
     let result: Result<(), String> = (|| {
-        file.write_all(&encode_xmp_text(&output, source_bytes))
+        file.write_all(bytes)
             .map_err(|e| e.to_string())?;
         if before.is_some() {
-            let perms = fs::metadata(&dest)
+            let perms = fs::metadata(dest)
                 .map_err(|e| e.to_string())?
                 .permissions();
             if let Err(err) = file.set_permissions(perms) {
@@ -2261,40 +2378,11 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
             Err(err)
         }).map_err(|e| e.to_string())?;
         drop(file);
-        publish(&temp, &dest, before.as_deref())?;
+        publish(&temp, dest, before)?;
         Ok(())
     })();
     let _ = fs::remove_file(&temp);
-    result?;
-    sidecars_changed(std::slice::from_ref(&dest));
-    // File operations are excluded by the writer's sidecar lease. Acknowledge
-    // our publication without discarding the directory index for this batch.
-    cache.1 = SIDECAR_REVISION.load(Ordering::Acquire);
-    cache.published(&dest);
-    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    writeback::record_saved(&tx, file_id, &dest, &output, queued.map(|(revision, _)| revision))?;
-    for ((column, _, bit), value) in schema::EDITABLE_XMP_TEXT.iter().zip(&values) {
-        if dirty & bit == 0 || value.is_none() || (automatic.is_some() && mask & bit == 0) {
-            continue;
-        }
-        // Keep IPTC location local-edit protection bits (2048..32768) persistent so
-        // refreshing with XMP import disabled never overwrites local edits/clears back
-        // to embedded file values, while unedited fields still refresh from the file.
-        if schema::IPTC_LOCATION_COLUMNS.contains(column) {
-            continue;
-        }
-        // A newer edit remains pending if it differs from the published snapshot.
-        tx.execute(
-            &format!("UPDATE axmp_imports SET dirty=dirty & ~?2 WHERE file_id=?1
-                AND EXISTS(SELECT 1 FROM afiles WHERE id=?1 AND {column} IS ?3)"),
-            rusqlite::params![file_id, bit, value],
-        ).map_err(|e| e.to_string())?;
-    }
-    // Saving capture date or GPS must not clear their local-edit protection
-    // bits (512 / 1024), so subsequent Refresh File Info / Rescan will not
-    // overwrite catalog edits back to embedded EXIF when XMP import is off or
-    // the sidecar omits cleared fields.
-    tx.commit().map_err(|e| e.to_string())
+    result
 }
 
 /// Optimistic external-change check immediately before publishing the complete packet.

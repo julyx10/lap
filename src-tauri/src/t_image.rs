@@ -883,50 +883,55 @@ pub fn get_raw_thumbnail(
 /// edit image impl
 
 /// crop data
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct CropData {
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 /// resize data
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct ResizeData {
-    width: Option<u32>,
-    height: Option<u32>,
+    pub(crate) width: Option<u32>,
+    pub(crate) height: Option<u32>,
 }
 
 /// edit params
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct EditParams {
-    #[serde(rename = "sourceFilePath")]
-    source_file_path: String,
+    #[serde(rename = "sourceFilePath", default, skip_serializing_if = "String::is_empty")]
+    pub(crate) source_file_path: String,
     #[serde(rename = "rawDisplayOptions", default)]
-    raw_display_options: Option<RawDisplayOptions>,
-    #[serde(rename = "destFilePath")]
-    dest_file_path: String,
-    #[serde(rename = "outputFormat")]
-    output_format: String,
-    orientation: i32, // exif orientation value
+    pub(crate) raw_display_options: Option<RawDisplayOptions>,
+    #[serde(rename = "inputWidth", default, skip_serializing_if = "Option::is_none")]
+    pub(crate) input_width: Option<u32>,
+    #[serde(rename = "inputHeight", default, skip_serializing_if = "Option::is_none")]
+    pub(crate) input_height: Option<u32>,
+    #[serde(rename = "destFilePath", default, skip_serializing_if = "String::is_empty")]
+    pub(crate) dest_file_path: String,
+    #[serde(rename = "outputFormat", default, skip_serializing_if = "String::is_empty")]
+    pub(crate) output_format: String,
+    pub(crate) orientation: i32, // exif orientation value
     #[serde(rename = "flipHorizontal")]
-    flip_horizontal: bool,
+    pub(crate) flip_horizontal: bool,
     #[serde(rename = "flipVertical")]
-    flip_vertical: bool,
-    rotate: i32,
+    pub(crate) flip_vertical: bool,
+    pub(crate) rotate: i32,
     #[serde(rename = "cropAngle", default)]
-    crop_angle: f32,
-    crop: CropData,
-    resize: ResizeData,
-    quality: Option<u8>,
+    pub(crate) crop_angle: f32,
+    pub(crate) crop: CropData,
+    pub(crate) resize: ResizeData,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) quality: Option<u8>,
     // New adjustments
-    filter: Option<String>,  // "grayscale", "sepia", "invert"
-    brightness: Option<i32>, // -100 to 100
-    contrast: Option<f32>,   // -100.0 to 100.0
-    blur: Option<f32>,       // sigma > 0
-    hue_rotate: Option<i32>, // degrees
-    saturation: Option<f32>, // multiplier, 1.0 is normal
+    pub(crate) filter: Option<String>,  // "grayscale", "sepia", "invert"
+    pub(crate) brightness: Option<i32>, // -100 to 100
+    pub(crate) contrast: Option<f32>,   // -100.0 to 100.0
+    pub(crate) blur: Option<f32>,       // sigma > 0
+    pub(crate) hue_rotate: Option<i32>, // degrees
+    pub(crate) saturation: Option<f32>, // multiplier, 1.0 is normal
 }
 
 fn is_writable_edit_extension(path: &Path) -> bool {
@@ -1410,7 +1415,13 @@ async fn clipboard_preview_png(file_paths: &[String]) -> Option<Vec<u8>> {
         if file_type != 1 && file_type != 3 {
             continue;
         }
-        let img = if should_generate_preview_for_file(file_path, file_type) {
+        let edited = crate::t_image_edits::active_by_path(file_path).ok().flatten();
+        let img = if let Some(edited) = edited {
+            match edited.render(file_path).await {
+                Ok(image) => image,
+                Err(_) => continue,
+            }
+        } else if should_generate_preview_for_file(file_path, file_type) {
             let Some(preview) = get_generated_preview_bytes(file_path).await.ok().flatten() else {
                 continue;
             };
@@ -1432,6 +1443,46 @@ async fn clipboard_preview_png(file_paths: &[String]) -> Option<Vec<u8>> {
     None
 }
 
+fn prune_clipboard_temp_dir(root: &Path) {
+    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let Ok(meta) = entry.metadata() else { continue; };
+        if meta.modified().is_ok_and(|t| t < cutoff) {
+            let path = entry.path();
+            let _ = if meta.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+        }
+    }
+}
+
+fn write_edited_clipboard_file(source: &str, img: &DynamicImage, batch_dir: &Path) -> Result<String, String> {
+    fs::create_dir_all(batch_dir).map_err(|e| e.to_string())?;
+    let source_path = Path::new(source);
+    let stem = source_path.file_stem().and_then(|s| s.to_str()).filter(|s| !s.is_empty()).unwrap_or("image");
+    let orig_ext = source_path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let has_alpha = img.as_rgba8().map(|rgba| rgba.pixels().any(|p| p[3] != 255))
+        .unwrap_or_else(|| img.color().has_alpha());
+    let ext = if has_alpha {
+        if orig_ext == "webp" { "webp" } else { "png" }
+    } else if matches!(orig_ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+        if orig_ext == "jpeg" { "jpg" } else { orig_ext.as_str() }
+    } else {
+        "jpg"
+    };
+    let mut dest = batch_dir.join(format!("{stem}.{ext}"));
+    let mut counter = 1u32;
+    while dest.exists() {
+        dest = batch_dir.join(format!("{stem}_{counter}.{ext}"));
+        counter += 1;
+    }
+    if ext == "jpg" {
+        let bytes = crate::t_jpeg::encode_rgb8(&img.to_rgb8(), 92)?;
+        fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+    } else {
+        img.save(&dest).map_err(|e| e.to_string())?;
+    }
+    dest.to_str().map(str::to_owned).ok_or_else(|| "Invalid clipboard temp path".to_string())
+}
+
 pub async fn copy_files_to_clipboard(
     app_handle: &tauri::AppHandle,
     file_paths: Vec<String>,
@@ -1450,11 +1501,51 @@ pub async fn copy_files_to_clipboard(
     if let Some(path) = file_paths.iter().find(|path| !Path::new(path).is_file()) {
         return Err(format!("File is unavailable: {}", path));
     }
+    // Materialize edited images into temporary files so file-based paste targets
+    // (Finder, Explorer, chat apps, etc.) receive the edited result instead of the raw original.
+    let temp_root = std::env::temp_dir().join("lap-clipboard");
+    let mut batch_dir: Option<std::path::PathBuf> = None;
+    let mut clipboard_paths = Vec::with_capacity(file_paths.len());
+    let mut rendered_preview: Option<Vec<u8>> = None;
+    for path in &file_paths {
+        let edited = crate::t_image_edits::active_by_path(path).ok().flatten();
+        if let Some(edit) = edited {
+            let img = edit.render(path).await?;
+            let dir = batch_dir.get_or_insert_with(|| {
+                prune_clipboard_temp_dir(&temp_root);
+                temp_root.join(uuid::Uuid::new_v4().to_string())
+            }).clone();
+            let source = path.clone();
+            let need_preview = !files_only && rendered_preview.is_none();
+            let (temp_path, png) = tauri::async_runtime::spawn_blocking(move || {
+                let temp_path = write_edited_clipboard_file(&source, &img, &dir)?;
+                let png = if need_preview {
+                    let mut buf = std::io::Cursor::new(Vec::new());
+                    img.write_to(&mut buf, image::ImageFormat::Png).ok().map(|_| buf.into_inner())
+                } else {
+                    None
+                };
+                Ok::<_, String>((temp_path, png))
+            }).await.map_err(|e| e.to_string())??;
+            clipboard_paths.push(temp_path);
+            if png.is_some() {
+                rendered_preview = png;
+            }
+        } else {
+            clipboard_paths.push(path.clone());
+        }
+    }
     // A single-image representation lets paste targets pick pixels instead of
     // the file list. Copy a complete RAW pair as files only.
-    let preview = if files_only { None } else { clipboard_preview_png(&file_paths).await };
-    crate::t_pasteboard::copy_files_and_image(app_handle, &file_paths, preview.as_deref()).await?;
-    Ok(file_paths.len())
+    let preview = if files_only {
+        None
+    } else if rendered_preview.is_some() {
+        rendered_preview
+    } else {
+        clipboard_preview_png(&file_paths).await
+    };
+    crate::t_pasteboard::copy_files_and_image(app_handle, &clipboard_paths, preview.as_deref()).await?;
+    Ok(clipboard_paths.len())
 }
 
 /// copy an edited image to clipboard
@@ -1572,22 +1663,110 @@ pub(crate) async fn load_oriented_image(
 }
 
 /// get an edited image
-async fn get_edited_image(params: &EditParams) -> Result<DynamicImage, String> {
+pub(crate) async fn get_edited_image(params: &EditParams) -> Result<DynamicImage, String> {
+    get_edited_image_for_size(params, None).await
+}
+
+pub(crate) async fn get_edited_image_for_size(params: &EditParams, target: Option<u32>) -> Result<DynamicImage, String> {
     if is_preview_only_document(&params.source_file_path) {
         return Err("This document format only supports preview".to_string());
     }
+    let reference = params.input_width.zip(params.input_height);
+    let requested_ratio = target.zip(reference).map(|(target, (width, height))| {
+        let edge = if params.crop.width > 0 && params.crop.height > 0 {
+            params.crop.width.max(params.crop.height)
+        } else { width.max(height) };
+        (f64::from(target) / f64::from(edge.max(1))).min(1.0)
+    });
+    let mut reduced_input = false;
     let mut img = if let Some(options) = params
         .raw_display_options
         .filter(|_| t_utils::get_file_type(&params.source_file_path) == Some(3))
     {
-        let bytes = get_editable_raw_bytes(&params.source_file_path, options).await?;
-        tauri::async_runtime::spawn_blocking(move || image::load_from_memory(&bytes))
+        let mut preview = None;
+        if let Some(((width, height), ratio)) = reference.zip(requested_ratio) {
+            if ratio < 1.0 && f64::from(width.max(height)) * ratio <= 4096.0 && !options.embedded() {
+                if let Ok((data, source, _)) = get_raw_preview_cached(&params.source_file_path, options, false, None).await {
+                    let expected = if options.auto_bright { "brightened" } else { "rendered" };
+                    if source == expected {
+                        if let Ok(img) = image::load_from_memory(&data) {
+                            let x = f64::from(img.width()) / f64::from(width);
+                            let y = f64::from(img.height()) / f64::from(height);
+                            if x.min(y) >= ratio * 0.999 && (x - y).abs() < 0.002 {
+                                preview = Some(img);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(img) = preview {
+            reduced_input = true;
+            img
+        } else {
+            let bytes = get_editable_raw_bytes(&params.source_file_path, options).await?;
+            tauri::async_runtime::spawn_blocking(move || image::load_from_memory(&bytes))
             .await
             .map_err(|err| err.to_string())?
             .map_err(|err| err.to_string())?
+        }
     } else {
-        load_oriented_image(&params.source_file_path, params.orientation).await?
+        let mut scaled = None;
+        if let Some(((width, height), ratio)) = reference.zip(requested_ratio) {
+            if ratio < 1.0 && is_jpeg_path(&params.source_file_path) {
+                let edge = (f64::from(width.max(height)) * ratio).ceil().max(1.0) as u32;
+                if let Some(decoded) = decode_scaled_jpeg_image(&params.source_file_path, params.orientation, edge)? {
+                    let img = apply_orientation(decoded, params.orientation);
+                    let x = f64::from(img.width()) / f64::from(width);
+                    let y = f64::from(img.height()) / f64::from(height);
+                    if x.min(y) >= ratio * 0.999 && (x - y).abs() <= 0.002 {
+                        scaled = Some(img);
+                    }
+                }
+            }
+        }
+        if let Some(img) = scaled {
+            reduced_input = true;
+            img
+        } else {
+            load_oriented_image(&params.source_file_path, params.orientation).await?
+        }
     };
+
+    let mut scaled_params = params.clone();
+    if !reduced_input && (params.input_width.is_some_and(|width| width != img.width())
+        || params.input_height.is_some_and(|height| height != img.height())) {
+        return Err("The saved editing input dimensions have changed".into());
+    }
+    if let Some(target) = target {
+        let (input_width, input_height) = reference.unwrap_or((img.width(), img.height()));
+        let crop_edge = if params.crop.width > 0 && params.crop.height > 0 {
+            params.crop.width.max(params.crop.height)
+        } else {
+            input_width.max(input_height)
+        };
+        let ratio = (f64::from(target) / f64::from(crop_edge.max(1))).min(1.0);
+        if ratio < 1.0 {
+            let scale = |value: u32| (f64::from(value) * ratio).round() as u32;
+            img = img.resize_exact(scale(input_width).max(1), scale(input_height).max(1),
+                image::imageops::FilterType::Triangle);
+            scaled_params.crop.x = scale(params.crop.x);
+            scaled_params.crop.y = scale(params.crop.y);
+            if params.crop.width > 0 && params.crop.height > 0 {
+                scaled_params.crop.width = scale(params.crop.width).max(1);
+                scaled_params.crop.height = scale(params.crop.height).max(1);
+            }
+            if let (Some(width), Some(height)) = (params.resize.width, params.resize.height) {
+                let output_ratio = (f64::from(target) / f64::from(width.max(height).max(1))).min(1.0);
+                scaled_params.resize.width = Some((f64::from(width) * output_ratio).round().max(1.0) as u32);
+                scaled_params.resize.height = Some((f64::from(height) * output_ratio).round().max(1.0) as u32);
+                scaled_params.blur = params.blur.map(|blur| blur * output_ratio as f32);
+            } else {
+                scaled_params.blur = params.blur.map(|blur| blur * ratio as f32);
+            }
+        }
+    }
+    let params = &scaled_params;
 
     // 1. Flip
     if params.flip_horizontal {
@@ -1620,13 +1799,12 @@ async fn get_edited_image(params: &EditParams) -> Result<DynamicImage, String> {
     }
 
     // 3. Crop
-    if params.crop.width > 0 && params.crop.height > 0 {
-        img = img.crop_imm(
-            params.crop.x,
-            params.crop.y,
-            params.crop.width,
-            params.crop.height,
-        );
+    if params.crop.width > 0 && params.crop.height > 0 && img.width() > 0 && img.height() > 0 {
+        let x = params.crop.x.min(img.width() - 1);
+        let y = params.crop.y.min(img.height() - 1);
+        let w = params.crop.width.min(img.width() - x).max(1);
+        let h = params.crop.height.min(img.height() - y).max(1);
+        img = img.crop_imm(x, y, w, h);
     }
 
     // 4. Resize
@@ -1917,7 +2095,7 @@ pub fn get_cached_preview_bytes(path: &str, options: RawDisplayOptions) -> Optio
         .map(|entry| entry.data.clone())
 }
 
-fn get_file_signature(file_path: &str) -> Result<(u64, u128), String> {
+pub(crate) fn get_file_signature(file_path: &str) -> Result<(u64, u128), String> {
     let metadata = fs::metadata(file_path)
         .map_err(|e| format!("Failed to read file metadata for cache: {}", e))?;
     let modified = metadata

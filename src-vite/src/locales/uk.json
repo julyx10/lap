@@ -1048,6 +1048,9 @@
       "failed": "Не вдалося: {count}"
     },
     "image_editor": {
+      "discard_changes": "Скасувати зміни",
+      "discard_changes_confirm": "Скасувати незбережені зміни?",
+      "revert_original": "Повернути оригінал",
       "title": "Редагувати",
       "tab_edit": "Загальні",
       "tab_adjust": "Корекція",

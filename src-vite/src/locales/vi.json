@@ -1048,6 +1048,9 @@
       "failed": "Thất bại: {count}"
     },
     "image_editor": {
+      "discard_changes": "Hủy thay đổi",
+      "discard_changes_confirm": "Hủy các thay đổi chưa lưu?",
+      "revert_original": "Quay về bản gốc",
       "title": "Chỉnh sửa",
       "tab_edit": "Chung",
       "tab_adjust": "Điều chỉnh",

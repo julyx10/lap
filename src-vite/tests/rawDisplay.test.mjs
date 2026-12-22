@@ -45,10 +45,10 @@ test('direct RAW buttons override the paired preview and respect embedded availa
   const { selectRawMode, selectRawPair } = new Function(
     'computed', 'ref', 'rawOverride', 'rawSource', 'rawRequestPending', 'rawSelectionVersion',
     'rawEmbeddedUnavailable', 'requestedRawOptions', 'getRawDisplayOptions',
-    'IconEmbedded', 'IconRender', 'IconBrightness',
+    'IconEmbedded', 'IconRender', 'IconBrightness', 'props',
     selectionSource + '; return { selectRawMode, selectRawPair };',
   )(computed, ref, rawOverride, rawSource, rawRequestPending, ref(0), rawEmbeddedUnavailable,
-    requestedRawOptions, () => defaults, {}, {}, {});
+    requestedRawOptions, () => defaults, {}, {}, {}, { editVersion: '' });
   selectRawMode('embedded');
   assert.equal(rawOverride.value, null);
   selectRawMode('brightened');
@@ -116,17 +116,22 @@ test('editor URLs carry the selected RAW mode without opting into a companion im
 test('the editor resolves the displayed companion as its source and keeps the RAW target ID', async () => {
   const editor = fs.readFileSync(new URL('../src/views/ImageEditor.vue', import.meta.url), 'utf8');
   const loadSource = ts.transpile(editor.slice(editor.indexOf('async function loadFileInfo('), editor.indexOf('const isProcessing =')), { target: ts.ScriptTarget.ES2022 });
-  const load = new Function('getFileInfo', 'getRawDisplayOptions', 'ref', 'getThumbUrl', 'getPreviewUrl', `
+  const load = new Function('getFileInfo', 'getRawDisplayOptions', 'ref', 'getThumbUrl', 'getPreviewUrl', 'invoke', `
     const imageReady = ref(false), fileInfo = ref(null), editorTargetId = ref(0);
     const newFileName = ref(''), initialImageSrc = ref('');
+    const versionState = ref(null), versionError = ref('');
+    const libConfig = { _libraryId: 'test' };
     let editorFileRequest = 0, editorRawMode, editingRawOptions;
+    let pendingVersion, savedControlState = '', allowClose = false;
+    const closeEditorWindow = async () => {};
     ${loadSource}
     return { loadFileInfo, fileInfo, editorTargetId, initialImageSrc, getRawOptions: () => editingRawOptions };
   `);
   const raw = { id: 42, file_type: 3, media_subtype: 'raw_jpeg_pair', live_photo_video_id: 43, file_path: 'photo.dng' };
   const pair = { id: 43, file_type: 1, file_path: 'photo.heic', e_orientation: 6 };
   const files = new Map([[42, raw], [43, pair]]);
-  const state = load(async id => files.get(id), getRawDisplayOptions, ref, () => '', id => `preview:${id}`);
+  const state = load(async id => files.get(id), getRawDisplayOptions, ref, () => '', id => `preview:${id}`,
+    async () => ({ state: { activeVersionId: null, versions: [] } }));
 
   assert.equal(await state.loadFileInfo(42, 'pair'), true);
   assert.equal(state.fileInfo.value.file_path, 'photo.heic');
@@ -180,7 +185,7 @@ test('save-as keeps the clicked source and edit parameters while checking filena
   const clickSave = new Function('state', 'editImage', 'checkFileExists', 'uiStore', 'sendToParent', `
     const cropStatus = { value: 0 }, effectiveSaveAsNew = { value: true };
     const libConfig = { _libraryId: 'test-lib' };
-    const isSaving = { value: false }, showOverwriteConfirm = { value: false };
+    const isSaving = { value: false }, showOverwriteConfirm = { value: false }, pendingDiscard = { value: null };
     const isProcessing = { get value() { return isSaving.value; } };
     const editorTargetId = { get value() { return state.target; } };
     const fileInfo = { get value() { return { file_path: state.source }; } };

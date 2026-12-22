@@ -38,9 +38,9 @@ test('montage loads selected metadata in one batch and preserves selection order
   const start = montageSource.indexOf('async function loadFiles(');
   const end = montageSource.indexOf('\n}', start) + 2;
   const requests = [];
-  const load = new Function('getFilesByIds', 'getThumbUrl', ts.transpile(montageSource.slice(start, end)) + ';return loadFiles;')(
+  const load = new Function('getFilesByIds', 'getThumbUrl', 'config', 'getActiveEditVersion', ts.transpile(montageSource.slice(start, end)) + ';return loadFiles;')(
     async ids => { requests.push(ids); return [{ id: 1, file_type: 1 }, { id: 2, file_type: 2 }, { id: 3, file_type: 1 }]; },
-    id => `thumb-${id}`);
+    id => `thumb-${id}`, { settings: { thumbnailSize: 512 } }, () => '');
   const result = await load([3, 2, 1, 99]);
   assert.deepEqual(requests, [[3, 2, 1, 99]]);
   assert.deepEqual(result.map(file => [file.id, file.thumbnail]), [[3, 'thumb-3'], [1, 'thumb-1']]);

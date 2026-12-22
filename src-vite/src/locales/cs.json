@@ -1048,6 +1048,9 @@
       "failed": "Chyby: {count}"
     },
     "image_editor": {
+      "discard_changes": "Zahodit změny",
+      "discard_changes_confirm": "Zahodit neuložené změny?",
+      "revert_original": "Vrátit originál",
       "title": "Upravit",
       "tab_edit": "Obecné",
       "tab_adjust": "Úpravy",

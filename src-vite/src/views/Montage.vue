@@ -325,7 +325,7 @@ import { ref, toRefs, computed, onMounted, onUnmounted, watch, nextTick } from '
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { config } from '@/common/config';
-import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, formatSelectionTitle, getSelectOptions, getThumbUrl, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
+import { isWin, isLinux, getFolderPath, getFullPath, combineFileName, formatSelectionTitle, getSelectOptions, getThumbUrl, getActiveEditVersion, getDisplayGeometry, isValidFileName, formatFileSize, formatDimensionText, formatTimestamp, formatCameraInfo, formatCaptureSettings } from '@/common/utils';
 import { getFilesByIds, checkFileExists, renderMontage, getCardLabels } from '@/common/api';
 import { computeMontageLayout, shuffled, type MontageItem } from '@/common/montageLayout';
 import { getAspectRatio } from '@/common/layout';
@@ -453,7 +453,7 @@ const preservedFreeformLayout = ref<MontageItem[] | null>(null);
 const baseLayout = computed(() => mode.value === 'pile' && preservedFreeformLayout.value
   ? preservedFreeformLayout.value.filter(item => fileById.value.has(item.fileId))
   : computeMontageLayout(
-  files.value.map(file => ({ fileId: Number(file.id), ratio: getAspectRatio(file) })),
+  files.value.map(file => ({ fileId: Number(file.id), ratio: getAspectRatio(getDisplayGeometry(file)) })),
   pageSize.value[0] / pageSize.value[1],
   mode.value,
   { spacing: spacing.value / 100, border: borderOn.value ? border.value / 100 : 0, rotation: maxRotation.value, margin: marginPx.value / pageSize.value[0] },
@@ -664,7 +664,7 @@ async function loadFiles(ids: number[]) {
   const byId = new Map((infos ?? []).map((file: any) => [Number(file.id), file]));
   return ids.map(id => byId.get(id))
     .filter((file: any) => file && file.file_type !== 2)
-    .map((file: any) => ({ ...file, thumbnail: getThumbUrl(file.id) }));
+    .map((file: any) => ({ ...file, thumbnail: getThumbUrl(file.id, false, config.settings.thumbnailSize, Number(file.modified_at || 0), getActiveEditVersion(file)) }));
 }
 
 // fit the page into the preview area

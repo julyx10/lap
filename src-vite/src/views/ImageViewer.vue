@@ -333,7 +333,7 @@ import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { isWin, isMac, isLinux, extractFileName, formatSelectionDialogHeader, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, SCALE_VALUES } from '@/common/utils';
+import { isWin, isMac, isLinux, extractFileName, formatSelectionDialogHeader, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, getActiveEditVersion, SCALE_VALUES } from '@/common/utils';
 import { getShortcutLabel, matchesShortcut, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { createMetadataSyncTracker, getMatchingPaneFileInfo } from '@/common/metadataSync';
 import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut, handleVideoSeekShortcut } from '@/common/video';
@@ -515,7 +515,7 @@ const compareHistogramSources = computed<Partial<Record<Pane, string>>>(() => {
   return Object.fromEntries(visiblePanes.value.flatMap(pane => {
     const file = getFileInfoByPane(pane);
     if (!file || file.id !== getFileIdByPane(pane) || ![1, 3].includes(Number(file.file_type))) return [];
-    return [[pane, getThumbUrl(file.id, false, config.settings.thumbnailSize)]];
+    return [[pane, getThumbUrl(file.id, false, config.settings.thumbnailSize, Number(file.modified_at || 0), getActiveEditVersion(file))]];
   }));
 });
 const showTaggingDialog = ref(false);
@@ -2339,7 +2339,6 @@ async function editActiveImage(pane: Pane) {
       minimizable: false,
     }),
   });
-  editor.once('tauri://created', () => { void editor.show(); });
 }
 
 async function printActiveImage(pane: Pane) {
@@ -2351,10 +2350,11 @@ async function printActiveImage(pane: Pane) {
   }
   try {
     const fileType = Number(file.file_type || 1);
-    const source = shouldUseBackendPreview(file.file_path, fileType)
-      ? getPreviewUrl(Number(file.id), file.file_path, false, Number(file.modified_at || 0))
+    const editVersion = getActiveEditVersion(file);
+    const source = editVersion || shouldUseBackendPreview(file.file_path, fileType)
+      ? getPreviewUrl(Number(file.id), file.file_path, false, Number(file.modified_at || 0), false, undefined, editVersion)
       : getAssetSrc(file.file_path, Number(file.modified_at || 0));
-    await printImageView.value?.print(source);
+    await printImageView.value?.print(editVersion ? `${source}${source.includes('?') ? '&' : '?'}rawFullSize=true` : source);
   } catch (error) {
     console.error('Failed to prepare image for printing:', error);
   }
