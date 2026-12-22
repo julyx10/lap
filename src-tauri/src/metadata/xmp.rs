@@ -2242,7 +2242,24 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
                 }
             }
         }
-        file.sync_all().map_err(|e| e.to_string())?;
+        file.sync_all().or_else(|err| {
+            #[cfg(target_os = "macos")]
+            if matches!(err.raw_os_error(), Some(libc::ENOTSUP) | Some(libc::EOPNOTSUPP)) {
+                use std::os::fd::AsRawFd;
+
+                // SMB and NFS may support fsync but not F_FULLFSYNC.
+                loop {
+                    if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+                        return Ok(());
+                    }
+                    let err = std::io::Error::last_os_error();
+                    if err.kind() != std::io::ErrorKind::Interrupted {
+                        return Err(err);
+                    }
+                }
+            }
+            Err(err)
+        }).map_err(|e| e.to_string())?;
         drop(file);
         publish(&temp, &dest, before.as_deref())?;
         Ok(())
