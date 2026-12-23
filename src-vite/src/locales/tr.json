@@ -202,7 +202,8 @@
         "collection": "Koleksiyon",
         "camera": "Kamera",
         "lens": "Lens",
-        "location": "Konum"
+        "location": "Konum",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW çifti",
@@ -1400,7 +1401,9 @@
       "show_histograms": "Histogramları göster",
       "hide_histograms": "Histogramları gizle",
       "show_faces": "Yüz kutularını göster",
-      "hide_faces": "Yüz kutularını gizle"
+      "hide_faces": "Yüz kutularını gizle",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1547,7 +1550,11 @@
       "section_import": "Meta verileri içe aktar",
       "import": "EXIF, IPTC ve XMP'den",
       "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur",
-      "section_xmp": "XMP yan dosyaları"
+      "section_xmp": "XMP yan dosyaları",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",
@@ -2006,6 +2013,28 @@
     "set_cover": "Kapak olarak ayarla",
     "save": "Kaydet",
     "failed": "Yüz güncellenemedi",
-    "cover_updated": "Kişi kapağı güncellendi"
+    "cover_updated": "Kişi kapağı güncellendi",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

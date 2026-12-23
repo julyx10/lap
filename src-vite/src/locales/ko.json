@@ -202,7 +202,8 @@
         "collection": "컬렉션",
         "camera": "카메라",
         "lens": "렌즈",
-        "location": "위치"
+        "location": "위치",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 쌍",
@@ -1400,7 +1401,9 @@
       "show_histograms": "히스토그램 표시",
       "hide_histograms": "히스토그램 숨기기",
       "show_faces": "얼굴 상자 표시",
-      "hide_faces": "얼굴 상자 숨기기"
+      "hide_faces": "얼굴 상자 숨기기",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1547,7 +1550,11 @@
       "section_import": "메타데이터 가져오기",
       "import": "EXIF, IPTC 및 XMP에서 가져오기",
       "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다",
-      "section_xmp": "XMP 사이드카"
+      "section_xmp": "XMP 사이드카",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",
@@ -2006,6 +2013,28 @@
     "set_cover": "커버로 설정",
     "save": "저장",
     "failed": "얼굴을 업데이트할 수 없습니다",
-    "cover_updated": "인물 커버가 업데이트되었습니다"
+    "cover_updated": "인물 커버가 업데이트되었습니다",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

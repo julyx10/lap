@@ -202,7 +202,8 @@
         "collection": "Bộ sưu tập",
         "camera": "Máy ảnh",
         "lens": "Ống kính",
-        "location": "Địa điểm"
+        "location": "Địa điểm",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Cặp RAW",
@@ -1400,7 +1401,9 @@
       "show_histograms": "Hiện biểu đồ tần suất",
       "hide_histograms": "Ẩn biểu đồ tần suất",
       "show_faces": "Hiện khung khuôn mặt",
-      "hide_faces": "Ẩn khung khuôn mặt"
+      "hide_faces": "Ẩn khung khuôn mặt",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1547,7 +1550,11 @@
       "section_import": "Nhập siêu dữ liệu",
       "import": "Từ EXIF, IPTC và XMP",
       "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ",
-      "section_xmp": "Tệp XMP"
+      "section_xmp": "Tệp XMP",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",
@@ -2006,6 +2013,28 @@
     "set_cover": "Đặt làm ảnh bìa",
     "save": "Lưu",
     "failed": "Không thể cập nhật khuôn mặt",
-    "cover_updated": "Đã cập nhật ảnh bìa người"
+    "cover_updated": "Đã cập nhật ảnh bìa người",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

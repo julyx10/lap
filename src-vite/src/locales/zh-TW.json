@@ -202,7 +202,8 @@
         "collection": "收藏",
         "camera": "相機",
         "lens": "鏡頭",
-        "location": "地點"
+        "location": "地點",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 配對",
@@ -1400,7 +1401,9 @@
       "show_histograms": "顯示直方圖",
       "hide_histograms": "隱藏直方圖",
       "show_faces": "顯示人臉框",
-      "hide_faces": "隱藏人臉框"
+      "hide_faces": "隱藏人臉框",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1547,7 +1550,11 @@
       "section_import": "匯入中繼資料",
       "import": "從 EXIF、IPTC 和 XMP 匯入",
       "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯",
-      "section_xmp": "XMP 附屬檔案"
+      "section_xmp": "XMP 附屬檔案",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -2006,6 +2013,28 @@
     "set_cover": "設為封面",
     "save": "儲存",
     "failed": "無法更新人臉",
-    "cover_updated": "已更新人物封面"
+    "cover_updated": "已更新人物封面",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }
