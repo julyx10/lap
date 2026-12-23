@@ -1,19 +1,22 @@
 <template>
-  <div v-if="visible" class="flex-none px-2 pt-1 pb-1.5" role="status" aria-live="polite">
-    <div class="rounded-box bg-base-200/70 px-2 py-1.5 flex flex-col gap-1">
+  <div v-if="visible" class="flex-none p-2" role="status" aria-live="polite">
+    <div class="rounded-box bg-base-100/70 px-2 py-1.5 flex flex-col gap-2">
       <div class="flex items-center gap-2 min-w-0 text-xs">
         <IconUpdate class="w-4 h-4 shrink-0 animate-spin text-primary" />
-        <span class="min-w-0 flex-1 truncate">{{ stageLabel }}</span>
+        <span class="face-title-marquee min-w-0 flex-1 text-sm truncate">{{ stageLabel }}</span>
         <span v-if="facesFound > 0" class="shrink-0 text-base-content/50 tabular-nums">
           {{ $t('face_index.faces_found', { count: facesFound.toLocaleString() }) }}
         </span>
-        <button type="button" class="btn btn-ghost btn-xs h-6 min-h-0 px-1.5" @click="$emit('cancel')">
-          <IconClose class="w-3.5 h-3.5" />
-          {{ $t('face_index.cancel') }}
-        </button>
+        <TButton
+          :icon="IconClose"
+          buttonSize="small"
+          buttonClasses="h-6! w-6! min-h-0!"
+          :tooltip="$t('face_index.cancel')"
+          @click="$emit('cancel')"
+        />
       </div>
       <ProgressBar :percent="percent" />
-      <span v-if="clusterText" class="text-[11px] leading-tight text-base-content/50 truncate">
+      <span v-if="clusterText" class="text-xs leading-tight text-base-content/50 truncate">
         {{ clusterText }}
       </span>
     </div>
@@ -24,6 +27,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ProgressBar from '@/components/ProgressBar.vue';
+import TButton from '@/components/TButton.vue';
 import { IconClose, IconUpdate } from '@/common/icons';
 
 const props = defineProps<{
@@ -87,3 +91,40 @@ const percent = computed(() => {
   return 0;
 });
 </script>
+
+<style scoped>
+.face-title-marquee {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-primary) 0%,
+    var(--color-primary) 40%,
+    color-mix(in oklab, var(--color-primary) 55%, var(--color-base-100)) 50%,
+    var(--color-primary) 60%,
+    var(--color-primary) 100%
+  );
+  background-size: 250% 100%;
+  color: var(--color-primary);
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: face-title-marquee 2.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face-title-marquee {
+    background: none;
+    color: var(--color-primary);
+    -webkit-text-fill-color: currentColor;
+    animation: none;
+  }
+}
+
+@keyframes face-title-marquee {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+</style>

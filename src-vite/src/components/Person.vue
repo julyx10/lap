@@ -27,7 +27,7 @@
       </div>
     </div>
 
-    <div class="mx-1 mb-2 px-1 shrink-0">
+    <div class="mx-1 mb-2 px-1 shrink-0" :class="{ 'mt-2': isIndexing }">
       <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
     </div>
 
