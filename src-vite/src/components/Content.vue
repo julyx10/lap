@@ -4962,18 +4962,6 @@ function handleItemDblClicked(
     return;
   }
 
-  // In the People view, a double click goes straight to the Viewer instead
-  // of the quick-preview pane.
-  const peopleView = tempViewMode.value === 'person'
-    || (config.main.sidebarIndex === SIDEBAR.PERSON && Boolean(libConfig.person?.id));
-  if (peopleView) {
-    checkUnsavedChanges(() => {
-      selectedItemIndex.value = index;
-      openImageViewer(index, true);
-    });
-    return;
-  }
-
   if (index === selectedItemIndex.value) {
     if (!isFilmstripView.value) {
       // quick view
