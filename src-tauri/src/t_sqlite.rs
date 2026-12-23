@@ -10528,6 +10528,47 @@ fn sync_smart_album_rules_after_merge(source_ids: &[i64], target_id: i64) -> Res
     Ok(())
 }
 
+fn enqueue_people_xmp_files(
+    conn: &Connection,
+    file_ids: impl IntoIterator<Item = i64>,
+) -> Result<(), String> {
+    let mut ids: Vec<i64> = file_ids.into_iter().filter(|id| *id > 0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    // Minimal test catalogs may not initialize the XMP queue; a real catalog
+    // always has it after create_db/initialize.
+    let has_queue = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master
+             WHERE type='table' AND name='axmp_write_queue')",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        != 0;
+    if !has_queue {
+        return Ok(());
+    }
+    crate::metadata::xmp::writeback::enqueue_files(
+        conn,
+        &ids,
+        crate::metadata::schema::FACE_REGION_BIT,
+    )
+}
+
+fn face_file_ids_for_person(conn: &Connection, person_id: i64) -> Result<Vec<i64>, String> {
+    let mut statement = conn
+        .prepare("SELECT DISTINCT file_id FROM faces WHERE person_id = ?1 ORDER BY file_id")
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([person_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
 #[derive(Deserialize)]
 struct FaceBBoxWithConfidence {
     x: f32,
@@ -10987,6 +11028,7 @@ impl Person {
     pub fn rename(person_id: i64, new_name: &str) -> Result<usize, String> {
         let conn = open_conn()?;
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let affected_files = face_file_ids_for_person(&tx, person_id)?;
         let is_named = if new_name.trim().is_empty() { 0 } else { 1 };
         let result = tx
             .execute(
@@ -11003,6 +11045,7 @@ impl Person {
                 params![person_id],
             )
             .map_err(|e| e.to_string())?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
@@ -11012,6 +11055,7 @@ impl Person {
     pub fn delete(person_id: i64) -> Result<usize, String> {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let affected_files = face_file_ids_for_person(&tx, person_id)?;
         tx.execute(
             "UPDATE faces SET person_id = NULL, assignment_source = 0
              WHERE person_id = ?1",
@@ -11021,6 +11065,7 @@ impl Person {
         let result = tx
             .execute("DELETE FROM persons WHERE id = ?1", params![person_id])
             .map_err(|e| e.to_string())?;
+        enqueue_people_xmp_files(&tx, affected_files)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -11051,6 +11096,10 @@ impl Person {
                 .map_err(|e| e.to_string())?;
             if target_exists == 0 {
                 return Err(format!("Person {} not found", target_id));
+            }
+            let mut affected_files = Vec::new();
+            for source_id in &sources {
+                affected_files.extend(face_file_ids_for_person(&tx, *source_id)?);
             }
 
             for source_id in &sources {
@@ -11123,6 +11172,7 @@ impl Person {
             )
             .map_err(|e| e.to_string())?;
             recompute_person_centroid_on(&tx, target_id)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
             tx.commit().map_err(|e| e.to_string())?;
         }
 
@@ -11275,6 +11325,59 @@ impl Face {
         // Convert f32 embedding to bytes
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
+        // XMP-imported faces are geometry-only placeholders. A later scan must
+        // fill their embedding instead of creating a duplicate detection box.
+        if let Ok(detected) = serde_json::from_str::<FaceBBoxWithConfidence>(bbox) {
+            if let Ok(mut statement) = conn.prepare(
+                "SELECT id,bbox FROM faces
+                 WHERE file_id=?1 AND embedding IS NULL AND assignment_source=2 AND is_ignored=0",
+            ) {
+                if let Ok(rows) = statement.query_map([file_id], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                }) {
+                    let mut best: Option<(i64, f32)> = None;
+                    for row in rows.flatten() {
+                        let Some(existing) =
+                            serde_json::from_str::<FaceBBoxWithConfidence>(&row.1).ok()
+                        else {
+                            continue;
+                        };
+                        let intersection_width = ((detected.x + detected.width)
+                            .min(existing.x + existing.width)
+                            - detected.x.max(existing.x))
+                        .max(0.0);
+                        let intersection_height = ((detected.y + detected.height)
+                            .min(existing.y + existing.height)
+                            - detected.y.max(existing.y))
+                        .max(0.0);
+                        let intersection = intersection_width * intersection_height;
+                        if intersection <= 0.0 {
+                            continue;
+                        }
+                        let union = detected.width * detected.height
+                            + existing.width * existing.height
+                            - intersection;
+                        let iou = if union > 0.0 { intersection / union } else { 0.0 };
+                        if iou > 0.5 && best.map_or(true, |(_, best_iou)| iou > best_iou) {
+                            best = Some((row.0, iou));
+                        }
+                    }
+                    if let Some((face_id, _)) = best {
+                        let changed = conn
+                            .execute(
+                                "UPDATE faces SET embedding=?1, embedding_version=1
+                                 WHERE id=?2 AND embedding IS NULL",
+                                params![&embedding_bytes, face_id],
+                            )
+                            .map_err(|e| e.to_string())?;
+                        if changed == 1 {
+                            return Ok(face_id);
+                        }
+                    }
+                }
+            }
+        }
+
         conn.execute(
             "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![file_id, bbox, embedding_bytes, now],
@@ -11374,6 +11477,7 @@ impl Face {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let now = people_now();
         let mut changed_ids = HashSet::new();
+        let mut affected_files = HashSet::new();
         for face_id in face_ids {
             let changed = tx
                 .execute(
@@ -11383,6 +11487,17 @@ impl Face {
                 )
                 .map_err(|e| e.to_string())?;
             if changed == 1 {
+                if let Some(file_id) = tx
+                    .query_row(
+                        "SELECT file_id FROM faces WHERE id = ?1",
+                        [face_id],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .optional()
+                    .map_err(|e| e.to_string())?
+                {
+                    affected_files.insert(file_id);
+                }
                 tx.execute(
                     "INSERT OR IGNORE INTO face_rejections (face_id, person_id, created_at)
                      VALUES (?1, ?2, ?3)",
@@ -11397,6 +11512,7 @@ impl Face {
             recompute_person_centroid_on(&tx, person_id)?;
             cover_changed = reselect_cover_on(&tx, person_id, &changed_ids)?;
             cleanup_empty_unnamed_on(&tx)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
         }
         tx.commit().map_err(|e| e.to_string())?;
         if cover_changed {
@@ -11449,16 +11565,19 @@ impl Face {
 
             let mut changed_ids = HashSet::new();
             let mut old_persons = HashSet::new();
+            let mut affected_files = HashSet::new();
             for face_id in face_ids {
-                let old_person: Option<i64> = tx
+                let Some((old_person, file_id)) = tx
                     .query_row(
-                        "SELECT person_id FROM faces WHERE id = ?1",
+                        "SELECT person_id, file_id FROM faces WHERE id = ?1",
                         [face_id],
-                        |row| row.get::<_, Option<i64>>(0),
+                        |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
                     )
                     .optional()
                     .map_err(|e| e.to_string())?
-                    .flatten();
+                else {
+                    continue;
+                };
                 let changed = tx
                     .execute(
                         "UPDATE faces SET person_id = ?1, assignment_source = 1
@@ -11468,6 +11587,7 @@ impl Face {
                     .map_err(|e| e.to_string())?;
                 if changed == 1 {
                     changed_ids.insert(face_id);
+                    affected_files.insert(file_id);
                     if let Some(old_id) = old_person.filter(|old_id| *old_id != target_id) {
                         old_persons.insert(old_id);
                         tx.execute(
@@ -11490,6 +11610,7 @@ impl Face {
                 }
             }
             cleanup_empty_unnamed_on(&tx)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
             tx.commit().map_err(|e| e.to_string())?;
             (target_id, cover_changed)
         };
@@ -11510,16 +11631,19 @@ impl Face {
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut changed_ids = HashSet::new();
         let mut old_persons = HashSet::new();
+        let mut affected_files = HashSet::new();
         for face_id in face_ids {
-            let old_person: Option<i64> = tx
+            let Some((old_person, file_id)) = tx
                 .query_row(
-                    "SELECT person_id FROM faces WHERE id = ?1",
+                    "SELECT person_id, file_id FROM faces WHERE id = ?1",
                     [face_id],
-                    |row| row.get::<_, Option<i64>>(0),
+                    |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
                 )
                 .optional()
                 .map_err(|e| e.to_string())?
-                .flatten();
+            else {
+                continue;
+            };
             let sql = if ignored {
                 "UPDATE faces SET is_ignored = 1, person_id = NULL, assignment_source = 0
                  WHERE id = ?1 AND is_ignored = 0"
@@ -11530,6 +11654,7 @@ impl Face {
             let changed = tx.execute(sql, [face_id]).map_err(|e| e.to_string())?;
             if changed == 1 {
                 changed_ids.insert(face_id);
+                affected_files.insert(file_id);
                 if let Some(old_id) = old_person {
                     old_persons.insert(old_id);
                 }
@@ -11544,6 +11669,7 @@ impl Face {
             }
         }
         cleanup_empty_unnamed_on(&tx)?;
+        enqueue_people_xmp_files(&tx, affected_files)?;
         tx.commit().map_err(|e| e.to_string())?;
         for old_id in cover_changed {
             let _ = Person::update_thumbnail(old_id);
@@ -15746,5 +15872,104 @@ mod people_management_tests {
             Some(high_quality)
         );
         assert!(Person::set_cover_face(person, 999_999).is_err());
+    }
+
+    #[test]
+    fn people_edits_enqueue_face_region_writeback_only_when_auto_save_is_on() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let alice_file = add_file(&conn, folder_id, "alice.jpg");
+        let bob_file = add_file(&conn, folder_id, "bob.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_face = add_face(&conn, alice_file, None, Some(alice), 1, 0.0);
+        let bob_face = add_face(&conn, bob_file, None, Some(bob), 1, 0.0);
+
+        let clear_queue = || {
+            conn.execute("DELETE FROM axmp_write_queue", [])
+                .map_err(|error| error.to_string())
+        };
+        let queued = || -> Vec<i64> {
+            conn.prepare("SELECT file_id FROM axmp_write_queue ORDER BY file_id")
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        let queued_mask = |file_id: i64| -> Option<i32> {
+            conn.query_row(
+                "SELECT mask FROM axmp_write_queue WHERE file_id=?1",
+                [file_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap()
+        };
+
+        // Auto Save XMP defaults to Off: edits still happen but never queue writes.
+        clear_queue().unwrap();
+        assert_eq!(Person::rename(alice, "Alicia").unwrap(), 1);
+        assert!(queued().is_empty());
+
+        conn.execute("UPDATE axmp_sync_control SET enabled=1", [])
+            .unwrap();
+        clear_queue().unwrap();
+        Person::rename(alice, "Alice Again").unwrap();
+        assert_eq!(queued(), vec![alice_file]);
+        assert_ne!(
+            queued_mask(alice_file).unwrap() & crate::metadata::schema::FACE_REGION_BIT,
+            0
+        );
+
+        // Merge: source files move to the target name and must be rewritten.
+        clear_queue().unwrap();
+        Person::merge(vec![bob], alice).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        assert_ne!(
+            queued_mask(bob_file).unwrap() & crate::metadata::schema::FACE_REGION_BIT,
+            0
+        );
+
+        // Remove from person: the named face disappears from this file.
+        clear_queue().unwrap();
+        Face::remove_from_person(vec![bob_face], alice).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        let (person_id, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id,assignment_source FROM faces WHERE id=?1",
+                [bob_face],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person_id, source), (None, 0));
+
+        // Reassign: a face moved onto a named person is written again.
+        clear_queue().unwrap();
+        Face::reassign(vec![bob_face], Some(alice), None).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [bob_face],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice)
+        );
+
+        // Ignore: the ignored face is filtered out and its file is queued for removal.
+        clear_queue().unwrap();
+        Face::set_ignored(vec![bob_face], true).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+
+        // Edits during disabled Auto Save stay silent.
+        clear_queue().unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=0", [])
+            .unwrap();
+        Face::set_ignored(vec![bob_face], false).unwrap();
+        Person::rename(alice, "No Queue").unwrap();
+        assert!(queued().is_empty());
+        let _ = alice_face;
     }
 }
