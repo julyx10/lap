@@ -6466,7 +6466,7 @@ impl AFile {
 
 
         if params.person_id > 0 {
-            joins.push("INNER JOIN faces f ON a.id = f.file_id");
+            joins.push("INNER JOIN faces f ON a.id = f.file_id AND f.is_ignored = 0");
             conditions.push("f.person_id = ?".to_string());
             sql_params.push(Box::new(params.person_id));
         }
@@ -7510,19 +7510,19 @@ impl AFile {
             }
             "person" => {
                 if operator == "empty" {
-                    return Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL)".to_string());
+                    return Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL AND f2.is_ignored = 0)".to_string());
                 }
                 if operator == "not_empty" {
-                    return Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL)".to_string());
+                    return Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL AND f2.is_ignored = 0)".to_string());
                 }
                 let id =
                     Self::smart_rule_i64(value).ok_or_else(|| "Person id required".to_string())?;
                 if matches!(operator, "has" | "is" | "eq") {
                     sql_params.push(Box::new(id));
-                    Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ?)".to_string())
+                    Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ? AND f2.is_ignored = 0)".to_string())
                 } else if matches!(operator, "not_has" | "is_not" | "neq") {
                     sql_params.push(Box::new(id));
-                    Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ?)".to_string())
+                    Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ? AND f2.is_ignored = 0)".to_string())
                 } else {
                     Err(format!("Unsupported person operator: {}", operator))
                 }
@@ -10225,7 +10225,7 @@ impl Person {
         let query = "
             SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail
             FROM persons p
-            LEFT JOIN faces f ON f.person_id = p.id
+            LEFT JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
             GROUP BY p.id
             ORDER BY {order_clause}
         ";
@@ -10320,7 +10320,7 @@ impl Person {
             AFile::live_photo_companion_exclusion_condition(),
         );
         let visible_person_condition = format!(
-            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id{})",
+            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{})",
             visible_file_conditions,
         );
         let total: i64 = conn
@@ -10373,7 +10373,7 @@ impl Person {
         let query = format!(
             "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail
              FROM persons p
-             JOIN faces f ON f.person_id = p.id
+             JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
              JOIN afiles a ON a.id = f.file_id
              JOIN afolders b ON b.id = a.folder_id
              WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}
@@ -10424,7 +10424,7 @@ impl Person {
         // 1. Determine which face to use
         let get_best_face = || -> Result<i64, rusqlite::Error> {
             conn.query_row(
-                "SELECT id FROM faces WHERE person_id = ?1 ORDER BY (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC LIMIT 1",
+                "SELECT id FROM faces WHERE person_id = ?1 AND is_ignored = 0 ORDER BY (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC LIMIT 1",
                 params![person_id],
                 |row| row.get(0),
             )
@@ -10434,7 +10434,7 @@ impl Person {
             // Validate that cover_face_id actually belongs to this person
             let is_valid: bool = conn
                 .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM faces WHERE id = ?1 AND person_id = ?2)",
+                    "SELECT EXISTS(SELECT 1 FROM faces WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
                     params![fid, person_id],
                     |row| row.get(0),
                 )
@@ -10461,7 +10461,7 @@ impl Person {
             FROM faces 
             JOIN afiles f ON faces.file_id = f.id
             JOIN afolders fd ON f.folder_id = fd.id
-            WHERE faces.id = ?1
+            WHERE faces.id = ?1 AND faces.is_ignored = 0
         ";
 
         let row: Result<
@@ -10814,7 +10814,7 @@ impl Face {
                 "SELECT f.id, f.file_id, f.bbox, f.embedding, f.person_id, f.created_at, p.name 
                  FROM faces f
                  LEFT JOIN persons p ON f.person_id = p.id
-                 WHERE f.file_id = ?1",
+                 WHERE f.file_id = ?1 AND f.is_ignored = 0",
             )
             .map_err(|e| e.to_string())?;
 
@@ -10842,7 +10842,7 @@ impl Face {
     pub fn get_all_for_clustering() -> Result<Vec<(i64, i64, Option<Vec<u8>>)>, String> {
         let conn = open_conn()?;
         let mut stmt = conn
-            .prepare("SELECT id, file_id, embedding FROM faces")
+            .prepare("SELECT id, file_id, embedding FROM faces WHERE is_ignored = 0")
             .map_err(|e| e.to_string())?;
 
         let faces = stmt
@@ -10966,7 +10966,7 @@ impl Face {
 
         let faces: i64 = conn
             .query_row(
-                &format!("SELECT COUNT(*) FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE {}", visible_file_conditions.trim_start_matches(" AND ")),
+                &format!("SELECT COUNT(*) FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.is_ignored = 0 AND {}", visible_file_conditions.trim_start_matches(" AND ")),
                 [],
                 |row| row.get(0),
             )
@@ -11873,7 +11873,13 @@ fn create_db_internal() -> Result<(), String> {
             name TEXT,
             cover_face_id INTEGER,
             thumbnail BLOB,
-            created_at INTEGER
+            created_at INTEGER,
+            is_named INTEGER NOT NULL DEFAULT 0,
+            is_hidden INTEGER NOT NULL DEFAULT 0,
+            is_pinned INTEGER NOT NULL DEFAULT 0,
+            centroid BLOB,
+            centroid_count INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER
         )",
         [],
     )
@@ -11883,6 +11889,12 @@ fn create_db_internal() -> Result<(), String> {
     let _ = conn.execute("ALTER TABLE persons ADD COLUMN thumbnail BLOB", []);
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_persons_name ON persons(name)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_persons_hidden_pinned
+         ON persons(is_hidden, is_pinned DESC, name)",
         [],
     )
     .map_err(|e| e.to_string())?;
@@ -11896,6 +11908,10 @@ fn create_db_internal() -> Result<(), String> {
             embedding BLOB,
             person_id INTEGER,
             created_at INTEGER,
+            assignment_source INTEGER NOT NULL DEFAULT 0,
+            is_ignored INTEGER NOT NULL DEFAULT 0,
+            embedding_version INTEGER NOT NULL DEFAULT 1,
+            quality_score REAL NOT NULL DEFAULT 0.0,
             FOREIGN KEY (file_id) REFERENCES afiles(id) ON DELETE CASCADE,
             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
         )",
@@ -11909,6 +11925,29 @@ fn create_db_internal() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_faces_person_id ON faces(person_id)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_faces_unassigned
+         ON faces(person_id, is_ignored) WHERE person_id IS NULL AND is_ignored = 0",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_faces_person_ignored ON faces(person_id, is_ignored)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS face_rejections (
+            face_id INTEGER NOT NULL,
+            person_id INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (face_id, person_id),
+            FOREIGN KEY (face_id) REFERENCES faces(id) ON DELETE CASCADE,
+            FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE
+        )",
         [],
     )
     .map_err(|e| e.to_string())?;
@@ -12917,6 +12956,39 @@ mod smart_rule_semantics_tests {
             let actual = stmt.query_map(params_from_iter(values.iter()), |row| row.get::<_,i64>(0))
                 .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
             assert_eq!(actual, expected, "{field} {operator}");
+        }
+    }
+
+    #[test]
+    fn ignored_faces_do_not_satisfy_or_break_person_rules() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afiles(id INTEGER);
+             CREATE TABLE faces(file_id INTEGER, person_id INTEGER, is_ignored INTEGER);
+             INSERT INTO afiles VALUES (1),(2),(3),(4);
+             INSERT INTO faces VALUES
+                 (1,1,0),
+                 (2,1,1),
+                 (3,NULL,0),
+                 (4,1,0),(4,1,1);",
+        )
+        .unwrap();
+        for (operator, value, expected) in [
+            ("empty", JsonValue::Null, vec![2_i64, 3]),
+            ("not_empty", JsonValue::Null, vec![1, 4]),
+            ("has", serde_json::json!(1), vec![1, 4]),
+            ("not_has", serde_json::json!(1), vec![2, 3]),
+        ] {
+            let (sql, values) = condition("person", operator, value).unwrap();
+            let mut stmt = conn
+                .prepare(&format!("SELECT a.id FROM afiles a WHERE {sql} ORDER BY a.id"))
+                .unwrap();
+            let actual = stmt
+                .query_map(params_from_iter(values.iter()), |row| row.get::<_, i64>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(actual, expected, "person {operator}");
         }
     }
 
@@ -14253,7 +14325,7 @@ mod directory_scan_tests {
         conn.execute_batch("PRAGMA user_version=25;").unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 29);
         let history = FolderScanCounts { skipped_count: 95, skipped_size: 950, failed_count: 2, failed_size: 20 };
         assert_eq!(FolderScanState::album_counts(id).unwrap(), history);
         assert_eq!(FolderScanState::directory_scan_failed(root.id.unwrap()).unwrap(), Some(false));

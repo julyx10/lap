@@ -209,6 +209,12 @@ fn get_migrations() -> Vec<Migration> {
             description: "Stored IPTC Core location metadata",
             sql: "",
         },
+        // People Phase 1 — additive person / face management schema.
+        Migration {
+            version: 29,
+            description: "Add People Phase 1 person and face columns, rejections and indexes",
+            sql: "",
+        },
     ]
 }
 
@@ -283,6 +289,15 @@ fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool
     }
 
     Ok(false)
+}
+
+fn table_exists(conn: &Connection, table: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [table],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn check_and_migrate(conn: &Connection) -> Result<(), String> {
@@ -636,6 +651,79 @@ pub fn check_and_migrate(conn: &Connection) -> Result<(), String> {
                 }
                 tx.pragma_update(None, "user_version", migration.version).map_err(|e| e.to_string())?;
                 tx.commit().map_err(|e| e.to_string())?;
+            } else if migration.version == 29 {
+                let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                // Some isolated migration fixtures only build the tables they exercise.
+                // Real libraries always have both people tables (created before migrations run).
+                if table_exists(&tx, "persons")? && table_exists(&tx, "faces")? {
+                    for (column, definition) in [
+                        ("is_named", "INTEGER NOT NULL DEFAULT 0"),
+                        ("is_hidden", "INTEGER NOT NULL DEFAULT 0"),
+                        ("is_pinned", "INTEGER NOT NULL DEFAULT 0"),
+                        ("centroid", "BLOB"),
+                        ("centroid_count", "INTEGER NOT NULL DEFAULT 0"),
+                        ("updated_at", "INTEGER"),
+                    ] {
+                        if !table_has_column(&tx, "persons", column)? {
+                            tx.execute(
+                                &format!("ALTER TABLE persons ADD COLUMN {column} {definition}"),
+                                [],
+                            )
+                            .map_err(|e| format!("Migration 29 failed adding persons.{column}: {e}"))?;
+                        }
+                    }
+                    for (column, definition) in [
+                        ("assignment_source", "INTEGER NOT NULL DEFAULT 0"),
+                        ("is_ignored", "INTEGER NOT NULL DEFAULT 0"),
+                        ("embedding_version", "INTEGER NOT NULL DEFAULT 1"),
+                        ("quality_score", "REAL NOT NULL DEFAULT 0.0"),
+                    ] {
+                        if !table_has_column(&tx, "faces", column)? {
+                            tx.execute(
+                                &format!("ALTER TABLE faces ADD COLUMN {column} {definition}"),
+                                [],
+                            )
+                            .map_err(|e| format!("Migration 29 failed adding faces.{column}: {e}"))?;
+                        }
+                    }
+                    tx.execute_batch(
+                        "CREATE INDEX IF NOT EXISTS idx_persons_hidden_pinned
+                             ON persons(is_hidden, is_pinned DESC, name);
+                         CREATE INDEX IF NOT EXISTS idx_faces_unassigned
+                             ON faces(person_id, is_ignored) WHERE person_id IS NULL AND is_ignored = 0;
+                         CREATE INDEX IF NOT EXISTS idx_faces_person_ignored
+                             ON faces(person_id, is_ignored);
+                         CREATE TABLE IF NOT EXISTS face_rejections (
+                             face_id INTEGER NOT NULL,
+                             person_id INTEGER NOT NULL,
+                             created_at INTEGER NOT NULL,
+                             PRIMARY KEY (face_id, person_id),
+                             FOREIGN KEY (face_id) REFERENCES faces(id) ON DELETE CASCADE,
+                             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE
+                         );",
+                    )
+                    .map_err(|e| format!("Migration 29 failed creating face schema: {e}"))?;
+                    // Legacy auto-generated people were named "Person <digits>". Every
+                    // other non-empty name belongs to the user and must never be
+                    // re-clustered. Protect their faces from automatic reassignment.
+                    tx.execute(
+                        "UPDATE persons SET is_named = 1
+                         WHERE name IS NOT NULL AND TRIM(name) != ''
+                           AND name NOT GLOB 'Person [0-9]*'",
+                        [],
+                    )
+                    .map_err(|e| format!("Migration 29 failed detecting named people: {e}"))?;
+                    tx.execute(
+                        "UPDATE faces SET assignment_source = 1
+                         WHERE assignment_source = 0
+                           AND person_id IN (SELECT id FROM persons WHERE is_named = 1)",
+                        [],
+                    )
+                    .map_err(|e| format!("Migration 29 failed locking named faces: {e}"))?;
+                }
+                tx.pragma_update(None, "user_version", migration.version)
+                    .map_err(|e| e.to_string())?;
+                tx.commit().map_err(|e| e.to_string())?;
             } else if migration.version == 21 {
                 migrate_tag_tree(conn)?;
             } else if !migration.sql.trim().is_empty() {
@@ -778,11 +866,11 @@ mod album_filter_migration_tests {
         assert!(!has_exclusion_index(&conn));
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 29);
         // Running again changes nothing.
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 29);
     }
 
     #[test]
@@ -847,7 +935,7 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=17;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(),28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 29);
     }
 
     #[test]
@@ -864,7 +952,7 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=18;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 29);
     }
 
     #[test]
@@ -881,7 +969,7 @@ mod album_filter_migration_tests {
         conn.execute_batch("UPDATE afiles SET e_title='Existing'; PRAGMA user_version=21;").unwrap();
         check_and_migrate(&conn).unwrap();
         assert_eq!(conn.query_row("SELECT e_title FROM afiles", [], |r| r.get::<_,String>(0)).unwrap(), "Existing");
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 29);
     }
 
     #[test]
@@ -898,7 +986,7 @@ mod album_filter_migration_tests {
         check_and_migrate(&conn).unwrap();
         assert_eq!(conn.query_row("SELECT e_city, e_country_code FROM afiles", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).unwrap(), ("Kyoto".into(), "JP".into()));
         assert_eq!(conn.query_row("SELECT metadata_pending FROM afiles", [], |r| r.get::<_, i32>(0)).unwrap(), 0);
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 29);
     }
 
     fn simulate_existing_iptc_columns(conn: &Connection) {
@@ -906,6 +994,196 @@ mod album_filter_migration_tests {
         for column in crate::metadata::schema::IPTC_LOCATION_COLUMNS {
             conn.execute(&format!("ALTER TABLE afiles ADD COLUMN {column} TEXT"), []).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod people_phase1_migration_tests {
+    use super::*;
+
+    /// A database at the last Beta schema (v28), with both a user-named person
+    /// and the old auto-generated "Person N" naming.
+    fn beta_fixture() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE persons (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT,
+                 cover_face_id INTEGER,
+                 thumbnail BLOB,
+                 created_at INTEGER
+             );
+             CREATE TABLE faces (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 file_id INTEGER NOT NULL,
+                 bbox TEXT,
+                 embedding BLOB,
+                 person_id INTEGER,
+                 created_at INTEGER
+             );
+             INSERT INTO persons(id, name, cover_face_id, thumbnail, created_at) VALUES
+                 (1, 'Alice', 10, X'0102', 100),
+                 (2, 'Person 1', 11, NULL, 101),
+                 (3, '   ', 12, NULL, 102),
+                 (4, NULL, 13, NULL, 103),
+                 (5, 'Person 99 Extra', 14, NULL, 104),
+                 (6, 'Person A', 15, NULL, 105);
+             INSERT INTO faces(id, file_id, bbox, embedding, person_id, created_at) VALUES
+                 (10, 1, '{}', X'00', 1, 1),
+                 (11, 1, '{}', X'00', 2, 1),
+                 (12, 2, '{}', X'00', 3, 1),
+                 (13, 2, '{}', X'00', 4, 1),
+                 (14, 2, '{}', X'00', NULL, 1),
+                 (15, 3, '{}', X'00', 6, 1);
+             PRAGMA user_version = 28;",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn bool_column(conn: &Connection, table: &str, column: &str, id: i64) -> bool {
+        conn.query_row(
+            &format!("SELECT {column} FROM {table} WHERE id = ?1"),
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap()
+            != 0
+    }
+
+    #[test]
+    fn beta_upgrade_keeps_names_data_and_protects_only_user_named_people() {
+        let conn = beta_fixture();
+        check_and_migrate(&conn).unwrap();
+
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            29
+        );
+
+        // User names (anything except the legacy auto-generated "Person N")
+        // remain named, while the old defaults stay unnamed rather than being
+        // relabelled or discarded.
+        let names: Vec<(i64, Option<String>, bool)> = conn
+            .prepare("SELECT id, name, is_named FROM persons ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            names,
+            vec![
+                (1, Some("Alice".into()), true),
+                (2, Some("Person 1".into()), false),
+                (3, Some("   ".into()), false),
+                (4, None, false),
+                (5, Some("Person 99 Extra".into()), false),
+                (6, Some("Person A".into()), true),
+            ]
+        );
+
+        // Cover faces, thumbnails, ids and face ownership are untouched.
+        let alice: (i64, Option<i64>, Option<Vec<u8>>) = conn
+            .query_row(
+                "SELECT id, cover_face_id, thumbnail FROM persons WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(alice, (1, Some(10), Some(vec![0x01, 0x02])));
+        let face_owners: Vec<(i64, Option<i64>, i64)> = conn
+            .prepare("SELECT id, person_id, assignment_source FROM faces ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            face_owners,
+            vec![
+                (10, Some(1), 1),
+                (11, Some(2), 0),
+                (12, Some(3), 0),
+                (13, Some(4), 0),
+                (14, None, 0),
+                (15, Some(6), 1),
+            ]
+        );
+
+        // Additive columns start from safe defaults.
+        for column in ["is_hidden", "is_pinned", "centroid_count"] {
+            assert!(!bool_column(&conn, "persons", column, 1), "{column}");
+        }
+        let centroid: Option<Vec<u8>> = conn
+            .query_row("SELECT centroid FROM persons WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(centroid, None);
+        let updated_at: Option<i64> = conn
+            .query_row("SELECT updated_at FROM persons WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(updated_at, None);
+        let face_defaults: (i64, i64, f64) = conn
+            .query_row(
+                "SELECT is_ignored, embedding_version, quality_score FROM faces WHERE id = 10",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(face_defaults, (0, 1, 0.0));
+
+        let index_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN
+                 ('idx_persons_hidden_pinned', 'idx_faces_unassigned', 'idx_faces_person_ignored')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(index_count, 3);
+        assert!(table_exists(&conn, "face_rejections").unwrap());
+    }
+
+    #[test]
+    fn people_phase1_migration_is_idempotent_and_never_downgrades_manual_protection() {
+        let conn = beta_fixture();
+        check_and_migrate(&conn).unwrap();
+
+        conn.execute(
+            "UPDATE faces SET assignment_source = 2 WHERE id = 10",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE persons SET is_hidden = 1 WHERE id = 1", [])
+            .unwrap();
+        // Simulate a restart that re-runs the same additive step.
+        conn.execute_batch("PRAGMA user_version = 28;").unwrap();
+        check_and_migrate(&conn).unwrap();
+
+        let source: i64 = conn
+            .query_row("SELECT assignment_source FROM faces WHERE id = 10", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(source, 2);
+        assert!(bool_column(&conn, "persons", "is_hidden", 1));
+        assert!(bool_column(&conn, "persons", "is_named", 1));
+
+        // New rows pick up the documented defaults without an explicit value.
+        conn.execute(
+            "INSERT INTO faces(id, file_id, bbox, embedding, person_id, created_at)
+             VALUES (20, 4, '{}', NULL, NULL, 1)",
+            [],
+        )
+        .unwrap();
+        let defaults: (i64, i64, i64, f64) = conn
+            .query_row(
+                "SELECT assignment_source, is_ignored, embedding_version, quality_score
+                 FROM faces WHERE id = 20",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(defaults, (0, 0, 1, 0.0));
     }
 }
 
