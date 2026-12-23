@@ -202,7 +202,8 @@
         "collection": "Kolekce",
         "camera": "Fotoaparát",
         "lens": "Objektiv",
-        "location": "Místo"
+        "location": "Místo",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Dvojice RAW",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "Vytvářejí se miniatury…",
     "cancel": "Zrušit",
     "incomplete": "Indexování tváří není dokončeno (nezpracováno: {count} fotografií)",
-    "resume": "Pokračovat v indexování"
+    "resume": "Pokračovat v indexování",
+    "cluster_incremental_assign": "Přiřazování nových tváří existujícím lidem: {current}/{total}",
+    "selected_count": "Vybráno: {count}",
+    "clear_selection": "Zrušit výběr"
   },
   "favorite": {
     "files": "Oblíbené"
@@ -828,7 +832,17 @@
       "index_faces": "Indexovat tváře",
       "reset_index": "Resetovat index",
       "unnamed": "Nepojmenovaná osoba",
-      "search": "Hledat osoby"
+      "search": "Hledat osoby",
+      "recluster_unnamed": "Znovu seskupit nepojmenované",
+      "show_hidden": "Zobrazit skryté lidi",
+      "hide_hidden": "Skrýt skryté lidi",
+      "merge": "Sloučit lidi",
+      "merge_selected": "Sloučit vybrané ({count})",
+      "pin": "Připnout osobu",
+      "unpin": "Zrušit připnutí",
+      "hide": "Skrýt osobu",
+      "update_failed": "Nepodařilo se aktualizovat osobu",
+      "rename": "Přejmenovat"
     },
     "tag": {
       "rename": "Přejmenovat",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "Propojit přiblížení a posun",
       "sync_viewport_off": "Zrušit propojení přiblížení a posunu",
       "show_histograms": "Zobrazit histogramy",
-      "hide_histograms": "Skrýt histogramy"
+      "hide_histograms": "Skrýt histogramy",
+      "show_faces": "Zobrazit rámečky tváří",
+      "hide_faces": "Skrýt rámečky tváří",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "Import metadat",
       "import": "Z EXIF, IPTC a XMP",
       "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány",
-      "section_xmp": "Soubory XMP"
+      "section_xmp": "Soubory XMP",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",
@@ -1788,7 +1810,8 @@
         "rotate": "Otočit zobrazení (po směru hodinových ručiček)",
         "rotate_counterclockwise": "Otočit zobrazení (proti směru hodinových ručiček)",
         "thumbnail_increase": "Zvětšit velikost miniatur",
-        "thumbnail_decrease": "Zmenšit velikost miniatur"
+        "thumbnail_decrease": "Zmenšit velikost miniatur",
+        "toggle_faces": "Přepnout rámečky tváří"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "Vysoká",
         "Střední (doporučeno)",
         "Nízká (volnější)"
-      ]
+      ],
+      "enable_hint": "Najděte a seskupte podobné tváře ve své knihovně."
     },
     "about": {
       "title": "O aplikaci",
@@ -1956,6 +1980,76 @@
         "failed_check": "Nepodařilo se zkontrolovat aktualizace",
         "failed_install": "Nepodařilo se nainstalovat aktualizaci"
       }
+    },
+    "people": {
+      "title": "Lidé",
+      "maintenance": "Údržba",
+      "reset_index": "Obnovit index tváří",
+      "reset_index_hint": "Smazat všechna data tváří a znovu je zaindexovat od začátku. Pojmenované osoby a opravy budou ztraceny. Použijte pouze poškozený index.",
+      "reset_index_action": "Obnovit index tváří",
+      "reset_index_success": "Index tváří obnoven",
+      "reset_index_failed": "Nepodařilo se obnovit index tváří"
     }
+  },
+  "merge_person": {
+    "title": "Sloučit lidi",
+    "description": "Vyberte osobu, kterou chcete zachovat. Ostatní budou sloučeny do ní; tváře, odmítnutí a jména zůstanou. Jméno a obálka zachované osoby zůstávají.",
+    "photo_count": "{count} fotek",
+    "keep": "Zachovat",
+    "result_hint": "Zachovaná osoba: {name} · celkem fotek {count}",
+    "warning": "Sloučení je nevratné. Před pokračováním potvrďte.",
+    "merging": "Sloučení...",
+    "confirm": "Sloučit",
+    "failed": "Nepodařilo se sloučit lidi"
+  },
+  "face_overlay": {
+    "ignored": "Ignorováno",
+    "add_name": "Přidat jméno",
+    "rename": "Přejmenovat",
+    "reassign": "Přesunout k jiné osobě",
+    "remove": "Toto není tato osoba",
+    "ignore": "Ignorovat tvář",
+    "restore": "Obnovit tvář",
+    "set_cover": "Nastavit jako obálku",
+    "save": "Uložit",
+    "failed": "Nepodařilo se aktualizovat tvář",
+    "cover_updated": "Obálka osoby aktualizována",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

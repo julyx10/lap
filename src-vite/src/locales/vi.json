@@ -202,7 +202,8 @@
         "collection": "Bộ sưu tập",
         "camera": "Máy ảnh",
         "lens": "Ống kính",
-        "location": "Địa điểm"
+        "location": "Địa điểm",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Cặp RAW",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "Đang tạo ảnh thu nhỏ...",
     "cancel": "Hủy",
     "incomplete": "Chưa lập chỉ mục khuôn mặt xong ({count} ảnh chưa xử lý)",
-    "resume": "Tiếp tục lập chỉ mục"
+    "resume": "Tiếp tục lập chỉ mục",
+    "cluster_incremental_assign": "Đang gán khuôn mặt mới cho người hiện có: {current}/{total}",
+    "selected_count": "Đã chọn {count}",
+    "clear_selection": "Bỏ chọn"
   },
   "favorite": {
     "files": "Yêu thích"
@@ -828,7 +832,17 @@
       "index_faces": "Lập chỉ mục khuôn mặt",
       "reset_index": "Đặt lại chỉ mục",
       "unnamed": "Người chưa đặt tên",
-      "search": "Tìm người"
+      "search": "Tìm người",
+      "recluster_unnamed": "Phân cụm lại người chưa đặt tên",
+      "show_hidden": "Hiện người bị ẩn",
+      "hide_hidden": "Ẩn người bị ẩn",
+      "merge": "Gộp người",
+      "merge_selected": "Gộp người đã chọn ({count})",
+      "pin": "Ghim người",
+      "unpin": "Bỏ ghim người",
+      "hide": "Ẩn người",
+      "update_failed": "Không thể cập nhật người",
+      "rename": "Đổi tên"
     },
     "tag": {
       "rename": "Đổi tên",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "Liên kết thu phóng và di chuyển",
       "sync_viewport_off": "Hủy liên kết thu phóng và di chuyển",
       "show_histograms": "Hiện biểu đồ tần suất",
-      "hide_histograms": "Ẩn biểu đồ tần suất"
+      "hide_histograms": "Ẩn biểu đồ tần suất",
+      "show_faces": "Hiện khung khuôn mặt",
+      "hide_faces": "Ẩn khung khuôn mặt",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "Nhập siêu dữ liệu",
       "import": "Từ EXIF, IPTC và XMP",
       "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ",
-      "section_xmp": "Tệp XMP"
+      "section_xmp": "Tệp XMP",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",
@@ -1788,7 +1810,8 @@
         "rotate": "Xoay chế độ xem (theo chiều kim đồng hồ)",
         "rotate_counterclockwise": "Xoay chế độ xem (ngược chiều kim đồng hồ)",
         "thumbnail_increase": "Tăng kích thước ảnh thu nhỏ",
-        "thumbnail_decrease": "Giảm kích thước ảnh thu nhỏ"
+        "thumbnail_decrease": "Giảm kích thước ảnh thu nhỏ",
+        "toggle_faces": "Bật/tắt khung khuôn mặt"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "Cao",
         "Trung bình (khuyến nghị)",
         "Thấp (nới lỏng)"
-      ]
+      ],
+      "enable_hint": "Tìm và nhóm các khuôn mặt tương tự trong thư viện."
     },
     "about": {
       "title": "Giới thiệu",
@@ -1956,6 +1980,76 @@
         "failed_check": "Không thể kiểm tra cập nhật",
         "failed_install": "Không thể cài đặt bản cập nhật"
       }
+    },
+    "people": {
+      "title": "Mọi người",
+      "maintenance": "Bảo trì",
+      "reset_index": "Đặt lại chỉ mục khuôn mặt",
+      "reset_index_hint": "Xóa toàn bộ dữ liệu khuôn mặt và lập chỉ mục lại từ đầu. Người đã đặt tên và các chỉnh sửa sẽ bị mất. Chỉ dùng khi chỉ mục bị hỏng.",
+      "reset_index_action": "Đặt lại chỉ mục khuôn mặt",
+      "reset_index_success": "Đã đặt lại chỉ mục khuôn mặt",
+      "reset_index_failed": "Không thể đặt lại chỉ mục khuôn mặt"
     }
+  },
+  "merge_person": {
+    "title": "Gộp người",
+    "description": "Chọn người cần giữ lại. Những người khác sẽ được gộp vào người này; khuôn mặt, lượt từ chối và tên được giữ lại. Tên và ảnh bìa của người được giữ vẫn giữ nguyên.",
+    "photo_count": "{count} ảnh",
+    "keep": "Giữ lại",
+    "result_hint": "Người được giữ: {name} · tổng số ảnh {count}",
+    "warning": "Gộp là không thể hoàn tác. Vui lòng xác nhận trước khi tiếp tục.",
+    "merging": "Đang gộp...",
+    "confirm": "Gộp",
+    "failed": "Không thể gộp người"
+  },
+  "face_overlay": {
+    "ignored": "Đã bỏ qua",
+    "add_name": "Thêm tên",
+    "rename": "Đổi tên",
+    "reassign": "Chuyển sang người khác",
+    "remove": "Không phải người này",
+    "ignore": "Bỏ qua khuôn mặt",
+    "restore": "Khôi phục khuôn mặt",
+    "set_cover": "Đặt làm ảnh bìa",
+    "save": "Lưu",
+    "failed": "Không thể cập nhật khuôn mặt",
+    "cover_updated": "Đã cập nhật ảnh bìa người",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

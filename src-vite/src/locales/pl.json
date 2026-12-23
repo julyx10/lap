@@ -202,7 +202,8 @@
         "collection": "Kolekcja",
         "camera": "Aparat",
         "lens": "Obiektyw",
-        "location": "Lokalizacja"
+        "location": "Lokalizacja",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Para RAW",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "Generowanie miniatur...",
     "cancel": "Anuluj",
     "incomplete": "Indeksowanie twarzy niekompletne ({count} zdjęć nieprzetworzonych)",
-    "resume": "Wznów indeksowanie"
+    "resume": "Wznów indeksowanie",
+    "cluster_incremental_assign": "Przypisywanie nowych twarzy do istniejących osób: {current}/{total}",
+    "selected_count": "Wybrano: {count}",
+    "clear_selection": "Wyczyść zaznaczenie"
   },
   "favorite": {
     "files": "Ulubione"
@@ -828,7 +832,17 @@
       "index_faces": "Indeksuj twarze",
       "reset_index": "Resetuj indeks",
       "unnamed": "Osoba bez nazwy",
-      "search": "Szukaj osób"
+      "search": "Szukaj osób",
+      "recluster_unnamed": "Grupuj ponownie bezimienne",
+      "show_hidden": "Pokaż ukryte osoby",
+      "hide_hidden": "Ukryj ukryte osoby",
+      "merge": "Scal osoby",
+      "merge_selected": "Scal zaznaczone ({count})",
+      "pin": "Przypnij osobę",
+      "unpin": "Odepnij osobę",
+      "hide": "Ukryj osobę",
+      "update_failed": "Nie udało się zaktualizować osoby",
+      "rename": "Zmień nazwę"
     },
     "tag": {
       "rename": "Zmień nazwę",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "Powiąż powiększenie i przesuwanie",
       "sync_viewport_off": "Rozwiąż powiększenie i przesuwanie",
       "show_histograms": "Pokaż histogramy",
-      "hide_histograms": "Ukryj histogramy"
+      "hide_histograms": "Ukryj histogramy",
+      "show_faces": "Pokaż ramki twarzy",
+      "hide_faces": "Ukryj ramki twarzy",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "Importuj metadane",
       "import": "Z EXIF, IPTC i XMP",
       "import_hint": "Importuj ulubione, oceny, oznaczenia selekcji, tagi i opisy podczas skanowania i odświeżania, zachowując lokalne zmiany",
-      "section_xmp": "Pliki XMP"
+      "section_xmp": "Pliki XMP",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Pokaż podfoldery",
@@ -1788,7 +1810,8 @@
         "rotate": "Obróć widok (zgodnie ze wskazówkami zegara)",
         "rotate_counterclockwise": "Obróć widok (przeciwnie do wskazówek zegara)",
         "thumbnail_increase": "Zwiększ rozmiar miniatur",
-        "thumbnail_decrease": "Zmniejsz rozmiar miniatur"
+        "thumbnail_decrease": "Zmniejsz rozmiar miniatur",
+        "toggle_faces": "Przełącz ramki twarzy"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "Wysoki",
         "Średni (zalecany)",
         "Niski (luźny)"
-      ]
+      ],
+      "enable_hint": "Znajdź i grupuj podobne twarze w bibliotece."
     },
     "about": {
       "title": "Informacje",
@@ -1956,6 +1980,76 @@
         "failed_check": "Nie udało się sprawdzić aktualizacji",
         "failed_install": "Nie udało się zainstalować aktualizacji"
       }
+    },
+    "people": {
+      "title": "Osoby",
+      "maintenance": "Konserwacja",
+      "reset_index": "Resetuj indeks twarzy",
+      "reset_index_hint": "Usuń wszystkie dane twarzy i zaindeksuj od nowa. Nazwane osoby i poprawki zostaną utracone. Używaj tylko, gdy indeks jest uszkodzony.",
+      "reset_index_action": "Resetuj indeks twarzy",
+      "reset_index_success": "Indeks twarzy zresetowany",
+      "reset_index_failed": "Nie udało się zresetować indeksu twarzy"
     }
+  },
+  "merge_person": {
+    "title": "Scal osoby",
+    "description": "Wybierz osobę, którą chcesz zachować. Pozostałe zostaną scalone; twarze, odrzucenia i nazwy zostaną zachowane. Nazwa i okładka zachowanej osoby pozostają bez zmian.",
+    "photo_count": "{count} zdjęć",
+    "keep": "Zachowaj",
+    "result_hint": "Zachowana osoba: {name} · łączna liczba zdjęć {count}",
+    "warning": "Scalanie jest nieodwracalne. Potwierdź przed kontynuowaniem.",
+    "merging": "Scalanie...",
+    "confirm": "Scal",
+    "failed": "Nie udało się scalić osób"
+  },
+  "face_overlay": {
+    "ignored": "Zignorowano",
+    "add_name": "Dodaj nazwę",
+    "rename": "Zmień nazwę",
+    "reassign": "Przenieś do innej osoby",
+    "remove": "To nie ta osoba",
+    "ignore": "Ignoruj twarz",
+    "restore": "Przywróć twarz",
+    "set_cover": "Ustaw jako okładkę",
+    "save": "Zapisz",
+    "failed": "Nie udało się zaktualizować twarzy",
+    "cover_updated": "Zaktualizowano okładkę osoby",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

@@ -57,6 +57,23 @@ pub enum XmpImportMode {
     ManualOverwrite,
 }
 
+/// A named MWG-RS / Microsoft Photo face region.
+/// `x`/`y` are normalized center coordinates, matching `stArea` semantics.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct XmpFaceRegion {
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// MWG-RS AppliedToDimensions for this region, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_height: Option<f64>,
+}
+
 /// Source text used for display/search; never edited by organization writeback.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SourceText {

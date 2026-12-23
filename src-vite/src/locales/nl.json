@@ -202,7 +202,8 @@
         "collection": "Collectie",
         "camera": "Camera",
         "lens": "Objectief",
-        "location": "Locatie"
+        "location": "Locatie",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-paar",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "Miniaturen genereren...",
     "cancel": "Annuleren",
     "incomplete": "Gezichtsindexering onvolledig ({count} foto's niet verwerkt)",
-    "resume": "Indexeren hervatten"
+    "resume": "Indexeren hervatten",
+    "cluster_incremental_assign": "Nieuwe gezichten toewijzen aan bestaande personen: {current}/{total}",
+    "selected_count": "{count} geselecteerd",
+    "clear_selection": "Selectie wissen"
   },
   "favorite": {
     "files": "Favorieten"
@@ -828,7 +832,17 @@
       "index_faces": "Gezichten indexeren",
       "reset_index": "Index resetten",
       "unnamed": "Naamloze persoon",
-      "search": "Personen zoeken"
+      "search": "Personen zoeken",
+      "recluster_unnamed": "Naamloze opnieuw clusteren",
+      "show_hidden": "Verborgen personen tonen",
+      "hide_hidden": "Verborgen personen verbergen",
+      "merge": "Personen samenvoegen",
+      "merge_selected": "Geselecteerde samenvoegen ({count})",
+      "pin": "Persoon vastzetten",
+      "unpin": "Losmaken",
+      "hide": "Persoon verbergen",
+      "update_failed": "Persoon kon niet worden bijgewerkt",
+      "rename": "Naam wijzigen"
     },
     "tag": {
       "rename": "Wijzig naam",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "Zoomen en verschuiven koppelen",
       "sync_viewport_off": "Zoomen en verschuiven ontkoppelen",
       "show_histograms": "Histogrammen tonen",
-      "hide_histograms": "Histogrammen verbergen"
+      "hide_histograms": "Histogrammen verbergen",
+      "show_faces": "Gezichtsroosters tonen",
+      "hide_faces": "Gezichtsroosters verbergen",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "Metagegevens importeren",
       "import": "Uit EXIF, IPTC en XMP",
       "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen",
-      "section_xmp": "XMP-sidecars"
+      "section_xmp": "XMP-sidecars",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",
@@ -1788,7 +1810,8 @@
         "rotate": "Weergave draaien (rechtsom)",
         "rotate_counterclockwise": "Weergave draaien (linksom)",
         "thumbnail_increase": "Miniaturen vergroten",
-        "thumbnail_decrease": "Miniaturen verkleinen"
+        "thumbnail_decrease": "Miniaturen verkleinen",
+        "toggle_faces": "Gezichtsroosters wisselen"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "Hoog",
         "Gemiddeld (aanbevolen)",
         "Laag (ruim)"
-      ]
+      ],
+      "enable_hint": "Vind en groepeer vergelijkbare gezichten in je bibliotheek."
     },
     "about": {
       "title": "Over",
@@ -1956,6 +1980,76 @@
         "failed_check": "Kan niet controleren op updates",
         "failed_install": "Kan update niet installeren"
       }
+    },
+    "people": {
+      "title": "Personen",
+      "maintenance": "Onderhoud",
+      "reset_index": "Gezichtsindex resetten",
+      "reset_index_hint": "Verwijder alle gezichtsgegevens en indexeer opnieuw. Benoemde personen en correcties gaan verloren. Gebruik dit alleen als de index beschadigd is.",
+      "reset_index_action": "Gezichtsindex resetten",
+      "reset_index_success": "Gezichtsindex gereset",
+      "reset_index_failed": "Gezichtsindex kon niet worden gereset"
     }
+  },
+  "merge_person": {
+    "title": "Personen samenvoegen",
+    "description": "Kies de persoon om te behouden. De andere personen worden daarin samengevoegd; gezichten, afwijzingen en namen blijven behouden. Naam en omslag van de behouden persoon blijven behouden.",
+    "photo_count": "{count} foto's",
+    "keep": "Behouden",
+    "result_hint": "Behouden persoon: {name} · totaal foto's {count}",
+    "warning": "Samenvoegen is onomkeerbaar. Bevestig voordat je doorgaat.",
+    "merging": "Samenvoegen...",
+    "confirm": "Samenvoegen",
+    "failed": "Personen konden niet worden samengevoegd"
+  },
+  "face_overlay": {
+    "ignored": "Genegeerd",
+    "add_name": "Naam toevoegen",
+    "rename": "Naam wijzigen",
+    "reassign": "Naar een andere persoon verplaatsen",
+    "remove": "Niet deze persoon",
+    "ignore": "Gezicht negeren",
+    "restore": "Gezicht herstellen",
+    "set_cover": "Als omslag instellen",
+    "save": "Opslaan",
+    "failed": "Gezicht kon niet worden bijgewerkt",
+    "cover_updated": "Omslag van persoon bijgewerkt",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

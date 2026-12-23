@@ -202,7 +202,8 @@
         "collection": "المجموعة",
         "camera": "الكاميرا",
         "lens": "العدسة",
-        "location": "الموقع"
+        "location": "الموقع",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "زوج RAW",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "جارٍ إنشاء الصور المصغّرة...",
     "cancel": "إلغاء",
     "incomplete": "فهرسة الوجوه غير مكتملة (الصور غير المعالجة: {count})",
-    "resume": "استئناف الفهرسة"
+    "resume": "استئناف الفهرسة",
+    "cluster_incremental_assign": "تعيين الوجوه الجديدة إلى الأشخاص الموجودين: {current}/{total}",
+    "selected_count": "تم تحديد {count}",
+    "clear_selection": "مسح التحديد"
   },
   "favorite": {
     "files": "المفضلة"
@@ -828,7 +832,17 @@
       "index_faces": "فهرسة الوجوه",
       "reset_index": "إعادة ضبط الفهرس",
       "unnamed": "شخص بدون اسم",
-      "search": "البحث عن الأشخاص"
+      "search": "البحث عن الأشخاص",
+      "recluster_unnamed": "إعادة تجميع الأشخاص غير المسمين",
+      "show_hidden": "إظهار الأشخاص المخفيين",
+      "hide_hidden": "إخفاء الأشخاص المخفيين",
+      "merge": "دمج الأشخاص",
+      "merge_selected": "دمج المحددين ({count})",
+      "pin": "تثبيت الشخص",
+      "unpin": "إلغاء تثبيت الشخص",
+      "hide": "إخفاء الشخص",
+      "update_failed": "تعذر تحديث الشخص",
+      "rename": "إعادة تسمية"
     },
     "tag": {
       "rename": "إعادة تسمية",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "ربط التكبير والتحريك",
       "sync_viewport_off": "إلغاء ربط التكبير والتحريك",
       "show_histograms": "إظهار المدرجات التكرارية",
-      "hide_histograms": "إخفاء المدرجات التكرارية"
+      "hide_histograms": "إخفاء المدرجات التكرارية",
+      "show_faces": "إظهار مربعات الوجوه",
+      "hide_faces": "إخفاء مربعات الوجوه",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "استيراد البيانات الوصفية",
       "import": "من EXIF و IPTC و XMP",
       "import_hint": "استيراد المفضلة والتقييمات وأعلام الفرز والوسوم والأوصاف أثناء الفحص والتحديث، مع الحفاظ على التعديلات المحلية",
-      "section_xmp": "ملفات XMP الجانبية"
+      "section_xmp": "ملفات XMP الجانبية",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "إظهار المجلدات الفرعية",
@@ -1788,7 +1810,8 @@
         "rotate": "تدوير العرض (باتجاه عقارب الساعة)",
         "rotate_counterclockwise": "تدوير العرض (عكس اتجاه عقارب الساعة)",
         "thumbnail_increase": "تكبير حجم الصور المصغّرة",
-        "thumbnail_decrease": "تصغير حجم الصور المصغّرة"
+        "thumbnail_decrease": "تصغير حجم الصور المصغّرة",
+        "toggle_faces": "تبديل مربعات الوجوه"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "عالية",
         "متوسطة (موصى بها)",
         "منخفضة (متساهل)"
-      ]
+      ],
+      "enable_hint": "ابحث عن الوجوه المتشابهة وجمّعها في مكتبتك."
     },
     "about": {
       "title": "حول",
@@ -1956,6 +1980,76 @@
         "failed_check": "تعذّر التحقق من التحديثات",
         "failed_install": "تعذّر تثبيت التحديث"
       }
+    },
+    "people": {
+      "title": "الأشخاص",
+      "maintenance": "الصيانة",
+      "reset_index": "إعادة تعيين فهرس الوجوه",
+      "reset_index_hint": "حذف جميع بيانات الوجوه وإعادة الفهرسة من البداية. ستفقد الأشخاص المسمون والتصحيحات. استخدم هذا فقط إذا كان الفهرس تالفًا.",
+      "reset_index_action": "إعادة تعيين فهرس الوجوه",
+      "reset_index_success": "تمت إعادة تعيين فهرس الوجوه",
+      "reset_index_failed": "تعذر إعادة تعيين فهرس الوجوه"
     }
+  },
+  "merge_person": {
+    "title": "دمج الأشخاص",
+    "description": "اختر الشخص الذي تريد الاحتفاظ به. سيتم دمج الأشخاص الآخرين فيه؛ يتم الحفاظ على الوجوه والرفض والأسماء. يتم الاحتفاظ باسم وصورة غلاف الشخص المحتفظ به.",
+    "photo_count": "{count} صورة",
+    "keep": "الاحتفاظ",
+    "result_hint": "الشخص المحتفظ به: {name} · إجمالي الصور {count}",
+    "warning": "الدمج لا رجعة فيه. يرجى التأكيد قبل المتابعة.",
+    "merging": "جارٍ الدمج...",
+    "confirm": "دمج",
+    "failed": "تعذر دمج الأشخاص"
+  },
+  "face_overlay": {
+    "ignored": "تم التجاهل",
+    "add_name": "إضافة اسم",
+    "rename": "إعادة تسمية",
+    "reassign": "نقل إلى شخص آخر",
+    "remove": "ليس هذا الشخص",
+    "ignore": "تجاهل الوجه",
+    "restore": "استعادة الوجه",
+    "set_cover": "تعيين كصورة غلاف",
+    "save": "حفظ",
+    "failed": "تعذر تحديث الوجه",
+    "cover_updated": "تم تحديث صورة غلاف الشخص",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

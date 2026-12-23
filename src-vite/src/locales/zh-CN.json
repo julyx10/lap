@@ -202,7 +202,8 @@
         "collection": "合集",
         "camera": "相机",
         "lens": "镜头",
-        "location": "地点"
+        "location": "地点",
+        "person_group": "人物分组"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 配对",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "生成缩略图...",
     "cancel": "取消",
     "incomplete": "人脸索引未完成 ({count} 张照片未处理)",
-    "resume": "继续索引"
+    "resume": "继续索引",
+    "cluster_incremental_assign": "正在将新人脸分配到已有的人物：{current}/{total}",
+    "selected_count": "已选择 {count} 人",
+    "clear_selection": "清除"
   },
   "favorite": {
     "files": "收藏"
@@ -828,7 +832,17 @@
       "index_faces": "索引人脸",
       "reset_index": "重置索引",
       "unnamed": "未命名人物",
-      "search": "搜索人物"
+      "search": "搜索人物",
+      "recluster_unnamed": "仅重聚未命名人脸",
+      "show_hidden": "显示已隐藏人物",
+      "hide_hidden": "不再显示已隐藏人物",
+      "merge": "合并人物",
+      "merge_selected": "合并所选人物（{count}）",
+      "pin": "置顶人物",
+      "unpin": "取消置顶",
+      "hide": "隐藏人物",
+      "update_failed": "无法更新人物",
+      "rename": "重命名"
     },
     "tag": {
       "rename": "重命名",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "联动缩放与平移",
       "sync_viewport_off": "取消联动缩放与平移",
       "show_histograms": "显示直方图",
-      "hide_histograms": "隐藏直方图"
+      "hide_histograms": "隐藏直方图",
+      "show_faces": "显示人脸框",
+      "hide_faces": "隐藏人脸框",
+      "add_face": "添加人脸框",
+      "cancel_add_face": "退出添加人脸框"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "导入元数据",
       "import": "从 EXIF、IPTC 和 XMP 导入",
       "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑",
-      "section_xmp": "XMP 附属文件"
+      "section_xmp": "XMP 附属文件",
+      "group_mapping": "将人物分组映射为 XMP 关键词",
+      "group_mapping_hint": "将分组归属写为层级关键词，如 People|家庭|张三，不覆盖已有第三方关键词。",
+      "group_mapping_saved": "人物分组 XMP 映射已保存",
+      "group_mapping_failed": "更新人物分组 XMP 映射失败"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",
@@ -1788,7 +1810,8 @@
         "rotate": "旋转视图（顺时针）",
         "rotate_counterclockwise": "旋转视图（逆时针）",
         "thumbnail_increase": "放大缩略图",
-        "thumbnail_decrease": "缩小缩略图"
+        "thumbnail_decrease": "缩小缩略图",
+        "toggle_faces": "显示／隐藏人脸框"
       }
     },
     "advanced": {
@@ -1907,7 +1930,7 @@
       "restore_note": "名称冲突的资料库将被重命名，现有数据不会被覆盖。"
     },
     "face_recognition": {
-      "title": "人物搜索",
+      "title": "人物",
       "enable": "启用人脸识别",
       "beta_hint": "Beta：仍在开发中",
       "similarity": "人脸相似度",
@@ -1918,7 +1941,8 @@
         "高",
         "中 (推荐)",
         "低 (宽松)"
-      ]
+      ],
+      "enable_hint": "在照片库中查找并归并相似人脸。"
     },
     "about": {
       "title": "关于",
@@ -1956,6 +1980,76 @@
         "failed_check": "检查更新失败",
         "failed_install": "安装更新失败"
       }
+    },
+    "people": {
+      "title": "人物",
+      "maintenance": "维护",
+      "reset_index": "重置人脸索引",
+      "reset_index_hint": "删除全部人脸数据并重新建立索引。已命名人物与手动纠正都会丢失，请仅在索引损坏时使用。",
+      "reset_index_action": "重置人脸索引",
+      "reset_index_success": "人脸索引已重置",
+      "reset_index_failed": "无法重置人脸索引"
     }
+  },
+  "merge_person": {
+    "title": "合并人物",
+    "description": "请选择要保留的人物。其他人物将合并到其中，人脸、排斥记录与名称都会保留；保留人物的姓名和封面将保持不变。",
+    "photo_count": "{count} 张照片",
+    "keep": "保留",
+    "result_hint": "保留人物：{name} · 照片数合计 {count}",
+    "warning": "合并操作不可撤销，请确认后继续。",
+    "merging": "正在合并…",
+    "confirm": "合并",
+    "failed": "无法合并人物"
+  },
+  "face_overlay": {
+    "ignored": "已忽略",
+    "add_name": "添加姓名",
+    "rename": "重命名",
+    "reassign": "换到其他人物",
+    "remove": "不是此人",
+    "ignore": "忽略人脸",
+    "restore": "恢复人脸",
+    "set_cover": "设为封面",
+    "save": "保存",
+    "failed": "无法更新人脸",
+    "cover_updated": "已更新人物封面",
+    "manual_face_placeholder": "人物姓名",
+    "add_face_failed": "添加人脸失败",
+    "menu": "操作",
+    "enter_name": "输入姓名",
+    "create_name": "新建 “{name}”",
+    "view_all_photos": "查看 {name} 的所有照片",
+    "rename_person": "重命名人物",
+    "not_person": "不是 {name}",
+    "not_same_person": "不是同一人",
+    "ignore_this_face": "忽略此人脸",
+    "undo": "撤销",
+    "merge": "合并",
+    "merge_confirm": "将 {count} 张人脸合并到 {name}？此操作无法撤销。",
+    "action_failed": "操作失败，请重试",
+    "removed_from_person": "已从 {name} 移出",
+    "ignored_this_face": "已忽略此人脸",
+    "moved_to_person": "已移动到 {name}"
+  },
+  "person_group": {
+    "all": "全部",
+    "add": "新建分组",
+    "rename": "重命名分组",
+    "delete": "删除分组",
+    "delete_title": "删除分组",
+    "delete_message": "确定删除分组“{name}”吗？人物不会被删除。",
+    "name_placeholder": "分组名称",
+    "name_required": "请输入分组名称",
+    "save_failed": "保存分组失败",
+    "delete_failed": "删除分组失败",
+    "assign": "加入/移出分组...",
+    "assign_title": "人物分组",
+    "assign_description": "为所选的 {count} 位人物选择分组。",
+    "update_failed": "更新分组失败",
+    "load_failed": "加载人物分组失败",
+    "empty": "还没有分组",
+    "saved": "分组已更新",
+    "view_photos_hint": "查看该分组全部人物的照片并筛选人物"
   }
 }

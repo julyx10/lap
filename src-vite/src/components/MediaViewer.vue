@@ -122,6 +122,21 @@
           :shortcut="shortcut('view.toggleAfAreas')"
           @click="toggleAfAreas"
         />
+        <TButton
+          :icon="IconPerson"
+          :selected="showFaces"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
+          :shortcut="shortcut('view.toggleFaces')"
+          @click="toggleFaces"
+        />
+        <TButton
+          :icon="IconAdd"
+          :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
+          @click="toggleAddFaceMode"
+        />
         <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
@@ -388,6 +403,7 @@
           animate-container-resize
           :showAfAreas="showAfAreas"
           :afAreaFeedbackRequest="afAreaFeedbackRequest"
+          :addFaceMode="addFaceMode"
           :filePath="file?.file_path"
           :fileId="file?.id"
           :fileType="file?.file_type"
@@ -419,6 +435,7 @@
           @pointerdown.capture="handleOverlayPointerDown"
           @pointerup.capture="handleOverlayPointerUp"
           @pointercancel.capture="resetOverlayPointer"
+          @face-add-mode-change="setAddFaceMode"
         ></Image>
       </div>
 
@@ -536,6 +553,8 @@ import {
   IconLivePhoto,
   IconExclamation,
   IconAutoFocus,
+  IconPerson,
+  IconAdd,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
@@ -646,6 +665,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  externalAddFaceMode: {
+    type: Boolean,
+    default: false
+  },
   toolbarOnly: {
     type: Boolean,
     default: false
@@ -727,6 +750,9 @@ const emit = defineEmits([
   'viewer-more',
   'activate',
   'toggle-af-areas',
+  'toggle-faces',
+  'toggle-add-face-mode',
+  'face-add-mode-change',
 ]);
 
 const { locale, messages, t } = useI18n();
@@ -789,6 +815,45 @@ function toggleAfAreas() {
   } : null;
   showAfAreas.value = enabled;
 }
+
+const showFaces = computed({
+  get: () => Boolean(config.mediaViewer.showFaces),
+  set: (value: boolean) => {
+    config.mediaViewer.showFaces = value;
+  },
+});
+const addFaceMode = ref(false);
+function setAddFaceMode(value: boolean) {
+  addFaceMode.value = value;
+  if (!props.toolbarOnly) emit('face-add-mode-change', value);
+}
+function toggleAddFaceMode() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-add-face-mode');
+    return;
+  }
+  const next = !addFaceMode.value;
+  if (next && !showFaces.value) showFaces.value = true;
+  setAddFaceMode(next);
+}
+function toggleFaces() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-faces');
+    return;
+  }
+  const next = !showFaces.value;
+  if (!next) setAddFaceMode(false);
+  showFaces.value = next;
+}
+
+watch(() => props.file?.id, () => {
+  if (!props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
+watch(showFaces, (visible) => {
+  if (!visible && !props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
 
 const isHoverLeft = ref(false);
 const isHoverRight = ref(false);
@@ -1526,7 +1591,7 @@ const isOverlayBackdropTarget = (event: PointerEvent) => {
   if (target === currentTarget) return true;
 
   if (target.closest(
-    'img, video, button, a, input, select, textarea, label, [role="button"], [data-raw-preview-controls], [data-image-navigator], [data-video-play-overlay], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
+    'img, video, button, a, input, select, textarea, label, [role="button"], [data-face-hit], [data-face-overlay-ui], [data-raw-preview-controls], [data-image-navigator], [data-video-play-overlay], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
   )) {
     return false;
   }
@@ -1590,6 +1655,8 @@ defineExpose({
   togglePlay,
   seekByStep,
   toggleAfAreas,
+  toggleFaces,
+  toggleAddFaceMode,
   cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,
   applyViewportState,

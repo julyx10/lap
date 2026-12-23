@@ -59,6 +59,7 @@ pub struct FaceBox {
 pub struct FaceData {
     pub bbox: FaceBox,
     pub embedding: Vec<f32>,
+    pub blur_score: f32,
 }
 
 struct Anchor {
@@ -519,6 +520,7 @@ impl FaceEngine {
             results.push(FaceData {
                 bbox: face,
                 embedding,
+                blur_score,
             });
         }
 
@@ -571,6 +573,17 @@ impl FaceEngine {
 
         // Variance
         m2 / (count as f32)
+    }
+
+    /// Quality score used to choose covers and representative samples:
+    /// 0.4 * confidence + 0.3 * sharpness + 0.3 * face size, each normalized.
+    pub(crate) fn quality_score(confidence: f32, blur_score: f32, face_min_side: f32) -> f32 {
+        let sharpness =
+            (blur_score / t_common::QUALITY_BLUR_SCORE_NORM).clamp(0.0, 1.0);
+        let size = (face_min_side / t_common::QUALITY_FACE_SIDE_NORM).clamp(0.0, 1.0);
+        t_common::QUALITY_CONFIDENCE_WEIGHT * confidence.clamp(0.0, 1.0)
+            + t_common::QUALITY_SHARPNESS_WEIGHT * sharpness
+            + t_common::QUALITY_SIZE_WEIGHT * size
     }
 
     /// Non-maximum suppression
@@ -633,8 +646,8 @@ pub fn run_face_indexing(
     let cancel_token = cancel_token_struct.0.clone();
     let status_token = status_token_struct.0.clone();
     let progress_token = progress_token_struct.0.clone();
-    // Use provided epsilon or default to 0.42
-    let epsilon = cluster_epsilon.unwrap_or(0.42);
+    // Use provided epsilon or the shared clustering threshold.
+    let epsilon = cluster_epsilon.unwrap_or(t_common::CLUSTER_DISTANCE_THRESHOLD);
 
     let scan_library_id = crate::t_config::current_library_id()?;
 
@@ -842,13 +855,27 @@ pub fn run_face_indexing(
                             })
                             .to_string();
 
+                            let quality_score = FaceEngine::quality_score(
+                                face_data.bbox.confidence,
+                                face_data.blur_score,
+                                face_data.bbox.width.min(face_data.bbox.height),
+                            );
                             match t_sqlite::Face::add_with_conn(
                                 &db_conn,
                                 file_id,
                                 &bbox_json,
                                 &face_data.embedding,
                             ) {
-                                Ok(_) => total_faces += 1,
+                                Ok(face_id) => {
+                                    if let Err(e) = db_conn.execute(
+                                        "UPDATE faces SET quality_score = ?1, embedding_version = 1
+                                         WHERE id = ?2",
+                                        rusqlite::params![quality_score, face_id],
+                                    ) {
+                                        eprintln!("Failed to store face quality: {}", e);
+                                    }
+                                    total_faces += 1;
+                                }
                                 Err(e) => eprintln!("Failed to store face: {}", e),
                             }
                         }
@@ -882,6 +909,10 @@ pub fn run_face_indexing(
                         "phase": "indexing"
                     }),
                 );
+            }
+            if current % 20 == 0 {
+                // Give foreground reads and edits a scheduling opportunity.
+                std::thread::yield_now();
             }
         }
 
@@ -957,4 +988,130 @@ pub fn run_face_indexing(
     });
 
     Ok(())
+}
+
+/// Re-cluster only automatic assignments under unnamed people. This is the
+/// safe sidebar operation; it never touches named people or manual/XMP faces.
+pub fn run_face_recluster_unnamed(
+    app_handle: AppHandle,
+    cancel_token_struct: FaceIndexCancellation,
+    status_token_struct: FaceIndexingStatus,
+    progress_token_struct: FaceIndexProgressState,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    let cancel_token = cancel_token_struct.0.clone();
+    let status_token = status_token_struct.0.clone();
+    let progress_token = progress_token_struct.0.clone();
+    let epsilon = cluster_epsilon.unwrap_or(t_common::CLUSTER_DISTANCE_THRESHOLD);
+    let scan_library_id = crate::t_config::current_library_id()?;
+
+    {
+        let mut running = status_token.lock().unwrap_or_else(|e| e.into_inner());
+        if *running {
+            return Err("Face indexing is already running".to_string());
+        }
+        *running = true;
+    }
+    *cancel_token.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    {
+        let mut progress = progress_token.lock().unwrap_or_else(|e| e.into_inner());
+        progress.current = 0;
+        progress.total = 0;
+        progress.faces_found = 0;
+        progress.phase = "clustering".to_string();
+    }
+
+    struct FaceStatusGuard(Arc<Mutex<bool>>);
+    impl Drop for FaceStatusGuard {
+        fn drop(&mut self) {
+            let mut running = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            *running = false;
+        }
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let _status_guard = FaceStatusGuard(status_token.clone());
+        let total_faces = t_sqlite::Face::get_stats()
+            .map(|(_, faces)| faces)
+            .unwrap_or(0);
+        let _ = app_handle.emit(
+            "face_index_progress",
+            serde_json::json!({
+                "current": 0,
+                "total": 0,
+                "faces_found": total_faces,
+                "phase": "clustering"
+            }),
+        );
+
+        let cancel_for_task = cancel_token.clone();
+        let library_for_task = scan_library_id.clone();
+        let result = crate::t_cmds::with_current_library(&scan_library_id, || {
+            t_cluster::reset_unnamed_auto_assignments()?;
+            t_cluster::cluster_faces(
+                epsilon,
+                |progress| {
+                    let _ = app_handle.emit(
+                        "cluster_progress",
+                        serde_json::json!({
+                            "phase": progress.phase,
+                            "current": progress.current,
+                            "total": progress.total,
+                        }),
+                    );
+                },
+                || {
+                    *cancel_for_task.lock().unwrap_or_else(|e| e.into_inner())
+                        || crate::t_config::current_library_id().ok().as_deref()
+                            != Some(library_for_task.as_str())
+                },
+            )
+        });
+
+        let cancelled = *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+            || crate::t_config::current_library_id().ok().as_deref()
+                != Some(scan_library_id.as_str());
+        match result {
+            Ok(total_persons) => {
+                let _ = app_handle.emit(
+                    "face_index_finished",
+                    serde_json::json!({
+                        "total_faces": total_faces,
+                        "total_persons": total_persons,
+                        "cancelled": cancelled
+                    }),
+                );
+            }
+            Err(error) => {
+                eprintln!("Re-clustering unnamed faces failed: {}", error);
+                let _ = app_handle.emit(
+                    "face_index_finished",
+                    serde_json::json!({
+                        "total_faces": total_faces,
+                        "total_persons": 0,
+                        "cancelled": cancelled,
+                        "error": error
+                    }),
+                );
+            }
+        }
+    });
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod quality_score_tests {
+    use super::*;
+
+    #[test]
+    fn quality_score_uses_confidence_sharpness_and_face_size() {
+        let score = FaceEngine::quality_score(0.5, 250.0, 100.0);
+        assert!((score - 0.5).abs() < 1e-6);
+        // Sharpness and size are capped at 1.0 each.
+        let best = FaceEngine::quality_score(1.0, 5_000.0, 5_000.0);
+        assert!((best - 1.0).abs() < 1e-6);
+        let low = FaceEngine::quality_score(0.0, 0.0, 0.0);
+        assert_eq!(low, 0.0);
+    }
 }

@@ -279,7 +279,7 @@
                 </template>
 
                 <!-- People -->
-                <template v-if="config.settings.face.enabled && filePersons.length">
+                <template v-if="filePersons.length">
                   <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('sidebar.people') }}
                   </div>

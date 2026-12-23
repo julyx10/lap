@@ -68,6 +68,7 @@ export type ShortcutActionId =
   | 'view.zoomFit'
   | 'view.cycleRawPreview'
   | 'view.toggleAfAreas'
+  | 'view.toggleFaces'
   | 'view.toggleFullscreen'
   | 'view.cycleBackground'
   | 'view.backgroundTheme'
@@ -492,6 +493,11 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'view.toggleAfAreas',
     contexts: ['content', 'media-viewer', 'image-viewer'],
     defaultBindings: [{ code: 'KeyA', modifiers: ['alt'], label: { mac: '⌥A', windows: 'Alt+A', linux: 'Alt+A' } }],
+  },
+  {
+    id: 'view.toggleFaces',
+    contexts: ['content', 'media-viewer', 'image-viewer'],
+    defaultBindings: [{ code: 'KeyF', modifiers: ['shift'], label: { mac: '⇧F', windows: 'Shift+F', linux: 'Shift+F' } }],
   },
   {
     id: 'view.cycleBackground',

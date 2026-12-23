@@ -2204,6 +2204,15 @@ export async function cancelFaceIndex() {
   }
 }
 
+export async function reclusterUnnamedFaces(clusterEpsilon) {
+  try {
+    return await invoke('recluster_unnamed_faces', { clusterEpsilon });
+  } catch (error) {
+    console.error('Failed to re-cluster unnamed faces:', error);
+    return null;
+  }
+}
+
 // reset faces
 export async function resetFaces() {
   try {
@@ -2274,6 +2283,72 @@ export async function getPersonsPage(request) {
   return null;
 }
 
+export async function getPersonGroups() {
+  try {
+    return await invoke('get_person_groups');
+  } catch (error) {
+    console.error('Failed to get person groups:', error);
+  }
+  return null;
+}
+
+export async function createPersonGroup(name) {
+  try {
+    return await invoke('create_person_group', { name });
+  } catch (error) {
+    console.error('Failed to create person group:', error);
+  }
+  return null;
+}
+
+export async function renamePersonGroup(groupId, name) {
+  try {
+    return await invoke('rename_person_group', { groupId, name });
+  } catch (error) {
+    console.error('Failed to rename person group:', error);
+  }
+  return null;
+}
+
+export async function deletePersonGroup(groupId) {
+  try {
+    await invoke('delete_person_group', { groupId });
+    return true;
+  } catch (error) {
+    console.error('Failed to delete person group:', error);
+  }
+  return false;
+}
+
+export async function reorderPersonGroups(groupIds) {
+  try {
+    await invoke('reorder_person_groups', { groupIds });
+    return true;
+  } catch (error) {
+    console.error('Failed to reorder person groups:', error);
+  }
+  return false;
+}
+
+export async function setPersonGroups(personIds, groupIds) {
+  try {
+    await invoke('set_person_groups', { personIds, groupIds });
+    return true;
+  } catch (error) {
+    console.error('Failed to set person groups:', error);
+  }
+  return false;
+}
+
+export async function getPersonGroupMemberships(personIds) {
+  try {
+    return await invoke('get_person_group_memberships', { personIds });
+  } catch (error) {
+    console.error('Failed to get person group memberships:', error);
+  }
+  return null;
+}
+
 // rename a person
 export async function renamePerson(personId, name) {
   try {
@@ -2319,6 +2394,126 @@ export async function getPersonThumbnail(personId) {
   return null;
 }
 
+export async function mergePersons(sourceIds, targetId) {
+  try {
+    return await invoke('merge_persons', { sourceIds, targetId });
+  } catch (error) {
+    console.error('Failed to merge persons:', error);
+    return null;
+  }
+}
+
+export async function removeFacesFromPerson(faceIds, personId) {
+  try {
+    await invoke('remove_faces_from_person', { faceIds, personId });
+    return true;
+  } catch (error) {
+    console.error('Failed to remove faces from person:', error);
+    return false;
+  }
+}
+
+export async function reassignFaces(faceIds, targetPersonId = null, newName = null) {
+  try {
+    return await invoke('reassign_faces', { faceIds, targetPersonId, newName });
+  } catch (error) {
+    console.error('Failed to reassign faces:', error);
+    return null;
+  }
+}
+
+export async function addManualFace(fileId, x, y, width, height, targetPersonId = null, newName = null) {
+  try {
+    return await invoke('add_manual_face', {
+      fileId, x, y, width, height, targetPersonId, newName,
+    });
+  } catch (error) {
+    console.error('Failed to add manual face:', error);
+  }
+  return null;
+}
+
+export async function getFaceActionUndoSnapshot(faceId) {
+  try {
+    return await invoke('get_face_action_undo_snapshot', { faceId });
+  } catch (error) {
+    console.error('Failed to prepare face undo snapshot:', error);
+  }
+  return null;
+}
+
+export async function undoFaceAction(snapshot) {
+  try {
+    await invoke('undo_face_action', { snapshot });
+    return true;
+  } catch (error) {
+    console.error('Failed to undo face action:', error);
+  }
+  return false;
+}
+
+export async function ignoreFaces(faceIds, ignored) {
+  try {
+    await invoke('ignore_faces', { faceIds, ignored });
+    return true;
+  } catch (error) {
+    console.error('Failed to update ignored faces:', error);
+    return false;
+  }
+}
+
+export async function setPersonHidden(personId, hidden) {
+  try {
+    await invoke('set_person_hidden', { personId, hidden });
+    return true;
+  } catch (error) {
+    console.error('Failed to hide person:', error);
+    return false;
+  }
+}
+
+export async function setPersonPinned(personId, pinned) {
+  try {
+    await invoke('set_person_pinned', { personId, pinned });
+    return true;
+  } catch (error) {
+    console.error('Failed to pin person:', error);
+    return false;
+  }
+}
+
+export async function setPersonCoverFace(personId, faceId) {
+  try {
+    return await invoke('set_person_cover_face', { personId, faceId });
+  } catch (error) {
+    console.error('Failed to set person cover:', error);
+    return null;
+  }
+}
+
+export async function getFileFaces(fileId) {
+  try {
+    const faces = await invoke('get_file_faces', { fileId });
+    return faces || [];
+  } catch (error) {
+    console.error('Failed to get file faces:', error);
+    return [];
+  }
+}
+
+export async function searchPersonNames(query, limit = 10) {
+  try {
+    return await invoke('search_person_names', { query, limit });
+  } catch (error) {
+    console.error('Failed to search person names:', error);
+    return [];
+  }
+}
+
+export async function listenPeopleChanged(callback) {
+  return await listen('people-changed', callback);
+}
+
 export async function listAlbumSubfolders(path) {
   return invoke('list_album_subfolders', { path });
 }
@@ -2339,6 +2534,25 @@ export async function setXmpImportSettings(importXmpSidecars) {
   } catch (error) {
     console.error('Failed to set XMP import settings:', error);
   }
+}
+
+export async function getXmpPersonGroupMapping() {
+  try {
+    return await invoke('get_xmp_person_group_mapping');
+  } catch (error) {
+    console.error('Failed to get XMP person group mapping:', error);
+  }
+  return null;
+}
+
+export async function setXmpPersonGroupMapping(enabled) {
+  try {
+    await invoke('set_xmp_person_group_mapping', { enabled });
+    return true;
+  } catch (error) {
+    console.error('Failed to set XMP person group mapping:', error);
+  }
+  return false;
 }
 
 export async function saveXmpMetadata(fileIds, libraryId) {
@@ -2368,4 +2582,3 @@ export async function readXmpMetadata(fileIds, libraryId) {
     throw error;
   }
 }
-

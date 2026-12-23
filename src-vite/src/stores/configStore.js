@@ -89,6 +89,7 @@ export const useConfigStore = defineStore('configStore', {
 
     mediaViewer: {
       showAfAreas: false,   // remember AF overlay visibility across viewer sessions
+      showFaces: false,     // remember People face-box overlay visibility
       isFullScreen: false,  // remember preview fullscreen independently of ImageViewer
       isZoomFit: true,      // true: zoom to fit container; false: original size(scale = 1)
       isPinned: true,       // pinned mode
@@ -238,7 +239,6 @@ export const useConfigStore = defineStore('configStore', {
       
       // face recognition settings
       face: {
-        enabled: false, // enable face recognition in image search
         // Cluster threshold index: 0=Very High, 1=High, 2=Medium, 3=Low
         clusterThresholdIndex: 2, // Default: Medium
       },
@@ -465,17 +465,9 @@ export const useConfigStore = defineStore('configStore', {
       this.settings.similarPhotos.groupingThresholdIndex = index;
     },
 
-    // face recognition settings
-    setFaceEnabled(enabled) {
-      if (!this.settings.face) {
-        this.settings.face = { enabled, clusterThresholdIndex: 2 };
-      } else {
-        this.settings.face.enabled = enabled;
-      }
-    },
     setFaceClusterThresholdIndex(index) {
       if (!this.settings.face) {
-        this.settings.face = { enabled: true, clusterThresholdIndex: index };
+        this.settings.face = { clusterThresholdIndex: index };
       } else {
         this.settings.face.clusterThresholdIndex = index;
       }

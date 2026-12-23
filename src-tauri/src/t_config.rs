@@ -365,6 +365,10 @@ pub struct DestFolderState {
 pub struct PersonState {
     pub id: Option<i64>,
     pub name: Option<String>,
+    #[serde(default)]
+    pub group_id: Option<i64>,
+    #[serde(default)]
+    pub group_name: Option<String>,
 }
 
 /// Per-library state that persists across sessions
@@ -419,6 +423,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub auto_write_xmp: bool,
     #[serde(default)]
+    pub xmp_person_group_mapping: bool,
+    #[serde(default)]
     pub debug: bool,
     #[serde(default = "default_last_selected_item_index")]
     pub last_selected_item_index: i64,
@@ -439,6 +445,7 @@ impl Default for AppConfig {
         let now = chrono::Utc::now().timestamp();
         Self {
             auto_write_xmp: false,
+            xmp_person_group_mapping: false,
             debug: false,
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
@@ -763,6 +770,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
 
     Ok(AppConfig {
         auto_write_xmp: false,
+        xmp_person_group_mapping: false,
         debug: false,
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,

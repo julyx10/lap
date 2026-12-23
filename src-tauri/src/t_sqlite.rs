@@ -698,6 +698,7 @@ impl Album {
         let result = conn
             .execute("DELETE FROM albums WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        cleanup_empty_unnamed_on(&conn)?;
         Ok(result)
     }
 
@@ -1597,8 +1598,9 @@ impl AFolder {
                     new_path,
                     subtree_like_pattern(old_path),
                 ],
-            )
+        )
             .map_err(|e| e.to_string())?;
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -1645,6 +1647,7 @@ impl AFolder {
             ],
         )
         .map_err(|e| e.to_string())?;
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Self::fetch(folder_path)?
             .ok_or_else(|| format!("Copied folder missing from DB: {}", folder_path))
@@ -1684,9 +1687,10 @@ impl AFolder {
             .execute(
                 "DELETE FROM afolders WHERE path = ?1 OR path LIKE ?2 ESCAPE '\\'",
                 params![folder_path, path_pattern],
-            )
+        )
             .map_err(|e| e.to_string())?;
 
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -2633,6 +2637,8 @@ pub struct QueryParams {
     pub tag_filter: Option<TagFilter>,
     #[serde(default)]
     pub person_id: i64,
+    #[serde(default)]
+    pub person_group_id: i64,
     // GPS bounding box filter (e.g. for "photos in this map area")
     #[serde(default)]
     pub gps_min_lat: Option<f64>,
@@ -2644,6 +2650,12 @@ pub struct QueryParams {
     pub gps_max_lon: Option<f64>,
     #[serde(default)]
     pub group_by: i64,
+}
+
+impl QueryParams {
+    fn has_person_filter(&self) -> bool {
+        self.person_id > 0 || self.person_group_id > 0
+    }
 }
 
 fn default_culling_flag() -> i64 {
@@ -3984,6 +3996,7 @@ impl AFile {
         let result = tx
             .execute("DELETE FROM afiles WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -4013,6 +4026,7 @@ impl AFile {
                 deleted += file_stmt.execute(params![id]).map_err(|e| e.to_string())?;
             }
         }
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(deleted)
     }
@@ -4110,6 +4124,7 @@ impl AFile {
             }
         }
 
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(updated)
     }
@@ -4383,7 +4398,7 @@ impl AFile {
         let where_clause = Self::append_condition(where_clause, "cf.collection_id = ?");
         let collection_join = " INNER JOIN acollections_files cf ON a.id = cf.file_id";
 
-        let sql = if params.person_id > 0 {
+        let sql = if params.has_person_filter() {
             format!(
                 "SELECT COUNT(*), SUM(size) FROM (SELECT a.id, {item_size} AS size FROM afiles a
                 LEFT JOIN afolders b ON a.folder_id = b.id
@@ -4421,7 +4436,7 @@ impl AFile {
         query.push_str(&joins);
         query.push_str(&where_clause);
 
-        if params.person_id > 0 {
+        if params.has_person_filter() {
             query.push_str(" GROUP BY a.id");
         }
 
@@ -6227,6 +6242,7 @@ impl AFile {
         let result = tx
             .execute(&query, params![current_scan_time, album_id])
             .map_err(|e| e.to_string())?;
+        cleanup_empty_unnamed_on(&tx)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
@@ -6466,9 +6482,18 @@ impl AFile {
 
 
         if params.person_id > 0 {
-            joins.push("INNER JOIN faces f ON a.id = f.file_id");
+            joins.push("INNER JOIN faces f ON a.id = f.file_id AND f.is_ignored = 0");
             conditions.push("f.person_id = ?".to_string());
             sql_params.push(Box::new(params.person_id));
+        }
+        if params.person_group_id > 0 {
+            conditions.push(
+                "EXISTS (SELECT 1 FROM faces fg
+                 JOIN person_group_members pgm ON pgm.person_id = fg.person_id
+                 WHERE fg.file_id = a.id AND fg.is_ignored = 0 AND pgm.group_id = ?)"
+                    .to_string(),
+            );
+            sql_params.push(Box::new(params.person_group_id));
         }
 
         conditions.push(Self::search_exclusion_condition("b"));
@@ -6492,7 +6517,7 @@ impl AFile {
     pub fn get_query_count_and_sum(params: &QueryParams) -> Result<(i64, i64), String> {
         let (joins, where_clause, sql_params) = Self::build_search_query_parts(params);
 
-        let sql = if params.person_id > 0 {
+        let sql = if params.has_person_filter() {
             // Use subquery with GROUP BY to handle potential duplicate rows when joining faces
             format!(
                 "SELECT COUNT(*), SUM(size) FROM (SELECT a.id, {item_size} AS size FROM afiles a
@@ -6523,7 +6548,7 @@ impl AFile {
         query.push_str(&where_clause);
 
         // fix issues that some files have multiple identical person_ids
-        if params.person_id > 0 {
+        if params.has_person_filter() {
             query.push_str(" GROUP BY a.id");
         }
 
@@ -6976,7 +7001,7 @@ impl AFile {
              LEFT JOIN albums c ON b.album_id = c.id
              {joins}{where_clause}"
         );
-        if params.person_id > 0 {
+        if params.has_person_filter() {
             query.push_str(" GROUP BY a.id");
         }
         query.push_str(&format!(" ORDER BY {}", Self::build_order_clause(params)));
@@ -7510,21 +7535,40 @@ impl AFile {
             }
             "person" => {
                 if operator == "empty" {
-                    return Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL)".to_string());
+                    return Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL AND f2.is_ignored = 0)".to_string());
                 }
                 if operator == "not_empty" {
-                    return Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL)".to_string());
+                    return Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id IS NOT NULL AND f2.is_ignored = 0)".to_string());
                 }
                 let id =
                     Self::smart_rule_i64(value).ok_or_else(|| "Person id required".to_string())?;
                 if matches!(operator, "has" | "is" | "eq") {
                     sql_params.push(Box::new(id));
-                    Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ?)".to_string())
+                    Ok("EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ? AND f2.is_ignored = 0)".to_string())
                 } else if matches!(operator, "not_has" | "is_not" | "neq") {
                     sql_params.push(Box::new(id));
-                    Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ?)".to_string())
+                    Ok("NOT EXISTS (SELECT 1 FROM faces f2 WHERE f2.file_id = a.id AND f2.person_id = ? AND f2.is_ignored = 0)".to_string())
                 } else {
                     Err(format!("Unsupported person operator: {}", operator))
+                }
+            }
+            "person_group" => {
+                if operator == "empty" {
+                    return Ok("NOT EXISTS (SELECT 1 FROM faces f2 JOIN person_group_members pgm ON pgm.person_id = f2.person_id WHERE f2.file_id = a.id AND f2.is_ignored = 0)".to_string());
+                }
+                if operator == "not_empty" {
+                    return Ok("EXISTS (SELECT 1 FROM faces f2 JOIN person_group_members pgm ON pgm.person_id = f2.person_id WHERE f2.file_id = a.id AND f2.is_ignored = 0)".to_string());
+                }
+                let id = Self::smart_rule_i64(value)
+                    .ok_or_else(|| "Person group id required".to_string())?;
+                if matches!(operator, "has" | "is" | "eq") {
+                    sql_params.push(Box::new(id));
+                    Ok("EXISTS (SELECT 1 FROM faces f2 JOIN person_group_members pgm ON pgm.person_id = f2.person_id WHERE f2.file_id = a.id AND pgm.group_id = ? AND f2.is_ignored = 0)".to_string())
+                } else if matches!(operator, "not_has" | "is_not" | "neq") {
+                    sql_params.push(Box::new(id));
+                    Ok("NOT EXISTS (SELECT 1 FROM faces f2 JOIN person_group_members pgm ON pgm.person_id = f2.person_id WHERE f2.file_id = a.id AND pgm.group_id = ? AND f2.is_ignored = 0)".to_string())
+                } else {
+                    Err(format!("Unsupported person group operator: {}", operator))
                 }
             }
             "album" => {
@@ -8072,7 +8116,7 @@ impl AFile {
             Self::build_order_clause(params),
             joins,
             where_clause,
-            if params.person_id > 0 {
+            if params.has_person_filter() {
                 " GROUP BY a.id"
             } else {
                 ""
@@ -10184,8 +10228,11 @@ impl ATag {
 pub struct Person {
     pub id: i64,
     pub name: Option<String>,
-    pub count: Option<i64>,
+    pub count: usize,
     pub thumbnail: Option<String>, // Base64 encoded face thumbnail
+    pub is_named: bool,
+    pub is_hidden: bool,
+    pub is_pinned: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -10197,22 +10244,867 @@ pub struct PersonPage {
     pub selected_person_visible: Option<bool>,
 }
 
+/// One face of a file, including its pixel-space bbox and current person.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileFaceItem {
+    pub face_id: i64,
+    pub file_id: i64,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub confidence: f32,
+    pub person_id: Option<i64>,
+    pub person_name: Option<String>,
+    pub is_ignored: bool,
+    pub assignment_source: i32,
+    pub is_cover: bool,
+    pub person_face_count: usize,
+    pub person_is_named: bool,
+}
+
+/// State captured before a single-face correction so it can be undone within
+/// five seconds without losing memberships, rejections, or cover choices.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceActionUndoSnapshot {
+    pub face_id: i64,
+    pub person_id: Option<i64>,
+    pub assignment_source: i32,
+    pub is_ignored: bool,
+    pub cover_face_id: Option<i64>,
+    pub created_person_id: Option<i64>,
+    pub previous_rejection_existed: bool,
+    pub previous_person: Option<FaceActionPersonSnapshot>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceActionPersonSnapshot {
+    pub id: i64,
+    pub name: Option<String>,
+    pub is_named: bool,
+    pub is_hidden: bool,
+    pub is_pinned: bool,
+    pub created_at: Option<i64>,
+    pub group_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersonSuggestion {
+    pub id: i64,
+    pub name: String,
+    pub count: usize,
+    pub thumbnail: Option<String>,
+}
+
 /// Pagination request for the People sidebar.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonPageRequest {
     pub sort: i64,
     pub offset: usize,
     pub limit: usize,
     pub search: String,
+    #[serde(default)]
+    pub include_hidden: bool,
+    #[serde(default)]
+    pub group_id: Option<i64>,
     pub refresh_summary: Option<PersonPageRefreshSummary>,
 }
 
 /// Aggregate data requested when refreshing the People sidebar.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonPageRefreshSummary {
     pub selected_person_id: Option<i64>,
+}
+
+/// A custom many-to-many grouping of people.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonGroup {
+    pub id: i64,
+    pub name: String,
+    pub sort_order: i64,
+    pub created_at: i64,
+    pub person_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonGroupMembership {
+    pub person_id: i64,
+    pub group_ids: Vec<i64>,
+}
+
+fn normalize_person_group_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Person group name is required".to_string());
+    }
+    if name.chars().any(|character| character.is_control() || character == '\0') {
+        return Err("Person group name contains invalid characters".to_string());
+    }
+    if name.chars().count() > 100 {
+        return Err("Person group name is too long".to_string());
+    }
+    Ok(name.to_string())
+}
+
+fn person_group_by_id_on(conn: &Connection, group_id: i64) -> Result<PersonGroup, String> {
+    conn.query_row(
+        "SELECT g.id, g.name, g.sort_order, g.created_at,
+                (SELECT COUNT(*) FROM person_group_members pgm WHERE pgm.group_id = g.id)
+         FROM person_groups g WHERE g.id = ?1",
+        [group_id],
+        |row| {
+            Ok(PersonGroup {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                sort_order: row.get(2)?,
+                created_at: row.get(3)?,
+                person_count: row.get::<_, i64>(4)? as usize,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| format!("Person group {} not found", group_id))
+}
+
+fn person_group_named_file_ids_on(
+    conn: &Connection,
+    group_id: i64,
+) -> Result<Vec<i64>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT DISTINCT f.file_id
+             FROM faces f
+             JOIN persons p ON p.id = f.person_id
+             JOIN person_group_members pgm ON pgm.person_id = p.id
+             WHERE pgm.group_id = ?1 AND f.is_ignored = 0
+               AND p.is_named = 1 AND p.name IS NOT NULL AND TRIM(p.name) <> ''
+             ORDER BY f.file_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([group_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+fn person_ids_named_file_ids_on(
+    conn: &Connection,
+    person_ids: &[i64],
+) -> Result<Vec<i64>, String> {
+    if person_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = serde_json::to_string(person_ids).map_err(|e| e.to_string())?;
+    let mut statement = conn
+        .prepare(
+            "SELECT DISTINCT f.file_id
+             FROM faces f JOIN persons p ON p.id = f.person_id
+             WHERE f.person_id IN (SELECT value FROM json_each(?1))
+               AND f.is_ignored = 0
+               AND p.is_named = 1 AND p.name IS NOT NULL AND TRIM(p.name) <> ''
+             ORDER BY f.file_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([ids], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+fn person_group_mapped_file_ids_on(conn: &Connection) -> Result<Vec<i64>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT DISTINCT f.file_id
+             FROM faces f
+             JOIN persons p ON p.id = f.person_id
+             JOIN person_group_members pgm ON pgm.person_id = p.id
+             WHERE f.is_ignored = 0 AND p.is_named = 1
+               AND p.name IS NOT NULL AND TRIM(p.name) <> ''
+             ORDER BY f.file_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+impl PersonGroup {
+    pub fn get_all() -> Result<Vec<PersonGroup>, String> {
+        let conn = open_conn()?;
+        let mut statement = conn
+            .prepare(
+                "SELECT g.id, g.name, g.sort_order, g.created_at, COUNT(DISTINCT pgm.person_id)
+                 FROM person_groups g
+                 LEFT JOIN person_group_members pgm ON pgm.group_id = g.id
+                 GROUP BY g.id
+                 ORDER BY g.sort_order, g.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(PersonGroup {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    sort_order: row.get(2)?,
+                    created_at: row.get(3)?,
+                    person_count: row.get::<_, i64>(4)? as usize,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    pub fn create(name: &str) -> Result<PersonGroup, String> {
+        let name = normalize_person_group_name(name)?;
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let exists: i64 = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM person_groups WHERE name = ?1 COLLATE NOCASE)",
+                [&name],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists != 0 {
+            return Err("A person group with this name already exists".to_string());
+        }
+        let sort_order: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM person_groups",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let now = people_now();
+        tx.execute(
+            "INSERT INTO person_groups(name, sort_order, created_at) VALUES (?1, ?2, ?3)",
+            params![name, sort_order, now],
+        )
+        .map_err(|e| e.to_string())?;
+        let id = tx.last_insert_rowid();
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(PersonGroup {
+            id,
+            name,
+            sort_order,
+            created_at: now,
+            person_count: 0,
+        })
+    }
+
+    pub fn rename(group_id: i64, name: &str) -> Result<PersonGroup, String> {
+        let name = normalize_person_group_name(name)?;
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        person_group_by_id_on(&tx, group_id)?;
+        let conflict: i64 = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM person_groups
+                 WHERE name = ?1 COLLATE NOCASE AND id != ?2)",
+                params![name, group_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if conflict != 0 {
+            return Err("A person group with this name already exists".to_string());
+        }
+        let affected_files = if person_group_mapping_is_enabled() {
+            person_group_named_file_ids_on(&tx, group_id)?
+        } else {
+            Vec::new()
+        };
+        tx.execute(
+            "UPDATE person_groups SET name = ?1 WHERE id = ?2",
+            params![name, group_id],
+        )
+        .map_err(|e| e.to_string())?;
+        enqueue_person_group_xmp_files(&tx, affected_files)?;
+        let group = person_group_by_id_on(&tx, group_id)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(group)
+    }
+
+    pub fn delete(group_id: i64) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        person_group_by_id_on(&tx, group_id)?;
+        let affected_files = if person_group_mapping_is_enabled() {
+            person_group_named_file_ids_on(&tx, group_id)?
+        } else {
+            Vec::new()
+        };
+        tx.execute(
+            "DELETE FROM person_group_members WHERE group_id = ?1",
+            [group_id],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM person_groups WHERE id = ?1", [group_id])
+            .map_err(|e| e.to_string())?;
+        enqueue_person_group_xmp_files(&tx, affected_files)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn reorder(group_ids: &[i64]) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut existing: Vec<i64> = tx
+            .prepare("SELECT id FROM person_groups ORDER BY sort_order, id")
+            .map_err(|e| e.to_string())?
+            .query_map([], |row| row.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut ordered = Vec::new();
+        for group_id in group_ids {
+            if existing.contains(group_id) && !ordered.contains(group_id) {
+                ordered.push(*group_id);
+            }
+        }
+        for group_id in existing.drain(..) {
+            if !ordered.contains(&group_id) {
+                ordered.push(group_id);
+            }
+        }
+        for (index, group_id) in ordered.iter().enumerate() {
+            tx.execute(
+                "UPDATE person_groups SET sort_order = ?1 WHERE id = ?2",
+                params![index as i64, group_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Replace each selected person's group membership with `group_ids`.
+    pub fn set_person_groups(person_ids: &[i64], group_ids: &[i64]) -> Result<(), String> {
+        let mut person_ids: Vec<i64> = person_ids.iter().copied().filter(|id| *id > 0).collect();
+        person_ids.sort_unstable();
+        person_ids.dedup();
+        if person_ids.is_empty() {
+            return Ok(());
+        }
+        let mut group_ids: Vec<i64> = group_ids.iter().copied().filter(|id| *id > 0).collect();
+        group_ids.sort_unstable();
+        group_ids.dedup();
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for person_id in &person_ids {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [person_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                return Err(format!("Person {} not found", person_id));
+            }
+        }
+        for group_id in &group_ids {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM person_groups WHERE id = ?1)",
+                    [group_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                return Err(format!("Person group {} not found", group_id));
+            }
+        }
+        let affected_files = if person_group_mapping_is_enabled() {
+            person_ids_named_file_ids_on(&tx, &person_ids)?
+        } else {
+            Vec::new()
+        };
+        let now = people_now();
+        for person_id in &person_ids {
+            tx.execute(
+                "DELETE FROM person_group_members WHERE person_id = ?1",
+                [person_id],
+            )
+            .map_err(|e| e.to_string())?;
+            for group_id in &group_ids {
+                tx.execute(
+                    "INSERT OR IGNORE INTO person_group_members(group_id, person_id, created_at)
+                     VALUES (?1, ?2, ?3)",
+                    params![group_id, person_id, now],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+        enqueue_person_group_xmp_files(&tx, affected_files)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn memberships(person_ids: &[i64]) -> Result<Vec<PersonGroupMembership>, String> {
+        let mut person_ids: Vec<i64> = person_ids.iter().copied().filter(|id| *id > 0).collect();
+        person_ids.sort_unstable();
+        person_ids.dedup();
+        if person_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = serde_json::to_string(&person_ids).map_err(|e| e.to_string())?;
+        let conn = open_conn()?;
+        let mut by_person: HashMap<i64, Vec<i64>> = person_ids
+            .iter()
+            .map(|person_id| (*person_id, Vec::new()))
+            .collect();
+        let mut statement = conn
+            .prepare(
+                "SELECT person_id, group_id FROM person_group_members
+                 WHERE person_id IN (SELECT value FROM json_each(?1))
+                 ORDER BY person_id, group_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([ids], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (person_id, group_id) = row.map_err(|e| e.to_string())?;
+            if let Some(groups) = by_person.get_mut(&person_id) {
+                groups.push(group_id);
+            }
+        }
+        Ok(person_ids
+            .into_iter()
+            .map(|person_id| PersonGroupMembership {
+                person_id,
+                group_ids: by_person.remove(&person_id).unwrap_or_default(),
+            })
+            .collect())
+    }
+}
+
+fn people_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn parse_face_embedding(bytes: &[u8]) -> Option<Vec<f32>> {
+    if bytes.is_empty() || bytes.len() % 4 != 0 {
+        return None;
+    }
+    let mut values: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .collect();
+    let norm: f32 = values.iter().map(|value| value * value).sum::<f32>().sqrt();
+    if !norm.is_finite() || norm <= f32::EPSILON {
+        return None;
+    }
+    for value in &mut values {
+        *value /= norm;
+    }
+    Some(values)
+}
+
+fn face_embedding_bytes(values: &[f32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_le_bytes())
+        .collect()
+}
+
+fn person_centroid_from_faces_on(
+    conn: &Connection,
+    person_id: i64,
+) -> Result<(Option<Vec<f32>>, i64), String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT embedding FROM faces
+             WHERE person_id = ?1 AND is_ignored = 0 ORDER BY id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([person_id], |row| row.get::<_, Option<Vec<u8>>>(0))
+        .map_err(|e| e.to_string())?;
+    let mut sum: Option<Vec<f32>> = None;
+    let mut count = 0i64;
+    for row in rows {
+        let bytes = row.map_err(|e| e.to_string())?;
+        let Some(embedding) = bytes.as_deref().and_then(parse_face_embedding) else {
+            continue;
+        };
+        match sum.as_mut() {
+            Some(acc) if acc.len() == embedding.len() => {
+                for (value, added) in acc.iter_mut().zip(embedding.iter()) {
+                    *value += *added;
+                }
+            }
+            Some(_) => continue,
+            None => sum = Some(embedding.clone()),
+        }
+        count += 1;
+    }
+    let centroid = match sum {
+        Some(mut values) => {
+            let norm: f32 = values.iter().map(|value| value * value).sum::<f32>().sqrt();
+            if norm.is_finite() && norm > f32::EPSILON {
+                for value in &mut values {
+                    *value /= norm;
+                }
+                Some(values)
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+    Ok((centroid, count))
+}
+
+fn recompute_person_centroid_on(conn: &Connection, person_id: i64) -> Result<(), String> {
+    let (centroid, count) = person_centroid_from_faces_on(conn, person_id)?;
+    let bytes = centroid.as_deref().map(face_embedding_bytes);
+    conn.execute(
+        "UPDATE persons SET centroid = ?1, centroid_count = ?2, updated_at = ?3
+         WHERE id = ?4",
+        params![bytes, count, people_now(), person_id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn best_cover_face_on(conn: &Connection, person_id: i64) -> Result<Option<i64>, String> {
+    conn.query_row(
+        "SELECT id FROM faces
+         WHERE person_id = ?1 AND is_ignored = 0
+         ORDER BY quality_score DESC,
+                  (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC,
+                  id ASC
+         LIMIT 1",
+        [person_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+fn cleanup_empty_unnamed_on(conn: &Connection) -> Result<usize, String> {
+    let has_persons = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'persons')",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        != 0;
+    let has_faces = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'faces')",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        != 0;
+    if !has_persons || !has_faces {
+        return Ok(0);
+    }
+    conn.execute(
+        "DELETE FROM persons
+         WHERE is_named = 0
+           AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)",
+        [],
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Re-pick a cover if it was one of the faces that left the person, or if
+/// the stored cover no longer belongs to a visible face of this person.
+fn reselect_cover_on(
+    conn: &Connection,
+    person_id: i64,
+    removed_or_changed: &HashSet<i64>,
+) -> Result<bool, String> {
+    let cover: Option<i64> = conn
+        .query_row(
+            "SELECT cover_face_id FROM persons WHERE id = ?1",
+            [person_id],
+            |row| row.get::<_, Option<i64>>(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .flatten();
+    let Some(cover_face_id) = cover else {
+        return Ok(false);
+    };
+    let still_valid = !removed_or_changed.contains(&cover_face_id)
+        && conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM faces
+                 WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                params![cover_face_id, person_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            != 0;
+    if still_valid {
+        return Ok(false);
+    }
+    let best = best_cover_face_on(conn, person_id)?;
+    conn.execute(
+        "UPDATE persons SET cover_face_id = ?1, updated_at = ?2 WHERE id = ?3",
+        params![best, people_now(), person_id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+fn person_by_id_on(conn: &Connection, person_id: i64) -> Result<Person, String> {
+    conn.query_row(
+        "SELECT p.id, p.name,
+                (SELECT COUNT(DISTINCT f.file_id) FROM faces f
+                 WHERE f.person_id = p.id AND f.is_ignored = 0),
+                p.thumbnail, p.is_named, p.is_hidden, p.is_pinned
+         FROM persons p WHERE p.id = ?1",
+        [person_id],
+        |row| {
+            let thumbnail: Option<Vec<u8>> = row.get(3)?;
+            Ok(Person {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                count: row.get::<_, i64>(2)? as usize,
+                thumbnail: thumbnail
+                    .as_ref()
+                    .map(|data| general_purpose::STANDARD.encode(data)),
+                is_named: row.get::<_, i64>(4)? != 0,
+                is_hidden: row.get::<_, i64>(5)? != 0,
+                is_pinned: row.get::<_, i64>(6)? != 0,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| format!("Person {} not found", person_id))
+}
+
+fn rewrite_person_rule_value(
+    value: &JsonValue,
+    source_ids: &HashSet<i64>,
+    target_id: i64,
+) -> Option<JsonValue> {
+    let person_id = if let Some(id) = value.as_i64() {
+        id
+    } else {
+        value.as_str()?.trim().parse::<i64>().ok()?
+    };
+    if !source_ids.contains(&person_id) {
+        return None;
+    }
+    Some(if value.is_string() {
+        JsonValue::String(target_id.to_string())
+    } else {
+        JsonValue::from(target_id)
+    })
+}
+
+/// Rewrite Smart Album person rules after a merge. Returns the number of
+/// rewritten rules. Kept free of config I/O so it can be unit tested.
+pub(crate) fn rewrite_smart_album_person_rules(
+    state: &mut t_config::LibraryState,
+    source_ids: &[i64],
+    target_id: i64,
+) -> usize {
+    let sources: HashSet<i64> = source_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != target_id)
+        .collect();
+    if sources.is_empty() {
+        return 0;
+    }
+    let now = people_now();
+    let mut rewritten = 0usize;
+    for album in &mut state.smart_albums {
+        let mut album_changed = false;
+        for rule in &mut album.query.rules {
+            if rule.field != "person" {
+                continue;
+            }
+            if let Some(value) = rewrite_person_rule_value(&rule.value, &sources, target_id) {
+                rule.value = value;
+                album_changed = true;
+                rewritten += 1;
+            }
+        }
+        if album_changed {
+            album.updated_at = now;
+        }
+    }
+    rewritten
+}
+
+fn sync_smart_album_rules_after_merge(source_ids: &[i64], target_id: i64) -> Result<(), String> {
+    let library_id = t_config::current_library_id()?;
+    let mut state = match t_config::get_library_state(&library_id) {
+        Ok(state) => state,
+        // Isolated tests and headless callers may not have a config entry for
+        // the library; there are no Smart Album rules to rewrite in that case.
+        Err(error) if error.contains("Library not found") => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if rewrite_smart_album_person_rules(&mut state, source_ids, target_id) > 0 {
+        t_config::save_library_state(&library_id, state)?;
+    }
+    Ok(())
+}
+
+fn person_group_mapping_is_enabled() -> bool {
+    crate::metadata::xmp::is_person_group_xmp_mapping_enabled()
+}
+
+fn person_group_xmp_mask() -> i32 {
+    if person_group_mapping_is_enabled() {
+        crate::metadata::schema::CatalogField::Tags.mask()
+    } else {
+        0
+    }
+}
+
+fn enqueue_xmp_files(
+    conn: &Connection,
+    file_ids: impl IntoIterator<Item = i64>,
+    mask: i32,
+) -> Result<(), String> {
+    let mut ids: Vec<i64> = file_ids.into_iter().filter(|id| *id > 0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() || mask == 0 {
+        return Ok(());
+    }
+    // Minimal test catalogs may not initialize the XMP queue; a real catalog
+    // always has it after create_db/initialize.
+    let has_queue = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master
+             WHERE type='table' AND name='axmp_write_queue')",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        != 0;
+    if !has_queue {
+        return Ok(());
+    }
+    crate::metadata::xmp::writeback::enqueue_files(
+        conn,
+        &ids,
+        mask,
+    )
+}
+
+fn enqueue_people_xmp_files(
+    conn: &Connection,
+    file_ids: impl IntoIterator<Item = i64>,
+) -> Result<(), String> {
+    enqueue_xmp_files(
+        conn,
+        file_ids,
+        crate::metadata::schema::FACE_REGION_BIT | person_group_xmp_mask(),
+    )
+}
+
+fn enqueue_person_group_xmp_files(
+    conn: &Connection,
+    file_ids: impl IntoIterator<Item = i64>,
+) -> Result<(), String> {
+    enqueue_xmp_files(conn, file_ids, person_group_xmp_mask())
+}
+
+pub(crate) fn enqueue_all_person_group_mapping_files() -> Result<(), String> {
+    let conn = open_conn()?;
+    let file_ids = person_group_mapped_file_ids_on(&conn)?;
+    enqueue_xmp_files(
+        &conn,
+        file_ids,
+        crate::metadata::schema::CatalogField::Tags.mask(),
+    )
+}
+
+fn face_file_ids_for_person(conn: &Connection, person_id: i64) -> Result<Vec<i64>, String> {
+    let mut statement = conn
+        .prepare("SELECT DISTINCT file_id FROM faces WHERE person_id = ?1 ORDER BY file_id")
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([person_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+fn manual_person_id_on(
+    conn: &Connection,
+    target_person_id: Option<i64>,
+    new_name: Option<&str>,
+    now: i64,
+) -> Result<i64, String> {
+    if let Some(person_id) = target_person_id.filter(|person_id| *person_id > 0) {
+        let exists: i64 = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                [person_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists == 0 {
+            return Err(format!("Person {} not found", person_id));
+        }
+        return Ok(person_id);
+    }
+    let name = new_name.unwrap_or_default().trim();
+    if name.is_empty() {
+        return Err("A target person or new name is required".to_string());
+    }
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM persons
+             WHERE name IS NOT NULL AND TRIM(name) = ?1 COLLATE NOCASE
+             ORDER BY is_named DESC, id LIMIT 1",
+            [name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if let Some(person_id) = existing {
+        conn.execute(
+            "UPDATE persons SET is_named = 1, updated_at = ?1 WHERE id = ?2",
+            params![now, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(person_id);
+    }
+    conn.execute(
+        "INSERT INTO persons (name, created_at, is_named, updated_at)
+         VALUES (?1, ?2, 1, ?2)",
+        params![name, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(conn.last_insert_rowid())
+}
+
+#[derive(Deserialize)]
+struct FaceBBoxWithConfidence {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    #[serde(default)]
+    confidence: f32,
 }
 
 impl Person {
@@ -10223,17 +11115,23 @@ impl Person {
 
         // Single query with JOIN for count, directly fetch pre-stored thumbnail
         let query = "
-            SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail
+            SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail,
+                   p.is_named, p.is_hidden, p.is_pinned
             FROM persons p
-            LEFT JOIN faces f ON f.person_id = p.id
+            LEFT JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
             GROUP BY p.id
             ORDER BY {order_clause}
         ";
         let order_clause = match sort {
-            1 => "p.name DESC",
-            2 => "count ASC, p.name ASC",
-            3 => "count DESC, p.name ASC",
+            1 => "p.is_pinned DESC, p.name DESC",
+            2 => "p.is_pinned DESC, count ASC, p.name ASC",
+            3 => "p.is_pinned DESC, count DESC, p.name ASC",
             _ => "p.name ASC",
+        };
+        let order_clause = if sort == 0 {
+            "p.is_pinned DESC, p.name ASC"
+        } else {
+            order_clause
         };
         let query = query.replace("{order_clause}", order_clause);
         let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
@@ -10247,8 +11145,11 @@ impl Person {
                 Ok(Self {
                     id: row.get(0)?,
                     name: row.get(1)?,
-                    count: row.get(2)?,
+                    count: row.get::<_, i64>(2)? as usize,
                     thumbnail,
+                    is_named: row.get::<_, i64>(4)? != 0,
+                    is_hidden: row.get::<_, i64>(5)? != 0,
+                    is_pinned: row.get::<_, i64>(6)? != 0,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -10319,14 +11220,28 @@ impl Person {
             AFile::search_exclusion_condition("b"),
             AFile::live_photo_companion_exclusion_condition(),
         );
+        let hidden_condition = if request.include_hidden {
+            "1 = 1"
+        } else {
+            "p.is_hidden = 0"
+        };
+        let group_condition = request
+            .group_id
+            .filter(|group_id| *group_id > 0)
+            .map(|group_id| {
+                format!(
+                    "p.id IN (SELECT person_id FROM person_group_members WHERE group_id = {group_id})"
+                )
+            })
+            .unwrap_or_else(|| "1 = 1".to_string());
         let visible_person_condition = format!(
-            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id{})",
+            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) AND {hidden_condition}",
             visible_file_conditions,
         );
         let total: i64 = conn
             .query_row(
                 &format!(
-                    "SELECT COUNT(*) FROM persons p WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {visible_person_condition}"
+                    "SELECT COUNT(*) FROM persons p WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {visible_person_condition} AND {group_condition}"
                 ),
                 params![search, search_pattern],
                 |row| row.get(0),
@@ -10338,7 +11253,7 @@ impl Person {
             } else {
                 Some(
                     conn.query_row(
-                        &format!("SELECT COUNT(*) FROM persons p WHERE {visible_person_condition}"),
+                        &format!("SELECT COUNT(*) FROM persons p WHERE {visible_person_condition} AND {group_condition}"),
                         [],
                         |row| row.get::<_, i64>(0),
                     )
@@ -10353,7 +11268,7 @@ impl Person {
             .map(|person_id| {
                 conn.query_row(
                     &format!(
-                        "SELECT EXISTS(SELECT 1 FROM persons p WHERE p.id = ?1 AND {visible_person_condition})"
+                        "SELECT EXISTS(SELECT 1 FROM persons p WHERE p.id = ?1 AND {visible_person_condition} AND {group_condition})"
                     ),
                     params![person_id],
                     |row| row.get::<_, i64>(0),
@@ -10364,19 +11279,21 @@ impl Person {
             .transpose()?;
         let name_asc = "rtrim(COALESCE(p.name, ''), '0123456789') COLLATE NOCASE ASC, CAST(substr(COALESCE(p.name, ''), length(rtrim(COALESCE(p.name, ''), '0123456789')) + 1) AS INTEGER) ASC, p.name ASC, p.id ASC";
         let name_desc = "rtrim(COALESCE(p.name, ''), '0123456789') COLLATE NOCASE DESC, CAST(substr(COALESCE(p.name, ''), length(rtrim(COALESCE(p.name, ''), '0123456789')) + 1) AS INTEGER) DESC, p.name DESC, p.id ASC";
-        let order_clause = match request.sort {
+        let sort_clause = match request.sort {
             1 => name_desc,
             2 => "count ASC, p.name ASC, p.id ASC",
             3 => "count DESC, p.name ASC, p.id ASC",
             _ => name_asc,
         };
+        let order_clause = format!("p.is_pinned DESC, {sort_clause}");
         let query = format!(
-            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail
+            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
+                    p.is_named, p.is_hidden, p.is_pinned
              FROM persons p
-             JOIN faces f ON f.person_id = p.id
+             JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
              JOIN afiles a ON a.id = f.file_id
              JOIN afolders b ON b.id = a.folder_id
-             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}
+             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {hidden_condition}{} AND {group_condition}
              GROUP BY p.id
              ORDER BY {order_clause}
              LIMIT ?3 OFFSET ?4",
@@ -10389,10 +11306,13 @@ impl Person {
                 Ok(Self {
                     id: row.get(0)?,
                     name: row.get(1)?,
-                    count: row.get(2)?,
+                    count: row.get::<_, i64>(2)? as usize,
                     thumbnail: thumb_data
                         .as_ref()
                         .map(|data| general_purpose::STANDARD.encode(data)),
+                    is_named: row.get::<_, i64>(4)? != 0,
+                    is_hidden: row.get::<_, i64>(5)? != 0,
+                    is_pinned: row.get::<_, i64>(6)? != 0,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -10422,19 +11342,16 @@ impl Person {
         cover_face_id: Option<i64>,
     ) -> Result<Option<Vec<u8>>, String> {
         // 1. Determine which face to use
-        let get_best_face = || -> Result<i64, rusqlite::Error> {
-            conn.query_row(
-                "SELECT id FROM faces WHERE person_id = ?1 ORDER BY (json_extract(bbox, '$.width') * json_extract(bbox, '$.height')) DESC LIMIT 1",
-                params![person_id],
-                |row| row.get(0),
-            )
+        let get_best_face = || -> Result<i64, String> {
+            best_cover_face_on(conn, person_id)?
+                .ok_or_else(|| "Person has no usable face".to_string())
         };
 
         let face_id = if let Some(fid) = cover_face_id {
             // Validate that cover_face_id actually belongs to this person
             let is_valid: bool = conn
                 .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM faces WHERE id = ?1 AND person_id = ?2)",
+                    "SELECT EXISTS(SELECT 1 FROM faces WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
                     params![fid, person_id],
                     |row| row.get(0),
                 )
@@ -10461,7 +11378,7 @@ impl Person {
             FROM faces 
             JOIN afiles f ON faces.file_id = f.id
             JOIN afolders fd ON f.folder_id = fd.id
-            WHERE faces.id = ?1
+            WHERE faces.id = ?1 AND faces.is_ignored = 0
         ";
 
         let row: Result<
@@ -10644,79 +11561,294 @@ impl Person {
         Ok(())
     }
 
-    /// Update thumbnails for all persons (called after clustering)
-    pub fn update_all_thumbnails() -> Result<(), String> {
-        let conn = open_conn()?;
-
-        // Get all person IDs and their cover_face_ids
-        let mut stmt = conn
-            .prepare("SELECT id, cover_face_id FROM persons")
-            .map_err(|e| e.to_string())?;
-
-        let persons: Vec<(i64, Option<i64>)> = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-
-        // Generate and update thumbnail for each person
-        for (person_id, cover_face_id) in persons {
-            if let Ok(Some(thumbnail)) = Self::generate_thumbnail(&conn, person_id, cover_face_id) {
-                let _ = conn.execute(
-                    "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
-                    params![thumbnail, person_id],
-                );
-            }
-        }
-
-        Ok(())
-    }
-
     /// Rename a person
     pub fn rename(person_id: i64, new_name: &str) -> Result<usize, String> {
         let conn = open_conn()?;
-        let result = conn
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let affected_files = face_file_ids_for_person(&tx, person_id)?;
+        let is_named = if new_name.trim().is_empty() { 0 } else { 1 };
+        let result = tx
             .execute(
-                "UPDATE persons SET name = ?1 WHERE id = ?2",
-                params![new_name, person_id],
+                "UPDATE persons SET name = ?1, is_named = ?2, updated_at = ?3 WHERE id = ?4",
+                params![new_name, is_named, people_now(), person_id],
             )
             .map_err(|e| e.to_string())?;
+        if result > 0 {
+            // A user-entered name locks the people in this group from future
+            // automatic reassignment (XMP assignments stay protected).
+            tx.execute(
+                "UPDATE faces SET assignment_source = 1
+                 WHERE person_id = ?1 AND assignment_source = 0",
+                params![person_id],
+            )
+            .map_err(|e| e.to_string())?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
 
     /// Delete a person (faces will have person_id set to NULL)
     pub fn delete(person_id: i64) -> Result<usize, String> {
-        let conn = open_conn()?;
-
-        // First, unlink all faces from this person
-        conn.execute(
-            "UPDATE faces SET person_id = NULL WHERE person_id = ?1",
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let affected_files = face_file_ids_for_person(&tx, person_id)?;
+        tx.execute(
+            "UPDATE faces SET person_id = NULL, assignment_source = 0
+             WHERE person_id = ?1",
             params![person_id],
         )
         .map_err(|e| e.to_string())?;
-
-        // Then delete the person
-        let result = conn
+        let result = tx
             .execute("DELETE FROM persons WHERE id = ?1", params![person_id])
             .map_err(|e| e.to_string())?;
+        enqueue_people_xmp_files(&tx, affected_files)?;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(result)
     }
 
-    /// Create a new person (usually from face clustering)
-    pub fn create(name: Option<&str>) -> Result<i64, String> {
-        let conn = open_conn()?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+    /// Merge one or more source people into `target_id` in a single
+    /// transaction. The target survives; all of the source's non-ignored
+    /// faces become manual assignments.
+    pub fn merge(source_ids: Vec<i64>, target_id: i64) -> Result<Person, String> {
+        let mut sources: Vec<i64> = source_ids
+            .into_iter()
+            .filter(|source_id| *source_id != target_id)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        if sources.is_empty() {
+            return Err("No source persons to merge".to_string());
+        }
 
+        let mut conn = open_conn()?;
+        {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let target_exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [target_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if target_exists == 0 {
+                return Err(format!("Person {} not found", target_id));
+            }
+            let mut affected_files = Vec::new();
+            for source_id in &sources {
+                affected_files.extend(face_file_ids_for_person(&tx, *source_id)?);
+            }
+            if person_group_mapping_is_enabled() {
+                // The target inherits the sources' group memberships, so its
+                // existing files also gain those mapped XMP group keywords.
+                affected_files.extend(face_file_ids_for_person(&tx, target_id)?);
+            }
+
+            for source_id in &sources {
+                tx.execute(
+                    "UPDATE faces SET person_id = ?1, assignment_source = 1
+                     WHERE person_id = ?2 AND is_ignored = 0",
+                    params![target_id, source_id],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO person_group_members(group_id, person_id, created_at)
+                     SELECT group_id, ?1, created_at FROM person_group_members
+                     WHERE person_id = ?2",
+                    params![target_id, source_id],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "DELETE FROM person_group_members WHERE person_id = ?1",
+                    [source_id],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT OR IGNORE INTO face_rejections (face_id, person_id, created_at)
+                     SELECT face_id, ?1, created_at FROM face_rejections
+                     WHERE person_id = ?2",
+                    params![target_id, source_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+
+            // Keep the target cover if it has one; otherwise inherit the first
+            // usable source cover (all source faces were just moved).
+            let target_cover: Option<i64> = tx
+                .query_row(
+                    "SELECT cover_face_id FROM persons WHERE id = ?1",
+                    [target_id],
+                    |row| row.get::<_, Option<i64>>(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if target_cover.is_none() {
+                for source_id in &sources {
+                    let source_cover: Option<i64> = tx
+                        .query_row(
+                            "SELECT cover_face_id FROM persons WHERE id = ?1",
+                            [source_id],
+                            |row| row.get::<_, Option<i64>>(0),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    let Some(cover_face_id) = source_cover else {
+                        continue;
+                    };
+                    let valid: i64 = tx
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM faces
+                             WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                            params![cover_face_id, target_id],
+                            |row| row.get(0),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    if valid != 0 {
+                        tx.execute(
+                            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+                            params![cover_face_id, target_id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        break;
+                    }
+                }
+            }
+
+            for source_id in &sources {
+                tx.execute("DELETE FROM persons WHERE id = ?1", [source_id])
+                    .map_err(|e| e.to_string())?;
+            }
+            // A rejection of a face that now belongs to the target would only
+            // block future work, so remove those self-rejections.
+            tx.execute(
+                "DELETE FROM face_rejections
+                 WHERE person_id = ?1
+                   AND face_id IN (SELECT id FROM faces WHERE person_id = ?1)",
+                [target_id],
+            )
+            .map_err(|e| e.to_string())?;
+            recompute_person_centroid_on(&tx, target_id)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
+            tx.commit().map_err(|e| e.to_string())?;
+        }
+
+        // Smart Album definitions live in the per-library config rather than
+        // SQLite, so this rewrite is the documented post-commit companion.
+        sync_smart_album_rules_after_merge(&sources, target_id)?;
+        let _ = Self::update_thumbnail(target_id);
+        person_by_id_on(&conn, target_id)
+    }
+
+    #[allow(dead_code)]
+    pub fn recompute_centroid(person_id: i64) -> Result<(), String> {
+        let conn = open_conn()?;
+        recompute_person_centroid_on(&conn, person_id)
+    }
+
+    #[allow(dead_code)]
+    pub fn cleanup_empty_unnamed() -> Result<usize, String> {
+        let conn = open_conn()?;
+        cleanup_empty_unnamed_on(&conn)
+    }
+
+    pub fn search_names(
+        query: impl AsRef<str>,
+        limit: usize,
+    ) -> Result<Vec<PersonSuggestion>, String> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let conn = open_conn()?;
+        let search = query.as_ref().trim();
+        let pattern = format!(
+            "%{}%",
+            search
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        let visible_file_conditions = format!(
+            "{} AND {} AND {}",
+            AFile::album_filter_sql("a"),
+            AFile::search_exclusion_condition("b"),
+            AFile::live_photo_companion_exclusion_condition(),
+        );
+        let query = format!(
+            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail
+             FROM persons p
+             JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
+             JOIN afiles a ON a.id = f.file_id
+             JOIN afolders b ON b.id = a.folder_id
+             WHERE p.is_named = 1 AND p.name IS NOT NULL AND TRIM(p.name) != ''
+               AND (?1 = '' OR p.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}
+             GROUP BY p.id
+             ORDER BY CASE WHEN ?1 <> '' AND p.name = ?1 COLLATE NOCASE THEN 0 ELSE 1 END,
+                      (p.is_named = 1) DESC, count DESC, p.name COLLATE NOCASE ASC, p.id ASC
+             LIMIT ?3",
+            visible_file_conditions,
+        );
+        let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(
+                params![search, pattern, limit.min(50) as i64],
+                |row| {
+                    let thumbnail: Option<Vec<u8>> = row.get(3)?;
+                    Ok(PersonSuggestion {
+                        id: row.get(0)?,
+                        name: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                        count: row.get::<_, i64>(2)? as usize,
+                        thumbnail: thumbnail
+                            .as_ref()
+                            .map(|data| general_purpose::STANDARD.encode(data)),
+                    })
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn set_hidden(person_id: i64, hidden: bool) -> Result<(), String> {
+        let conn = open_conn()?;
         conn.execute(
-            "INSERT INTO persons (name, created_at) VALUES (?1, ?2)",
-            params![name, now],
+            "UPDATE persons SET is_hidden = ?1, updated_at = ?2 WHERE id = ?3",
+            params![hidden as i64, people_now(), person_id],
         )
         .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 
-        Ok(conn.last_insert_rowid())
+    pub fn set_pinned(person_id: i64, pinned: bool) -> Result<(), String> {
+        let conn = open_conn()?;
+        conn.execute(
+            "UPDATE persons SET is_pinned = ?1, updated_at = ?2 WHERE id = ?3",
+            params![pinned as i64, people_now(), person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn set_cover_face(person_id: i64, face_id: i64) -> Result<String, String> {
+        let conn = open_conn()?;
+        let valid: i64 = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM faces
+                 WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                params![face_id, person_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if valid == 0 {
+            return Err("Face does not belong to this person".to_string());
+        }
+        let Some(thumbnail) = Self::generate_thumbnail(&conn, person_id, Some(face_id))? else {
+            return Err("Failed to generate person thumbnail".to_string());
+        };
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1, thumbnail = ?2, updated_at = ?3
+             WHERE id = ?4",
+            params![face_id, thumbnail, people_now(), person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(general_purpose::STANDARD.encode(thumbnail))
     }
 }
 
@@ -10748,6 +11880,60 @@ impl Face {
         // Convert f32 embedding to bytes
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
+        // XMP-imported faces are geometry-only placeholders. A later scan must
+        // fill their embedding instead of creating a duplicate detection box.
+        if let Ok(detected) = serde_json::from_str::<FaceBBoxWithConfidence>(bbox) {
+            if let Ok(mut statement) = conn.prepare(
+                "SELECT id,bbox FROM faces
+                 WHERE file_id=?1 AND embedding IS NULL
+                   AND assignment_source IN (1,2) AND is_ignored=0",
+            ) {
+                if let Ok(rows) = statement.query_map([file_id], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                }) {
+                    let mut best: Option<(i64, f32)> = None;
+                    for row in rows.flatten() {
+                        let Some(existing) =
+                            serde_json::from_str::<FaceBBoxWithConfidence>(&row.1).ok()
+                        else {
+                            continue;
+                        };
+                        let intersection_width = ((detected.x + detected.width)
+                            .min(existing.x + existing.width)
+                            - detected.x.max(existing.x))
+                        .max(0.0);
+                        let intersection_height = ((detected.y + detected.height)
+                            .min(existing.y + existing.height)
+                            - detected.y.max(existing.y))
+                        .max(0.0);
+                        let intersection = intersection_width * intersection_height;
+                        if intersection <= 0.0 {
+                            continue;
+                        }
+                        let union = detected.width * detected.height
+                            + existing.width * existing.height
+                            - intersection;
+                        let iou = if union > 0.0 { intersection / union } else { 0.0 };
+                        if iou > 0.5 && best.map_or(true, |(_, best_iou)| iou > best_iou) {
+                            best = Some((row.0, iou));
+                        }
+                    }
+                    if let Some((face_id, _)) = best {
+                        let changed = conn
+                            .execute(
+                                "UPDATE faces SET embedding=?1, embedding_version=1
+                                 WHERE id=?2 AND embedding IS NULL",
+                                params![&embedding_bytes, face_id],
+                            )
+                            .map_err(|e| e.to_string())?;
+                        if changed == 1 {
+                            return Ok(face_id);
+                        }
+                    }
+                }
+            }
+        }
+
         conn.execute(
             "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
             params![file_id, bbox, embedding_bytes, now],
@@ -10755,6 +11941,109 @@ impl Face {
         .map_err(|e| e.to_string())?;
 
         Ok(conn.last_insert_rowid())
+    }
+
+    /// Add a user-drawn face box. The face is always a protected manual
+    /// assignment with no embedding until a later detector pass can fill it.
+    pub fn add_manual(
+        file_id: i64,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        target_person_id: Option<i64>,
+        new_name: Option<&str>,
+    ) -> Result<i64, String> {
+        if ![x, y, width, height].iter().all(|value| value.is_finite()) {
+            return Err("Face bounds must be finite numbers".to_string());
+        }
+        if x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 {
+            return Err("Face bounds must have a non-negative origin and positive size".to_string());
+        }
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let dimensions: Option<(Option<i64>, Option<i64>)> = tx
+            .query_row(
+                "SELECT width, height FROM afiles WHERE id = ?1",
+                [file_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((Some(image_width), Some(image_height))) = dimensions else {
+            return Err("File or image dimensions not found".to_string());
+        };
+        if image_width <= 0 || image_height <= 0 {
+            return Err("Image dimensions are unavailable".to_string());
+        }
+        let image_width = image_width as f64;
+        let image_height = image_height as f64;
+        if x + width > image_width + 1e-6 || y + height > image_height + 1e-6 {
+            return Err("Face bounds must be inside the image".to_string());
+        }
+
+        let now = people_now();
+        let person_id = manual_person_id_on(&tx, target_person_id, new_name, now)?;
+        let bbox = serde_json::json!({
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height,
+            "confidence": 1.0,
+        })
+        .to_string();
+        tx.execute(
+            "INSERT INTO faces
+                (file_id, bbox, embedding, person_id, created_at,
+                 assignment_source, is_ignored, embedding_version, quality_score)
+             VALUES (?1, ?2, NULL, ?3, ?4, 1, 0, 1, 0.0)",
+            params![file_id, bbox, person_id, now],
+        )
+        .map_err(|e| e.to_string())?;
+        let face_id = tx.last_insert_rowid();
+        // A file that was previously "scanned with no faces" gets another
+        // pass so the detector can fill this protected placeholder's embedding.
+        tx.execute(
+            "UPDATE afiles SET has_faces = 0 WHERE id = ?1 AND has_faces = 2",
+            [file_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let cover: Option<i64> = tx
+            .query_row(
+                "SELECT cover_face_id FROM persons WHERE id = ?1",
+                [person_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .flatten();
+        let valid_cover = match cover {
+            Some(face_id) => {
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM faces
+                     WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                    params![face_id, person_id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|e| e.to_string())?
+                    != 0
+            }
+            None => false,
+        };
+        if !valid_cover {
+            let best = best_cover_face_on(&tx, person_id)?;
+            tx.execute(
+                "UPDATE persons SET cover_face_id = ?1, updated_at = ?2 WHERE id = ?3",
+                params![best, now, person_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        recompute_person_centroid_on(&tx, person_id)?;
+        enqueue_people_xmp_files(&tx, [file_id])?;
+        tx.commit().map_err(|e| e.to_string())?;
+        let _ = Person::update_thumbnail(person_id);
+        Ok(face_id)
     }
 
     /// Check if a file already has faces detected
@@ -10814,7 +12103,7 @@ impl Face {
                 "SELECT f.id, f.file_id, f.bbox, f.embedding, f.person_id, f.created_at, p.name 
                  FROM faces f
                  LEFT JOIN persons p ON f.person_id = p.id
-                 WHERE f.file_id = ?1",
+                 WHERE f.file_id = ?1 AND f.is_ignored = 0",
             )
             .map_err(|e| e.to_string())?;
 
@@ -10837,53 +12126,503 @@ impl Face {
         Ok(faces)
     }
 
-    /// Get slim face data for clustering: (face_id, file_id, embedding_bytes)
-    /// Avoids loading full Face structs (bbox JSON, person_id, created_at) to reduce memory
-    pub fn get_all_for_clustering() -> Result<Vec<(i64, i64, Option<Vec<u8>>)>, String> {
-        let conn = open_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT id, file_id, embedding FROM faces")
-            .map_err(|e| e.to_string())?;
-
-        let faces = stmt
-            .query_map([], |row| {
-                let id: i64 = row.get(0)?;
-                let file_id: i64 = row.get(1)?;
-                let embedding: Option<Vec<u8>> = row.get(2)?;
-                Ok((id, file_id, embedding))
-            })
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-
-        Ok(faces)
-    }
-
-    /// Reset all face assignments and delete all persons (for re-clustering)
-    pub fn reset_all_assignments() -> Result<(), String> {
-        let conn = open_conn()?;
-
-        // Clear all person_id from faces
-        conn.execute("UPDATE faces SET person_id = NULL", [])
-            .map_err(|e| e.to_string())?;
-
-        // Delete all persons
-        conn.execute("DELETE FROM persons", [])
-            .map_err(|e| e.to_string())?;
-
+    /// Remove faces from a person ("not this person"): unassign, lock the
+    /// rejection and refresh centroid/cover, cleaning empty unnamed people.
+    pub fn remove_from_person(face_ids: Vec<i64>, person_id: i64) -> Result<(), String> {
+        if face_ids.is_empty() {
+            return Ok(());
+        }
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let now = people_now();
+        let mut changed_ids = HashSet::new();
+        let mut affected_files = HashSet::new();
+        for face_id in face_ids {
+            let changed = tx
+                .execute(
+                    "UPDATE faces SET person_id = NULL, assignment_source = 0
+                     WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0",
+                    params![face_id, person_id],
+                )
+                .map_err(|e| e.to_string())?;
+            if changed == 1 {
+                if let Some(file_id) = tx
+                    .query_row(
+                        "SELECT file_id FROM faces WHERE id = ?1",
+                        [face_id],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .optional()
+                    .map_err(|e| e.to_string())?
+                {
+                    affected_files.insert(file_id);
+                }
+                tx.execute(
+                    "INSERT OR IGNORE INTO face_rejections (face_id, person_id, created_at)
+                     VALUES (?1, ?2, ?3)",
+                    params![face_id, person_id, now],
+                )
+                .map_err(|e| e.to_string())?;
+                changed_ids.insert(face_id);
+            }
+        }
+        let mut cover_changed = false;
+        if !changed_ids.is_empty() {
+            recompute_person_centroid_on(&tx, person_id)?;
+            cover_changed = reselect_cover_on(&tx, person_id, &changed_ids)?;
+            cleanup_empty_unnamed_on(&tx)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        if cover_changed {
+            let _ = Person::update_thumbnail(person_id);
+        }
         Ok(())
     }
 
-    /// Assign a face to a person
-    pub fn assign_to_person(face_id: i64, person_id: i64) -> Result<usize, String> {
+    /// Move faces to another existing person, or create a named person.
+    pub fn reassign(
+        face_ids: Vec<i64>,
+        target_person_id: Option<i64>,
+        new_name: Option<String>,
+    ) -> Result<Person, String> {
+        if face_ids.is_empty() {
+            return Err("No faces to reassign".to_string());
+        }
+        let mut conn = open_conn()?;
+        let (target_id, cover_changed) = {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let now = people_now();
+            let target_id = match target_person_id {
+                Some(id) => {
+                    let exists: i64 = tx
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                            [id],
+                            |row| row.get(0),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    if exists == 0 {
+                        return Err(format!("Person {} not found", id));
+                    }
+                    id
+                }
+                None => {
+                    let name = new_name.unwrap_or_default().trim().to_string();
+                    if name.is_empty() {
+                        return Err("A target person or new name is required".to_string());
+                    }
+                    tx.execute(
+                        "INSERT INTO persons (name, created_at, is_named, updated_at)
+                         VALUES (?1, ?2, 1, ?2)",
+                        params![name, now],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    tx.last_insert_rowid()
+                }
+            };
+
+            let mut changed_ids = HashSet::new();
+            let mut old_persons = HashSet::new();
+            let mut affected_files = HashSet::new();
+            for face_id in face_ids {
+                let Some((old_person, file_id)) = tx
+                    .query_row(
+                        "SELECT person_id, file_id FROM faces WHERE id = ?1",
+                        [face_id],
+                        |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
+                    )
+                    .optional()
+                    .map_err(|e| e.to_string())?
+                else {
+                    continue;
+                };
+                let changed = tx
+                    .execute(
+                        "UPDATE faces SET person_id = ?1, assignment_source = 1
+                         WHERE id = ?2",
+                        params![target_id, face_id],
+                    )
+                    .map_err(|e| e.to_string())?;
+                if changed == 1 {
+                    changed_ids.insert(face_id);
+                    affected_files.insert(file_id);
+                    if let Some(old_id) = old_person.filter(|old_id| *old_id != target_id) {
+                        old_persons.insert(old_id);
+                        tx.execute(
+                            "INSERT OR IGNORE INTO face_rejections
+                                (face_id, person_id, created_at)
+                             VALUES (?1, ?2, ?3)",
+                            params![face_id, old_id, now],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+
+            recompute_person_centroid_on(&tx, target_id)?;
+            let mut cover_changed = Vec::new();
+            for old_id in old_persons {
+                recompute_person_centroid_on(&tx, old_id)?;
+                if reselect_cover_on(&tx, old_id, &changed_ids)? {
+                    cover_changed.push(old_id);
+                }
+            }
+            cleanup_empty_unnamed_on(&tx)?;
+            enqueue_people_xmp_files(&tx, affected_files)?;
+            tx.commit().map_err(|e| e.to_string())?;
+            (target_id, cover_changed)
+        };
+        for old_id in cover_changed {
+            let _ = Person::update_thumbnail(old_id);
+        }
+        let _ = Person::update_thumbnail(target_id);
+        person_by_id_on(&conn, target_id)
+    }
+
+    /// Ignore or restore faces. Ignored faces are unassigned and excluded from
+    /// clustering, counts and searches; restoring puts them back in the pool.
+    pub fn set_ignored(face_ids: Vec<i64>, ignored: bool) -> Result<(), String> {
+        if face_ids.is_empty() {
+            return Ok(());
+        }
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut changed_ids = HashSet::new();
+        let mut old_persons = HashSet::new();
+        let mut affected_files = HashSet::new();
+        for face_id in face_ids {
+            let Some((old_person, file_id)) = tx
+                .query_row(
+                    "SELECT person_id, file_id FROM faces WHERE id = ?1",
+                    [face_id],
+                    |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?
+            else {
+                continue;
+            };
+            let sql = if ignored {
+                "UPDATE faces SET is_ignored = 1, person_id = NULL, assignment_source = 0
+                 WHERE id = ?1 AND is_ignored = 0"
+            } else {
+                "UPDATE faces SET is_ignored = 0, person_id = NULL, assignment_source = 0
+                 WHERE id = ?1 AND is_ignored = 1"
+            };
+            let changed = tx.execute(sql, [face_id]).map_err(|e| e.to_string())?;
+            if changed == 1 {
+                changed_ids.insert(face_id);
+                affected_files.insert(file_id);
+                if let Some(old_id) = old_person {
+                    old_persons.insert(old_id);
+                }
+            }
+        }
+
+        let mut cover_changed = Vec::new();
+        for old_id in old_persons {
+            recompute_person_centroid_on(&tx, old_id)?;
+            if reselect_cover_on(&tx, old_id, &changed_ids)? {
+                cover_changed.push(old_id);
+            }
+        }
+        cleanup_empty_unnamed_on(&tx)?;
+        enqueue_people_xmp_files(&tx, affected_files)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        for old_id in cover_changed {
+            let _ = Person::update_thumbnail(old_id);
+        }
+        Ok(())
+    }
+
+    /// Capture the pre-action state for a single-face correction. The caller
+    /// can fill `created_person_id` when the action creates a new person.
+    pub fn action_undo_snapshot(face_id: i64) -> Result<FaceActionUndoSnapshot, String> {
         let conn = open_conn()?;
-        let result = conn
-            .execute(
-                "UPDATE faces SET person_id = ?1 WHERE id = ?2",
-                params![person_id, face_id],
+        let face: Option<(Option<i64>, i64, i64)> = conn
+            .query_row(
+                "SELECT person_id, assignment_source, is_ignored FROM faces WHERE id = ?1",
+                [face_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((person_id, assignment_source, is_ignored)) = face else {
+            return Err("Face not found".to_string());
+        };
+        let mut snapshot = FaceActionUndoSnapshot {
+            face_id,
+            person_id,
+            assignment_source: assignment_source as i32,
+            is_ignored: is_ignored != 0,
+            ..Default::default()
+        };
+        if let Some(person_id) = person_id {
+            let person: Option<(Option<String>, i64, i64, i64, Option<i64>, Option<i64>)> = conn
+                .query_row(
+                    "SELECT name, is_named, is_hidden, is_pinned, created_at, cover_face_id
+                     FROM persons WHERE id = ?1",
+                    [person_id],
+                    |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            if let Some((name, is_named, is_hidden, is_pinned, created_at, cover_face_id)) = person {
+                snapshot.cover_face_id = cover_face_id;
+                let mut statement = conn
+                    .prepare(
+                        "SELECT group_id FROM person_group_members
+                         WHERE person_id = ?1 ORDER BY group_id",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let group_ids = statement
+                    .query_map([person_id], |row| row.get::<_, i64>(0))
+                    .map_err(|e| e.to_string())?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| e.to_string())?;
+                snapshot.previous_rejection_existed = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM face_rejections
+                         WHERE face_id = ?1 AND person_id = ?2)",
+                        params![face_id, person_id],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .map_err(|e| e.to_string())?
+                    != 0;
+                snapshot.previous_person = Some(FaceActionPersonSnapshot {
+                    id: person_id,
+                    name,
+                    is_named: is_named != 0,
+                    is_hidden: is_hidden != 0,
+                    is_pinned: is_pinned != 0,
+                    created_at,
+                    group_ids,
+                });
+            }
+        }
+        Ok(snapshot)
+    }
+
+    /// Atomically undo a single-face removal, ignore, or move.
+    pub fn undo_action(snapshot: &FaceActionUndoSnapshot) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let face: Option<(i64, Option<i64>)> = tx
+            .query_row(
+                "SELECT file_id, person_id FROM faces WHERE id = ?1",
+                [snapshot.face_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((file_id, current_person_id)) = face else {
+            return Err("Face not found".to_string());
+        };
+        let now = people_now();
+
+        if let Some(previous) = &snapshot.previous_person {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [previous.id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                tx.execute(
+                    "INSERT INTO persons
+                        (id, name, created_at, is_named, is_hidden, is_pinned,
+                         cover_face_id, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        previous.id,
+                        previous.name,
+                        previous.created_at.unwrap_or(now),
+                        previous.is_named as i64,
+                        previous.is_hidden as i64,
+                        previous.is_pinned as i64,
+                        snapshot.cover_face_id,
+                        now
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+                if !previous.group_ids.is_empty() {
+                    let group_ids =
+                        serde_json::to_string(&previous.group_ids).map_err(|e| e.to_string())?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO person_group_members(group_id, person_id, created_at)
+                         SELECT id, ?2, ?3 FROM person_groups
+                         WHERE id IN (SELECT value FROM json_each(?1))",
+                        params![group_ids, previous.id, now],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+
+        if let Some(previous_id) = snapshot.person_id {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [previous_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                return Err("Previous person not found".to_string());
+            }
+        }
+
+        tx.execute(
+            "UPDATE faces SET person_id = ?1, assignment_source = ?2, is_ignored = ?3
+             WHERE id = ?4",
+            params![
+                snapshot.person_id,
+                snapshot.assignment_source,
+                snapshot.is_ignored as i64,
+                snapshot.face_id
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        if !snapshot.previous_rejection_existed {
+            if let Some(previous_id) = snapshot.person_id {
+                tx.execute(
+                    "DELETE FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                    params![snapshot.face_id, previous_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        if let Some(previous_id) = snapshot.person_id {
+            tx.execute(
+                "UPDATE persons SET cover_face_id = ?1, updated_at = ?2 WHERE id = ?3",
+                params![snapshot.cover_face_id, now, previous_id],
             )
             .map_err(|e| e.to_string())?;
-        Ok(result)
+            recompute_person_centroid_on(&tx, previous_id)?;
+        }
+
+        if let Some(created_id) = snapshot.created_person_id {
+            if Some(created_id) != snapshot.person_id {
+                tx.execute(
+                    "DELETE FROM persons WHERE id = ?1
+                     AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = ?1)",
+                    [created_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        if let Some(current_id) = current_person_id {
+            if Some(current_id) != snapshot.person_id {
+                let exists: i64 = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                        [current_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if exists != 0 {
+                    let mut changed = HashSet::new();
+                    changed.insert(snapshot.face_id);
+                    reselect_cover_on(&tx, current_id, &changed)?;
+                    recompute_person_centroid_on(&tx, current_id)?;
+                }
+            }
+        }
+
+        let mut affected_people = Vec::new();
+        if let Some(id) = snapshot.person_id {
+            affected_people.push(id);
+        }
+        if let Some(id) = current_person_id {
+            if !affected_people.contains(&id) {
+                affected_people.push(id);
+            }
+        }
+        if let Some(id) = snapshot.created_person_id {
+            if !affected_people.contains(&id) {
+                affected_people.push(id);
+            }
+        }
+        enqueue_people_xmp_files(&tx, [file_id])?;
+        tx.commit().map_err(|e| e.to_string())?;
+        for person_id in affected_people {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [person_id],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            if exists != 0 {
+                let _ = Person::update_thumbnail(person_id);
+            }
+        }
+        Ok(())
+    }
+
+    /// All face boxes of a file, including ignored faces so the viewer can
+    /// show and restore them. The bbox is in original image pixel space.
+    pub fn get_by_file(file_id: i64) -> Result<Vec<FileFaceItem>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT f.id, f.file_id, f.bbox, f.person_id, p.name,
+                        f.is_ignored, f.assignment_source,
+                        CASE WHEN p.cover_face_id = f.id THEN 1 ELSE 0 END,
+                        COALESCE((SELECT COUNT(*) FROM faces pf
+                                  WHERE pf.person_id = p.id AND pf.is_ignored = 0), 0),
+                        COALESCE(p.is_named, 0)
+                 FROM faces f
+                 LEFT JOIN persons p ON p.id = f.person_id
+                 WHERE f.file_id = ?1 ORDER BY f.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([file_id], |row| {
+                let bbox_json: Option<String> = row.get(2)?;
+                let bbox = bbox_json
+                    .as_deref()
+                    .and_then(|value| serde_json::from_str::<FaceBBoxWithConfidence>(value).ok())
+                    .unwrap_or(FaceBBoxWithConfidence {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 0.0,
+                        height: 0.0,
+                        confidence: 0.0,
+                    });
+                Ok(FileFaceItem {
+                    face_id: row.get(0)?,
+                    file_id: row.get(1)?,
+                    x: bbox.x,
+                    y: bbox.y,
+                    width: bbox.width,
+                    height: bbox.height,
+                    confidence: bbox.confidence,
+                    person_id: row.get(3)?,
+                    person_name: row.get(4)?,
+                    is_ignored: row.get::<_, i64>(5)? != 0,
+                    assignment_source: row.get::<_, i64>(6)? as i32,
+                    is_cover: row.get::<_, i64>(7)? != 0,
+                    person_face_count: row.get::<_, i64>(8)? as usize,
+                    person_is_named: row.get::<_, i64>(9)? != 0,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// Get all image file IDs that haven't been processed for faces yet
@@ -10966,7 +12705,7 @@ impl Face {
 
         let faces: i64 = conn
             .query_row(
-                &format!("SELECT COUNT(*) FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE {}", visible_file_conditions.trim_start_matches(" AND ")),
+                &format!("SELECT COUNT(*) FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.is_ignored = 0 AND {}", visible_file_conditions.trim_start_matches(" AND ")),
                 [],
                 |row| row.get(0),
             )
@@ -11873,7 +13612,13 @@ fn create_db_internal() -> Result<(), String> {
             name TEXT,
             cover_face_id INTEGER,
             thumbnail BLOB,
-            created_at INTEGER
+            created_at INTEGER,
+            is_named INTEGER NOT NULL DEFAULT 0,
+            is_hidden INTEGER NOT NULL DEFAULT 0,
+            is_pinned INTEGER NOT NULL DEFAULT 0,
+            centroid BLOB,
+            centroid_count INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER
         )",
         [],
     )
@@ -11886,7 +13631,6 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-
     // faces table (for face recognition)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS faces (
@@ -11896,6 +13640,10 @@ fn create_db_internal() -> Result<(), String> {
             embedding BLOB,
             person_id INTEGER,
             created_at INTEGER,
+            assignment_source INTEGER NOT NULL DEFAULT 0,
+            is_ignored INTEGER NOT NULL DEFAULT 0,
+            embedding_version INTEGER NOT NULL DEFAULT 1,
+            quality_score REAL NOT NULL DEFAULT 0.0,
             FOREIGN KEY (file_id) REFERENCES afiles(id) ON DELETE CASCADE,
             FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE SET NULL
         )",
@@ -11912,7 +13660,26 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-
+    // person groups (many-to-many with people)
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS person_groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS person_group_members (
+            group_id INTEGER NOT NULL,
+            person_id INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (group_id, person_id),
+            FOREIGN KEY (group_id) REFERENCES person_groups(id) ON DELETE CASCADE,
+            FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_pgm_person
+            ON person_group_members(person_id);",
+    )
+    .map_err(|e| e.to_string())?;
     // file hashes table (for deduplication)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS file_hashes (
@@ -12918,6 +14685,78 @@ mod smart_rule_semantics_tests {
                 .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
             assert_eq!(actual, expected, "{field} {operator}");
         }
+    }
+
+    #[test]
+    fn ignored_faces_do_not_satisfy_or_break_person_rules() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afiles(id INTEGER);
+             CREATE TABLE faces(file_id INTEGER, person_id INTEGER, is_ignored INTEGER);
+             INSERT INTO afiles VALUES (1),(2),(3),(4);
+             INSERT INTO faces VALUES
+                 (1,1,0),
+                 (2,1,1),
+                 (3,NULL,0),
+                 (4,1,0),(4,1,1);",
+        )
+        .unwrap();
+        for (operator, value, expected) in [
+            ("empty", JsonValue::Null, vec![2_i64, 3]),
+            ("not_empty", JsonValue::Null, vec![1, 4]),
+            ("has", serde_json::json!(1), vec![1, 4]),
+            ("not_has", serde_json::json!(1), vec![2, 3]),
+        ] {
+            let (sql, values) = condition("person", operator, value).unwrap();
+            let mut stmt = conn
+                .prepare(&format!("SELECT a.id FROM afiles a WHERE {sql} ORDER BY a.id"))
+                .unwrap();
+            let actual = stmt
+                .query_map(params_from_iter(values.iter()), |row| row.get::<_, i64>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(actual, expected, "person {operator}");
+        }
+    }
+
+    #[test]
+    fn person_group_rules_follow_live_memberships_and_ignore_ignored_faces() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE afiles(id INTEGER);
+             CREATE TABLE faces(file_id INTEGER, person_id INTEGER, is_ignored INTEGER);
+             CREATE TABLE person_groups(id INTEGER);
+             CREATE TABLE person_group_members(group_id INTEGER, person_id INTEGER);
+             INSERT INTO afiles VALUES (1),(2),(3),(4),(5);
+             INSERT INTO person_groups VALUES (10);
+             INSERT INTO person_group_members VALUES (10,1),(10,2);
+             INSERT INTO faces VALUES
+                 (1,1,0),
+                 (2,1,1),
+                 (3,2,0),
+                 (4,2,0),(4,1,1),
+                 (5,NULL,0);",
+        )
+        .unwrap();
+        for (operator, expected) in [
+            ("has", vec![1_i64, 3, 4]),
+            ("not_has", vec![2, 5]),
+            ("empty", vec![2, 5]),
+            ("not_empty", vec![1, 3, 4]),
+        ] {
+            let (sql, values) = condition("person_group", operator, serde_json::json!(10)).unwrap();
+            let mut stmt = conn
+                .prepare(&format!("SELECT a.id FROM afiles a WHERE {sql} ORDER BY a.id"))
+                .unwrap();
+            let actual = stmt
+                .query_map(params_from_iter(values.iter()), |row| row.get::<_, i64>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(actual, expected, "person_group {operator}");
+        }
+        assert!(condition("person_group", "has", serde_json::json!(null)).is_err());
     }
 
     #[test]
@@ -14253,7 +16092,7 @@ mod directory_scan_tests {
         conn.execute_batch("PRAGMA user_version=25;").unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
         crate::t_migration::check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 28);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 30);
         let history = FolderScanCounts { skipped_count: 95, skipped_size: 950, failed_count: 2, failed_size: 20 };
         assert_eq!(FolderScanState::album_counts(id).unwrap(), history);
         assert_eq!(FolderScanState::directory_scan_failed(root.id.unwrap()).unwrap(), Some(false));
@@ -14333,5 +16172,1370 @@ mod directory_scan_tests {
             FolderScanState::save_counts([(id, &counts)]).unwrap();
             assert_eq!(conn.query_row("SELECT updated_at FROM folder_scan_state WHERE folder_id=?1 AND scanner=?2", params![id, FolderScanState::DIRECTORY_CONTENTS], |row| row.get::<_,i64>(0)).unwrap(), updated);
         }
+    }
+}
+
+#[cfg(test)]
+mod people_management_tests {
+    use super::*;
+    use crate::t_config::{
+        CustomSmartAlbumState, LibraryState, SmartAlbumRuleState,
+    };
+    use crate::t_sqlite::scan_test_support::Catalog;
+
+    fn fixture() -> (Catalog, i64, PathBuf) {
+        let catalog = Catalog::new();
+        let (_album, folder) = catalog.album("people", false);
+        let folder_id = folder.id.unwrap();
+        let folder_path = PathBuf::from(&folder.path);
+        (catalog, folder_id, folder_path)
+    }
+
+    fn add_file(conn: &Connection, folder_id: i64, name: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO afiles (folder_id, name, size, file_type, width, height, has_faces)
+             VALUES (?1, ?2, 0, 1, 100, 100, 1)",
+            params![folder_id, name],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    fn add_person(
+        conn: &Connection,
+        name: Option<&str>,
+        is_named: bool,
+        hidden: bool,
+        pinned: bool,
+    ) -> i64 {
+        conn.execute(
+            "INSERT INTO persons
+                (name, created_at, is_named, is_hidden, is_pinned)
+             VALUES (?1, 0, ?2, ?3, ?4)",
+            params![name, is_named as i64, hidden as i64, pinned as i64],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    fn add_face(
+        conn: &Connection,
+        file_id: i64,
+        embedding: Option<&[f32]>,
+        person_id: Option<i64>,
+        assignment_source: i32,
+        quality_score: f64,
+    ) -> i64 {
+        let embedding_bytes = embedding.map(face_embedding_bytes);
+        let bbox = serde_json::json!({
+            "x": 10.0, "y": 20.0, "width": 30.0, "height": 40.0, "confidence": 0.9
+        })
+        .to_string();
+        conn.execute(
+            "INSERT INTO faces
+                (file_id, bbox, embedding, person_id, created_at,
+                 assignment_source, is_ignored, embedding_version, quality_score)
+             VALUES (?1, ?2, ?3, ?4, 0, ?5, 0, 1, ?6)",
+            params![file_id, bbox, embedding_bytes, person_id, assignment_source, quality_score],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    fn page_request(include_hidden: bool) -> PersonPageRequest {
+        PersonPageRequest {
+            sort: 0,
+            offset: 0,
+            limit: 10,
+            search: String::new(),
+            include_hidden,
+            group_id: None,
+            refresh_summary: None,
+        }
+    }
+
+    #[test]
+    fn opening_legacy_library_migrates_people_columns_before_new_indexes() {
+        let _catalog = Catalog::new();
+        {
+            let conn = open_conn().unwrap();
+            // Simulate a Beta library (people tables without the Phase 1
+            // columns) that still has the new indexes from an earlier build.
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS idx_persons_hidden_pinned;
+                 DROP INDEX IF EXISTS idx_faces_unassigned;
+                 DROP INDEX IF EXISTS idx_faces_person_ignored;
+                 ALTER TABLE persons DROP COLUMN is_hidden;
+                 ALTER TABLE faces DROP COLUMN is_ignored;
+                 PRAGMA user_version = 28;",
+            )
+            .unwrap();
+        }
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('persons') WHERE name = 'is_hidden'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('faces') WHERE name = 'is_ignored'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index'
+                 AND name IN ('idx_persons_hidden_pinned', 'idx_faces_unassigned',
+                              'idx_faces_person_ignored')",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            3
+        );
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            30
+        );
+    }
+
+    #[test]
+    fn merge_moves_faces_merges_rejections_inherits_cover_and_rewrites_smart_rules() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let v2 = vec![0.0f32, 1.0, 0.0, 0.0];
+
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let alice_file = add_file(&conn, folder_id, "alice.jpg");
+        let alice_face = add_face(&conn, alice_file, Some(&v1), Some(alice), 1, 0.4);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let bob_file = add_file(&conn, folder_id, "bob.jpg");
+        let bob_face = add_face(&conn, bob_file, Some(&v2), Some(bob), 1, 0.6);
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![bob_face, bob],
+        )
+        .unwrap();
+        let stranger_file = add_file(&conn, folder_id, "stranger.jpg");
+        let stranger_face =
+            add_face(&conn, stranger_file, Some(&v1), None, 0, 0.1);
+
+        conn.execute(
+            "INSERT INTO face_rejections (face_id, person_id, created_at)
+             VALUES (?1, ?2, 0), (?3, ?4, 0), (?5, ?6, 0)",
+            params![
+                stranger_face,
+                bob,
+                alice_face,
+                alice,
+                bob_face,
+                alice
+            ],
+        )
+        .unwrap();
+
+        let merged = Person::merge(vec![bob], alice).unwrap();
+        assert_eq!(merged.id, alice);
+        assert_eq!(merged.name.as_deref(), Some("Alice"));
+        assert!(merged.is_named);
+        assert_eq!(merged.count, 2);
+
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [bob],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        let (owner, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id = ?1",
+                [bob_face],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((owner, source), (Some(alice), 1));
+        let (cover, centroid_count): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT cover_face_id, centroid_count FROM persons WHERE id = ?1",
+                [alice],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cover, Some(bob_face), "target inherits the source cover");
+        assert_eq!(centroid_count, 2);
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                params![stranger_face, alice],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1,
+            "source rejections are rewritten to the surviving person"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections
+                 WHERE person_id = ?1 AND face_id IN (?2, ?3)",
+                params![alice, alice_face, bob_face],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0,
+            "self-rejections are removed"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE person_id = ?1",
+                [bob],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+
+        let mut state = LibraryState::default();
+        let mut album = CustomSmartAlbumState::default();
+        album.id = "smart-people".into();
+        album.name = "People".into();
+        album.query.rules = vec![
+            SmartAlbumRuleState {
+                id: "r-number".into(),
+                field: "person".into(),
+                operator: "has".into(),
+                value: serde_json::json!(bob),
+            },
+            SmartAlbumRuleState {
+                id: "r-string".into(),
+                field: "person".into(),
+                operator: "not_has".into(),
+                value: serde_json::json!(bob.to_string()),
+            },
+            SmartAlbumRuleState {
+                id: "r-tag".into(),
+                field: "tag".into(),
+                operator: "has".into(),
+                value: serde_json::json!(bob),
+            },
+            SmartAlbumRuleState {
+                id: "r-unrelated".into(),
+                field: "person".into(),
+                operator: "has".into(),
+                value: serde_json::json!(999),
+            },
+        ];
+        state.smart_albums.push(album);
+        assert_eq!(rewrite_smart_album_person_rules(&mut state, &[bob], alice), 2);
+        let rules = &state.smart_albums[0].query.rules;
+        assert_eq!(rules[0].value, serde_json::json!(alice));
+        assert_eq!(rules[1].value, serde_json::json!(alice.to_string()));
+        assert_eq!(rules[2].value, serde_json::json!(bob));
+        assert_eq!(rules[3].value, serde_json::json!(999));
+        assert!(state.smart_albums[0].updated_at > 0);
+    }
+
+    #[test]
+    fn removing_faces_records_rejections_refreshes_cover_and_cleans_empty_unnamed() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let person = add_person(&conn, None, false, false, false);
+        let file1 = add_file(&conn, folder_id, "one.jpg");
+        let file2 = add_file(&conn, folder_id, "two.jpg");
+        let face1 = add_face(&conn, file1, Some(&v1), Some(person), 0, 0.2);
+        let face2 = add_face(&conn, file2, Some(&v1), Some(person), 0, 0.9);
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![face1, person],
+        )
+        .unwrap();
+        Person::recompute_centroid(person).unwrap();
+
+        Face::remove_from_person(vec![face1], person).unwrap();
+        let (owner, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id = ?1",
+                [face1],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((owner, source), (None, 0));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                params![face1, person],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        let (cover, centroid_count): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT cover_face_id, centroid_count FROM persons WHERE id = ?1",
+                [person],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cover, Some(face2), "higher quality face becomes cover");
+        assert_eq!(centroid_count, 1);
+
+        Face::remove_from_person(vec![face2], person).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [person],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0,
+            "empty unnamed people are removed automatically"
+        );
+    }
+
+    #[test]
+    fn reassign_to_a_new_name_then_to_an_existing_person() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let file = add_file(&conn, folder_id, "face.jpg");
+        let face = add_face(&conn, file, Some(&v1), Some(alice), 1, 0.5);
+
+        let created = Face::reassign(vec![face], None, Some("  Charlie  ".into())).unwrap();
+        assert_eq!(created.name.as_deref(), Some("Charlie"));
+        assert!(created.is_named);
+        assert_eq!(created.count, 1);
+        let charlie = created.id;
+        let (owner, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((owner, source), (Some(charlie), 1));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                params![face, alice],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [alice],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1,
+            "named source people are kept even when empty"
+        );
+
+        let moved = Face::reassign(vec![face], Some(alice), None).unwrap();
+        assert_eq!(moved.id, alice);
+        assert_eq!(moved.count, 1);
+        assert_eq!(
+            conn.query_row(
+                "SELECT assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                params![face, charlie],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn ignoring_faces_unassigns_them_and_get_by_file_reports_the_overlay_data() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let file = add_file(&conn, folder_id, "ignored.jpg");
+        let face = add_face(&conn, file, Some(&v1), Some(alice), 0, 0.5);
+        conn.execute(
+            "UPDATE faces SET bbox = ?1 WHERE id = ?2",
+            params![
+                serde_json::json!({
+                    "x": 12.5, "y": 13.5, "width": 14.5, "height": 15.5, "confidence": 0.87
+                })
+                .to_string(),
+                face
+            ],
+        )
+        .unwrap();
+
+        Face::set_ignored(vec![face], true).unwrap();
+        let (ignored, owner, source): (i64, Option<i64>, i64) = conn
+            .query_row(
+                "SELECT is_ignored, person_id, assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((ignored, owner, source), (1, None, 0));
+        let items = Face::get_by_file(file).unwrap();
+        assert_eq!(items.len(), 1);
+        let item = &items[0];
+        assert_eq!(item.face_id, face);
+        assert_eq!((item.x, item.y, item.width, item.height), (12.5, 13.5, 14.5, 15.5));
+        assert!((item.confidence - 0.87).abs() < 1e-6);
+        assert!(item.is_ignored);
+        assert_eq!(item.person_id, None);
+        assert_eq!(item.assignment_source, 0);
+
+        Face::set_ignored(vec![face], false).unwrap();
+        let (ignored, owner, source): (i64, Option<i64>, i64) = conn
+            .query_row(
+                "SELECT is_ignored, person_id, assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((ignored, owner, source), (0, None, 0));
+    }
+
+    #[test]
+    fn get_page_excludes_hidden_empty_and_ignored_people_and_pins_first() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+
+        let zed = add_person(&conn, Some("Zed"), true, false, true);
+        let zed_file = add_file(&conn, folder_id, "zed.jpg");
+        add_face(&conn, zed_file, Some(&v1), Some(zed), 1, 0.5);
+        let hidden = add_person(&conn, Some("Hidden"), true, true, true);
+        let hidden_file = add_file(&conn, folder_id, "hidden.jpg");
+        add_face(&conn, hidden_file, Some(&v1), Some(hidden), 1, 0.5);
+        let alpha = add_person(&conn, Some("Alpha"), true, false, false);
+        let alpha_file = add_file(&conn, folder_id, "alpha.jpg");
+        add_face(&conn, alpha_file, Some(&v1), Some(alpha), 1, 0.5);
+        add_person(&conn, Some("Empty"), true, false, false);
+        let ignored_person = add_person(&conn, Some("Ignored"), true, false, false);
+        let ignored_file = add_file(&conn, folder_id, "ignored.jpg");
+        let ignored_face =
+            add_face(&conn, ignored_file, Some(&v1), Some(ignored_person), 0, 0.5);
+        conn.execute("UPDATE faces SET is_ignored = 1 WHERE id = ?1", [ignored_face])
+            .unwrap();
+
+        let mut request = page_request(false);
+        request.refresh_summary = Some(PersonPageRefreshSummary {
+            selected_person_id: Some(hidden),
+        });
+        let page = Person::get_page(&request).unwrap();
+        let ids: Vec<i64> = page.persons.iter().map(|person| person.id).collect();
+        assert_eq!(ids, vec![zed, alpha]);
+        assert_eq!(page.total, 2);
+        assert_eq!(page.visible_total, Some(2));
+        assert_eq!(page.selected_person_visible, Some(false));
+        assert!(page.persons[0].is_pinned);
+        assert!(!page.persons[1].is_pinned);
+
+        let mut request = page_request(true);
+        request.refresh_summary = Some(PersonPageRefreshSummary {
+            selected_person_id: Some(hidden),
+        });
+        let page = Person::get_page(&request).unwrap();
+        let ids: Vec<i64> = page.persons.iter().map(|person| person.id).collect();
+        assert_eq!(ids, vec![hidden, zed, alpha]);
+        assert_eq!(page.total, 3);
+        assert_eq!(page.selected_person_visible, Some(true));
+        assert!(page.persons[0].is_hidden);
+    }
+
+    #[test]
+    fn name_search_returns_named_people_sorted_by_photo_count() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let theo = add_person(&conn, Some("Theo"), true, false, false);
+        for name in ["theo-1.jpg", "theo-2.jpg"] {
+            let file = add_file(&conn, folder_id, name);
+            add_face(&conn, file, Some(&v1), Some(theo), 1, 0.5);
+        }
+        let theodore = add_person(&conn, Some("Theodore"), true, false, false);
+        let file = add_file(&conn, folder_id, "theodore.jpg");
+        add_face(&conn, file, Some(&v1), Some(theodore), 1, 0.5);
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let file = add_file(&conn, folder_id, "alice.jpg");
+        add_face(&conn, file, Some(&v1), Some(alice), 1, 0.5);
+        add_person(&conn, None, false, false, false);
+
+        let suggestions = Person::search_names("the", 10).unwrap();
+        assert_eq!(
+            suggestions.iter().map(|item| item.id).collect::<Vec<_>>(),
+            vec![theo, theodore]
+        );
+        assert_eq!(
+            suggestions.iter().map(|item| item.count).collect::<Vec<_>>(),
+            vec![2, 1]
+        );
+        assert_eq!(suggestions[0].name, "Theo");
+        assert!(Person::search_names("the", 0).unwrap().is_empty());
+        let all = Person::search_names("", 10).unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].id, theo);
+        assert!(all.iter().all(|item| !item.name.is_empty()));
+    }
+
+    #[test]
+    fn rename_marks_named_faces_manual_and_delete_returns_them_to_the_pool() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let person = add_person(&conn, None, false, false, false);
+        let file = add_file(&conn, folder_id, "person.jpg");
+        let face = add_face(&conn, file, Some(&v1), Some(person), 0, 0.5);
+
+        Person::rename(person, "Alice").unwrap();
+        let (name, is_named): (Option<String>, i64) = conn
+            .query_row(
+                "SELECT name, is_named FROM persons WHERE id = ?1",
+                [person],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(name.as_deref(), Some("Alice"));
+        assert_eq!(is_named, 1);
+        assert_eq!(
+            conn.query_row(
+                "SELECT assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+
+        Person::delete(person).unwrap();
+        let (owner, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id = ?1",
+                [face],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((owner, source), (None, 0));
+    }
+
+    #[test]
+    fn deleting_files_cleans_empty_unnamed_people_but_keeps_named_ones() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let unnamed = add_person(&conn, None, false, false, false);
+        let unnamed_file = add_file(&conn, folder_id, "unnamed.jpg");
+        add_face(&conn, unnamed_file, Some(&v1), Some(unnamed), 0, 0.5);
+        let named = add_person(&conn, Some("Alice"), true, false, false);
+        let named_file = add_file(&conn, folder_id, "named.jpg");
+        add_face(&conn, named_file, Some(&v1), Some(named), 1, 0.5);
+
+        AFile::delete(unnamed_file).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [unnamed],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        AFile::delete(named_file).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [named],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(Person::cleanup_empty_unnamed().unwrap(), 0);
+        let page = Person::get_page(&page_request(true)).unwrap();
+        assert!(page.persons.is_empty(), "empty named people are not listed");
+    }
+
+    #[test]
+    fn best_cover_prefers_quality_and_set_cover_returns_a_thumbnail() {
+        let (_catalog, folder_id, folder_path) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+        let person = add_person(&conn, Some("Dana"), true, false, false);
+        let file = add_file(&conn, folder_id, "portrait.jpg");
+        image::save_buffer(
+            folder_path.join("portrait.jpg"),
+            &vec![180u8; 100 * 100 * 3],
+            100,
+            100,
+            image::ColorType::Rgb8,
+        )
+        .unwrap();
+        let low_quality = add_face(&conn, file, Some(&v1), Some(person), 1, 0.1);
+        let high_quality = add_face(&conn, file, Some(&v1), Some(person), 1, 0.9);
+        for (face_id, x, size) in [(low_quality, 0.0, 60.0), (high_quality, 20.0, 20.0)] {
+            conn.execute(
+                "UPDATE faces SET bbox = ?1 WHERE id = ?2",
+                params![
+                    serde_json::json!({
+                        "x": x, "y": x, "width": size, "height": size, "confidence": 0.9
+                    })
+                    .to_string(),
+                    face_id
+                ],
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![low_quality, person],
+        )
+        .unwrap();
+        assert_eq!(
+            best_cover_face_on(&conn, person).unwrap(),
+            Some(high_quality)
+        );
+
+        let thumbnail = Person::set_cover_face(person, high_quality).unwrap();
+        assert!(!thumbnail.is_empty());
+        let bytes = general_purpose::STANDARD.decode(thumbnail).unwrap();
+        assert!(bytes.starts_with(&[0xFF, 0xD8]), "cover returns JPEG base64");
+        assert_eq!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE id = ?1",
+                [person],
+                |row| row.get::<_, Option<i64>>(0)
+            )
+            .unwrap(),
+            Some(high_quality)
+        );
+        assert!(Person::set_cover_face(person, 999_999).is_err());
+    }
+
+    #[test]
+    fn people_edits_enqueue_face_region_writeback_only_when_auto_save_is_on() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let alice_file = add_file(&conn, folder_id, "alice.jpg");
+        let bob_file = add_file(&conn, folder_id, "bob.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_face = add_face(&conn, alice_file, None, Some(alice), 1, 0.0);
+        let bob_face = add_face(&conn, bob_file, None, Some(bob), 1, 0.0);
+
+        let clear_queue = || {
+            conn.execute("DELETE FROM axmp_write_queue", [])
+                .map_err(|error| error.to_string())
+        };
+        let queued = || -> Vec<i64> {
+            conn.prepare("SELECT file_id FROM axmp_write_queue ORDER BY file_id")
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        let queued_mask = |file_id: i64| -> Option<i32> {
+            conn.query_row(
+                "SELECT mask FROM axmp_write_queue WHERE file_id=?1",
+                [file_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap()
+        };
+
+        // Auto Save XMP defaults to Off: edits still happen but never queue writes.
+        clear_queue().unwrap();
+        assert_eq!(Person::rename(alice, "Alicia").unwrap(), 1);
+        assert!(queued().is_empty());
+
+        conn.execute("UPDATE axmp_sync_control SET enabled=1", [])
+            .unwrap();
+        clear_queue().unwrap();
+        Person::rename(alice, "Alice Again").unwrap();
+        assert_eq!(queued(), vec![alice_file]);
+        assert_ne!(
+            queued_mask(alice_file).unwrap() & crate::metadata::schema::FACE_REGION_BIT,
+            0
+        );
+
+        // Merge: source files move to the target name and must be rewritten.
+        clear_queue().unwrap();
+        Person::merge(vec![bob], alice).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        assert_ne!(
+            queued_mask(bob_file).unwrap() & crate::metadata::schema::FACE_REGION_BIT,
+            0
+        );
+
+        // Remove from person: the named face disappears from this file.
+        clear_queue().unwrap();
+        Face::remove_from_person(vec![bob_face], alice).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        let (person_id, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id,assignment_source FROM faces WHERE id=?1",
+                [bob_face],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person_id, source), (None, 0));
+
+        // Reassign: a face moved onto a named person is written again.
+        clear_queue().unwrap();
+        Face::reassign(vec![bob_face], Some(alice), None).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [bob_face],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice)
+        );
+
+        // Ignore: the ignored face is filtered out and its file is queued for removal.
+        clear_queue().unwrap();
+        Face::set_ignored(vec![bob_face], true).unwrap();
+        assert_eq!(queued(), vec![bob_file]);
+
+        // Edits during disabled Auto Save stay silent.
+        clear_queue().unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=0", [])
+            .unwrap();
+        Face::set_ignored(vec![bob_face], false).unwrap();
+        Person::rename(alice, "No Queue").unwrap();
+        assert!(queued().is_empty());
+        let _ = alice_face;
+    }
+
+    #[test]
+    fn person_groups_crud_reorder_and_batch_membership() {
+        let (_catalog, _folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+
+        let family = PersonGroup::create("  Family  ").unwrap();
+        assert_eq!(family.name, "Family");
+        assert_eq!(family.sort_order, 0);
+        assert_eq!(family.person_count, 0);
+        let friends = PersonGroup::create("Friends").unwrap();
+        assert_eq!(friends.sort_order, 1);
+        assert!(PersonGroup::create("family").is_err());
+        assert!(PersonGroup::create("   ").is_err());
+
+        let groups = PersonGroup::get_all().unwrap();
+        assert_eq!(
+            groups.iter().map(|group| group.name.as_str()).collect::<Vec<_>>(),
+            vec!["Family", "Friends"]
+        );
+        assert_eq!(PersonGroup::rename(family.id, "Relatives").unwrap().name, "Relatives");
+        assert!(PersonGroup::rename(friends.id, "relatives").is_err());
+        PersonGroup::reorder(&[friends.id, family.id]).unwrap();
+        let groups = PersonGroup::get_all().unwrap();
+        assert_eq!(
+            groups.iter().map(|group| group.name.as_str()).collect::<Vec<_>>(),
+            vec!["Friends", "Relatives"]
+        );
+        assert_eq!(
+            groups.iter().map(|group| group.sort_order).collect::<Vec<_>>(),
+            vec![0, 1]
+        );
+
+        PersonGroup::set_person_groups(&[alice, bob], &[family.id, friends.id]).unwrap();
+        let memberships = PersonGroup::memberships(&[alice, bob]).unwrap();
+        assert_eq!(memberships.len(), 2);
+        assert_eq!(memberships[0].group_ids.len(), 2);
+        assert_eq!(memberships[1].group_ids.len(), 2);
+        assert_eq!(
+            PersonGroup::get_all()
+                .unwrap()
+                .iter()
+                .map(|group| group.person_count)
+                .collect::<Vec<_>>(),
+            vec![2, 2]
+        );
+
+        PersonGroup::set_person_groups(&[alice], &[friends.id]).unwrap();
+        let alice_memberships = PersonGroup::memberships(&[alice]).unwrap();
+        assert_eq!(alice_memberships[0].group_ids, vec![friends.id]);
+        let bob_memberships = PersonGroup::memberships(&[bob]).unwrap();
+        assert_eq!(bob_memberships[0].group_ids.len(), 2);
+
+        PersonGroup::set_person_groups(&[bob], &[]).unwrap();
+        assert!(PersonGroup::memberships(&[bob]).unwrap()[0].group_ids.is_empty());
+        PersonGroup::delete(friends.id).unwrap();
+        assert_eq!(PersonGroup::get_all().unwrap().len(), 1);
+        assert!(PersonGroup::memberships(&[alice]).unwrap()[0].group_ids.is_empty());
+        assert!(PersonGroup::delete(friends.id).is_err());
+    }
+
+    #[test]
+    fn merge_person_inherits_source_group_memberships_in_the_transaction() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "merge-groups.jpg");
+        let target = add_person(&conn, Some("Alice"), true, false, false);
+        let source = add_person(&conn, Some("Alicia"), true, false, false);
+        add_face(&conn, file, None, Some(target), 1, 0.0);
+        add_face(&conn, file, None, Some(source), 1, 0.0);
+        let family = PersonGroup::create("Family").unwrap();
+        let friends = PersonGroup::create("Friends").unwrap();
+        PersonGroup::set_person_groups(&[target], &[family.id]).unwrap();
+        PersonGroup::set_person_groups(&[source], &[family.id, friends.id]).unwrap();
+
+        Person::merge(vec![source], target).unwrap();
+
+        let mut group_ids = PersonGroup::memberships(&[target]).unwrap()[0]
+            .group_ids
+            .clone();
+        group_ids.sort_unstable();
+        let mut expected = vec![family.id, friends.id];
+        expected.sort_unstable();
+        assert_eq!(group_ids, expected, "target inherits the union of source groups");
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM person_group_members WHERE person_id=?1",
+                [source],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            PersonGroup::get_all()
+                .unwrap()
+                .iter()
+                .map(|group| group.person_count)
+                .collect::<Vec<_>>(),
+            vec![1, 1]
+        );
+    }
+
+    #[test]
+    fn person_page_filters_people_by_group() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let first = add_file(&conn, folder_id, "group-page-1.jpg");
+        let second = add_file(&conn, folder_id, "group-page-2.jpg");
+        let third = add_file(&conn, folder_id, "group-page-3.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let carol = add_person(&conn, Some("Carol"), true, false, false);
+        add_face(&conn, first, None, Some(alice), 1, 0.0);
+        add_face(&conn, first, None, Some(bob), 1, 0.0);
+        add_face(&conn, second, None, Some(alice), 1, 0.0);
+        add_face(&conn, third, None, Some(carol), 1, 0.0);
+        let family = PersonGroup::create("Family").unwrap();
+        PersonGroup::set_person_groups(&[alice, bob], &[family.id]).unwrap();
+
+        let page = Person::get_page(&PersonPageRequest {
+            sort: 0,
+            offset: 0,
+            limit: 10,
+            search: String::new(),
+            include_hidden: false,
+            group_id: Some(family.id),
+            refresh_summary: Some(PersonPageRefreshSummary {
+                selected_person_id: Some(alice),
+            }),
+        })
+        .unwrap();
+        assert_eq!(
+            page.persons.iter().map(|person| person.name.as_deref()).collect::<Vec<_>>(),
+            vec![Some("Alice"), Some("Bob")]
+        );
+        assert_eq!(page.total, 2);
+        assert_eq!(page.persons[0].count, 2);
+        assert_eq!(page.persons[1].count, 1);
+
+        let all = Person::get_page(&PersonPageRequest {
+            group_id: None,
+            refresh_summary: None,
+            ..PersonPageRequest {
+                sort: 0,
+                offset: 0,
+                limit: 10,
+                search: String::new(),
+                include_hidden: false,
+                group_id: None,
+                refresh_summary: None,
+            }
+        })
+        .unwrap();
+        assert_eq!(all.total, 3);
+    }
+
+    #[test]
+    fn group_photo_query_counts_each_file_once_and_excludes_ignored_faces() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let first = add_file(&conn, folder_id, "group-photo-1.jpg");
+        let second = add_file(&conn, folder_id, "group-photo-2.jpg");
+        let third = add_file(&conn, folder_id, "group-photo-3.jpg");
+        let fourth = add_file(&conn, folder_id, "group-photo-4.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let carol = add_person(&conn, Some("Carol"), true, false, false);
+        add_face(&conn, first, None, Some(alice), 1, 0.0);
+        add_face(&conn, first, None, Some(alice), 1, 0.0);
+        add_face(&conn, first, None, Some(bob), 1, 0.0);
+        add_face(&conn, second, None, Some(alice), 1, 0.0);
+        add_face(&conn, third, None, Some(carol), 1, 0.0);
+        let ignored = add_face(&conn, fourth, None, Some(bob), 1, 0.0);
+        conn.execute("UPDATE faces SET is_ignored=1 WHERE id=?1", [ignored])
+            .unwrap();
+        let family = PersonGroup::create("Family").unwrap();
+        PersonGroup::set_person_groups(&[alice, bob], &[family.id]).unwrap();
+
+        let params: QueryParams = serde_json::from_value(serde_json::json!({
+            "searchFileName":"", "searchFileType":0, "sortType":0, "sortOrder":0,
+            "searchAllSubfolders":"", "searchFolder":"", "startDate":0, "endDate":0,
+            "calendarSort":0, "make":"", "model":"", "lensMake":"", "lensModel":"",
+            "locationAdmin1":"", "locationName":"", "isFavorite":false, "rating":-1,
+            "tagId":0, "personId":0, "personGroupId":family.id
+        }))
+        .unwrap();
+        let (count, _) = AFile::get_query_count_and_sum(&params).unwrap();
+        assert_eq!(count, 2, "duplicate faces must not inflate the group count");
+        let mut ids: Vec<i64> = AFile::get_query_files(&params, 0, 100)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.id.unwrap())
+            .collect();
+        ids.sort_unstable();
+        assert_eq!(ids, vec![first, second]);
+        assert_eq!(AFile::get_query_file_ids(&params).unwrap(), ids);
+    }
+
+    #[test]
+    fn manual_face_add_creates_or_reuses_a_named_person_and_validates_bounds() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "manual-face.jpg");
+        conn.execute("UPDATE afiles SET has_faces=2 WHERE id=?1", [file])
+            .unwrap();
+
+        for (x, y, width, height, target, name) in [
+            (-1.0, 0.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, -1.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, 0.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, 10.0, 0.0, None, Some("Alice")),
+            (0.0, 0.0, 101.0, 10.0, None, Some("Alice")),
+            (95.0, 0.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, f64::NAN, 10.0, None, Some("Alice")),
+            (10.0, 20.0, 30.0, 40.0, None, None),
+            (10.0, 20.0, 30.0, 40.0, None, Some("   ")),
+            (10.0, 20.0, 30.0, 40.0, Some(999_999), None),
+        ] {
+            assert!(
+                Face::add_manual(file, x, y, width, height, target, name).is_err(),
+                "invalid bounds/person input must be rejected: {x},{y},{width},{height}"
+            );
+        }
+        assert!(Face::add_manual(999_999, 10.0, 20.0, 30.0, 40.0, None, Some("Alice")).is_err());
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM faces", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+
+        let face_id = Face::add_manual(file, 10.0, 20.0, 30.0, 40.0, None, Some("  Alice  "))
+            .unwrap();
+        let (bbox, embedding_null, source, ignored, name, is_named): (
+            String,
+            i64,
+            i64,
+            i64,
+            String,
+            i64,
+        ) = conn
+            .query_row(
+                "SELECT f.bbox, f.embedding IS NULL, f.assignment_source, f.is_ignored,
+                        p.name, p.is_named
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [face_id],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(embedding_null, 1);
+        assert_eq!(source, 1);
+        assert_eq!(ignored, 0);
+        assert_eq!(name, "Alice");
+        assert_eq!(is_named, 1);
+        let bbox: serde_json::Value = serde_json::from_str(&bbox).unwrap();
+        assert_eq!(bbox["x"].as_f64(), Some(10.0));
+        assert_eq!(bbox["y"].as_f64(), Some(20.0));
+        assert_eq!(bbox["width"].as_f64(), Some(30.0));
+        assert_eq!(bbox["height"].as_f64(), Some(40.0));
+        assert_eq!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE name='Alice'",
+                [],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(face_id)
+        );
+        assert_eq!(
+            conn.query_row("SELECT has_faces FROM afiles WHERE id=?1", [file], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+            0
+        );
+
+        let same_person_face =
+            Face::add_manual(file, 50.0, 60.0, 20.0, 20.0, None, Some("alice")).unwrap();
+        let alice_id: i64 = conn
+            .query_row("SELECT id FROM persons WHERE name='Alice'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [same_person_face],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice_id),
+            "a case-insensitive existing name reuses the named person"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE LOWER(name)='alice'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1
+        );
+
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let bob_face =
+            Face::add_manual(file, 5.0, 5.0, 10.0, 10.0, Some(bob), Some("Ignored Name")).unwrap();
+        let bob_face_person: Option<i64> = conn
+            .query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [bob_face],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(bob_face_person, Some(bob));
+        assert_eq!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE id=?1",
+                [bob],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(bob_face),
+            "an existing person without a cover receives the new manual face"
+        );
+    }
+
+    #[test]
+    fn manual_face_enqueues_xmp_writeback_only_when_auto_save_is_on() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "manual-face-xmp.jpg");
+        conn.execute("DELETE FROM axmp_write_queue", []).unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=1", [])
+            .unwrap();
+
+        Face::add_manual(file, 10.0, 10.0, 20.0, 20.0, None, Some("Alice")).unwrap();
+        let mask: i32 = conn
+            .query_row(
+                "SELECT mask FROM axmp_write_queue WHERE file_id=?1",
+                [file],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_ne!(
+            mask & crate::metadata::schema::FACE_REGION_BIT,
+            0,
+            "manual face changes must use the durable XMP write queue"
+        );
+
+        conn.execute("DELETE FROM axmp_write_queue", []).unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=0", [])
+            .unwrap();
+        Face::add_manual(file, 40.0, 40.0, 20.0, 20.0, None, Some("Bob")).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM axmp_write_queue", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn file_face_items_report_cover_ownership_and_person_face_count() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-metadata.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_cover = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let alice_other = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let bob_face = add_face(&conn, file, None, Some(bob), 1, 0.0);
+        let loose = add_face(&conn, file, None, None, 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![alice_cover, alice],
+        )
+        .unwrap();
+
+        let items = Face::get_by_file(file).unwrap();
+        let by_id = |id: i64| items.iter().find(|item| item.face_id == id).unwrap();
+        assert!(by_id(alice_cover).is_cover);
+        assert!(!by_id(alice_other).is_cover);
+        assert_eq!(by_id(alice_cover).person_face_count, 2);
+        assert_eq!(by_id(alice_other).person_face_count, 2);
+        assert!(by_id(alice_cover).person_is_named);
+        assert_eq!(by_id(alice_cover).person_name.as_deref(), Some("Alice"));
+        assert_eq!(by_id(bob_face).person_face_count, 1);
+        assert!(by_id(bob_face).person_is_named);
+        assert!(!by_id(bob_face).is_cover);
+        assert_eq!(by_id(loose).person_face_count, 0);
+        assert!(!by_id(loose).is_cover);
+        assert!(!by_id(loose).person_is_named);
+        assert!(by_id(loose).person_id.is_none());
+    }
+
+    #[test]
+    fn undo_face_action_restores_rejections_cover_and_cleans_created_person() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-undo.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_cover = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let alice_other = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let loose = add_face(&conn, file, None, None, 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![alice_cover, alice],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM face_rejections", []).unwrap();
+
+        let remove_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        assert_eq!(remove_snapshot.person_id, Some(alice));
+        assert_eq!(remove_snapshot.cover_face_id, Some(alice_cover));
+        Face::remove_from_person(vec![alice_cover], alice).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1
+        );
+        Face::undo_action(&remove_snapshot).unwrap();
+        let (person, source, ignored, cover): (Option<i64>, i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.assignment_source, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(person, Some(alice));
+        assert_eq!(source, 1);
+        assert_eq!(ignored, 0);
+        assert_eq!(cover, Some(alice_cover));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "undo removes the rejection written by the removed-face action"
+        );
+
+        let move_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        let new_person = Face::reassign(
+            vec![alice_cover],
+            None,
+            Some("New Person".to_string()),
+        )
+        .unwrap();
+        let mut move_snapshot = move_snapshot;
+        move_snapshot.created_person_id = Some(new_person.id);
+        assert_ne!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE id=?1",
+                [alice],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice_cover)
+        );
+        Face::undo_action(&move_snapshot).unwrap();
+        let (person, source, ignored, cover): (Option<i64>, i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.assignment_source, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!((person, source, ignored), (Some(alice), 1, 0));
+        assert_eq!(cover, Some(alice_cover));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id=?1",
+                [new_person.id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "the person created by the move is deleted when undo leaves it empty"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [alice_other],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice)
+        );
+
+        let ignore_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        Face::set_ignored(vec![alice_cover], true).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id, is_ignored FROM faces WHERE id=?1",
+                [alice_cover],
+                |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .unwrap(),
+            (None, 1)
+        );
+        Face::undo_action(&ignore_snapshot).unwrap();
+        let (person, ignored, cover): (Option<i64>, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((person, ignored, cover), (Some(alice), 0, Some(alice_cover)));
+
+        let loose_snapshot = Face::action_undo_snapshot(loose).unwrap();
+        Face::reassign(vec![loose], Some(bob), None).unwrap();
+        Face::undo_action(&loose_snapshot).unwrap();
+        let (person, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id=?1",
+                [loose],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person, source), (None, 0));
+    }
+
+    #[test]
+    fn undo_face_action_recreates_a_deleted_unnamed_person_and_its_groups() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-undo-unnamed.jpg");
+        let unnamed = add_person(&conn, None, false, false, false);
+        let face_id = add_face(&conn, file, None, Some(unnamed), 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![face_id, unnamed],
+        )
+        .unwrap();
+        let family = PersonGroup::create("Family").unwrap();
+        PersonGroup::set_person_groups(&[unnamed], &[family.id]).unwrap();
+
+        let snapshot = Face::action_undo_snapshot(face_id).unwrap();
+        Face::remove_from_person(vec![face_id], unnamed).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id=?1",
+                [unnamed],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "an unnamed person is deleted immediately after losing its last face"
+        );
+        Face::undo_action(&snapshot).unwrap();
+        let (name, is_named, cover): (Option<String>, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT name, is_named, cover_face_id FROM persons WHERE id=?1",
+                [unnamed],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(name, None);
+        assert_eq!(is_named, 0);
+        assert_eq!(cover, Some(face_id));
+        let (person, ignored): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, is_ignored FROM faces WHERE id=?1",
+                [face_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person, ignored), (Some(unnamed), 0));
+        assert_eq!(
+            PersonGroup::memberships(&[unnamed]).unwrap()[0].group_ids,
+            vec![family.id]
+        );
     }
 }

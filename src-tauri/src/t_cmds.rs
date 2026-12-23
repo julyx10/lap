@@ -17,8 +17,9 @@ use crate::metadata::apple_sidecar::{
 use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
-    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, GroupedQueryResult, ImageSearchParams, Person,
-    PersonPage, PersonPageRequest, QueryParams, SmartQueryParams,
+    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, FaceActionUndoSnapshot,
+    FileFaceItem, GroupedQueryResult, ImageSearchParams, Person, PersonGroup, PersonGroupMembership,
+    PersonPage, PersonPageRequest, PersonSuggestion, QueryParams, SmartQueryParams,
 };
 use crate::t_storage;
 use crate::t_utils;
@@ -5881,6 +5882,22 @@ pub fn set_xmp_import_settings(import_xmp_sidecars: bool) {
 }
 
 #[tauri::command]
+pub fn get_xmp_person_group_mapping() -> Result<bool, String> {
+    Ok(t_config::load_app_config()?.xmp_person_group_mapping)
+}
+
+#[tauri::command]
+pub fn set_xmp_person_group_mapping(enabled: bool) -> Result<(), String> {
+    t_config::update_app_config(|config| {
+        config.xmp_person_group_mapping = enabled;
+        Ok(())
+    })?;
+    // Existing sidecars need one rewrite so enabling adds the mapped keywords
+    // and disabling removes them. enqueue_files respects Auto Save XMP.
+    t_sqlite::enqueue_all_person_group_mapping_files()
+}
+
+#[tauri::command]
 pub async fn get_xmp_writeback_status() -> Result<crate::metadata::xmp::writeback::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::metadata::xmp::writeback::status)
         .await.map_err(|e| e.to_string())?
@@ -6502,6 +6519,25 @@ pub fn index_faces(
     )
 }
 
+/// Re-cluster only automatic assignments under unnamed people; named and
+/// manual/XMP faces are preserved.
+#[tauri::command]
+pub fn recluster_unnamed_faces(
+    app_handle: tauri::AppHandle,
+    cancel_state: State<t_face::FaceIndexCancellation>,
+    status_state: State<t_face::FaceIndexingStatus>,
+    progress_state: State<t_face::FaceIndexProgressState>,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    t_face::run_face_recluster_unnamed(
+        app_handle,
+        (*cancel_state).clone(),
+        (*status_state).clone(),
+        (*progress_state).clone(),
+        cluster_epsilon,
+    )
+}
+
 /// get face indexing stats
 #[tauri::command]
 pub fn get_face_stats() -> Result<t_face::FaceStats, String> {
@@ -6547,6 +6583,68 @@ pub fn is_face_indexing(
     Ok((is_running, progress))
 }
 
+/// List custom person groups in display order.
+#[tauri::command]
+pub fn get_person_groups() -> Result<Vec<PersonGroup>, String> {
+    PersonGroup::get_all().map_err(|e| format!("Error while getting person groups: {}", e))
+}
+
+#[tauri::command]
+pub fn create_person_group(app: AppHandle, name: String) -> Result<PersonGroup, String> {
+    let group =
+        PersonGroup::create(&name).map_err(|e| format!("Error while creating person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn rename_person_group(
+    app: AppHandle,
+    group_id: i64,
+    name: String,
+) -> Result<PersonGroup, String> {
+    let group = PersonGroup::rename(group_id, &name)
+        .map_err(|e| format!("Error while renaming person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn delete_person_group(app: AppHandle, group_id: i64) -> Result<(), String> {
+    PersonGroup::delete(group_id)
+        .map_err(|e| format!("Error while deleting person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_person_groups(app: AppHandle, group_ids: Vec<i64>) -> Result<(), String> {
+    PersonGroup::reorder(&group_ids)
+        .map_err(|e| format!("Error while reordering person groups: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_groups(
+    app: AppHandle,
+    person_ids: Vec<i64>,
+    group_ids: Vec<i64>,
+) -> Result<(), String> {
+    PersonGroup::set_person_groups(&person_ids, &group_ids)
+        .map_err(|e| format!("Error while setting person groups: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_person_group_memberships(
+    person_ids: Vec<i64>,
+) -> Result<Vec<PersonGroupMembership>, String> {
+    PersonGroup::memberships(&person_ids)
+        .map_err(|e| format!("Error while getting person group memberships: {}", e))
+}
+
 /// get all persons with face counts
 #[tauri::command]
 pub fn get_persons(sort: i64) -> Result<Vec<Person>, String> {
@@ -6558,6 +6656,155 @@ pub fn get_persons(sort: i64) -> Result<Vec<Person>, String> {
 pub fn get_persons_page(request: PersonPageRequest) -> Result<PersonPage, String> {
     Person::get_page(&request)
         .map_err(|e| format!("Error while getting persons page: {}", e))
+}
+
+/// Merge one or more source people into the target person.
+#[tauri::command]
+pub fn merge_persons(
+    app: AppHandle,
+    source_ids: Vec<i64>,
+    target_id: i64,
+) -> Result<Person, String> {
+    let person = Person::merge(source_ids, target_id)
+        .map_err(|e| format!("Error while merging persons: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(person)
+}
+
+/// Remove faces from a person ("not this person") and record rejections.
+#[tauri::command]
+pub fn remove_faces_from_person(
+    app: AppHandle,
+    face_ids: Vec<i64>,
+    person_id: i64,
+) -> Result<(), String> {
+    t_sqlite::Face::remove_from_person(face_ids, person_id)
+        .map_err(|e| format!("Error while removing faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+/// Move faces to an existing person or create a new named person.
+#[tauri::command]
+pub fn reassign_faces(
+    app: AppHandle,
+    face_ids: Vec<i64>,
+    target_person_id: Option<i64>,
+    new_name: Option<String>,
+) -> Result<Person, String> {
+    let person = t_sqlite::Face::reassign(face_ids, target_person_id, new_name)
+        .map_err(|e| format!("Error while reassigning faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(person)
+}
+
+/// Add a user-drawn face box and associate it with an existing or new person.
+#[tauri::command]
+pub fn add_manual_face(
+    app: AppHandle,
+    file_id: i64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    target_person_id: Option<i64>,
+    new_name: Option<String>,
+) -> Result<i64, String> {
+    let face_id = t_sqlite::Face::add_manual(
+        file_id,
+        x,
+        y,
+        width,
+        height,
+        target_person_id,
+        new_name.as_deref(),
+    )
+    .map_err(|e| format!("Error while adding manual face: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(face_id)
+}
+
+/// Capture the state of a face immediately before a single-face correction.
+#[tauri::command]
+pub fn get_face_action_undo_snapshot(
+    face_id: i64,
+) -> Result<FaceActionUndoSnapshot, String> {
+    t_sqlite::Face::action_undo_snapshot(face_id)
+        .map_err(|e| format!("Error while preparing face undo: {}", e))
+}
+
+/// Undo a single-face removal, ignore, or move after the user confirms it.
+#[tauri::command]
+pub fn undo_face_action(
+    app: AppHandle,
+    snapshot: FaceActionUndoSnapshot,
+) -> Result<(), String> {
+    t_sqlite::Face::undo_action(&snapshot)
+        .map_err(|e| format!("Error while undoing face action: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+/// Ignore or restore faces (ignored faces stay out of clustering and counts).
+#[tauri::command]
+pub fn ignore_faces(app: AppHandle, face_ids: Vec<i64>, ignored: bool) -> Result<(), String> {
+    t_sqlite::Face::set_ignored(face_ids, ignored)
+        .map_err(|e| format!("Error while updating ignored faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_hidden(
+    app: AppHandle,
+    person_id: i64,
+    hidden: bool,
+) -> Result<(), String> {
+    Person::set_hidden(person_id, hidden)
+        .map_err(|e| format!("Error while hiding person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_pinned(
+    app: AppHandle,
+    person_id: i64,
+    pinned: bool,
+) -> Result<(), String> {
+    Person::set_pinned(person_id, pinned)
+        .map_err(|e| format!("Error while pinning person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_cover_face(
+    app: AppHandle,
+    person_id: i64,
+    face_id: i64,
+) -> Result<String, String> {
+    let thumbnail = Person::set_cover_face(person_id, face_id)
+        .map_err(|e| format!("Error while setting person cover: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(thumbnail)
+}
+
+/// Faces of one file for the Viewer overlay, including ignored faces.
+#[tauri::command]
+pub fn get_file_faces(file_id: i64) -> Result<Vec<FileFaceItem>, String> {
+    t_sqlite::Face::get_by_file(file_id)
+        .map_err(|e| format!("Error while getting file faces: {}", e))
+}
+
+/// Autocomplete candidates for renaming/merging people.
+#[tauri::command]
+pub fn search_person_names(
+    query: String,
+    limit: usize,
+) -> Result<Vec<PersonSuggestion>, String> {
+    Person::search_names(query, limit)
+        .map_err(|e| format!("Error while searching person names: {}", e))
 }
 
 /// rename a person

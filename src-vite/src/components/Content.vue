@@ -4284,6 +4284,7 @@ const currentQueryParams = ref({
   tagId: 0,
   tagFilter: null as { ids: number[]; any: boolean } | null,
   personId: 0,
+  personGroupId: 0,
 });
 const currentQuerySource = ref<'query' | 'smart' | 'collection' | 'search'>('query');
 const isMapView = computed(() => config.settings.grid.viewMode === 'map');
@@ -5447,7 +5448,6 @@ function handleItemAction(payload: { action: string, index: number }) {
     'search-similar': () => enterSimilarSearchMode(fileList.value[selectedItemIndex.value]),
     'explore-same-folder': () => enterAlbumPreviewMode(fileList.value[selectedItemIndex.value]),
     'find-person': () => {
-      if (!config.settings.face.enabled) return;
       enterPersonSearchMode(fileList.value[selectedItemIndex.value]);
     },
     'set-album-cover': clickSetAlbumCover,
@@ -5861,6 +5861,12 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     if (target.tagName === 'SELECT') return;
     event.preventDefault();
     if (!event.repeat) getActivePreviewMediaRef()?.toggleAfAreas?.();
+    return;
+  }
+  if (getActivePreviewMode() !== 'none' && matchesShortcut('view.toggleFaces', event, shortcutPlatform)) {
+    if (target.tagName === 'SELECT') return;
+    event.preventDefault();
+    if (!event.repeat) getActivePreviewMediaRef()?.toggleFaces?.();
     return;
   }
 
@@ -6899,6 +6905,13 @@ onMounted( async() => {
         handleItemAction({ action, index });
         break;
       }
+      case 'navigate-person': {
+        const personId = Number((event.payload as any).personId);
+        if (!personId) break;
+        void getCurrentWebviewWindow().setFocus();
+        void enterPersonTempView(personId, String((event.payload as any).personName || ''));
+        break;
+      }
       case 'register-image-editor-context': {
         const editorFileId = Number((event.payload as any).fileId);
         if (editorFileId > 0) {
@@ -7617,6 +7630,8 @@ watch(
     album: [libConfig.album.id, libConfig.album.folderId, libConfig.album.folderPath, libConfig.album.selected],
     smartAlbum: [libConfig.smartAlbum.type, libConfig.smartAlbum.id],
     personId: libConfig.person.id,
+    personGroupId: libConfig.person.groupId,
+    personGroupName: libConfig.person.groupName,
     calendar: [config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date],
     tagId: libConfig.tag.id,
     tagFilter: [libConfig.tag.multi, libConfig.tag.matchAny, libConfig.tag.selectedIds],
@@ -7659,6 +7674,8 @@ watch(
     config.settings.showSubfolderFiles,                                            // album folder view
     config.settings.folderSort, config.settings.calendarSort, config.settings.locationSort, config.settings.cameraSort, config.search.groupBy, // group sorting and filtering (tag/person sorts only affect their sidebars, not content grouping)
     libConfig.person.id,                                                              // person
+    libConfig.person.groupId,                                                         // person group
+    libConfig.person.groupName,                                                       // person group title
     config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date, // calendar
     libConfig.tag.id, libConfig.tag.activateTick, libConfig.tag.multi, libConfig.tag.matchAny, JSON.stringify(libConfig.tag.selectedIds || []), // tag
     libConfig.location.cc, libConfig.location.admin1, libConfig.location.name,                               // location
@@ -8702,6 +8719,7 @@ async function getFileList(
     tagId = 0,
     tagFilter = null as { ids: number[]; any: boolean } | null,
     personId = 0,
+    personGroupId = 0,
     gpsMinLat = null,
     gpsMaxLat = null,
     gpsMinLon = null,
@@ -8747,6 +8765,7 @@ async function getFileList(
     tagId,
     tagFilter,
     personId,
+    personGroupId,
     gpsMinLat,
     gpsMaxLat,
     gpsMinLon,
@@ -8907,6 +8926,7 @@ async function getCollectionFileList(collectionId: number, requestId: number) {
     rating: -1,
     tagId: 0,
     personId: 0,
+    personGroupId: 0,
   };
 
   if (hasActiveToolbarSearch.value) {
@@ -9225,6 +9245,7 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
     rating: -1,
     tagId: 0,
     personId: 0,
+    personGroupId: 0,
     groupBy: 0,
     browserFilters: {},
   };
@@ -9763,7 +9784,11 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
   }
   else if(newIndex === SIDEBAR.PERSON) {
-    if (libConfig.person.id === null) {
+    if (libConfig.person.groupId !== null && libConfig.person.groupId !== undefined) {
+      contentTitle.value = libConfig.person.groupName || `${localeMsg.value.sidebar.people}`;
+      restoreViewFocus(['person-group', Number(libConfig.person.groupId)]);
+      getFileList({ personId: 0, personGroupId: libConfig.person.groupId }, requestId);
+    } else if (libConfig.person.id === null) {
       contentTitle.value = "";
       showEmptyContent(requestId);
     } else {
@@ -9864,9 +9889,6 @@ function enterSimilarSearchMode(file: any) {
 
 // --- Person Search Mode Logic ---
 async function enterPersonSearchMode(file: any) {
-  if (!config.settings.face.enabled) {
-    return;
-  }
   if (!file || !file.id) {
     return;
   }
@@ -9891,7 +9913,7 @@ async function enterPersonSearchMode(file: any) {
 // Open a temporary view of all photos of a specific person. Used by both
 // "find this person" and clicking a person name in the file info panel.
 async function enterPersonTempView(personId: number, personName: string) {
-  if (!config.settings.face.enabled || !personId || personId <= 0) return;
+  if (!personId || personId <= 0) return;
 
   // Increment request ID to cancel any previous thumbnail generation and reset queue
   invalidateThumbnailRequests();
@@ -9908,6 +9930,8 @@ async function enterPersonTempView(personId: number, personName: string) {
   suppressPersonContextRefresh = true;
   libConfig.person.id = personId;
   libConfig.person.name = personName || null;
+  libConfig.person.groupId = null;
+  libConfig.person.groupName = null;
   await nextTick();
   suppressPersonContextRefresh = false;
 

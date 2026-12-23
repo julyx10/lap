@@ -202,7 +202,8 @@
         "collection": "Gyűjtemény",
         "camera": "Kamera",
         "lens": "Objektív",
-        "location": "Hely"
+        "location": "Hely",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-pár",
@@ -356,7 +357,10 @@
     "cluster_thumbnail": "Bélyegképek készítése...",
     "cancel": "Mégse",
     "incomplete": "Az arcindexelés hiányos ({count} feldolgozatlan fotó)",
-    "resume": "Indexelés folytatása"
+    "resume": "Indexelés folytatása",
+    "cluster_incremental_assign": "Új arcok hozzárendelése a meglévő személyekhez: {current}/{total}",
+    "selected_count": "{count} kijelölve",
+    "clear_selection": "Kijelölés törlése"
   },
   "favorite": {
     "files": "Kedvencek"
@@ -828,7 +832,17 @@
       "index_faces": "Arcok indexelése",
       "reset_index": "Index alaphelyzetbe állítása",
       "unnamed": "Névtelen személy",
-      "search": "Személyek keresése"
+      "search": "Személyek keresése",
+      "recluster_unnamed": "Névtelenek újracsoportosítása",
+      "show_hidden": "Rejtett személyek megjelenítése",
+      "hide_hidden": "Rejtett személyek elrejtése",
+      "merge": "Személyek egyesítése",
+      "merge_selected": "Kijelöltek egyesítése ({count})",
+      "pin": "Személy rögzítése",
+      "unpin": "Rögzítés feloldása",
+      "hide": "Személy elrejtése",
+      "update_failed": "Nem sikerült frissíteni a személyt",
+      "rename": "Átnevezés"
     },
     "tag": {
       "rename": "Átnevezés",
@@ -1385,7 +1399,11 @@
       "sync_viewport_on": "Nagyítás és pásztázás együtt",
       "sync_viewport_off": "Nagyítás és pásztázás külön",
       "show_histograms": "Hisztogramok megjelenítése",
-      "hide_histograms": "Hisztogramok elrejtése"
+      "hide_histograms": "Hisztogramok elrejtése",
+      "show_faces": "Arckeretek megjelenítése",
+      "hide_faces": "Arckeretek elrejtése",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1532,7 +1550,11 @@
       "section_import": "Metaadatok importálása",
       "import": "EXIF-, IPTC- és XMP-adatokból",
       "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével",
-      "section_xmp": "XMP kísérőfájlok"
+      "section_xmp": "XMP kísérőfájlok",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",
@@ -1788,7 +1810,8 @@
         "rotate": "Nézet forgatása jobbra",
         "rotate_counterclockwise": "Nézet forgatása balra",
         "thumbnail_increase": "Bélyegképméret növelése",
-        "thumbnail_decrease": "Bélyegképméret csökkentése"
+        "thumbnail_decrease": "Bélyegképméret csökkentése",
+        "toggle_faces": "Arckeretek ki-/bekapcsolása"
       }
     },
     "advanced": {
@@ -1918,7 +1941,8 @@
         "Magas",
         "Közepes (ajánlott)",
         "Alacsony (laza)"
-      ]
+      ],
+      "enable_hint": "Keresse meg és csoportosítsa a hasonló arcokat a könyvtárában."
     },
     "about": {
       "title": "Névjegy",
@@ -1956,6 +1980,76 @@
         "failed_check": "Nem sikerült ellenőrizni a frissítéseket",
         "failed_install": "Nem sikerült telepíteni a frissítést"
       }
+    },
+    "people": {
+      "title": "Személyek",
+      "maintenance": "Karbantartás",
+      "reset_index": "Arcképindex visszaállítása",
+      "reset_index_hint": "Minden arcképadat törlése és újraindexelés elölről. Az elnevezett személyek és javítások elvesznek. Csak sérült indexnél használja.",
+      "reset_index_action": "Arcképindex visszaállítása",
+      "reset_index_success": "Arcképindex visszaállítva",
+      "reset_index_failed": "Nem sikerült visszaállítani az arcképindexet"
     }
+  },
+  "merge_person": {
+    "title": "Személyek egyesítése",
+    "description": "Válassza ki a megtartandó személyt. A többiek bele lesznek egyesítve; az arcok, elutasítások és nevek megmaradnak. A megtartott személy neve és borítója változatlan marad.",
+    "photo_count": "{count} fotó",
+    "keep": "Megtartás",
+    "result_hint": "Megtartott személy: {name} · fotók összesen {count}",
+    "warning": "Az egyesítés visszafordíthatatlan. Kérjük, erősítse meg a folytatás előtt.",
+    "merging": "Egyesítés...",
+    "confirm": "Egyesítés",
+    "failed": "Nem sikerült egyesíteni a személyeket"
+  },
+  "face_overlay": {
+    "ignored": "Figyelmen kívül hagyva",
+    "add_name": "Név hozzáadása",
+    "rename": "Átnevezés",
+    "reassign": "Áthelyezés másik személyhez",
+    "remove": "Nem ez a személy",
+    "ignore": "Arc figyelmen kívül hagyása",
+    "restore": "Arc visszaállítása",
+    "set_cover": "Beállítás borítóként",
+    "save": "Mentés",
+    "failed": "Nem sikerült frissíteni az arcot",
+    "cover_updated": "A személy borítója frissítve",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people"
   }
 }

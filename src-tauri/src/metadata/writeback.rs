@@ -191,6 +191,28 @@ fn enqueue_sql(selection: &str, mask: i32) -> String {
     )
 }
 
+/// Enqueue explicit local edits (such as People changes) as one durable batch.
+/// The existing Auto Save XMP gate and pause state are preserved.
+pub(crate) fn enqueue_files(
+    conn: &Connection,
+    file_ids: &[i64],
+    mask: i32,
+) -> Result<(), String> {
+    let mut ids: Vec<i64> = file_ids.iter().copied().filter(|id| *id > 0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() || mask == 0 {
+        return Ok(());
+    }
+    let selection = serde_json::to_string(&ids).map_err(|e| e.to_string())?;
+    conn.execute(
+        &enqueue_sql("SELECT value AS id FROM json_each(?1)", mask),
+        [selection],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn round_coord(value: f64, scale: f64) -> f64 {
     (value * scale).round() / scale
 }
@@ -201,6 +223,7 @@ pub(super) type ParsedPacket = (
     Option<super::Gps>,
     Option<i64>,
     bool,
+    Vec<super::super::model::XmpFaceRegion>,
 );
 
 fn snapshot(path: Option<&Path>, xml: Option<&str>) -> Result<String, String> {
@@ -212,7 +235,7 @@ fn snapshot_parsed(
     path: Option<&Path>,
     parsed: Option<ParsedPacket>,
 ) -> String {
-    let fields = if let Some((mut meta, text, gps, date, rating_rejected)) = parsed {
+    let fields = if let Some((mut meta, text, gps, date, rating_rejected, mut face_regions)) = parsed {
         // Keyword order has no semantic significance.
         for tags in [&mut meta.tags, &mut meta.hierarchical_tags]
             .into_iter()
@@ -221,6 +244,17 @@ fn snapshot_parsed(
             tags.sort();
             tags.dedup();
         }
+        face_regions.sort_by(|a, b| {
+            a.name
+                .cmp(&b.name)
+                .then_with(|| a.x.total_cmp(&b.x))
+                .then_with(|| a.y.total_cmp(&b.y))
+                .then_with(|| a.width.total_cmp(&b.width))
+                .then_with(|| a.height.total_cmp(&b.height))
+                .then_with(|| a.applied_width.unwrap_or(0.0).total_cmp(&b.applied_width.unwrap_or(0.0)))
+                .then_with(|| a.applied_height.unwrap_or(0.0).total_cmp(&b.applied_height.unwrap_or(0.0)))
+        });
+        face_regions.dedup();
         let normalized_gps = gps.map(|(lat, lon, alt)| (
             round_coord(lat, 1_000_000.0),
             round_coord(lon, 1_000_000.0),
@@ -232,6 +266,7 @@ fn snapshot_parsed(
             "512":date,"1024":normalized_gps,
             "2048":text.sublocation,"4096":text.city,"8192":text.state,
             "16384":text.country,"32768":text.country_code,
+            "65536":face_regions,
             "ratingRejected":rating_rejected})
     } else {
         serde_json::Value::Null
@@ -407,6 +442,12 @@ fn merge_import_baseline(
         }
     }
 
+    if differs("65536") {
+        // The face importer adopts MWG-RS regions during the same import;
+        // keep the baseline aligned so a later local face edit can proceed.
+        adopt("65536");
+    }
+
     if adopted.is_empty() {
         return Ok(None);
     }
@@ -452,7 +493,7 @@ pub(super) fn check_external(
     let rating_rejected_matches = mask & 3 == 0
         || new["fields"]["ratingRejected"] == desired["fields"]["ratingRejected"];
     let matches_desired = rating_rejected_matches
-        && (0..16)
+        && (0..17)
             .map(|n| 1 << n)
             .filter(|bit| mask & bit != 0)
             .all(|bit| {
@@ -495,7 +536,7 @@ pub(super) fn check_external(
         {
             return Err(CONFLICT.into());
         }
-        for bit in (0..16).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
+        for bit in (0..17).map(|n| 1 << n).filter(|bit| mask & bit != 0) {
             let key = bit.to_string();
             if new["fields"][&key] == desired["fields"][&key] {
                 continue;
@@ -802,7 +843,7 @@ pub(crate) fn read_batch(conn: &Connection, ids: &[i64]) -> BatchResult {
 fn apply_sidecar_read(tx: &Connection, id: i64, media_path: &Path) -> Result<(), String> {
     let sidecar = find_xmp_sidecar(media_path).ok_or("XMP sidecar not found")?;
     let xml = read_xmp_content(&sidecar)?;
-    let (meta, text, gps, date, _) = parse_xmp_with_source_text(&xml)?;
+    let (meta, text, gps, date, _, face_regions) = parse_xmp_with_source_text(&xml)?;
     let dirty: i32 = tx
         .query_row("SELECT dirty FROM axmp_imports WHERE file_id=?1", [id], |r| r.get(0))
         .unwrap_or(0);
@@ -834,6 +875,7 @@ fn apply_sidecar_read(tx: &Connection, id: i64, media_path: &Path) -> Result<(),
     // apply_with_source_text owns a transaction, so use a savepoint-compatible
     // catalog merge through its existing helper below.
     super::super::merge::replace_from_sidecar_with_capture(tx, id, &meta, &text, gps, date, fallback)?;
+    super::import_xmp_face_regions(tx, id, &face_regions)?;
     tx.execute("DELETE FROM axmp_write_queue WHERE file_id=?1", [id])
         .map_err(|e| e.to_string())?;
     record_saved(tx, id, &sidecar, &xml, None)?;
@@ -1379,11 +1421,11 @@ mod tests {
             fs::write(lib.sidecar(), &dt).unwrap();
             lib.conn.execute("UPDATE afiles SET rating=0,culling_flag=2 WHERE id=1", []).unwrap();
             lib.enable();
-            let (meta, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&dt).unwrap();
+            let (meta, text, gps, date, rating_rejected, face_regions) = parse_xmp_with_source_text(&dt).unwrap();
             assert_eq!(meta.rating, Some(0));
             assert_eq!(meta.culling_flag, Some(2));
             assert!(rating_rejected);
-            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected)), true).unwrap();
+            record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected, face_regions)), true).unwrap();
             lib.conn.execute("UPDATE afiles SET rating=?1,culling_flag=?2 WHERE id=1", [next_rating, next_flag]).unwrap();
             lib.drain();
             assert_eq!(lib.pending(), 0);
@@ -1436,8 +1478,8 @@ mod tests {
         let initial = packet(0, "original caption");
         fs::write(lib.sidecar(), &initial).unwrap();
         lib.enable();
-        let (meta, text, gps, date, rating_rejected) = parse_xmp_with_source_text(&initial).unwrap();
-        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected)), true).unwrap();
+        let (meta, text, gps, date, rating_rejected, face_regions) = parse_xmp_with_source_text(&initial).unwrap();
+        record_import(&lib.conn, 1, Some(&lib.sidecar()), Some((meta, text, gps, date, rating_rejected, face_regions)), true).unwrap();
         fs::write(lib.sidecar(), packet(-1, "original caption")).unwrap();
         lib.conn
             .execute(
@@ -1917,7 +1959,7 @@ mod tests {
         assert_eq!(lib.pending(), 0);
 
         let exported_xml = fs::read_to_string(lib.sidecar()).unwrap();
-        let (_, _, exported_gps, exported_date, _) =
+        let (_, _, exported_gps, exported_date, _, _) =
             super::parse_xmp_with_source_text(&exported_xml).unwrap();
         assert_eq!(exported_date, Some(1718454896));
         assert!((exported_gps.as_ref().unwrap().0 - 35.6762).abs() < 1e-4);
@@ -1949,7 +1991,7 @@ mod tests {
         assert!(save_batch(&lib.conn, &[1]).failures.is_empty());
         assert_eq!(lib.pending(), 0);
         let overwritten_xml = fs::read_to_string(lib.sidecar()).unwrap();
-        let (_, _, overwritten_gps, overwritten_date, _) =
+        let (_, _, overwritten_gps, overwritten_date, _, _) =
             super::parse_xmp_with_source_text(&overwritten_xml).unwrap();
         assert_eq!(overwritten_date, Some(1700000000));
         assert!((overwritten_gps.as_ref().unwrap().0 - 48.8566).abs() < 1e-4);
@@ -2102,7 +2144,7 @@ mod tests {
             .unwrap();
         lib.drain();
         assert_eq!(lib.pending(), 0);
-        let (_, _, parsed_gps, _, _) =
+        let (_, _, parsed_gps, _, _, _) =
             super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
                 .unwrap();
         assert!((parsed_gps.expect("initial gps").0 - 35.6762).abs() < 1e-4);
@@ -2134,7 +2176,7 @@ mod tests {
         assert_eq!(lib.pending(), 0);
 
         let updated_xml = fs::read_to_string(lib.sidecar()).unwrap();
-        let (meta, _, after_gps, _, _) = super::super::parse_xmp_with_source_text(&updated_xml).unwrap();
+        let (meta, _, after_gps, _, _, _) = super::super::parse_xmp_with_source_text(&updated_xml).unwrap();
         assert_eq!(meta.rating, Some(5));
         assert_eq!(meta.description.as_deref(), Some("keep external gps"));
         let gps = after_gps.expect("external gps preserved");
@@ -2150,7 +2192,7 @@ mod tests {
 
         assert!(save_batch(&lib.conn, &[1]).failures.is_empty());
         let manual_xml = fs::read_to_string(lib.sidecar()).unwrap();
-        let (_, _, manual_gps, _, _) = super::super::parse_xmp_with_source_text(&manual_xml).unwrap();
+        let (_, _, manual_gps, _, _, _) = super::super::parse_xmp_with_source_text(&manual_xml).unwrap();
         let manual_gps = manual_gps.expect("manual save exports dirty local gps");
         assert!((manual_gps.0 - 35.6762).abs() < 1e-4);
         assert!((manual_gps.1 - 139.6503).abs() < 1e-4);
@@ -2236,7 +2278,7 @@ mod tests {
             .unwrap();
         lib.drain();
         assert_eq!(lib.pending(), 0);
-        let (_, disk_text, _, _, _) =
+        let (_, disk_text, _, _, _, _) =
             super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
                 .unwrap();
         assert_eq!(disk_text.city.as_deref(), Some("Bordeaux"));
@@ -2262,9 +2304,117 @@ mod tests {
         assert!(conflict, "expected writeback conflict when external tool edited queued e_city");
 
         // Disk value must remain Nice (not overwritten with Lyon).
-        let (_, disk_text, _, _, _) =
+        let (_, disk_text, _, _, _, _) =
             super::super::parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap())
                 .unwrap();
         assert_eq!(disk_text.city.as_deref(), Some("Nice"));
+    }
+
+    #[test]
+    fn face_region_mask_writes_named_faces_through_the_durable_queue() {
+        let lib = Library::new();
+        lib.conn
+            .execute_batch(
+                "ALTER TABLE afiles ADD COLUMN width INTEGER;
+                 ALTER TABLE afiles ADD COLUMN height INTEGER;
+                 ALTER TABLE afiles ADD COLUMN e_orientation INTEGER;
+                 UPDATE afiles SET width=4000,height=3000,e_orientation=1 WHERE id=1;
+                 CREATE TABLE persons (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     name TEXT, created_at INTEGER DEFAULT 0,
+                     is_named INTEGER DEFAULT 0, is_hidden INTEGER DEFAULT 0,
+                     is_pinned INTEGER DEFAULT 0, cover_face_id INTEGER,
+                     thumbnail BLOB, centroid BLOB, centroid_count INTEGER DEFAULT 0,
+                     updated_at INTEGER DEFAULT 0
+                 );
+                 CREATE TABLE faces (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     file_id INTEGER NOT NULL, bbox TEXT NOT NULL, embedding BLOB,
+                     person_id INTEGER, created_at INTEGER DEFAULT 0,
+                     assignment_source INTEGER DEFAULT 0, is_ignored INTEGER DEFAULT 0,
+                     embedding_version INTEGER DEFAULT 1, quality_score REAL DEFAULT 0
+                 );",
+            )
+            .unwrap();
+        lib.enable();
+        fs::write(lib.sidecar(), packet(1, "original caption")).unwrap();
+        record_import(
+            &lib.conn,
+            1,
+            Some(&lib.sidecar()),
+            Some(
+                parse_xmp_with_source_text(&fs::read_to_string(lib.sidecar()).unwrap()).unwrap(),
+            ),
+            true,
+        )
+        .unwrap();
+        lib.conn
+            .execute(
+                "INSERT INTO persons (name, created_at, is_named) VALUES ('Alice', 0, 1)",
+                [],
+            )
+            .unwrap();
+        let person_id = lib.conn.last_insert_rowid();
+        lib.conn
+            .execute(
+                "INSERT INTO faces
+                    (file_id, bbox, embedding, person_id, created_at,
+                     assignment_source, is_ignored, embedding_version, quality_score)
+                 VALUES (1, ?1, NULL, ?2, 0, 2, 0, 1, 0)",
+                params![
+                    r#"{"x":100,"y":200,"width":300,"height":400,"confidence":0.9}"#,
+                    person_id
+                ],
+            )
+            .unwrap();
+
+        super::enqueue_files(&lib.conn, &[1], schema::FACE_REGION_BIT).unwrap();
+        let (queued_mask, revision): (i32, i64) = lib
+            .conn
+            .query_row(
+                "SELECT mask,revision FROM axmp_write_queue WHERE file_id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(revision, 1);
+        assert_ne!(queued_mask & schema::FACE_REGION_BIT, 0);
+
+        lib.drain();
+        let written = fs::read_to_string(lib.sidecar()).unwrap();
+        let (_, _, _, _, _, regions) =
+            super::super::parse_xmp_with_source_text(&written).unwrap();
+        assert_eq!(regions.len(), 1);
+        assert_eq!(regions[0].name, "Alice");
+        assert_eq!(regions[0].applied_width, Some(4000.0));
+        assert_eq!(regions[0].applied_height, Some(3000.0));
+        assert!(written.contains("original caption"));
+        assert!(written.contains("xmp:Rating=\"1\""));
+        assert_eq!(lib.pending(), 0);
+
+        // A later external face edit is not silently overwritten by a local
+        // rename; the durable queue reports a conflict instead.
+        let external = written.replace(">Alice<", ">Mallory<");
+        fs::write(lib.sidecar(), &external).unwrap();
+        lib.conn
+            .execute("UPDATE persons SET name='Bob' WHERE id=?1", [person_id])
+            .unwrap();
+        super::enqueue_files(&lib.conn, &[1], schema::FACE_REGION_BIT).unwrap();
+        lib.drain();
+        let (conflict, pending): (bool, i64) = lib
+            .conn
+            .query_row(
+                "SELECT conflict,
+                        (SELECT COUNT(*) FROM axmp_write_queue WHERE file_id=1)
+                 FROM axmp_write_queue WHERE file_id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert!(conflict, "external face-region edits must not be overwritten");
+        assert_eq!(pending, 1, "the conflicted write remains retryable");
+        let disk = fs::read_to_string(lib.sidecar()).unwrap();
+        assert!(disk.contains(">Mallory<"));
+        assert!(!disk.contains(">Bob<"));
     }
 }

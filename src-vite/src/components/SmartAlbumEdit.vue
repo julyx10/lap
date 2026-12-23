@@ -57,6 +57,7 @@
                   :rule="rule"
                   :tag-options="tagOptions"
                   :person-options="personOptions"
+                  :person-group-options="personGroupOptions"
                   :album-options="albumOptions"
                   :collection-options="collectionOptions"
                   :camera-options="cameraOptions"
@@ -99,7 +100,7 @@
 <script setup lang="ts">
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersons, getSupportedFormatExtensions, listAlbums, listCollections } from '@/common/api';
+import { getAllTags, getCameraInfo, getLensInfo, getLocationInfo, getPersonGroups, getPersons, getSupportedFormatExtensions, listAlbums, listCollections } from '@/common/api';
 import { IconAdd, IconRemove } from '@/common/icons';
 import { useUIStore } from '@/stores/uiStore';
 import ModalDialog from '@/components/ModalDialog.vue';
@@ -128,6 +129,7 @@ const matchMode = ref(props.smartAlbum?.query?.match === 'any' ? 'any' : 'all');
 
 const tagOptions = ref<any[]>([]);
 const personOptions = ref<any[]>([]);
+const personGroupOptions = ref<any[]>([]);
 const albumOptions = ref<any[]>([]);
 const collectionOptions = ref<any[]>([]);
 const cameraOptions = ref<any[]>([]);
@@ -174,6 +176,7 @@ const fieldOptions = computed(() => [
   // Organization
   { value: 'tag', label: t('album.smart_edit.fields.tag') },
   { value: 'person', label: t('album.smart_edit.fields.person') },
+  { value: 'person_group', label: t('album.smart_edit.fields.person_group') },
 
   // Date
   { value: 'date_taken', label: t('album.smart_edit.fields.date_taken') },
@@ -254,7 +257,7 @@ function getOperatorOptions(field: string) {
   if (field === 'rating') return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
   if (isDateRuleField(field)) return [{ value: 'is', label: t('album.smart_edit.operators.in_period') }, op('on'), op('before'), op('after'), op('between'), op('in_last'), op('older_than')];
   if (['size', 'width', 'height', 'duration'].includes(field)) return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
-  if (field === 'tag' || field === 'person') return [op('has'), op('not_has'), op('empty'), op('not_empty')];
+  if (field === 'tag' || field === 'person' || field === 'person_group') return [op('has'), op('not_has'), op('empty'), op('not_empty')];
   return [op('is')];
 }
 
@@ -289,6 +292,7 @@ function setDefaultRuleValue(rule: any) {
   // camera would silently create a rule the user never chose.
   else if (rule.field === 'tag') rule.value = null;
   else if (rule.field === 'person') rule.value = null;
+  else if (rule.field === 'person_group') rule.value = null;
   else if (rule.field === 'album') rule.value = null;
   else if (rule.field === 'collection') rule.value = null;
   else if (rule.field === 'camera') rule.value = null;
@@ -518,9 +522,10 @@ function dateInputToUnixExclusiveEnd(value: string) {
 }
 
 async function loadOptions() {
-  const [tags, persons, albums, collections, cameras, lenses, locations] = await Promise.all([
+  const [tags, persons, groups, albums, collections, cameras, lenses, locations] = await Promise.all([
     getAllTags(),
     getPersons(),
+    getPersonGroups(),
     listAlbums(),
     listCollections(),
     getCameraInfo(),
@@ -529,6 +534,7 @@ async function loadOptions() {
   ]);
   tagOptions.value = (tags || []).map((tag: any) => ({ value: tag.id, label: tag.path || tag.name }));
   personOptions.value = (persons || []).map((person: any) => ({ value: person.id, label: person.name || `Person ${person.id}` }));
+  personGroupOptions.value = (groups || []).map((group: any) => ({ value: group.id, label: group.name }));
   albumOptions.value = (albums || []).map((album: any) => ({ value: album.id, label: album.name }));
   collectionOptions.value = (collections || []).map((collection: any) => ({ value: collection.id, label: collection.name }));
   cameraOptions.value = flattenMakeModelOptions(cameras || []);
@@ -591,7 +597,7 @@ onUnmounted(() => {
   uiStore.removeInputHandler('SmartAlbumEdit');
 });
 
-watch([tagOptions, personOptions, albumOptions, collectionOptions, cameraOptions, lensOptions, locationOptions], () => {
+watch([tagOptions, personOptions, personGroupOptions, albumOptions, collectionOptions, cameraOptions, lensOptions, locationOptions], () => {
   for (const rule of rules.value) {
     if (rule.value === null || rule.value === undefined || rule.value === '') setDefaultRuleValue(rule);
   }
@@ -602,6 +608,7 @@ const RuleValueControl = defineComponent({
     rule: { type: Object, required: true },
     tagOptions: { type: Array, default: () => [] },
     personOptions: { type: Array, default: () => [] },
+    personGroupOptions: { type: Array, default: () => [] },
     albumOptions: { type: Array, default: () => [] },
     collectionOptions: { type: Array, default: () => [] },
     cameraOptions: { type: Array, default: () => [] },
@@ -756,6 +763,7 @@ const RuleValueControl = defineComponent({
       if (['width', 'height', 'duration'].includes(props.rule.field)) return props.rule.operator === 'between' ? rangeInput(valueUnit()) : unitNumberInput(props.rule.value, valueUnit(), (event: any) => { props.rule.value = readNumberInput(event); });
       if (props.rule.field === 'tag') return searchableInput(props.tagOptions);
       if (props.rule.field === 'person') return searchableInput(props.personOptions);
+      if (props.rule.field === 'person_group') return searchableInput(props.personGroupOptions);
       if (props.rule.field === 'album') return searchableInput(props.albumOptions);
       if (props.rule.field === 'collection') return searchableInput(props.collectionOptions);
       if (props.rule.field === 'camera') return searchableInput(props.cameraOptions);
