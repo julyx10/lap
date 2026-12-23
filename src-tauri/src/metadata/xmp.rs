@@ -50,6 +50,10 @@ pub use super::schema::NS_LAP;
 pub(crate) mod writeback;
 
 static XMP_IMPORT_ENABLED: AtomicBool = AtomicBool::new(true);
+#[cfg(test)]
+thread_local! {
+    static TEST_PERSON_GROUP_XMP_MAPPING: std::cell::Cell<i8> = const { std::cell::Cell::new(0) };
+}
 
 pub fn is_xmp_import_enabled() -> bool {
     XMP_IMPORT_ENABLED.load(Ordering::Relaxed)
@@ -57,6 +61,29 @@ pub fn is_xmp_import_enabled() -> bool {
 
 pub fn set_xmp_import_enabled(enabled: bool) {
     XMP_IMPORT_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+pub fn is_person_group_xmp_mapping_enabled() -> bool {
+    #[cfg(test)]
+    match TEST_PERSON_GROUP_XMP_MAPPING.with(|value| value.get()) {
+        2 => return true,
+        1 => return false,
+        _ => {}
+    }
+    crate::t_config::load_app_config()
+        .map(|config| config.xmp_person_group_mapping)
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_person_group_xmp_mapping(enabled: Option<bool>) {
+    TEST_PERSON_GROUP_XMP_MAPPING.with(|value| {
+        value.set(match enabled {
+            Some(true) => 2,
+            Some(false) => 1,
+            None => 0,
+        })
+    });
 }
 
 pub use super::model::{XmpMetadata, XmpFaceRegion, XmpImportMode};
@@ -3168,6 +3195,51 @@ fn named_face_regions_for_write(
     Ok((regions, Some((image_width, image_height))))
 }
 
+fn person_group_keyword_paths(
+    conn: &Connection,
+    file_id: i64,
+) -> Result<Vec<String>, String> {
+    if !table_has_columns(conn, "person_groups", &["name", "sort_order"])?
+        || !table_has_columns(
+            conn,
+            "person_group_members",
+            &["group_id", "person_id"],
+        )?
+    {
+        return Ok(Vec::new());
+    }
+    let mut statement = conn
+        .prepare(
+            "SELECT DISTINCT g.name, p.name, g.sort_order, g.id, p.id
+             FROM faces f
+             JOIN persons p ON p.id = f.person_id
+             JOIN person_group_members pgm ON pgm.person_id = p.id
+             JOIN person_groups g ON g.id = pgm.group_id
+             WHERE f.file_id = ?1 AND f.is_ignored = 0
+               AND p.is_named = 1 AND p.name IS NOT NULL AND TRIM(p.name) <> ''
+             ORDER BY g.sort_order, g.id, p.name COLLATE NOCASE, p.id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = statement
+        .query_map([file_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut paths = Vec::new();
+    for row in rows {
+        let (group, person) = row.map_err(|e| e.to_string())?;
+        let (group, person) = (group.trim(), person.trim());
+        if group.is_empty() || person.is_empty() || group.contains('|') || person.contains('|') {
+            continue;
+        }
+        let path = format!("People|{group}|{person}");
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
 fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic: Option<(i64, i32)>) -> Result<(), String> {
     // Capture the queued revision and catalog values in the same snapshot.
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
@@ -3220,7 +3292,7 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     } else {
         (None, None, None)
     };
-    let (tags, paths) = crate::t_tags::keywords_for_file(&tx,file_id)?;
+    let (tags, mut paths) = crate::t_tags::keywords_for_file(&tx,file_id)?;
     tx.commit().map_err(|e| e.to_string())?;
     let mut components = Path::new(&name).components();
     if !matches!(components.next(), Some(std::path::Component::Normal(_)))
@@ -3280,6 +3352,13 @@ fn write_one(conn: &Connection, file_id: i64, cache: &mut ExportIndex, automatic
     }
     // Rating and culling share the legacy rejected-rating representation.
     let mask = if mask & 3 != 0 { mask | 3 } else { mask };
+    if mask & CatalogField::Tags.mask() != 0 && is_person_group_xmp_mapping_enabled() {
+        for path in person_group_keyword_paths(conn, file_id)? {
+            if !paths.iter().any(|existing| existing == &path) {
+                paths.push(path);
+            }
+        }
+    }
     let capture_date = e_date_time.as_deref().filter(|s| !s.trim().is_empty()).and(taken_date);
     let capture_gps = gps_latitude.zip(gps_longitude).map(|(lat, lon)| (lat, lon, gps_altitude));
     let mut text: Vec<_> = schema::EDITABLE_XMP_TEXT.iter().zip(&values)
@@ -6684,6 +6763,92 @@ mod export_tests {
         assert_close(regions[0].y, expected.1);
         assert_close(regions[0].width, expected.2);
         assert_close(regions[0].height, expected.3);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn person_group_mapping_adds_people_hierarchy_without_removing_existing_keywords() {
+        struct RestoreMapping;
+        impl Drop for RestoreMapping {
+            fn drop(&mut self) {
+                set_test_person_group_xmp_mapping(None);
+            }
+        }
+        let _restore = RestoreMapping;
+        let (conn, folder, media) = face_fixture();
+        let alice = test_person(&conn, Some("Alice"), true);
+        test_face(
+            &conn,
+            r#"{"x":100,"y":200,"width":300,"height":400,"confidence":0.9}"#,
+            Some(alice),
+            None,
+            false,
+        );
+        conn.execute_batch(
+            "CREATE TABLE person_groups (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                 sort_order INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE TABLE person_group_members (
+                 group_id INTEGER NOT NULL,
+                 person_id INTEGER NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 PRIMARY KEY (group_id, person_id)
+             );
+             INSERT INTO person_groups(id,name,sort_order,created_at) VALUES(1,'Family',0,0);",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO person_group_members(group_id,person_id,created_at) VALUES(1,?1,0)",
+            [alice],
+        )
+        .unwrap();
+
+        let sidecar = media.with_extension("xmp");
+        let initial = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{NS_RDF}\"><rdf:Description xmlns:other=\"urn:keep\" other:Tag=\"keep\"></rdf:Description></rdf:RDF></x:xmpmeta>"
+        );
+        fs::write(&sidecar, initial).unwrap();
+
+        set_test_person_group_xmp_mapping(Some(false));
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let without_mapping = fs::read_to_string(&sidecar).unwrap();
+        let (meta_without, _, _, _, _, _) = parse_xmp_with_source_text(&without_mapping).unwrap();
+        assert!(!meta_without
+            .hierarchical_tags
+            .unwrap_or_default()
+            .iter()
+            .any(|path| path == "People|Family|Alice"));
+
+        set_test_person_group_xmp_mapping(Some(true));
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let written = fs::read_to_string(&sidecar).unwrap();
+        let (meta_with, _, _, _, _, _) = parse_xmp_with_source_text(&written).unwrap();
+        assert!(meta_with
+            .hierarchical_tags
+            .unwrap_or_default()
+            .iter()
+            .any(|path| path == "People|Family|Alice"));
+        assert!(meta_with
+            .tags
+            .unwrap_or_default()
+            .iter()
+            .any(|tag| tag == "旅行, travel & <test>"));
+        assert!(written.contains("other:Tag=\"keep\""));
+        assert!(written.contains("People|Family|Alice"));
+
+        set_test_person_group_xmp_mapping(Some(false));
+        write_one(&conn, 1, &mut ExportIndex::default(), None).unwrap();
+        let cleaned = fs::read_to_string(&sidecar).unwrap();
+        let (meta_cleaned, _, _, _, _, _) = parse_xmp_with_source_text(&cleaned).unwrap();
+        assert!(!meta_cleaned
+            .hierarchical_tags
+            .unwrap_or_default()
+            .iter()
+            .any(|path| path == "People|Family|Alice"));
+        assert!(cleaned.contains("other:Tag=\"keep\""));
         fs::remove_dir_all(folder).unwrap();
     }
 }

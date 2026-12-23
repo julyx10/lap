@@ -4284,6 +4284,7 @@ const currentQueryParams = ref({
   tagId: 0,
   tagFilter: null as { ids: number[]; any: boolean } | null,
   personId: 0,
+  personGroupId: 0,
 });
 const currentQuerySource = ref<'query' | 'smart' | 'collection' | 'search'>('query');
 const isMapView = computed(() => config.settings.grid.viewMode === 'map');
@@ -7629,6 +7630,8 @@ watch(
     album: [libConfig.album.id, libConfig.album.folderId, libConfig.album.folderPath, libConfig.album.selected],
     smartAlbum: [libConfig.smartAlbum.type, libConfig.smartAlbum.id],
     personId: libConfig.person.id,
+    personGroupId: libConfig.person.groupId,
+    personGroupName: libConfig.person.groupName,
     calendar: [config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date],
     tagId: libConfig.tag.id,
     tagFilter: [libConfig.tag.multi, libConfig.tag.matchAny, libConfig.tag.selectedIds],
@@ -7671,6 +7674,8 @@ watch(
     config.settings.showSubfolderFiles,                                            // album folder view
     config.settings.folderSort, config.settings.calendarSort, config.settings.locationSort, config.settings.cameraSort, config.search.groupBy, // group sorting and filtering (tag/person sorts only affect their sidebars, not content grouping)
     libConfig.person.id,                                                              // person
+    libConfig.person.groupId,                                                         // person group
+    libConfig.person.groupName,                                                       // person group title
     config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date, // calendar
     libConfig.tag.id, libConfig.tag.activateTick, libConfig.tag.multi, libConfig.tag.matchAny, JSON.stringify(libConfig.tag.selectedIds || []), // tag
     libConfig.location.cc, libConfig.location.admin1, libConfig.location.name,                               // location
@@ -8714,6 +8719,7 @@ async function getFileList(
     tagId = 0,
     tagFilter = null as { ids: number[]; any: boolean } | null,
     personId = 0,
+    personGroupId = 0,
     gpsMinLat = null,
     gpsMaxLat = null,
     gpsMinLon = null,
@@ -8759,6 +8765,7 @@ async function getFileList(
     tagId,
     tagFilter,
     personId,
+    personGroupId,
     gpsMinLat,
     gpsMaxLat,
     gpsMinLon,
@@ -8919,6 +8926,7 @@ async function getCollectionFileList(collectionId: number, requestId: number) {
     rating: -1,
     tagId: 0,
     personId: 0,
+    personGroupId: 0,
   };
 
   if (hasActiveToolbarSearch.value) {
@@ -9237,6 +9245,7 @@ async function getUnifiedSearchFileList(searchText: string, requestId: number, s
     rating: -1,
     tagId: 0,
     personId: 0,
+    personGroupId: 0,
     groupBy: 0,
     browserFilters: {},
   };
@@ -9775,7 +9784,11 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     }
   }
   else if(newIndex === SIDEBAR.PERSON) {
-    if (libConfig.person.id === null) {
+    if (libConfig.person.groupId !== null && libConfig.person.groupId !== undefined) {
+      contentTitle.value = libConfig.person.groupName || `${localeMsg.value.sidebar.people}`;
+      restoreViewFocus(['person-group', Number(libConfig.person.groupId)]);
+      getFileList({ personId: 0, personGroupId: libConfig.person.groupId }, requestId);
+    } else if (libConfig.person.id === null) {
       contentTitle.value = "";
       showEmptyContent(requestId);
     } else {
@@ -9917,6 +9930,8 @@ async function enterPersonTempView(personId: number, personName: string) {
   suppressPersonContextRefresh = true;
   libConfig.person.id = personId;
   libConfig.person.name = personName || null;
+  libConfig.person.groupId = null;
+  libConfig.person.groupName = null;
   await nextTick();
   suppressPersonContextRefresh = false;
 

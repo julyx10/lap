@@ -18,8 +18,8 @@ use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
     ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, FileFaceItem, GroupedQueryResult,
-    ImageSearchParams, Person, PersonPage, PersonPageRequest, PersonSuggestion, QueryParams,
-    SmartQueryParams,
+    ImageSearchParams, Person, PersonGroup, PersonGroupMembership, PersonPage, PersonPageRequest,
+    PersonSuggestion, QueryParams, SmartQueryParams,
 };
 use crate::t_storage;
 use crate::t_utils;
@@ -5882,6 +5882,22 @@ pub fn set_xmp_import_settings(import_xmp_sidecars: bool) {
 }
 
 #[tauri::command]
+pub fn get_xmp_person_group_mapping() -> Result<bool, String> {
+    Ok(t_config::load_app_config()?.xmp_person_group_mapping)
+}
+
+#[tauri::command]
+pub fn set_xmp_person_group_mapping(enabled: bool) -> Result<(), String> {
+    t_config::update_app_config(|config| {
+        config.xmp_person_group_mapping = enabled;
+        Ok(())
+    })?;
+    // Existing sidecars need one rewrite so enabling adds the mapped keywords
+    // and disabling removes them. enqueue_files respects Auto Save XMP.
+    t_sqlite::enqueue_all_person_group_mapping_files()
+}
+
+#[tauri::command]
 pub async fn get_xmp_writeback_status() -> Result<crate::metadata::xmp::writeback::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::metadata::xmp::writeback::status)
         .await.map_err(|e| e.to_string())?
@@ -6565,6 +6581,68 @@ pub fn is_face_indexing(
         None
     };
     Ok((is_running, progress))
+}
+
+/// List custom person groups in display order.
+#[tauri::command]
+pub fn get_person_groups() -> Result<Vec<PersonGroup>, String> {
+    PersonGroup::get_all().map_err(|e| format!("Error while getting person groups: {}", e))
+}
+
+#[tauri::command]
+pub fn create_person_group(app: AppHandle, name: String) -> Result<PersonGroup, String> {
+    let group =
+        PersonGroup::create(&name).map_err(|e| format!("Error while creating person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn rename_person_group(
+    app: AppHandle,
+    group_id: i64,
+    name: String,
+) -> Result<PersonGroup, String> {
+    let group = PersonGroup::rename(group_id, &name)
+        .map_err(|e| format!("Error while renaming person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn delete_person_group(app: AppHandle, group_id: i64) -> Result<(), String> {
+    PersonGroup::delete(group_id)
+        .map_err(|e| format!("Error while deleting person group: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_person_groups(app: AppHandle, group_ids: Vec<i64>) -> Result<(), String> {
+    PersonGroup::reorder(&group_ids)
+        .map_err(|e| format!("Error while reordering person groups: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_groups(
+    app: AppHandle,
+    person_ids: Vec<i64>,
+    group_ids: Vec<i64>,
+) -> Result<(), String> {
+    PersonGroup::set_person_groups(&person_ids, &group_ids)
+        .map_err(|e| format!("Error while setting person groups: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_person_group_memberships(
+    person_ids: Vec<i64>,
+) -> Result<Vec<PersonGroupMembership>, String> {
+    PersonGroup::memberships(&person_ids)
+        .map_err(|e| format!("Error while getting person group memberships: {}", e))
 }
 
 /// get all persons with face counts

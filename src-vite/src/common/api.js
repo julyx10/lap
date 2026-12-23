@@ -2283,6 +2283,72 @@ export async function getPersonsPage(request) {
   return null;
 }
 
+export async function getPersonGroups() {
+  try {
+    return await invoke('get_person_groups');
+  } catch (error) {
+    console.error('Failed to get person groups:', error);
+  }
+  return null;
+}
+
+export async function createPersonGroup(name) {
+  try {
+    return await invoke('create_person_group', { name });
+  } catch (error) {
+    console.error('Failed to create person group:', error);
+  }
+  return null;
+}
+
+export async function renamePersonGroup(groupId, name) {
+  try {
+    return await invoke('rename_person_group', { groupId, name });
+  } catch (error) {
+    console.error('Failed to rename person group:', error);
+  }
+  return null;
+}
+
+export async function deletePersonGroup(groupId) {
+  try {
+    await invoke('delete_person_group', { groupId });
+    return true;
+  } catch (error) {
+    console.error('Failed to delete person group:', error);
+  }
+  return false;
+}
+
+export async function reorderPersonGroups(groupIds) {
+  try {
+    await invoke('reorder_person_groups', { groupIds });
+    return true;
+  } catch (error) {
+    console.error('Failed to reorder person groups:', error);
+  }
+  return false;
+}
+
+export async function setPersonGroups(personIds, groupIds) {
+  try {
+    await invoke('set_person_groups', { personIds, groupIds });
+    return true;
+  } catch (error) {
+    console.error('Failed to set person groups:', error);
+  }
+  return false;
+}
+
+export async function getPersonGroupMemberships(personIds) {
+  try {
+    return await invoke('get_person_group_memberships', { personIds });
+  } catch (error) {
+    console.error('Failed to get person group memberships:', error);
+  }
+  return null;
+}
+
 // rename a person
 export async function renamePerson(personId, name) {
   try {
@@ -2438,6 +2504,25 @@ export async function setXmpImportSettings(importXmpSidecars) {
   } catch (error) {
     console.error('Failed to set XMP import settings:', error);
   }
+}
+
+export async function getXmpPersonGroupMapping() {
+  try {
+    return await invoke('get_xmp_person_group_mapping');
+  } catch (error) {
+    console.error('Failed to get XMP person group mapping:', error);
+  }
+  return null;
+}
+
+export async function setXmpPersonGroupMapping(enabled) {
+  try {
+    await invoke('set_xmp_person_group_mapping', { enabled });
+    return true;
+  } catch (error) {
+    console.error('Failed to set XMP person group mapping:', error);
+  }
+  return false;
 }
 
 export async function saveXmpMetadata(fileIds, libraryId) {

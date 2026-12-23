@@ -163,10 +163,12 @@ export const useLibraryStore = defineStore('libraryStore', {
       name: null,             // location name
     },
 
-    /** @type {{ id: number | null, name: string | null }} */
+    /** @type {{ id: number | null, name: string | null, groupId: number | null, groupName: string | null }} */
     person: {
       id: null,               // selected person id
       name: null,             // selected person name
+      groupId: null,          // selected group photo-stream id
+      groupName: null,        // selected group photo-stream name
     },
 
     /** @type {{ searchText: string, searchHistory: (string | { text: string, count: number | null })[], searchHistoryIndex: number }} */

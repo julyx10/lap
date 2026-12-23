@@ -215,6 +215,29 @@ fn get_migrations() -> Vec<Migration> {
             description: "Add People Phase 1 person and face columns, rejections and indexes",
             sql: "",
         },
+        // People Phase 2 PR2 — many-to-many person groups.
+        Migration {
+            version: 30,
+            description: "Add People Phase 2 person groups and memberships",
+            sql: "
+                CREATE TABLE IF NOT EXISTS person_groups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS person_group_members (
+                    group_id INTEGER NOT NULL,
+                    person_id INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (group_id, person_id),
+                    FOREIGN KEY (group_id) REFERENCES person_groups(id) ON DELETE CASCADE,
+                    FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_pgm_person
+                    ON person_group_members(person_id);
+            ",
+        },
     ]
 }
 
@@ -866,11 +889,11 @@ mod album_filter_migration_tests {
         assert!(!has_exclusion_index(&conn));
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 30);
         // Running again changes nothing.
         check_and_migrate(&conn).unwrap();
         assert!(has_exclusion_index(&conn));
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 30);
     }
 
     #[test]
@@ -935,7 +958,7 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=17;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 30);
     }
 
     #[test]
@@ -952,7 +975,7 @@ mod album_filter_migration_tests {
         // Simulate migration completing before the version was persisted.
         conn.execute_batch("PRAGMA user_version=18;").unwrap();
         check_and_migrate(&conn).unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(), 30);
     }
 
     #[test]
@@ -969,7 +992,7 @@ mod album_filter_migration_tests {
         conn.execute_batch("UPDATE afiles SET e_title='Existing'; PRAGMA user_version=21;").unwrap();
         check_and_migrate(&conn).unwrap();
         assert_eq!(conn.query_row("SELECT e_title FROM afiles", [], |r| r.get::<_,String>(0)).unwrap(), "Existing");
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_,i32>(0)).unwrap(), 30);
     }
 
     #[test]
@@ -986,7 +1009,7 @@ mod album_filter_migration_tests {
         check_and_migrate(&conn).unwrap();
         assert_eq!(conn.query_row("SELECT e_city, e_country_code FROM afiles", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).unwrap(), ("Kyoto".into(), "JP".into()));
         assert_eq!(conn.query_row("SELECT metadata_pending FROM afiles", [], |r| r.get::<_, i32>(0)).unwrap(), 0);
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 29);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 30);
     }
 
     fn simulate_existing_iptc_columns(conn: &Connection) {
@@ -1059,7 +1082,7 @@ mod people_phase1_migration_tests {
         assert_eq!(
             conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            29
+            30
         );
 
         // User names (anything except the legacy auto-generated "Person N")
@@ -1184,6 +1207,92 @@ mod people_phase1_migration_tests {
             )
             .unwrap();
         assert_eq!(defaults, (0, 0, 1, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod people_group_migration_tests {
+    use super::*;
+
+    #[test]
+    fn migration_30_creates_group_schema_idempotently_and_preserves_memberships() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys=ON;
+             CREATE TABLE persons(id INTEGER PRIMARY KEY);
+             INSERT INTO persons(id) VALUES(1),(2);
+             PRAGMA user_version=29;",
+        )
+        .unwrap();
+        check_and_migrate(&conn).unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            30
+        );
+        let columns: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_table_info('person_group_members') ORDER BY cid")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(columns, ["group_id", "person_id", "created_at"]);
+        let index_exists: i64 = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                 WHERE type='index' AND name='idx_pgm_person')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(index_exists, 1);
+
+        conn.execute(
+            "INSERT INTO person_groups(name,sort_order,created_at) VALUES('Family',0,10)",
+            [],
+        )
+        .unwrap();
+        let group_id = conn.last_insert_rowid();
+        assert!(conn
+            .execute(
+                "INSERT INTO person_groups(name,sort_order,created_at) VALUES('family',1,11)",
+                [],
+            )
+            .is_err());
+        conn.execute(
+            "INSERT INTO person_group_members(group_id,person_id,created_at)
+             VALUES(?1,1,10), (?1,2,10)",
+            [group_id],
+        )
+        .unwrap();
+
+        // Both a normal no-op pass and replaying migration 30 over an existing
+        // schema must retain group rows and memberships.
+        check_and_migrate(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 29).unwrap();
+        check_and_migrate(&conn).unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            30
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT name FROM person_groups WHERE id=?1",
+                [group_id],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap(),
+            "Family"
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM person_group_members", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+            2
+        );
     }
 }
 

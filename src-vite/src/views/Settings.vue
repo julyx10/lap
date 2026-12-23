@@ -392,6 +392,15 @@
                 :checked="autoWriteXmp ?? false" :disabled="autoWriteXmp === null || xmpBusy"
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
             </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-group-mapping" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.group_mapping') }}</span>
+                <span id="metadata-group-mapping-hint" class="ui-section-label-desp">{{ $t('settings.metadata.group_mapping_hint') }}</span>
+              </label>
+              <input id="metadata-group-mapping" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="xmpPersonGroupMapping ?? false" :disabled="xmpPersonGroupMapping === null || xmpGroupMappingBusy"
+                aria-describedby="metadata-group-mapping-hint" @change="setXmpGroupMappingFromInput" />
+            </div>
             <div v-if="(xmpStatus && xmpStatus.pending > 0) || xmpError" class="flex flex-col gap-2 pt-2 border-t border-base-content/10">
               <p v-if="xmpStatus" role="status" class="text-xs text-base-content/70">{{ xmpStatus.pending
                 ? $t('settings.metadata.write_status', { pending: xmpWaiting, failed: xmpStatus.failed })
@@ -909,6 +918,8 @@ import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
 import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, SLIDE_SHOW_TRANSITION, SLIDE_SHOW_TRANSITION_ORDER, SLIDE_SHOW_TRANSITION_DURATIONS } from '@/common/constants';
 import {
   getAppConfig,
+  getXmpPersonGroupMapping,
+  setXmpPersonGroupMapping,
   cleanUnusedThumbnailCache,
   getThumbnailCacheLocation,
   getThumbnailCacheSize,
@@ -971,6 +982,8 @@ const appWindow = getCurrentWebviewWindow()
 let unlistenCloseRequested: (() => void) | null = null;
 
 const autoWriteXmp = ref<boolean | null>(null);
+const xmpPersonGroupMapping = ref<boolean | null>(null);
+const xmpGroupMappingBusy = ref(false);
 const xmpBusy = ref(false);
 type XmpFailure = { fileId: number; error: string; conflict: boolean };
 type XmpStatus = { libraryId: string; pending: number; failed: number; failures: XmpFailure[] };
@@ -1027,6 +1040,23 @@ async function setXmpAutoWrite(event: Event) {
   } finally {
     input.checked = autoWriteXmp.value ?? false;
     xmpBusy.value = false;
+  }
+}
+
+async function setXmpGroupMappingFromInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  xmpGroupMappingBusy.value = true;
+  try {
+    const ok = await setXmpPersonGroupMapping(input.checked);
+    if (!ok) {
+      toast.error(t('settings.metadata.group_mapping_failed'));
+      return;
+    }
+    xmpPersonGroupMapping.value = input.checked;
+    toast.success(t('settings.metadata.group_mapping_saved'));
+  } finally {
+    input.checked = xmpPersonGroupMapping.value ?? false;
+    xmpGroupMappingBusy.value = false;
   }
 }
 
@@ -1841,6 +1871,8 @@ onMounted(async () => {
   const appConfig = await getAppConfig();
   cleanupLibraryCount.value = appConfig?.libraries?.length ?? 0;
   autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
+  const groupMapping = await getXmpPersonGroupMapping();
+  xmpPersonGroupMapping.value = typeof groupMapping === 'boolean' ? groupMapping : null;
   void refreshXmpStatus();
   unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
     if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {

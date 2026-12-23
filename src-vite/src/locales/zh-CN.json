@@ -202,7 +202,8 @@
         "collection": "合集",
         "camera": "相机",
         "lens": "镜头",
-        "location": "地点"
+        "location": "地点",
+        "person_group": "人物分组"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 配对",
@@ -1547,7 +1548,11 @@
       "section_import": "导入元数据",
       "import": "从 EXIF、IPTC 和 XMP 导入",
       "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑",
-      "section_xmp": "XMP 附属文件"
+      "section_xmp": "XMP 附属文件",
+      "group_mapping": "将人物分组映射为 XMP 关键词",
+      "group_mapping_hint": "将分组归属写为层级关键词，如 People|家庭|张三，不覆盖已有第三方关键词。",
+      "group_mapping_saved": "人物分组 XMP 映射已保存",
+      "group_mapping_failed": "更新人物分组 XMP 映射失败"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",
@@ -2007,5 +2012,25 @@
     "save": "保存",
     "failed": "无法更新人脸",
     "cover_updated": "已更新人物封面"
+  },
+  "person_group": {
+    "all": "全部",
+    "add": "新建分组",
+    "rename": "重命名分组",
+    "delete": "删除分组",
+    "delete_title": "删除分组",
+    "delete_message": "确定删除分组“{name}”吗？人物不会被删除。",
+    "name_placeholder": "分组名称",
+    "name_required": "请输入分组名称",
+    "save_failed": "保存分组失败",
+    "delete_failed": "删除分组失败",
+    "assign": "加入/移出分组...",
+    "assign_title": "人物分组",
+    "assign_description": "为所选的 {count} 位人物选择分组。",
+    "update_failed": "更新分组失败",
+    "load_failed": "加载人物分组失败",
+    "empty": "还没有分组",
+    "saved": "分组已更新",
+    "view_photos_hint": "查看该分组全部人物的照片并筛选人物"
   }
 }

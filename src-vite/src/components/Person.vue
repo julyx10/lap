@@ -31,6 +31,62 @@
       <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
     </div>
 
+    <div class="mx-1 mb-2 px-1 shrink-0 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+      <button
+        type="button"
+        class="shrink-0 rounded-full border px-2 py-1 text-xs transition-colors"
+        :class="selectedPersonGroupId === null ? 'border-primary bg-primary/10 text-primary' : 'border-base-content/10 hover:bg-base-200/60'"
+        @click="selectGroupFilter(null)"
+      >
+        {{ $t('person_group.all') }}
+      </button>
+      <div
+        v-for="group in personGroups"
+        :key="group.id"
+        class="shrink-0 flex items-center rounded-full border transition-colors"
+        :class="selectedPersonGroupId === group.id ? 'border-primary bg-primary/10 text-primary' : 'border-base-content/10 hover:bg-base-200/60'"
+      >
+        <button
+          type="button"
+          class="px-2 py-1 text-xs"
+          :title="$t('person_group.view_photos_hint')"
+          @click="selectGroupFilter(group)"
+          @dblclick="openRenameGroup(group)"
+        >
+          {{ group.name }}
+        </button>
+        <template v-if="selectedPersonGroupId === group.id">
+          <button
+            type="button"
+            class="px-1 py-1"
+            :title="$t('person_group.rename')"
+            :aria-label="$t('person_group.rename')"
+            @click.stop="openRenameGroup(group)"
+          >
+            <IconRename class="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            class="pr-1.5 pl-1 py-1"
+            :title="$t('person_group.delete')"
+            :aria-label="$t('person_group.delete')"
+            @click.stop="askDeleteGroup(group)"
+          >
+            <IconRemove class="w-3 h-3" />
+          </button>
+        </template>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs btn-circle shrink-0"
+        :title="$t('person_group.add')"
+        :aria-label="$t('person_group.add')"
+        @click="openCreateGroup"
+      >
+        <IconAdd class="w-3.5 h-3.5" />
+      </button>
+    </div>
+
     <div
       v-if="selectedPersonIds.size > 1"
       class="mx-1 mb-1 px-1 shrink-0 flex items-center gap-1.5 text-xs"
@@ -40,6 +96,9 @@
       </span>
       <button type="button" class="btn btn-primary btn-xs" @click="openMergeForSelection">
         {{ $t('menu.person.merge') }}
+      </button>
+      <button type="button" class="btn btn-ghost btn-xs" @click="openGroupAssignmentForSelection">
+        {{ $t('person_group.assign') }}
       </button>
       <button type="button" class="btn btn-ghost btn-xs" @click="clearPersonSelection">
         {{ $t('face_index.clear_selection') }}
@@ -169,6 +228,39 @@
     @cancel="closeMergeDialog"
     @confirm="confirmMerge"
   />
+
+  <PersonGroupAssignDialog
+    v-if="showGroupAssignDialog"
+    :persons="groupAssignPersons"
+    :groups="personGroups"
+    @cancel="showGroupAssignDialog = false"
+    @saved="handleGroupAssignSaved"
+  />
+
+  <MessageBox
+    v-if="showGroupNameDialog"
+    :title="groupNameDialogTitle"
+    :showInput="true"
+    :inputText="groupNameInput"
+    :inputPlaceholder="$t('person_group.name_placeholder')"
+    :errorMessage="groupNameError"
+    :OkText="$t('msgbox.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    @reset="groupNameError = ''"
+    @ok="confirmGroupName"
+    @cancel="closeGroupNameDialog"
+  />
+
+  <MessageBox
+    v-if="showDeleteGroupMsgbox"
+    :title="$t('person_group.delete_title')"
+    :message="$t('person_group.delete_message', { name: deleteGroupTarget?.name || '' })"
+    :OkText="$t('person_group.delete')"
+    :cancelText="$t('msgbox.cancel')"
+    warningOk
+    @ok="confirmDeleteGroup"
+    @cancel="showDeleteGroupMsgbox = false"
+  />
 </template>
 
 <script setup lang="ts">
@@ -194,6 +286,10 @@ import {
   setPersonPinned,
   searchPersonNames,
   reclusterUnnamedFaces,
+  getPersonGroups,
+  createPersonGroup,
+  renamePersonGroup,
+  deletePersonGroup,
 } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
 import { SIDEBAR, PERSON_PAGE_SIZE } from '@/common/constants';
@@ -210,6 +306,7 @@ import {
   IconUnhide,
   IconRestore,
   IconChecked,
+  IconAdd,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -218,6 +315,7 @@ import SortMenuButton from '@/components/SortMenuButton.vue';
 import FaceIndexBanner from '@/components/FaceIndexBanner.vue';
 import PersonNameAutocomplete from '@/components/PersonNameAutocomplete.vue';
 import MergePersonDialog from '@/components/MergePersonDialog.vue';
+import PersonGroupAssignDialog from '@/components/PersonGroupAssignDialog.vue';
 
 const props = defineProps({
   titlebar: {
@@ -271,6 +369,21 @@ const deleteTargetPerson = ref<any>(null);
 const dragSourceId = ref<number | null>(null);
 const dragOverId = ref<number | null>(null);
 
+const personGroups = ref<any[]>([]);
+const selectedPersonGroupId = ref<number | null>(libConfig.person?.groupId ?? null);
+const showGroupAssignDialog = ref(false);
+const groupAssignPersons = ref<any[]>([]);
+const showGroupNameDialog = ref(false);
+const groupNameMode = ref<'create' | 'rename'>('create');
+const groupNameTarget = ref<any>(null);
+const groupNameInput = ref('');
+const groupNameError = ref('');
+const showDeleteGroupMsgbox = ref(false);
+const deleteGroupTarget = ref<any>(null);
+const groupNameDialogTitle = computed(() =>
+  groupNameMode.value === 'rename' ? t('person_group.rename') : t('person_group.add')
+);
+
 let personLoadRequest = 0;
 let personSearchTimer: ReturnType<typeof setTimeout> | null = null;
 let peopleChangedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -280,6 +393,153 @@ let renameInFlight = false;
 const sortedPersons = computed(() => allPersons.value);
 
 const getPersonDisplayName = (person: any) => person?.name || t('menu.person.unnamed');
+
+function ensurePersonState() {
+  if (!libConfig.person) {
+    libConfig.person = { id: null, name: null, groupId: null, groupName: null };
+    return;
+  }
+  if (!('groupId' in libConfig.person)) libConfig.person.groupId = null;
+  if (!('groupName' in libConfig.person)) libConfig.person.groupName = null;
+}
+
+async function loadPersonGroups() {
+  const result = await getPersonGroups();
+  if (!Array.isArray(result)) return;
+  personGroups.value = result;
+  const selected = selectedPersonGroupId.value;
+  let cleared = false;
+  if (selected !== null) {
+    const active = result.find((group: any) => Number(group.id) === Number(selected));
+    if (!active) {
+      selectedPersonGroupId.value = null;
+      cleared = true;
+      if (libConfig.person && Number(libConfig.person.groupId) === Number(selected)) {
+        libConfig.person.groupId = null;
+        libConfig.person.groupName = null;
+      }
+    } else if (libConfig.person && Number(libConfig.person.groupId) === Number(selected)) {
+      libConfig.person.groupName = active.name;
+    }
+  }
+  if (cleared) await loadPersons(true, true);
+}
+
+async function selectGroupFilter(group: any | null) {
+  const groupId = group ? Number(group.id) : null;
+  selectedPersonGroupId.value = groupId;
+  selectedPerson.value = null;
+  clearPersonSelection();
+  ensurePersonState();
+  if (libConfig.person) {
+    libConfig.person.id = null;
+    libConfig.person.name = null;
+    libConfig.person.groupId = groupId;
+    libConfig.person.groupName = group ? group.name : null;
+  }
+  await loadPersons(true, true);
+}
+
+function openGroupAssignment(persons: any[]) {
+  const seen = new Set<number>();
+  const selected = persons.filter((person: any) => {
+    const id = Number(person?.id || 0);
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  if (selected.length === 0) return;
+  groupAssignPersons.value = selected;
+  showGroupAssignDialog.value = true;
+}
+
+function openGroupAssignmentForSelection() {
+  if (selectedPersonIds.value.size === 0) return;
+  openGroupAssignment(allPersons.value.filter((person: any) => selectedPersonIds.value.has(person.id)));
+}
+
+async function handleGroupAssignSaved() {
+  showGroupAssignDialog.value = false;
+  groupAssignPersons.value = [];
+  toast.success(t('person_group.saved'));
+  await loadPersonGroups();
+  await loadPersons(true, true);
+}
+
+function openCreateGroup() {
+  groupNameMode.value = 'create';
+  groupNameTarget.value = null;
+  groupNameInput.value = '';
+  groupNameError.value = '';
+  showGroupNameDialog.value = true;
+}
+
+function openRenameGroup(group: any) {
+  groupNameMode.value = 'rename';
+  groupNameTarget.value = group;
+  groupNameInput.value = group?.name || '';
+  groupNameError.value = '';
+  showGroupNameDialog.value = true;
+}
+
+function closeGroupNameDialog() {
+  showGroupNameDialog.value = false;
+  groupNameTarget.value = null;
+  groupNameError.value = '';
+}
+
+async function confirmGroupName(name: string) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) {
+    groupNameError.value = t('person_group.name_required');
+    return;
+  }
+  const isRename = groupNameMode.value === 'rename';
+  const target = groupNameTarget.value;
+  const result = isRename
+    ? await renamePersonGroup(Number(target?.id), trimmed)
+    : await createPersonGroup(trimmed);
+  if (!result) {
+    groupNameError.value = t('person_group.save_failed');
+    return;
+  }
+  if (isRename && libConfig.person && Number(libConfig.person.groupId) === Number(result.id)) {
+    libConfig.person.groupName = result.name;
+  }
+  closeGroupNameDialog();
+  await loadPersonGroups();
+}
+
+function askDeleteGroup(group: any) {
+  deleteGroupTarget.value = group;
+  showDeleteGroupMsgbox.value = true;
+}
+
+async function confirmDeleteGroup() {
+  const target = deleteGroupTarget.value;
+  showDeleteGroupMsgbox.value = false;
+  deleteGroupTarget.value = null;
+  if (!target) return;
+  const deleted = await deletePersonGroup(Number(target.id));
+  if (!deleted) {
+    toast.error(t('person_group.delete_failed'));
+    return;
+  }
+  if (selectedPersonGroupId.value !== null && Number(selectedPersonGroupId.value) === Number(target.id)) {
+    selectedPersonGroupId.value = null;
+    selectedPerson.value = null;
+    clearPersonSelection();
+    ensurePersonState();
+    if (libConfig.person) {
+      libConfig.person.id = null;
+      libConfig.person.name = null;
+      libConfig.person.groupId = null;
+      libConfig.person.groupName = null;
+    }
+    await loadPersons(true, true);
+  }
+  await loadPersonGroups();
+}
 
 const personPanelMenuItems = computed(() => [
   {
@@ -338,6 +598,15 @@ function getMoreMenuItems(person: any) {
       label: localeMsg.value.menu.person.rename,
       icon: IconRename,
       action: () => startRenamePerson(person),
+    },
+    {
+      label: t('person_group.assign'),
+      icon: IconPerson,
+      action: () => openGroupAssignment(
+        batchSelected
+          ? allPersons.value.filter((candidate: any) => selectedPersonIds.value.has(candidate.id))
+          : [person]
+      ),
     },
   ];
   if (batchSelected) {
@@ -494,6 +763,7 @@ let unlistenPeopleChanged: (() => void) | null = null;
 
 onMounted(async () => {
   loadPersons();
+  loadPersonGroups();
   checkFaceStats();
 
   const [isRunning, progress] = await isFaceIndexing();
@@ -528,6 +798,7 @@ onMounted(async () => {
     peopleChangedTimer = setTimeout(() => {
       peopleChangedTimer = null;
       void loadPersons(true, true);
+      void loadPersonGroups();
       void checkFaceStats();
     }, 120);
   });
@@ -582,6 +853,7 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
       limit: PERSON_PAGE_SIZE,
       search,
       includeHidden: showHiddenPersons.value,
+      groupId: selectedPersonGroupId.value,
       refreshSummary: validateSelectedPerson
         ? { selectedPersonId: libConfig.person?.id ?? null }
         : null,
@@ -602,7 +874,12 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
         : [...allPersons.value, ...page.persons];
       hasMorePersons.value = page.has_more;
       allPersonCount.value = page.total;
-      if (allPersons.value.length > 0 && !selectedPerson.value && !selectedPersonWasFiltered) {
+      if (
+        allPersons.value.length > 0
+        && !selectedPerson.value
+        && !selectedPersonWasFiltered
+        && libConfig.person?.groupId == null
+      ) {
         const index = allPersons.value.findIndex(p => p.id === libConfig.person?.id);
         selectPerson(allPersons.value[index >= 0 ? index : 0]);
       }
@@ -626,9 +903,12 @@ function handlePersonListScroll(event: Event) {
 function selectPerson(person: any) {
   if (isRenamingPerson.value) return;
   selectedPerson.value = person;
+  ensurePersonState();
   if (!libConfig.person) {
-    libConfig.person = { id: null, name: null };
+    libConfig.person = { id: null, name: null, groupId: null, groupName: null };
   }
+  libConfig.person.groupId = null;
+  libConfig.person.groupName = null;
   libConfig.person.id = person.id;
   libConfig.person.name = person.name;
 }
@@ -768,12 +1048,16 @@ async function checkFaceStats() {
 }
 
 useLibraryChangeRefresh(() => {
+  selectedPersonGroupId.value = libConfig.person?.groupId ?? null;
+  void loadPersonGroups();
   void loadPersons(true, true);
   void checkFaceStats();
 });
 
 watch(() => [config.main.sidebarIndex, libConfig.activePane], () => {
   if (libConfig.activePane === 'main' && config.main.sidebarIndex === SIDEBAR.PERSON) {
+    selectedPersonGroupId.value = libConfig.person?.groupId ?? null;
+    void loadPersonGroups();
     void loadPersons(true, true);
     void checkFaceStats();
   }
