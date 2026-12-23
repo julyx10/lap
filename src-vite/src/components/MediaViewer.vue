@@ -130,6 +130,13 @@
           :shortcut="shortcut('view.toggleFaces')"
           @click="toggleFaces"
         />
+        <TButton
+          :icon="IconAdd"
+          :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
+          @click="toggleAddFaceMode"
+        />
         <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
@@ -396,6 +403,7 @@
           animate-container-resize
           :showAfAreas="showAfAreas"
           :afAreaFeedbackRequest="afAreaFeedbackRequest"
+          :addFaceMode="addFaceMode"
           :filePath="file?.file_path"
           :fileId="file?.id"
           :fileType="file?.file_type"
@@ -427,6 +435,7 @@
           @pointerdown.capture="handleOverlayPointerDown"
           @pointerup.capture="handleOverlayPointerUp"
           @pointercancel.capture="resetOverlayPointer"
+          @face-add-mode-change="setAddFaceMode"
         ></Image>
       </div>
 
@@ -545,6 +554,7 @@ import {
   IconExclamation,
   IconAutoFocus,
   IconPerson,
+  IconAdd,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
@@ -655,6 +665,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  externalAddFaceMode: {
+    type: Boolean,
+    default: false
+  },
   toolbarOnly: {
     type: Boolean,
     default: false
@@ -737,6 +751,8 @@ const emit = defineEmits([
   'activate',
   'toggle-af-areas',
   'toggle-faces',
+  'toggle-add-face-mode',
+  'face-add-mode-change',
 ]);
 
 const { locale, messages, t } = useI18n();
@@ -806,14 +822,38 @@ const showFaces = computed({
     config.mediaViewer.showFaces = value;
   },
 });
+const addFaceMode = ref(false);
+function setAddFaceMode(value: boolean) {
+  addFaceMode.value = value;
+  if (!props.toolbarOnly) emit('face-add-mode-change', value);
+}
+function toggleAddFaceMode() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-add-face-mode');
+    return;
+  }
+  const next = !addFaceMode.value;
+  if (next && !showFaces.value) showFaces.value = true;
+  setAddFaceMode(next);
+}
 function toggleFaces() {
   if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
   if (props.toolbarOnly) {
     emit('toggle-faces');
     return;
   }
-  showFaces.value = !showFaces.value;
+  const next = !showFaces.value;
+  if (!next) setAddFaceMode(false);
+  showFaces.value = next;
 }
+
+watch(() => props.file?.id, () => {
+  if (!props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
+watch(showFaces, (visible) => {
+  if (!visible && !props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
 
 const isHoverLeft = ref(false);
 const isHoverRight = ref(false);
@@ -1616,6 +1656,7 @@ defineExpose({
   seekByStep,
   toggleAfAreas,
   toggleFaces,
+  toggleAddFaceMode,
   cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,
   applyViewportState,

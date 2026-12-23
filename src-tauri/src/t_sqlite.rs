@@ -11017,6 +11017,56 @@ fn face_file_ids_for_person(conn: &Connection, person_id: i64) -> Result<Vec<i64
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
+fn manual_person_id_on(
+    conn: &Connection,
+    target_person_id: Option<i64>,
+    new_name: Option<&str>,
+    now: i64,
+) -> Result<i64, String> {
+    if let Some(person_id) = target_person_id.filter(|person_id| *person_id > 0) {
+        let exists: i64 = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                [person_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if exists == 0 {
+            return Err(format!("Person {} not found", person_id));
+        }
+        return Ok(person_id);
+    }
+    let name = new_name.unwrap_or_default().trim();
+    if name.is_empty() {
+        return Err("A target person or new name is required".to_string());
+    }
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM persons
+             WHERE name IS NOT NULL AND TRIM(name) = ?1 COLLATE NOCASE
+             ORDER BY is_named DESC, id LIMIT 1",
+            [name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if let Some(person_id) = existing {
+        conn.execute(
+            "UPDATE persons SET is_named = 1, updated_at = ?1 WHERE id = ?2",
+            params![now, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(person_id);
+    }
+    conn.execute(
+        "INSERT INTO persons (name, created_at, is_named, updated_at)
+         VALUES (?1, ?2, 1, ?2)",
+        params![name, now],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(conn.last_insert_rowid())
+}
+
 #[derive(Deserialize)]
 struct FaceBBoxWithConfidence {
     x: f32,
@@ -11804,7 +11854,8 @@ impl Face {
         if let Ok(detected) = serde_json::from_str::<FaceBBoxWithConfidence>(bbox) {
             if let Ok(mut statement) = conn.prepare(
                 "SELECT id,bbox FROM faces
-                 WHERE file_id=?1 AND embedding IS NULL AND assignment_source=2 AND is_ignored=0",
+                 WHERE file_id=?1 AND embedding IS NULL
+                   AND assignment_source IN (1,2) AND is_ignored=0",
             ) {
                 if let Ok(rows) = statement.query_map([file_id], |row| {
                     Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
@@ -11859,6 +11910,109 @@ impl Face {
         .map_err(|e| e.to_string())?;
 
         Ok(conn.last_insert_rowid())
+    }
+
+    /// Add a user-drawn face box. The face is always a protected manual
+    /// assignment with no embedding until a later detector pass can fill it.
+    pub fn add_manual(
+        file_id: i64,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        target_person_id: Option<i64>,
+        new_name: Option<&str>,
+    ) -> Result<i64, String> {
+        if ![x, y, width, height].iter().all(|value| value.is_finite()) {
+            return Err("Face bounds must be finite numbers".to_string());
+        }
+        if x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 {
+            return Err("Face bounds must have a non-negative origin and positive size".to_string());
+        }
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let dimensions: Option<(Option<i64>, Option<i64>)> = tx
+            .query_row(
+                "SELECT width, height FROM afiles WHERE id = ?1",
+                [file_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((Some(image_width), Some(image_height))) = dimensions else {
+            return Err("File or image dimensions not found".to_string());
+        };
+        if image_width <= 0 || image_height <= 0 {
+            return Err("Image dimensions are unavailable".to_string());
+        }
+        let image_width = image_width as f64;
+        let image_height = image_height as f64;
+        if x + width > image_width + 1e-6 || y + height > image_height + 1e-6 {
+            return Err("Face bounds must be inside the image".to_string());
+        }
+
+        let now = people_now();
+        let person_id = manual_person_id_on(&tx, target_person_id, new_name, now)?;
+        let bbox = serde_json::json!({
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height,
+            "confidence": 1.0,
+        })
+        .to_string();
+        tx.execute(
+            "INSERT INTO faces
+                (file_id, bbox, embedding, person_id, created_at,
+                 assignment_source, is_ignored, embedding_version, quality_score)
+             VALUES (?1, ?2, NULL, ?3, ?4, 1, 0, 1, 0.0)",
+            params![file_id, bbox, person_id, now],
+        )
+        .map_err(|e| e.to_string())?;
+        let face_id = tx.last_insert_rowid();
+        // A file that was previously "scanned with no faces" gets another
+        // pass so the detector can fill this protected placeholder's embedding.
+        tx.execute(
+            "UPDATE afiles SET has_faces = 0 WHERE id = ?1 AND has_faces = 2",
+            [file_id],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let cover: Option<i64> = tx
+            .query_row(
+                "SELECT cover_face_id FROM persons WHERE id = ?1",
+                [person_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .flatten();
+        let valid_cover = match cover {
+            Some(face_id) => {
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM faces
+                     WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                    params![face_id, person_id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|e| e.to_string())?
+                    != 0
+            }
+            None => false,
+        };
+        if !valid_cover {
+            let best = best_cover_face_on(&tx, person_id)?;
+            tx.execute(
+                "UPDATE persons SET cover_face_id = ?1, updated_at = ?2 WHERE id = ?3",
+                params![best, now, person_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        recompute_person_centroid_on(&tx, person_id)?;
+        enqueue_people_xmp_files(&tx, [file_id])?;
+        tx.commit().map_err(|e| e.to_string())?;
+        let _ = Person::update_thumbnail(person_id);
+        Ok(face_id)
     }
 
     /// Check if a file already has faces detected
@@ -16705,5 +16859,175 @@ mod people_management_tests {
         ids.sort_unstable();
         assert_eq!(ids, vec![first, second]);
         assert_eq!(AFile::get_query_file_ids(&params).unwrap(), ids);
+    }
+
+    #[test]
+    fn manual_face_add_creates_or_reuses_a_named_person_and_validates_bounds() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "manual-face.jpg");
+        conn.execute("UPDATE afiles SET has_faces=2 WHERE id=?1", [file])
+            .unwrap();
+
+        for (x, y, width, height, target, name) in [
+            (-1.0, 0.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, -1.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, 0.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, 10.0, 0.0, None, Some("Alice")),
+            (0.0, 0.0, 101.0, 10.0, None, Some("Alice")),
+            (95.0, 0.0, 10.0, 10.0, None, Some("Alice")),
+            (0.0, 0.0, f64::NAN, 10.0, None, Some("Alice")),
+            (10.0, 20.0, 30.0, 40.0, None, None),
+            (10.0, 20.0, 30.0, 40.0, None, Some("   ")),
+            (10.0, 20.0, 30.0, 40.0, Some(999_999), None),
+        ] {
+            assert!(
+                Face::add_manual(file, x, y, width, height, target, name).is_err(),
+                "invalid bounds/person input must be rejected: {x},{y},{width},{height}"
+            );
+        }
+        assert!(Face::add_manual(999_999, 10.0, 20.0, 30.0, 40.0, None, Some("Alice")).is_err());
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM faces", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+
+        let face_id = Face::add_manual(file, 10.0, 20.0, 30.0, 40.0, None, Some("  Alice  "))
+            .unwrap();
+        let (bbox, embedding_null, source, ignored, name, is_named): (
+            String,
+            i64,
+            i64,
+            i64,
+            String,
+            i64,
+        ) = conn
+            .query_row(
+                "SELECT f.bbox, f.embedding IS NULL, f.assignment_source, f.is_ignored,
+                        p.name, p.is_named
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [face_id],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(embedding_null, 1);
+        assert_eq!(source, 1);
+        assert_eq!(ignored, 0);
+        assert_eq!(name, "Alice");
+        assert_eq!(is_named, 1);
+        let bbox: serde_json::Value = serde_json::from_str(&bbox).unwrap();
+        assert_eq!(bbox["x"].as_f64(), Some(10.0));
+        assert_eq!(bbox["y"].as_f64(), Some(20.0));
+        assert_eq!(bbox["width"].as_f64(), Some(30.0));
+        assert_eq!(bbox["height"].as_f64(), Some(40.0));
+        assert_eq!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE name='Alice'",
+                [],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(face_id)
+        );
+        assert_eq!(
+            conn.query_row("SELECT has_faces FROM afiles WHERE id=?1", [file], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+            0
+        );
+
+        let same_person_face =
+            Face::add_manual(file, 50.0, 60.0, 20.0, 20.0, None, Some("alice")).unwrap();
+        let alice_id: i64 = conn
+            .query_row("SELECT id FROM persons WHERE name='Alice'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [same_person_face],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice_id),
+            "a case-insensitive existing name reuses the named person"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE LOWER(name)='alice'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1
+        );
+
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let bob_face =
+            Face::add_manual(file, 5.0, 5.0, 10.0, 10.0, Some(bob), Some("Ignored Name")).unwrap();
+        let bob_face_person: Option<i64> = conn
+            .query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [bob_face],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(bob_face_person, Some(bob));
+        assert_eq!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE id=?1",
+                [bob],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(bob_face),
+            "an existing person without a cover receives the new manual face"
+        );
+    }
+
+    #[test]
+    fn manual_face_enqueues_xmp_writeback_only_when_auto_save_is_on() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "manual-face-xmp.jpg");
+        conn.execute("DELETE FROM axmp_write_queue", []).unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=1", [])
+            .unwrap();
+
+        Face::add_manual(file, 10.0, 10.0, 20.0, 20.0, None, Some("Alice")).unwrap();
+        let mask: i32 = conn
+            .query_row(
+                "SELECT mask FROM axmp_write_queue WHERE file_id=?1",
+                [file],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_ne!(
+            mask & crate::metadata::schema::FACE_REGION_BIT,
+            0,
+            "manual face changes must use the durable XMP write queue"
+        );
+
+        conn.execute("DELETE FROM axmp_write_queue", []).unwrap();
+        conn.execute("UPDATE axmp_sync_control SET enabled=0", [])
+            .unwrap();
+        Face::add_manual(file, 40.0, 40.0, 20.0, 20.0, None, Some("Bob")).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM axmp_write_queue", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap(),
+            0
+        );
     }
 }

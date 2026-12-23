@@ -1401,7 +1401,9 @@
       "show_histograms": "Show histograms",
       "hide_histograms": "Hide histograms",
       "show_faces": "Show face boxes",
-      "hide_faces": "Hide face boxes"
+      "hide_faces": "Hide face boxes",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -2011,7 +2013,9 @@
     "set_cover": "Set as cover",
     "save": "Save",
     "failed": "Could not update face",
-    "cover_updated": "Person cover updated"
+    "cover_updated": "Person cover updated",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face"
   },
   "person_group": {
     "all": "All",

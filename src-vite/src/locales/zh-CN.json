@@ -1401,7 +1401,9 @@
       "show_histograms": "显示直方图",
       "hide_histograms": "隐藏直方图",
       "show_faces": "显示人脸框",
-      "hide_faces": "隐藏人脸框"
+      "hide_faces": "隐藏人脸框",
+      "add_face": "添加人脸框",
+      "cancel_add_face": "退出添加人脸框"
     }
   },
   "video": {
@@ -2011,7 +2013,9 @@
     "set_cover": "设为封面",
     "save": "保存",
     "failed": "无法更新人脸",
-    "cover_updated": "已更新人物封面"
+    "cover_updated": "已更新人物封面",
+    "manual_face_placeholder": "人物姓名",
+    "add_face_failed": "添加人脸失败"
   },
   "person_group": {
     "all": "全部",

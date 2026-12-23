@@ -1,5 +1,5 @@
 <template>
-  <div class="absolute inset-0 pointer-events-none select-none overflow-visible" data-face-overlay>
+  <div ref="rootRef" class="absolute inset-0 pointer-events-none select-none overflow-visible" data-face-overlay>
     <div
       v-for="face in faces"
       :key="face.face_id"
@@ -139,11 +139,64 @@
         </div>
       </div>
     </div>
+
+    <div
+      v-if="addFaceMode"
+      data-face-draw-layer
+      class="absolute inset-0 z-20 pointer-events-auto cursor-crosshair touch-none"
+      @pointerdown="startDrawing"
+      @pointermove="updateDrawing"
+      @pointerup="finishDrawing"
+      @pointercancel="cancelDrawing"
+      @contextmenu.prevent
+    ></div>
+
+    <div
+      v-if="draftBox"
+      class="absolute z-30 border-2 border-dashed border-primary bg-primary/10 pointer-events-none"
+      :style="[boxStyle(draftBox), { borderWidth: `${2 / safeScale}px` }]"
+    ></div>
+    <div
+      v-if="manualBox"
+      class="absolute z-30 border-2 border-primary bg-primary/10 pointer-events-none"
+      :style="[boxStyle(manualBox), { borderWidth: `${2 / safeScale}px` }]"
+    ></div>
+
+    <div
+      v-if="manualBox"
+      class="absolute z-40 w-64 max-w-[18rem] rounded-box bg-base-100/95 p-2 shadow-md pointer-events-auto"
+      :style="manualPanelStyle"
+      @pointerdown.stop
+      @mousedown.stop
+      @click.stop
+    >
+      <PersonNameAutocomplete
+        v-model="manualName"
+        :autofocus="true"
+        :placeholder="$t('face_overlay.manual_face_placeholder')"
+        @select="submitManualFaceExisting"
+        @submit="submitManualFaceNew"
+        @cancel="cancelManualFace"
+      />
+      <div class="mt-1.5 flex justify-end gap-1">
+        <button type="button" class="btn btn-ghost btn-xs" @click="cancelManualFace">
+          {{ $t('msgbox.cancel') }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary btn-xs"
+          :disabled="busy || !manualName.trim()"
+          @click="submitManualFaceNew(manualName.trim())"
+        >
+          {{ $t('face_overlay.save') }}
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { emit as tauriEmit } from '@tauri-apps/api/event';
 import PersonNameAutocomplete from '@/components/PersonNameAutocomplete.vue';
@@ -154,6 +207,7 @@ import {
   removeFacesFromPerson,
   renamePerson,
   setPersonCoverFace,
+  addManualFace,
 } from '@/common/api';
 import { useToast } from '@/common/toast';
 import { IconHide, IconPerson, IconRemove, IconRename, IconStar, IconUnhide } from '@/common/icons';
@@ -163,12 +217,22 @@ const props = withDefaults(defineProps<{
   scale?: number;
   rotation?: number;
   active?: boolean;
+  addFaceMode?: boolean;
+  imageWidth?: number;
+  imageHeight?: number;
 }>(), {
   fileId: null,
   scale: 1,
   rotation: 0,
   active: false,
+  addFaceMode: false,
+  imageWidth: 0,
+  imageHeight: 0,
 });
+
+const emit = defineEmits<{
+  (event: 'face-add-mode-change', value: boolean): void;
+}>();
 
 const { t } = useI18n();
 const toast = useToast();
@@ -179,6 +243,12 @@ const editingFaceId = ref<number | null>(null);
 const editingMode = ref<'rename' | 'add' | 'reassign'>('rename');
 const editingName = ref('');
 const busy = ref(false);
+const rootRef = ref<HTMLElement | null>(null);
+const draftBox = ref<{ x: number; y: number; width: number; height: number } | null>(null);
+const manualBox = ref<{ x: number; y: number; width: number; height: number } | null>(null);
+const manualName = ref('');
+let drawPointerId: number | null = null;
+let drawStart: { x: number; y: number } | null = null;
 let loadRequest = 0;
 
 const safeScale = computed(() => Math.max(Number(props.scale || 1), 0.01));
@@ -194,6 +264,18 @@ const controlStyle = computed(() => ({
   transform: labelTransform.value,
   transformOrigin: 'top left',
 }));
+const localImageWidth = computed(() => Number(props.imageWidth || rootRef.value?.clientWidth || 1));
+const localImageHeight = computed(() => Number(props.imageHeight || rootRef.value?.clientHeight || 1));
+const manualPanelStyle = computed(() => {
+  const box = manualBox.value;
+  if (!box) return {};
+  return {
+    left: `${Math.max(0, box.x)}px`,
+    top: `${Math.max(0, box.y + box.height + 4)}px`,
+    transform: labelTransform.value,
+    transformOrigin: 'top left',
+  };
+});
 
 const editingFace = computed(() =>
   faces.value.find((face) => Number(face.face_id) === Number(editingFaceId.value)) || null
@@ -206,6 +288,132 @@ function boxStyle(face: any) {
     width: `${Number(face.width || 0)}px`,
     height: `${Number(face.height || 0)}px`,
   };
+}
+
+function pointFromClient(clientX: number, clientY: number) {
+  const root = rootRef.value;
+  if (!root) return null;
+  const rect = root.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const angle = (Number(props.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const dx = clientX - centerX;
+  const dy = clientY - centerY;
+  const localX = (dx * cos + dy * sin) / safeScale.value;
+  const localY = (-dx * sin + dy * cos) / safeScale.value;
+  const width = localImageWidth.value;
+  const height = localImageHeight.value;
+  return {
+    x: Math.min(width, Math.max(0, localX + width / 2)),
+    y: Math.min(height, Math.max(0, localY + height / 2)),
+  };
+}
+
+function draftFromPoints(start: { x: number; y: number }, end: { x: number; y: number }) {
+  const x = Math.min(start.x, end.x);
+  const y = Math.min(start.y, end.y);
+  return {
+    x,
+    y,
+    width: Math.max(start.x, end.x) - x,
+    height: Math.max(start.y, end.y) - y,
+  };
+}
+
+function startDrawing(event: PointerEvent) {
+  if (!props.addFaceMode || manualBox.value || drawPointerId !== null) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  const point = pointFromClient(event.clientX, event.clientY);
+  if (!point) return;
+  event.preventDefault();
+  event.stopPropagation();
+  drawPointerId = event.pointerId;
+  drawStart = point;
+  draftBox.value = { x: point.x, y: point.y, width: 0, height: 0 };
+  (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+}
+
+function updateDrawing(event: PointerEvent) {
+  if (drawPointerId !== event.pointerId || !drawStart) return;
+  const point = pointFromClient(event.clientX, event.clientY);
+  if (!point) return;
+  event.preventDefault();
+  draftBox.value = draftFromPoints(drawStart, point);
+}
+
+function finishDrawing(event: PointerEvent) {
+  if (drawPointerId !== event.pointerId || !drawStart) return;
+  const point = pointFromClient(event.clientX, event.clientY);
+  const start = drawStart;
+  drawPointerId = null;
+  drawStart = null;
+  draftBox.value = null;
+  (event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId);
+  if (!point) return;
+  const box = draftFromPoints(start, point);
+  if (box.width < 3 || box.height < 3) return;
+  manualBox.value = box;
+  manualName.value = '';
+}
+
+function cancelDrawing() {
+  drawPointerId = null;
+  drawStart = null;
+  draftBox.value = null;
+}
+
+function cancelManualFace() {
+  manualBox.value = null;
+  manualName.value = '';
+}
+
+async function submitManualFaceExisting(suggestion: any) {
+  if (!suggestion?.id) return;
+  await submitManualFace(Number(suggestion.id), null);
+}
+
+async function submitManualFaceNew(name: string) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return;
+  await submitManualFace(null, trimmed);
+}
+
+async function submitManualFace(targetPersonId: number | null, newName: string | null) {
+  const box = manualBox.value;
+  if (!box || !props.fileId || busy.value) return;
+  busy.value = true;
+  try {
+    const faceId = await addManualFace(
+      Number(props.fileId),
+      box.x,
+      box.y,
+      box.width,
+      box.height,
+      targetPersonId,
+      newName
+    );
+    if (!faceId) {
+      toast.error(t('face_overlay.add_face_failed'));
+      return;
+    }
+    cancelManualFace();
+    cancelDrawing();
+    emit('face-add-mode-change', false);
+    await refreshAfterChange();
+  } finally {
+    busy.value = false;
+  }
+}
+
+function handleDrawingKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !props.addFaceMode || event.repeat) return;
+  event.preventDefault();
+  event.stopPropagation();
+  cancelDrawing();
+  cancelManualFace();
+  emit('face-add-mode-change', false);
 }
 
 async function loadFaces() {
@@ -225,6 +433,27 @@ async function loadFaces() {
 }
 
 watch(() => [props.fileId, props.active], () => { void loadFaces(); }, { immediate: true });
+watch(() => props.addFaceMode, (enabled) => {
+  if (!enabled) {
+    cancelDrawing();
+    cancelManualFace();
+  } else {
+    cancelEditing();
+  }
+});
+watch(() => props.fileId, () => {
+  cancelDrawing();
+  cancelManualFace();
+});
+
+onMounted(() => {
+  window.addEventListener('keydown', handleDrawingKeydown, true);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleDrawingKeydown, true);
+  cancelDrawing();
+});
 
 async function refreshAfterChange() {
   await loadFaces();

@@ -6698,6 +6698,32 @@ pub fn reassign_faces(
     Ok(person)
 }
 
+/// Add a user-drawn face box and associate it with an existing or new person.
+#[tauri::command]
+pub fn add_manual_face(
+    app: AppHandle,
+    file_id: i64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    target_person_id: Option<i64>,
+    new_name: Option<String>,
+) -> Result<i64, String> {
+    let face_id = t_sqlite::Face::add_manual(
+        file_id,
+        x,
+        y,
+        width,
+        height,
+        target_person_id,
+        new_name.as_deref(),
+    )
+    .map_err(|e| format!("Error while adding manual face: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(face_id)
+}
+
 /// Ignore or restore faces (ignored faces stay out of clustering and counts).
 #[tauri::command]
 pub fn ignore_faces(app: AppHandle, face_ids: Vec<i64>, ignored: bool) -> Result<(), String> {

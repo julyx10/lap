@@ -123,6 +123,10 @@
           :scale="scale[activeImage]"
           :rotation="imageRotate[activeImage]"
           :active="showFaceOverlay"
+          :add-face-mode="addFaceMode"
+          :image-width="imageSize[activeImage]?.width || 0"
+          :image-height="imageSize[activeImage]?.height || 0"
+          @face-add-mode-change="(value: boolean) => emit('face-add-mode-change', value)"
         />
       </div>
     </div>
@@ -186,6 +190,7 @@ const toast = useToast();
 const props = defineProps({
   animateContainerResize: Boolean,
   showAfAreas: { type: Boolean, default: false },
+  addFaceMode: { type: Boolean, default: false },
   afAreaFeedbackRequest: { type: Object, default: null },
   originalUnavailable: { type: Boolean, default: false },
   filePath: {
@@ -266,7 +271,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['message-from-image-viewer', 'scale', 'update:isZoomFit', 'viewport-change', 'context-menu']);
+const emit = defineEmits(['message-from-image-viewer', 'scale', 'update:isZoomFit', 'viewport-change', 'context-menu', 'face-add-mode-change']);
 
 type AfArea = { x: number; y: number; width: number; height: number; focused: boolean | null };
 const afAreas = ref<AfArea[]>([]);

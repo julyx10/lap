@@ -94,8 +94,10 @@
             :showHistograms="showCompareHistograms"
             :forceToolbarVisible="isFullScreen && splitToolbarVisible"
             :showViewerMenu="true"
+            :externalAddFaceMode="paneAddFaceMode[activePane]"
             @toggle-af-areas="getViewerRef(activePane)?.toggleAfAreas?.()"
             @toggle-faces="getViewerRef(activePane)?.toggleFaces?.()"
+            @toggle-add-face-mode="getViewerRef(activePane)?.toggleAddFaceMode?.()"
             @prev="clickPrev(activePane)"
             @next="clickNext(activePane)"
             @toggle-slide-show="clickSlideShow(activePane)"
@@ -154,6 +156,7 @@
                 @media-dblclick="toggleZoomFit(pane)"
                 @viewport-change="handleViewportChange($event, pane)"
                 @activate="setActivePane(pane)"
+                @face-add-mode-change="setPaneAddFaceMode(pane, $event)"
                 @toggle-full-screen="toggleNativeFullScreen"
                 @close="closeWindow"
                 @slideshow-next="handleSlideshowNext"
@@ -449,6 +452,15 @@ const mediaViewerRef = ref<any>(null); // media viewer reference
 const rightMediaViewerRef = ref<any>(null); // right media viewer reference (split mode)
 type Pane = 'left' | 'right' | 'bottomLeft' | 'bottomRight';
 const allPanes: Pane[] = ['left', 'right', 'bottomLeft', 'bottomRight'];
+const paneAddFaceMode = reactive<Record<Pane, boolean>>({
+  left: false,
+  right: false,
+  bottomLeft: false,
+  bottomRight: false,
+});
+function setPaneAddFaceMode(pane: Pane, value: boolean) {
+  paneAddFaceMode[pane] = value;
+}
 const cullingSync = createMetadataSyncTracker();
 const ratingSync = createMetadataSyncTracker('rating');
 const favoriteSync = createMetadataSyncTracker('is_favorite');

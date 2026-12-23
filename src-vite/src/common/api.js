@@ -2422,6 +2422,17 @@ export async function reassignFaces(faceIds, targetPersonId = null, newName = nu
   }
 }
 
+export async function addManualFace(fileId, x, y, width, height, targetPersonId = null, newName = null) {
+  try {
+    return await invoke('add_manual_face', {
+      fileId, x, y, width, height, targetPersonId, newName,
+    });
+  } catch (error) {
+    console.error('Failed to add manual face:', error);
+  }
+  return null;
+}
+
 export async function ignoreFaces(faceIds, ignored) {
   try {
     await invoke('ignore_faces', { faceIds, ignored });

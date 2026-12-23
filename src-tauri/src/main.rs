@@ -478,6 +478,7 @@ async fn main() {
             t_cmds::merge_persons,
             t_cmds::remove_faces_from_person,
             t_cmds::reassign_faces,
+            t_cmds::add_manual_face,
             t_cmds::ignore_faces,
             t_cmds::set_person_hidden,
             t_cmds::set_person_pinned,
