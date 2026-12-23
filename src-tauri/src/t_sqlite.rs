@@ -12602,13 +12602,6 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_persons_hidden_pinned
-         ON persons(is_hidden, is_pinned DESC, name)",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-
     // faces table (for face recognition)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS faces (
@@ -12638,30 +12631,6 @@ fn create_db_internal() -> Result<(), String> {
         [],
     )
     .map_err(|e| e.to_string())?;
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_faces_unassigned
-         ON faces(person_id, is_ignored) WHERE person_id IS NULL AND is_ignored = 0",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_faces_person_ignored ON faces(person_id, is_ignored)",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS face_rejections (
-            face_id INTEGER NOT NULL,
-            person_id INTEGER NOT NULL,
-            created_at INTEGER NOT NULL,
-            PRIMARY KEY (face_id, person_id),
-            FOREIGN KEY (face_id) REFERENCES faces(id) ON DELETE CASCADE,
-            FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE
-        )",
-        [],
-    )
-    .map_err(|e| e.to_string())?;
-
     // file hashes table (for deduplication)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS file_hashes (
@@ -15194,6 +15163,61 @@ mod people_management_tests {
             include_hidden,
             refresh_summary: None,
         }
+    }
+
+    #[test]
+    fn opening_legacy_library_migrates_people_columns_before_new_indexes() {
+        let _catalog = Catalog::new();
+        {
+            let conn = open_conn().unwrap();
+            // Simulate a Beta library (people tables without the Phase 1
+            // columns) that still has the new indexes from an earlier build.
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS idx_persons_hidden_pinned;
+                 DROP INDEX IF EXISTS idx_faces_unassigned;
+                 DROP INDEX IF EXISTS idx_faces_person_ignored;
+                 ALTER TABLE persons DROP COLUMN is_hidden;
+                 ALTER TABLE faces DROP COLUMN is_ignored;
+                 PRAGMA user_version = 28;",
+            )
+            .unwrap();
+        }
+        create_db_internal().unwrap();
+        let conn = open_conn().unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('persons') WHERE name = 'is_hidden'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('faces') WHERE name = 'is_ignored'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index'
+                 AND name IN ('idx_persons_hidden_pinned', 'idx_faces_unassigned',
+                              'idx_faces_person_ignored')",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            3
+        );
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            29
+        );
     }
 
     #[test]
