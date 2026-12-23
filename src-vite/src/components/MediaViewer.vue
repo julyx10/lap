@@ -123,7 +123,6 @@
           @click="toggleAfAreas"
         />
         <TButton
-          v-if="config.settings.face.enabled"
           :icon="IconPerson"
           :selected="showFaces"
           :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"

@@ -299,9 +299,6 @@ if (isMainWindow) {
   listen('settings-faceClusterThresholdIndex-changed', (event) => {
     config.setFaceClusterThresholdIndex(event.payload)
   })
-  listen('settings-faceEnabled-changed', (event) => {
-    config.setFaceEnabled(event.payload)
-  })
   listen('libraries-changed', () => {
     config.notifyLibrariesChanged()
   })

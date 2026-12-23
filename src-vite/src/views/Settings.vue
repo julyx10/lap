@@ -521,17 +521,10 @@
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.face_recognition.enable') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.face_recognition.enable_hint') }}</div>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.face.enabled" />
-            </div>
-            <div v-if="config.settings.face.enabled" class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.face_recognition.similarity') }}</div>
                 <div class="ui-section-label-desp">{{ $t('settings.face_recognition.cluster_threshold_hint') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.face.clusterThresholdIndex" :disabled="!config.settings.face.enabled">
+              <select class="select select-bordered select-sm w-auto min-w-32 shrink-0" v-model="config.settings.face.clusterThresholdIndex">
                 <option v-for="(option, index) in faceClusterOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -962,10 +955,10 @@ const settingsTabs = [
   { id: SETTINGS_TAB.GENERAL, label: 'settings.general.title' },
   { id: SETTINGS_TAB.GRID, label: 'settings.grid.title' },
   { id: SETTINGS_TAB.IMAGE_VIEW, label: 'settings.image_view.title' },
-  { id: SETTINGS_TAB.RAW, label: 'settings.raw.title' },
-  { id: SETTINGS_TAB.METADATA, label: 'settings.metadata.title' },
   { id: SETTINGS_TAB.IMAGE_SEARCH, label: 'settings.image_search.title' },
   { id: SETTINGS_TAB.PEOPLE, label: 'settings.people.title' },
+  { id: SETTINGS_TAB.RAW, label: 'settings.raw.title' },
+  { id: SETTINGS_TAB.METADATA, label: 'settings.metadata.title' },
   { id: SETTINGS_TAB.ADVANCED, label: 'settings.advanced.title' },
   { id: SETTINGS_TAB.SHORTCUTS, label: 'settings.shortcuts.title' },
   { id: SETTINGS_TAB.ABOUT, label: 'settings.about.title' },
@@ -2048,9 +2041,6 @@ watch(similarPhotoGroupingThresholdIndex, (newValue) => {
 });
 
 // face settings
-watch(() => config.settings.face.enabled, (newValue) => {
-  emit('settings-faceEnabled-changed', newValue);
-});
 watch(() => config.settings.face.clusterThresholdIndex, (newValue) => {
   emit('settings-faceClusterThresholdIndex-changed', newValue);
 });

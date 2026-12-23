@@ -369,7 +369,7 @@ const mouseDragNavDeltaY = ref(0);
 const mouseDragNavTriggered = ref(false);
 
 const showFaceOverlay = computed(() =>
-  config.settings.face.enabled && Boolean(config.mediaViewer.showFaces) && !props.isSlideShow
+  Boolean(config.mediaViewer.showFaces) && !props.isSlideShow
 );
 
 let animationFrameId: number | null = null;
