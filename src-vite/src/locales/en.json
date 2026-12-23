@@ -356,7 +356,10 @@
     "cluster_thumbnail": "Generating thumbnails...",
     "cancel": "Cancel",
     "incomplete": "Face indexing incomplete ({count} photos unprocessed)",
-    "resume": "Resume indexing"
+    "resume": "Resume indexing",
+    "cluster_incremental_assign": "Assigning new faces to existing people: {current}/{total}",
+    "selected_count": "{count} selected",
+    "clear_selection": "Clear"
   },
   "favorite": {
     "files": "Favorites"
@@ -828,7 +831,17 @@
       "index_faces": "Index faces",
       "reset_index": "Reset index",
       "unnamed": "Unnamed person",
-      "search": "Search people"
+      "search": "Search people",
+      "recluster_unnamed": "Re-cluster unnamed",
+      "show_hidden": "Show hidden people",
+      "hide_hidden": "Hide hidden people",
+      "merge": "Merge people",
+      "merge_selected": "Merge selected ({count})",
+      "pin": "Pin person",
+      "unpin": "Unpin person",
+      "hide": "Hide person",
+      "update_failed": "Could not update person",
+      "rename": "Rename"
     },
     "tag": {
       "rename": "Rename",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "Link zoom and pan",
       "sync_viewport_off": "Unlink zoom and pan",
       "show_histograms": "Show histograms",
-      "hide_histograms": "Hide histograms"
+      "hide_histograms": "Hide histograms",
+      "show_faces": "Show face boxes",
+      "hide_faces": "Hide face boxes"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "Rotate view (clockwise)",
         "rotate_counterclockwise": "Rotate view (counterclockwise)",
         "thumbnail_increase": "Increase thumbnail size",
-        "thumbnail_decrease": "Decrease thumbnail size"
+        "thumbnail_decrease": "Decrease thumbnail size",
+        "toggle_faces": "Toggle face boxes"
       }
     },
     "advanced": {
@@ -1907,7 +1923,7 @@
       "restore_note": "Libraries with conflicting names will be renamed, and existing data will not be overwritten."
     },
     "face_recognition": {
-      "title": "People search",
+      "title": "People",
       "enable": "Enable face recognition",
       "beta_hint": "Beta: still in development",
       "similarity": "Face similarity",
@@ -1918,7 +1934,8 @@
         "High",
         "Medium (Recommended)",
         "Low (Loose)"
-      ]
+      ],
+      "enable_hint": "Find and group similar faces in your library."
     },
     "about": {
       "title": "About",
@@ -1956,6 +1973,39 @@
         "failed_check": "Failed to check for updates",
         "failed_install": "Failed to install update"
       }
+    },
+    "people": {
+      "title": "People",
+      "maintenance": "Maintenance",
+      "reset_index": "Reset Face Index",
+      "reset_index_hint": "Delete all face data and index from scratch. Named people and corrections will be lost. Use this only if the index is corrupted.",
+      "reset_index_action": "Reset Face Index",
+      "reset_index_success": "Face index reset",
+      "reset_index_failed": "Could not reset face index"
     }
+  },
+  "merge_person": {
+    "title": "Merge people",
+    "description": "Choose the person to keep. The other people will be merged into it; faces, rejections and names are preserved. The kept person's name and cover are kept.",
+    "photo_count": "{count} photos",
+    "keep": "Keep",
+    "result_hint": "Kept person: {name} · photo count total {count}",
+    "warning": "Merging is irreversible. Please confirm before continuing.",
+    "merging": "Merging...",
+    "confirm": "Merge",
+    "failed": "Could not merge people"
+  },
+  "face_overlay": {
+    "ignored": "Ignored",
+    "add_name": "Add name",
+    "rename": "Rename",
+    "reassign": "Move to another person",
+    "remove": "Not this person",
+    "ignore": "Ignore face",
+    "restore": "Restore face",
+    "set_cover": "Set as cover",
+    "save": "Save",
+    "failed": "Could not update face",
+    "cover_updated": "Person cover updated"
   }
 }

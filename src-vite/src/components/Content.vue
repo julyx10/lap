@@ -4962,6 +4962,18 @@ function handleItemDblClicked(
     return;
   }
 
+  // In the People view, a double click goes straight to the Viewer instead
+  // of the quick-preview pane.
+  const peopleView = tempViewMode.value === 'person'
+    || (config.main.sidebarIndex === SIDEBAR.PERSON && Boolean(libConfig.person?.id));
+  if (peopleView) {
+    checkUnsavedChanges(() => {
+      selectedItemIndex.value = index;
+      openImageViewer(index, true);
+    });
+    return;
+  }
+
   if (index === selectedItemIndex.value) {
     if (!isFilmstripView.value) {
       // quick view
@@ -5861,6 +5873,12 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     if (target.tagName === 'SELECT') return;
     event.preventDefault();
     if (!event.repeat) getActivePreviewMediaRef()?.toggleAfAreas?.();
+    return;
+  }
+  if (getActivePreviewMode() !== 'none' && matchesShortcut('view.toggleFaces', event, shortcutPlatform)) {
+    if (target.tagName === 'SELECT') return;
+    event.preventDefault();
+    if (!event.repeat) getActivePreviewMediaRef()?.toggleFaces?.();
     return;
   }
 
@@ -6897,6 +6915,13 @@ onMounted( async() => {
         if (selectMode.value) selectMode.value = false;
         selectedItemIndex.value = index;
         handleItemAction({ action, index });
+        break;
+      }
+      case 'navigate-person': {
+        const personId = Number((event.payload as any).personId);
+        if (!personId) break;
+        void getCurrentWebviewWindow().setFocus();
+        void enterPersonTempView(personId, String((event.payload as any).personName || ''));
         break;
       }
       case 'register-image-editor-context': {

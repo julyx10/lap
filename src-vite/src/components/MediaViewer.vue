@@ -122,6 +122,15 @@
           :shortcut="shortcut('view.toggleAfAreas')"
           @click="toggleAfAreas"
         />
+        <TButton
+          v-if="config.settings.face.enabled"
+          :icon="IconPerson"
+          :selected="showFaces"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
+          :shortcut="shortcut('view.toggleFaces')"
+          @click="toggleFaces"
+        />
         <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
@@ -536,6 +545,7 @@ import {
   IconLivePhoto,
   IconExclamation,
   IconAutoFocus,
+  IconPerson,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
@@ -727,6 +737,7 @@ const emit = defineEmits([
   'viewer-more',
   'activate',
   'toggle-af-areas',
+  'toggle-faces',
 ]);
 
 const { locale, messages, t } = useI18n();
@@ -788,6 +799,21 @@ function toggleAfAreas() {
     fileVersion: props.file?.modified_at || 0,
   } : null;
   showAfAreas.value = enabled;
+}
+
+const showFaces = computed({
+  get: () => Boolean(config.mediaViewer.showFaces),
+  set: (value: boolean) => {
+    config.mediaViewer.showFaces = value;
+  },
+});
+function toggleFaces() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-faces');
+    return;
+  }
+  showFaces.value = !showFaces.value;
 }
 
 const isHoverLeft = ref(false);
@@ -1590,6 +1616,7 @@ defineExpose({
   togglePlay,
   seekByStep,
   toggleAfAreas,
+  toggleFaces,
   cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,
   applyViewportState,

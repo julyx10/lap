@@ -990,6 +990,116 @@ pub fn run_face_indexing(
     Ok(())
 }
 
+/// Re-cluster only automatic assignments under unnamed people. This is the
+/// safe sidebar operation; it never touches named people or manual/XMP faces.
+pub fn run_face_recluster_unnamed(
+    app_handle: AppHandle,
+    cancel_token_struct: FaceIndexCancellation,
+    status_token_struct: FaceIndexingStatus,
+    progress_token_struct: FaceIndexProgressState,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    let cancel_token = cancel_token_struct.0.clone();
+    let status_token = status_token_struct.0.clone();
+    let progress_token = progress_token_struct.0.clone();
+    let epsilon = cluster_epsilon.unwrap_or(t_common::CLUSTER_DISTANCE_THRESHOLD);
+    let scan_library_id = crate::t_config::current_library_id()?;
+
+    {
+        let mut running = status_token.lock().unwrap_or_else(|e| e.into_inner());
+        if *running {
+            return Err("Face indexing is already running".to_string());
+        }
+        *running = true;
+    }
+    *cancel_token.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    {
+        let mut progress = progress_token.lock().unwrap_or_else(|e| e.into_inner());
+        progress.current = 0;
+        progress.total = 0;
+        progress.faces_found = 0;
+        progress.phase = "clustering".to_string();
+    }
+
+    struct FaceStatusGuard(Arc<Mutex<bool>>);
+    impl Drop for FaceStatusGuard {
+        fn drop(&mut self) {
+            let mut running = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            *running = false;
+        }
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let _status_guard = FaceStatusGuard(status_token.clone());
+        let total_faces = t_sqlite::Face::get_stats()
+            .map(|(_, faces)| faces)
+            .unwrap_or(0);
+        let _ = app_handle.emit(
+            "face_index_progress",
+            serde_json::json!({
+                "current": 0,
+                "total": 0,
+                "faces_found": total_faces,
+                "phase": "clustering"
+            }),
+        );
+
+        let cancel_for_task = cancel_token.clone();
+        let library_for_task = scan_library_id.clone();
+        let result = crate::t_cmds::with_current_library(&scan_library_id, || {
+            t_cluster::reset_unnamed_auto_assignments()?;
+            t_cluster::cluster_faces(
+                epsilon,
+                |progress| {
+                    let _ = app_handle.emit(
+                        "cluster_progress",
+                        serde_json::json!({
+                            "phase": progress.phase,
+                            "current": progress.current,
+                            "total": progress.total,
+                        }),
+                    );
+                },
+                || {
+                    *cancel_for_task.lock().unwrap_or_else(|e| e.into_inner())
+                        || crate::t_config::current_library_id().ok().as_deref()
+                            != Some(library_for_task.as_str())
+                },
+            )
+        });
+
+        let cancelled = *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+            || crate::t_config::current_library_id().ok().as_deref()
+                != Some(scan_library_id.as_str());
+        match result {
+            Ok(total_persons) => {
+                let _ = app_handle.emit(
+                    "face_index_finished",
+                    serde_json::json!({
+                        "total_faces": total_faces,
+                        "total_persons": total_persons,
+                        "cancelled": cancelled
+                    }),
+                );
+            }
+            Err(error) => {
+                eprintln!("Re-clustering unnamed faces failed: {}", error);
+                let _ = app_handle.emit(
+                    "face_index_finished",
+                    serde_json::json!({
+                        "total_faces": total_faces,
+                        "total_persons": 0,
+                        "cancelled": cancelled,
+                        "error": error
+                    }),
+                );
+            }
+        }
+    });
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod quality_score_tests {
     use super::*;

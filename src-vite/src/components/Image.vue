@@ -105,8 +105,8 @@
     </TransitionGroup>
 
     <!-- Faces Overlay -->
-    <div 
-      v-if="showFaceOverlay && faces.length > 0 && !isDraggingImage && !isSlideShow"
+    <div
+      v-if="showFaceOverlay"
       class="absolute inset-0 w-full h-full pointer-events-none overflow-hidden"
     >
       <div
@@ -118,69 +118,12 @@
           transition: imageTransformTransition,
         }"
       >
-        <div
-          v-for="face in faces"
-          :key="face.id"
-          v-show="face.person_id === libConfig.person.id"
-          class="absolute group"
-          :style="{
-            left: `${face.bbox.x}px`,
-            top: `${face.bbox.y}px`,
-            width: `${face.bbox.width}px`,
-            height: `${face.bbox.height}px`,
-          }"
-        >
-          <!-- Corner: Top Left -->
-          <div 
-            class="absolute top-0 left-0 w-1/8 h-1/8 border-secondary/50 rounded-tl-lg"
-            :style="{ 
-              borderTopWidth: `${2 / scale[activeImage]}px`, 
-              borderLeftWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-          
-          <!-- Corner: Top Right -->
-          <div 
-            class="absolute top-0 right-0 w-1/8 h-1/8 border-secondary/50 rounded-tr-lg"
-            :style="{ 
-              borderTopWidth: `${2 / scale[activeImage]}px`, 
-              borderRightWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Corner: Bottom Left -->
-          <div 
-            class="absolute bottom-0 left-0 w-1/8 h-1/8 border-secondary/50 rounded-bl-lg"
-            :style="{ 
-              borderBottomWidth: `${2 / scale[activeImage]}px`, 
-              borderLeftWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Corner: Bottom Right -->
-          <div 
-            class="absolute bottom-0 right-0 w-1/8 h-1/8 border-secondary/50 rounded-br-lg"
-            :style="{ 
-              borderBottomWidth: `${2 / scale[activeImage]}px`, 
-              borderRightWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Person Name Tag (Hover) -->
-          <!-- <div 
-            class="hidden group-hover:flex absolute left-1/2 -translate-x-1/2 
-                   bg-black/60 backdrop-blur-sm text-white text-xs font-medium 
-                   px-2 py-1 rounded shadow-sm whitespace-nowrap z-10 pointer-events-none"
-            :style="{
-              bottom: '100%',
-              marginBottom: `${8 / scale[activeImage]}px`,
-              transform: `translateX(-50%) scale(${1 / scale[activeImage]})`,
-              transformOrigin: 'bottom center',
-            }"
-          >
-            {{ face.person_id ? `Person ${face.person_id}` : 'Unknown' }}
-          </div> -->
-        </div>
+        <FaceOverlay
+          :file-id="fileId ?? null"
+          :scale="scale[activeImage]"
+          :rotation="imageRotate[activeImage]"
+          :active="showFaceOverlay"
+        />
       </div>
     </div>
 
@@ -212,8 +155,8 @@ import { loadNativeJxl, loadBrowserImage } from '@/common/nativeJxl';
 import { ref, shallowRef, triggerRef, watch, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
-import { config, libConfig } from '@/common/config';
-import { SIDEBAR, GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD, SLIDE_SHOW_TRANSITION } from '@/common/constants';
+import { config } from '@/common/config';
+import { GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD, SLIDE_SHOW_TRANSITION } from '@/common/constants';
 import {
   getAssetSrc,
   getPreviewUrl,
@@ -225,8 +168,7 @@ import {
   isWin,
   setThumbnailDataUrlInflight,
 } from '@/common/utils';
-import { getFacesForFile, getFileThumbById, getFfmpegBackedImageExtensions } from '@/common/api';
-import { RawFace, Face } from '@/common/types';
+import { getFileThumbById, getFfmpegBackedImageExtensions } from '@/common/api';
 import { rawDisplayKey, getRawDisplayOptions, appendRawDisplayParams, type RawPreviewSource, type RawDisplayOptions } from '@/common/rawDisplay';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
@@ -236,6 +178,7 @@ import { checkFileAccessibility, isCloudOnlyFile } from '@/common/api';
 import { setFileAccessibility } from '@/common/availability';
 import { IconCloud, IconError, IconBrightness, IconEmbedded, IconRender } from '@/common/icons';
 import ImageNavigator from '@/components/ImageNavigator.vue';
+import FaceOverlay from '@/components/FaceOverlay.vue';
 
 const { t } = useI18n();
 const toast = useToast();
@@ -425,9 +368,8 @@ const mouseDragNavDeltaX = ref(0);
 const mouseDragNavDeltaY = ref(0);
 const mouseDragNavTriggered = ref(false);
 
-const faces = ref<any[]>([]); // Store faces for the current image
 const showFaceOverlay = computed(() =>
-  config.settings.face.enabled && config.main.sidebarIndex === SIDEBAR.PERSON
+  config.settings.face.enabled && Boolean(config.mediaViewer.showFaces) && !props.isSlideShow
 );
 
 let animationFrameId: number | null = null;
@@ -1754,28 +1696,6 @@ watch(displayThumbnailSrc, async (newThumbSrc) => {
     // ignore
   }
 });
-
-// watch fileId / face toggle changes to fetch faces
-watch(() => [props.fileId, config.settings.face.enabled], async ([newFileId, faceEnabled]) => {
-  faces.value = []; // Clear previous faces
-  if (faceEnabled && newFileId) {
-    const result = await getFacesForFile(newFileId);
-    if (result && result.length > 0) {
-      // Parse bbox JSON string for each face
-      faces.value = result.map((face: RawFace) => {
-        try {
-          return {
-            ...face,
-            bbox: JSON.parse(face.bbox)
-          };
-        } catch (e) {
-          console.error("Error parsing face bbox", e);
-          return null;
-        }
-      }).filter((f: Face | null) => f);
-    }
-  }
-}, { immediate: true });
 
 // watch rotate changes
 watch(() => props.rotate, (newRotate) => {

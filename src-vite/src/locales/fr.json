@@ -356,7 +356,10 @@
     "cluster_thumbnail": "Génération miniatures...",
     "cancel": "Annuler",
     "incomplete": "Indexation incomplète ({count} photos restantes)",
-    "resume": "Reprendre"
+    "resume": "Reprendre",
+    "cluster_incremental_assign": "Attribution des nouveaux visages aux personnes existantes : {current}/{total}",
+    "selected_count": "{count} sélectionné(s)",
+    "clear_selection": "Effacer la sélection"
   },
   "favorite": {
     "files": "Favoris"
@@ -828,7 +831,17 @@
       "index_faces": "Indexer visages",
       "reset_index": "Réinitialiser index",
       "unnamed": "Personne sans nom",
-      "search": "Rechercher des personnes"
+      "search": "Rechercher des personnes",
+      "recluster_unnamed": "Regrouper les personnes sans nom",
+      "show_hidden": "Afficher les personnes masquées",
+      "hide_hidden": "Masquer les personnes masquées",
+      "merge": "Fusionner des personnes",
+      "merge_selected": "Fusionner la sélection ({count})",
+      "pin": "Épingler la personne",
+      "unpin": "Désépingler la personne",
+      "hide": "Masquer la personne",
+      "update_failed": "Impossible de mettre à jour la personne",
+      "rename": "Renommer"
     },
     "tag": {
       "rename": "Renommer",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "Lier le zoom et le déplacement",
       "sync_viewport_off": "Délier le zoom et le déplacement",
       "show_histograms": "Afficher les histogrammes",
-      "hide_histograms": "Masquer les histogrammes"
+      "hide_histograms": "Masquer les histogrammes",
+      "show_faces": "Afficher les cadres des visages",
+      "hide_faces": "Masquer les cadres des visages"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "Pivoter la vue dans le sens horaire",
         "rotate_counterclockwise": "Pivoter la vue dans le sens antihoraire",
         "thumbnail_increase": "Agrandir les miniatures",
-        "thumbnail_decrease": "Réduire les miniatures"
+        "thumbnail_decrease": "Réduire les miniatures",
+        "toggle_faces": "Afficher/masquer les cadres des visages"
       }
     },
     "advanced": {
@@ -1918,7 +1934,8 @@
         "Élevé",
         "Moyen",
         "Faible"
-      ]
+      ],
+      "enable_hint": "Trouvez et regroupez les visages similaires de votre bibliothèque."
     },
     "about": {
       "title": "À propos",
@@ -1956,6 +1973,39 @@
         "failed_check": "Échec de la vérification des mises à jour",
         "failed_install": "Échec de l'installation de la mise à jour"
       }
+    },
+    "people": {
+      "title": "Personnes",
+      "maintenance": "Maintenance",
+      "reset_index": "Réinitialiser l’index des visages",
+      "reset_index_hint": "Supprime toutes les données de visages et relance l’indexation. Les personnes nommées et les corrections seront perdues. À utiliser uniquement si l’index est corrompu.",
+      "reset_index_action": "Réinitialiser l’index des visages",
+      "reset_index_success": "Index des visages réinitialisé",
+      "reset_index_failed": "Impossible de réinitialiser l’index des visages"
     }
+  },
+  "merge_person": {
+    "title": "Fusionner des personnes",
+    "description": "Choisissez la personne à conserver. Les autres y seront fusionnées ; les visages, rejets et noms sont conservés. Le nom et la couverture de la personne conservée sont maintenus.",
+    "photo_count": "{count} photos",
+    "keep": "Conserver",
+    "result_hint": "Personne conservée : {name} · total des photos {count}",
+    "warning": "La fusion est irréversible. Veuillez confirmer avant de continuer.",
+    "merging": "Fusion en cours...",
+    "confirm": "Fusionner",
+    "failed": "Impossible de fusionner les personnes"
+  },
+  "face_overlay": {
+    "ignored": "Ignoré",
+    "add_name": "Ajouter un nom",
+    "rename": "Renommer",
+    "reassign": "Déplacer vers une autre personne",
+    "remove": "Pas cette personne",
+    "ignore": "Ignorer le visage",
+    "restore": "Restaurer le visage",
+    "set_cover": "Définir comme couverture",
+    "save": "Enregistrer",
+    "failed": "Impossible de mettre à jour le visage",
+    "cover_updated": "Couverture de la personne mise à jour"
   }
 }

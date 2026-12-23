@@ -459,6 +459,7 @@ async fn main() {
             t_cmds::search_similar_images,
             // person (face recognition)
             t_cmds::index_faces,
+            t_cmds::recluster_unnamed_faces,
             t_cmds::cancel_face_index,
             t_cmds::reset_faces,
             t_cmds::is_face_indexing,

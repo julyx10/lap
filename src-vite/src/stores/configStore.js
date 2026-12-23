@@ -89,6 +89,7 @@ export const useConfigStore = defineStore('configStore', {
 
     mediaViewer: {
       showAfAreas: false,   // remember AF overlay visibility across viewer sessions
+      showFaces: false,     // remember People face-box overlay visibility
       isFullScreen: false,  // remember preview fullscreen independently of ImageViewer
       isZoomFit: true,      // true: zoom to fit container; false: original size(scale = 1)
       isPinned: true,       // pinned mode

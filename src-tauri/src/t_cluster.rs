@@ -924,6 +924,31 @@ where
     cluster_faces_on(&conn, threshold, &mut progress_fn, &is_cancelled_fn)
 }
 
+/// Detach only automatically-assigned faces that belong to unnamed people.
+/// Named people, manual/node-XMP assignments and their history are untouched;
+/// the caller then runs the normal incremental pipeline over the pool.
+pub fn reset_unnamed_auto_assignments() -> Result<usize, String> {
+    let conn = t_sqlite::open_conn()?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let detached = tx
+        .execute(
+            "UPDATE faces SET person_id = NULL, assignment_source = 0
+             WHERE assignment_source = 0 AND is_ignored = 0
+               AND person_id IN (SELECT id FROM persons WHERE is_named = 0)",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "DELETE FROM persons
+         WHERE is_named = 0
+           AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(detached)
+}
+
 #[cfg(test)]
 mod incremental_cluster_tests {
     use super::*;
@@ -1204,6 +1229,91 @@ mod incremental_cluster_tests {
         assert_eq!(first_person, Some(person));
         assert!(second_person.is_some());
         assert_ne!(second_person, Some(person));
+    }
+
+    #[test]
+    fn recluster_unnamed_only_detaches_automatic_unnamed_faces() {
+        let (_catalog, folder_id) = fixture();
+        let conn = open_conn().unwrap();
+        let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
+
+        let unnamed_auto = add_person(&conn, None, false, None, 0);
+        let file = add_file(&conn, folder_id, "auto.jpg");
+        let automatic_face = add_face(&conn, file, Some(&v1), Some(unnamed_auto), 0);
+
+        let unnamed_manual = add_person(&conn, None, false, None, 0);
+        let file = add_file(&conn, folder_id, "manual.jpg");
+        let manual_face = add_face(&conn, file, Some(&v1), Some(unnamed_manual), 1);
+
+        let named = add_person(&conn, Some("Alice"), true, None, 0);
+        let file = add_file(&conn, folder_id, "named.jpg");
+        let named_face = add_face(&conn, file, Some(&v1), Some(named), 0);
+
+        let empty_unnamed = add_person(&conn, None, false, None, 0);
+
+        assert_eq!(reset_unnamed_auto_assignments().unwrap(), 1);
+        let auto_owner: Option<i64> = conn
+            .query_row(
+                "SELECT person_id FROM faces WHERE id = ?1",
+                [automatic_face],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(auto_owner, None);
+        assert_eq!(
+            conn.query_row(
+                "SELECT assignment_source FROM faces WHERE id = ?1",
+                [automatic_face],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id = ?1",
+                [manual_face],
+                |row| row.get::<_, Option<i64>>(0)
+            )
+            .unwrap(),
+            Some(unnamed_manual)
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id = ?1",
+                [named_face],
+                |row| row.get::<_, Option<i64>>(0)
+            )
+            .unwrap(),
+            Some(named)
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id IN (?1, ?2)",
+                params![unnamed_auto, empty_unnamed],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [unnamed_manual],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id = ?1",
+                [named],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
     }
 
     #[test]

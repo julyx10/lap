@@ -356,7 +356,10 @@
     "cluster_thumbnail": "Generando miniaturas...",
     "cancel": "Cancelar",
     "incomplete": "Indexación incompleta ({count} fotos sin procesar)",
-    "resume": "Reanudar"
+    "resume": "Reanudar",
+    "cluster_incremental_assign": "Asignando caras nuevas a personas existentes: {current}/{total}",
+    "selected_count": "{count} seleccionados",
+    "clear_selection": "Limpiar selección"
   },
   "favorite": {
     "files": "Favoritos"
@@ -828,7 +831,17 @@
       "index_faces": "Indexar caras",
       "reset_index": "Reiniciar índice",
       "unnamed": "Persona sin nombre",
-      "search": "Buscar personas"
+      "search": "Buscar personas",
+      "recluster_unnamed": "Reagrupar personas sin nombre",
+      "show_hidden": "Mostrar personas ocultas",
+      "hide_hidden": "Ocultar personas ocultas",
+      "merge": "Combinar personas",
+      "merge_selected": "Combinar seleccionados ({count})",
+      "pin": "Fijar persona",
+      "unpin": "Desfijar persona",
+      "hide": "Ocultar persona",
+      "update_failed": "No se pudo actualizar la persona",
+      "rename": "Renombrar"
     },
     "tag": {
       "rename": "Renombrar",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "Vincular zoom y desplazamiento",
       "sync_viewport_off": "Desvincular zoom y desplazamiento",
       "show_histograms": "Mostrar histogramas",
-      "hide_histograms": "Ocultar histogramas"
+      "hide_histograms": "Ocultar histogramas",
+      "show_faces": "Mostrar recuadros de caras",
+      "hide_faces": "Ocultar recuadros de caras"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "Rotar vista en sentido horario",
         "rotate_counterclockwise": "Rotar vista en sentido antihorario",
         "thumbnail_increase": "Aumentar miniaturas",
-        "thumbnail_decrease": "Reducir miniaturas"
+        "thumbnail_decrease": "Reducir miniaturas",
+        "toggle_faces": "Mostrar u ocultar recuadros de caras"
       }
     },
     "advanced": {
@@ -1918,7 +1934,8 @@
         "Alto",
         "Medio",
         "Bajo"
-      ]
+      ],
+      "enable_hint": "Busca y agrupa caras similares en tu biblioteca."
     },
     "about": {
       "title": "Acerca de",
@@ -1956,6 +1973,39 @@
         "failed_check": "Error al buscar actualizaciones",
         "failed_install": "Error al instalar la actualización"
       }
+    },
+    "people": {
+      "title": "Personas",
+      "maintenance": "Mantenimiento",
+      "reset_index": "Restablecer índice de caras",
+      "reset_index_hint": "Elimina todos los datos de caras y vuelve a indexar desde cero. Se perderán las personas con nombre y las correcciones. Úsalo solo si el índice está dañado.",
+      "reset_index_action": "Restablecer índice de caras",
+      "reset_index_success": "Índice de caras restablecido",
+      "reset_index_failed": "No se pudo restablecer el índice de caras"
     }
+  },
+  "merge_person": {
+    "title": "Combinar personas",
+    "description": "Elige la persona que quieres conservar. Las demás se combinarán en ella; las caras, rechazos y nombres se conservan. Se mantienen el nombre y la portada de la persona conservada.",
+    "photo_count": "{count} fotos",
+    "keep": "Conservar",
+    "result_hint": "Persona conservada: {name} · total de fotos {count}",
+    "warning": "La combinación es irreversible. Confirma antes de continuar.",
+    "merging": "Combinando...",
+    "confirm": "Combinar",
+    "failed": "No se pudieron combinar las personas"
+  },
+  "face_overlay": {
+    "ignored": "Ignorada",
+    "add_name": "Añadir nombre",
+    "rename": "Renombrar",
+    "reassign": "Mover a otra persona",
+    "remove": "No es esta persona",
+    "ignore": "Ignorar cara",
+    "restore": "Restaurar cara",
+    "set_cover": "Establecer como portada",
+    "save": "Guardar",
+    "failed": "No se pudo actualizar la cara",
+    "cover_updated": "Portada de la persona actualizada"
   }
 }

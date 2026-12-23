@@ -356,7 +356,10 @@
     "cluster_thumbnail": "正在產生縮圖...",
     "cancel": "取消",
     "incomplete": "人臉索引未完成（{count} 張相片未處理）",
-    "resume": "繼續建立索引"
+    "resume": "繼續建立索引",
+    "cluster_incremental_assign": "正在將新人臉分配到既有的人物：{current}/{total}",
+    "selected_count": "已選取 {count} 人",
+    "clear_selection": "清除"
   },
   "favorite": {
     "files": "我的最愛"
@@ -828,7 +831,17 @@
       "index_faces": "建立人臉索引",
       "reset_index": "重設索引",
       "unnamed": "未命名人物",
-      "search": "搜尋人物"
+      "search": "搜尋人物",
+      "recluster_unnamed": "僅重新分群未命名人臉",
+      "show_hidden": "顯示已隱藏人物",
+      "hide_hidden": "不再顯示已隱藏人物",
+      "merge": "合併人物",
+      "merge_selected": "合併所選人物（{count}）",
+      "pin": "置頂人物",
+      "unpin": "取消置頂",
+      "hide": "隱藏人物",
+      "update_failed": "無法更新人物",
+      "rename": "重新命名"
     },
     "tag": {
       "rename": "重新命名",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "同步縮放與平移",
       "sync_viewport_off": "取消同步縮放與平移",
       "show_histograms": "顯示直方圖",
-      "hide_histograms": "隱藏直方圖"
+      "hide_histograms": "隱藏直方圖",
+      "show_faces": "顯示人臉框",
+      "hide_faces": "隱藏人臉框"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "旋轉檢視（順時針）",
         "rotate_counterclockwise": "旋轉檢視（逆時針）",
         "thumbnail_increase": "增大縮圖",
-        "thumbnail_decrease": "縮小縮圖"
+        "thumbnail_decrease": "縮小縮圖",
+        "toggle_faces": "顯示／隱藏人臉框"
       }
     },
     "advanced": {
@@ -1907,7 +1923,7 @@
       "restore_note": "名稱衝突的媒體庫將被重新命名，現有資料不會被覆寫。"
     },
     "face_recognition": {
-      "title": "人物搜尋",
+      "title": "人物",
       "enable": "啟用人臉辨識",
       "beta_hint": "測試版：仍開發中",
       "similarity": "人臉相似度",
@@ -1918,7 +1934,8 @@
         "高",
         "中（建議）",
         "低（寬鬆）"
-      ]
+      ],
+      "enable_hint": "在照片庫中尋找並合併相似人臉。"
     },
     "about": {
       "title": "關於",
@@ -1956,6 +1973,39 @@
         "failed_check": "無法檢查更新",
         "failed_install": "無法安裝更新"
       }
+    },
+    "people": {
+      "title": "人物",
+      "maintenance": "維護",
+      "reset_index": "重設人臉索引",
+      "reset_index_hint": "刪除全部人臉資料並重新建立索引。已命名人物與手動修正都會遺失，請僅在索引損壞時使用。",
+      "reset_index_action": "重設人臉索引",
+      "reset_index_success": "人臉索引已重設",
+      "reset_index_failed": "無法重設人臉索引"
     }
+  },
+  "merge_person": {
+    "title": "合併人物",
+    "description": "請選擇要保留的人物。其他人物將合併到其中，人臉、排除記錄與名稱都會保留；保留人物的姓名和封面將保持不變。",
+    "photo_count": "{count} 張照片",
+    "keep": "保留",
+    "result_hint": "保留人物：{name} · 照片數合計 {count}",
+    "warning": "合併操作不可復原，請確認後繼續。",
+    "merging": "正在合併…",
+    "confirm": "合併",
+    "failed": "無法合併人物"
+  },
+  "face_overlay": {
+    "ignored": "已忽略",
+    "add_name": "新增姓名",
+    "rename": "重新命名",
+    "reassign": "換到其他人物",
+    "remove": "不是此人",
+    "ignore": "忽略人臉",
+    "restore": "還原人臉",
+    "set_cover": "設為封面",
+    "save": "儲存",
+    "failed": "無法更新人臉",
+    "cover_updated": "已更新人物封面"
   }
 }

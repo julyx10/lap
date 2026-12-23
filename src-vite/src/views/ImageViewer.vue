@@ -95,6 +95,7 @@
             :forceToolbarVisible="isFullScreen && splitToolbarVisible"
             :showViewerMenu="true"
             @toggle-af-areas="getViewerRef(activePane)?.toggleAfAreas?.()"
+            @toggle-faces="getViewerRef(activePane)?.toggleFaces?.()"
             @prev="clickPrev(activePane)"
             @next="clickNext(activePane)"
             @toggle-slide-show="clickSlideShow(activePane)"
@@ -1267,6 +1268,14 @@ function handleKeyDown(event: KeyboardEvent) {
     if (event.defaultPrevented || target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
     event.preventDefault();
     if (!event.repeat) getViewerRef(getActivePane())?.toggleAfAreas?.();
+    return;
+  }
+
+  if (matchesShortcut('view.toggleFaces', event, shortcutPlatform)) {
+    const target = event.target as HTMLElement | null;
+    if (event.defaultPrevented || target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
+    event.preventDefault();
+    if (!event.repeat) getViewerRef(getActivePane())?.toggleFaces?.();
     return;
   }
 

@@ -6503,6 +6503,25 @@ pub fn index_faces(
     )
 }
 
+/// Re-cluster only automatic assignments under unnamed people; named and
+/// manual/XMP faces are preserved.
+#[tauri::command]
+pub fn recluster_unnamed_faces(
+    app_handle: tauri::AppHandle,
+    cancel_state: State<t_face::FaceIndexCancellation>,
+    status_state: State<t_face::FaceIndexingStatus>,
+    progress_state: State<t_face::FaceIndexProgressState>,
+    cluster_epsilon: Option<f32>,
+) -> Result<(), String> {
+    t_face::run_face_recluster_unnamed(
+        app_handle,
+        (*cancel_state).clone(),
+        (*status_state).clone(),
+        (*progress_state).clone(),
+        cluster_epsilon,
+    )
+}
+
 /// get face indexing stats
 #[tauri::command]
 pub fn get_face_stats() -> Result<t_face::FaceStats, String> {

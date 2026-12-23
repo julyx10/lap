@@ -356,7 +356,10 @@
     "cluster_thumbnail": "サムネイルを生成中...",
     "cancel": "キャンセル",
     "incomplete": "インデックスが不完全です（{count} 枚未処理）",
-    "resume": "インデックスを再開"
+    "resume": "インデックスを再開",
+    "cluster_incremental_assign": "新しい顔を既存の人物に割り当て中：{current}/{total}",
+    "selected_count": "{count} 件選択",
+    "clear_selection": "選択をクリア"
   },
   "favorite": {
     "files": "お気に入り"
@@ -828,7 +831,17 @@
       "index_faces": "顔をインデックス",
       "reset_index": "インデックスをリセット",
       "unnamed": "名前のない人物",
-      "search": "人物を検索"
+      "search": "人物を検索",
+      "recluster_unnamed": "未命名を再クラスタリング",
+      "show_hidden": "非表示の人物を表示",
+      "hide_hidden": "非表示の人物を隠す",
+      "merge": "人物を統合",
+      "merge_selected": "選択項目を統合（{count}）",
+      "pin": "人物をピン留め",
+      "unpin": "ピン留めを解除",
+      "hide": "人物を非表示",
+      "update_failed": "人物を更新できませんでした",
+      "rename": "名前を変更"
     },
     "tag": {
       "rename": "名前を変更",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "ズームと移動を連動",
       "sync_viewport_off": "ズームと移動の連動を解除",
       "show_histograms": "ヒストグラムを表示",
-      "hide_histograms": "ヒストグラムを非表示"
+      "hide_histograms": "ヒストグラムを非表示",
+      "show_faces": "顔枠を表示",
+      "hide_faces": "顔枠を隠す"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "表示を時計回りに回転",
         "rotate_counterclockwise": "表示を反時計回りに回転",
         "thumbnail_increase": "サムネイルを拡大",
-        "thumbnail_decrease": "サムネイルを縮小"
+        "thumbnail_decrease": "サムネイルを縮小",
+        "toggle_faces": "顔枠の表示を切り替え"
       }
     },
     "advanced": {
@@ -1918,7 +1934,8 @@
         "高い",
         "中",
         "低い"
-      ]
+      ],
+      "enable_hint": "ライブラリ内の似た顔を検索してグループ化します。"
     },
     "about": {
       "title": "情報",
@@ -1956,6 +1973,39 @@
         "failed_check": "更新の確認に失敗しました",
         "failed_install": "更新のインストールに失敗しました"
       }
+    },
+    "people": {
+      "title": "人物",
+      "maintenance": "メンテナンス",
+      "reset_index": "顔インデックスをリセット",
+      "reset_index_hint": "すべての顔データを削除して最初からインデックスを作成します。名前付きの人物と修正内容は失われます。インデックスが破損している場合のみ使用してください。",
+      "reset_index_action": "顔インデックスをリセット",
+      "reset_index_success": "顔インデックスをリセットしました",
+      "reset_index_failed": "顔インデックスをリセットできませんでした"
     }
+  },
+  "merge_person": {
+    "title": "人物を統合",
+    "description": "残す人物を選択してください。他の人物はその人物に統合され、顔・除外記録・名前は保持されます。残す人物の名前とカバーは維持されます。",
+    "photo_count": "{count} 枚の写真",
+    "keep": "残す",
+    "result_hint": "残す人物：{name} · 写真数合計 {count}",
+    "warning": "統合は元に戻せません。続行する前に確認してください。",
+    "merging": "統合中...",
+    "confirm": "統合",
+    "failed": "人物を統合できませんでした"
+  },
+  "face_overlay": {
+    "ignored": "無視",
+    "add_name": "名前を追加",
+    "rename": "名前を変更",
+    "reassign": "別の人物へ移動",
+    "remove": "この人物ではない",
+    "ignore": "顔を無視",
+    "restore": "顔を復元",
+    "set_cover": "カバーに設定",
+    "save": "保存",
+    "failed": "顔を更新できませんでした",
+    "cover_updated": "人物のカバーを更新しました"
   }
 }

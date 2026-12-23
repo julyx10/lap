@@ -356,7 +356,10 @@
     "cluster_thumbnail": "Erstelle Vorschaubilder...",
     "cancel": "Abbrechen",
     "incomplete": "Indexierung unvollständig ({count} Fotos offen)",
-    "resume": "Fortsetzen"
+    "resume": "Fortsetzen",
+    "cluster_incremental_assign": "Neue Gesichter werden bestehenden Personen zugeordnet: {current}/{total}",
+    "selected_count": "{count} ausgewählt",
+    "clear_selection": "Auswahl aufheben"
   },
   "favorite": {
     "files": "Favoriten"
@@ -828,7 +831,17 @@
       "index_faces": "Gesichter indexieren",
       "reset_index": "Index zurücksetzen",
       "unnamed": "Unbenannte Person",
-      "search": "Personen suchen"
+      "search": "Personen suchen",
+      "recluster_unnamed": "Unbenannte neu gruppieren",
+      "show_hidden": "Ausgeblendete Personen anzeigen",
+      "hide_hidden": "Ausgeblendete Personen ausblenden",
+      "merge": "Personen zusammenführen",
+      "merge_selected": "Ausgewählte zusammenführen ({count})",
+      "pin": "Person anheften",
+      "unpin": "Person lösen",
+      "hide": "Person ausblenden",
+      "update_failed": "Person konnte nicht aktualisiert werden",
+      "rename": "Umbenennen"
     },
     "tag": {
       "rename": "Umbenennen",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "Zoom und Verschieben koppeln",
       "sync_viewport_off": "Zoom und Verschieben entkoppeln",
       "show_histograms": "Histogramme anzeigen",
-      "hide_histograms": "Histogramme ausblenden"
+      "hide_histograms": "Histogramme ausblenden",
+      "show_faces": "Gesichtsrahmen anzeigen",
+      "hide_faces": "Gesichtsrahmen ausblenden"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "Ansicht im Uhrzeigersinn drehen",
         "rotate_counterclockwise": "Ansicht gegen den Uhrzeigersinn drehen",
         "thumbnail_increase": "Miniaturansicht vergrößern",
-        "thumbnail_decrease": "Miniaturansicht verkleinern"
+        "thumbnail_decrease": "Miniaturansicht verkleinern",
+        "toggle_faces": "Gesichtsrahmen umschalten"
       }
     },
     "advanced": {
@@ -1918,7 +1934,8 @@
         "Hoch",
         "Mittel",
         "Niedrig"
-      ]
+      ],
+      "enable_hint": "Ähnliche Gesichter in der Bibliothek finden und gruppieren."
     },
     "about": {
       "title": "Über",
@@ -1956,6 +1973,39 @@
         "failed_check": "Fehler beim Suchen nach Updates",
         "failed_install": "Fehler beim Installieren des Updates"
       }
+    },
+    "people": {
+      "title": "Personen",
+      "maintenance": "Wartung",
+      "reset_index": "Gesichtsindex zurücksetzen",
+      "reset_index_hint": "Alle Gesichtsdaten löschen und neu indexieren. Benannte Personen und Korrekturen gehen verloren. Nur bei beschädigtem Index verwenden.",
+      "reset_index_action": "Gesichtsindex zurücksetzen",
+      "reset_index_success": "Gesichtsindex zurückgesetzt",
+      "reset_index_failed": "Gesichtsindex konnte nicht zurückgesetzt werden"
     }
+  },
+  "merge_person": {
+    "title": "Personen zusammenführen",
+    "description": "Wähle die Person, die erhalten bleiben soll. Die anderen Personen werden darin zusammengeführt; Gesichter, Ablehnungen und Namen bleiben erhalten. Name und Titelbild der behaltenen Person bleiben erhalten.",
+    "photo_count": "{count} Fotos",
+    "keep": "Behalten",
+    "result_hint": "Behaltene Person: {name} · Fotos insgesamt {count}",
+    "warning": "Zusammenführen ist unwiderruflich. Bitte vor dem Fortfahren bestätigen.",
+    "merging": "Wird zusammengeführt...",
+    "confirm": "Zusammenführen",
+    "failed": "Personen konnten nicht zusammengeführt werden"
+  },
+  "face_overlay": {
+    "ignored": "Ignoriert",
+    "add_name": "Namen hinzufügen",
+    "rename": "Umbenennen",
+    "reassign": "Anderer Person zuordnen",
+    "remove": "Nicht diese Person",
+    "ignore": "Gesicht ignorieren",
+    "restore": "Gesicht wiederherstellen",
+    "set_cover": "Als Titelbild festlegen",
+    "save": "Speichern",
+    "failed": "Gesicht konnte nicht aktualisiert werden",
+    "cover_updated": "Titelbild der Person aktualisiert"
   }
 }

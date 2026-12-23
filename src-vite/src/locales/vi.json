@@ -356,7 +356,10 @@
     "cluster_thumbnail": "Đang tạo ảnh thu nhỏ...",
     "cancel": "Hủy",
     "incomplete": "Chưa lập chỉ mục khuôn mặt xong ({count} ảnh chưa xử lý)",
-    "resume": "Tiếp tục lập chỉ mục"
+    "resume": "Tiếp tục lập chỉ mục",
+    "cluster_incremental_assign": "Đang gán khuôn mặt mới cho người hiện có: {current}/{total}",
+    "selected_count": "Đã chọn {count}",
+    "clear_selection": "Bỏ chọn"
   },
   "favorite": {
     "files": "Yêu thích"
@@ -828,7 +831,17 @@
       "index_faces": "Lập chỉ mục khuôn mặt",
       "reset_index": "Đặt lại chỉ mục",
       "unnamed": "Người chưa đặt tên",
-      "search": "Tìm người"
+      "search": "Tìm người",
+      "recluster_unnamed": "Phân cụm lại người chưa đặt tên",
+      "show_hidden": "Hiện người bị ẩn",
+      "hide_hidden": "Ẩn người bị ẩn",
+      "merge": "Gộp người",
+      "merge_selected": "Gộp người đã chọn ({count})",
+      "pin": "Ghim người",
+      "unpin": "Bỏ ghim người",
+      "hide": "Ẩn người",
+      "update_failed": "Không thể cập nhật người",
+      "rename": "Đổi tên"
     },
     "tag": {
       "rename": "Đổi tên",
@@ -1385,7 +1398,9 @@
       "sync_viewport_on": "Liên kết thu phóng và di chuyển",
       "sync_viewport_off": "Hủy liên kết thu phóng và di chuyển",
       "show_histograms": "Hiện biểu đồ tần suất",
-      "hide_histograms": "Ẩn biểu đồ tần suất"
+      "hide_histograms": "Ẩn biểu đồ tần suất",
+      "show_faces": "Hiện khung khuôn mặt",
+      "hide_faces": "Ẩn khung khuôn mặt"
     }
   },
   "video": {
@@ -1788,7 +1803,8 @@
         "rotate": "Xoay chế độ xem (theo chiều kim đồng hồ)",
         "rotate_counterclockwise": "Xoay chế độ xem (ngược chiều kim đồng hồ)",
         "thumbnail_increase": "Tăng kích thước ảnh thu nhỏ",
-        "thumbnail_decrease": "Giảm kích thước ảnh thu nhỏ"
+        "thumbnail_decrease": "Giảm kích thước ảnh thu nhỏ",
+        "toggle_faces": "Bật/tắt khung khuôn mặt"
       }
     },
     "advanced": {
@@ -1918,7 +1934,8 @@
         "Cao",
         "Trung bình (khuyến nghị)",
         "Thấp (nới lỏng)"
-      ]
+      ],
+      "enable_hint": "Tìm và nhóm các khuôn mặt tương tự trong thư viện."
     },
     "about": {
       "title": "Giới thiệu",
@@ -1956,6 +1973,39 @@
         "failed_check": "Không thể kiểm tra cập nhật",
         "failed_install": "Không thể cài đặt bản cập nhật"
       }
+    },
+    "people": {
+      "title": "Mọi người",
+      "maintenance": "Bảo trì",
+      "reset_index": "Đặt lại chỉ mục khuôn mặt",
+      "reset_index_hint": "Xóa toàn bộ dữ liệu khuôn mặt và lập chỉ mục lại từ đầu. Người đã đặt tên và các chỉnh sửa sẽ bị mất. Chỉ dùng khi chỉ mục bị hỏng.",
+      "reset_index_action": "Đặt lại chỉ mục khuôn mặt",
+      "reset_index_success": "Đã đặt lại chỉ mục khuôn mặt",
+      "reset_index_failed": "Không thể đặt lại chỉ mục khuôn mặt"
     }
+  },
+  "merge_person": {
+    "title": "Gộp người",
+    "description": "Chọn người cần giữ lại. Những người khác sẽ được gộp vào người này; khuôn mặt, lượt từ chối và tên được giữ lại. Tên và ảnh bìa của người được giữ vẫn giữ nguyên.",
+    "photo_count": "{count} ảnh",
+    "keep": "Giữ lại",
+    "result_hint": "Người được giữ: {name} · tổng số ảnh {count}",
+    "warning": "Gộp là không thể hoàn tác. Vui lòng xác nhận trước khi tiếp tục.",
+    "merging": "Đang gộp...",
+    "confirm": "Gộp",
+    "failed": "Không thể gộp người"
+  },
+  "face_overlay": {
+    "ignored": "Đã bỏ qua",
+    "add_name": "Thêm tên",
+    "rename": "Đổi tên",
+    "reassign": "Chuyển sang người khác",
+    "remove": "Không phải người này",
+    "ignore": "Bỏ qua khuôn mặt",
+    "restore": "Khôi phục khuôn mặt",
+    "set_cover": "Đặt làm ảnh bìa",
+    "save": "Lưu",
+    "failed": "Không thể cập nhật khuôn mặt",
+    "cover_updated": "Đã cập nhật ảnh bìa người"
   }
 }
