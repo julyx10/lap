@@ -4,7 +4,7 @@
       ref="inputRef"
       :value="modelValue"
       type="text"
-      maxlength="255"
+      :maxlength="maxlength"
       :placeholder="placeholder"
       class="input px-1 w-full focus:border text-base"
       autocomplete="off"
@@ -53,10 +53,12 @@ const props = withDefaults(defineProps<{
   excludePersonId?: number | null;
   placeholder?: string;
   autofocus?: boolean;
+  maxlength?: number | string;
 }>(), {
   excludePersonId: null,
   placeholder: '',
   autofocus: false,
+  maxlength: 255,
 });
 
 const emit = defineEmits<{

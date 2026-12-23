@@ -2433,6 +2433,25 @@ export async function addManualFace(fileId, x, y, width, height, targetPersonId 
   return null;
 }
 
+export async function getFaceActionUndoSnapshot(faceId) {
+  try {
+    return await invoke('get_face_action_undo_snapshot', { faceId });
+  } catch (error) {
+    console.error('Failed to prepare face undo snapshot:', error);
+  }
+  return null;
+}
+
+export async function undoFaceAction(snapshot) {
+  try {
+    await invoke('undo_face_action', { snapshot });
+    return true;
+  } catch (error) {
+    console.error('Failed to undo face action:', error);
+  }
+  return false;
+}
+
 export async function ignoreFaces(faceIds, ignored) {
   try {
     await invoke('ignore_faces', { faceIds, ignored });

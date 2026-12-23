@@ -2015,7 +2015,22 @@
     "failed": "얼굴을 업데이트할 수 없습니다",
     "cover_updated": "인물 커버가 업데이트되었습니다",
     "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face"
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
   },
   "person_group": {
     "all": "All",

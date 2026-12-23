@@ -2015,7 +2015,22 @@
     "failed": "无法更新人脸",
     "cover_updated": "已更新人物封面",
     "manual_face_placeholder": "人物姓名",
-    "add_face_failed": "添加人脸失败"
+    "add_face_failed": "添加人脸失败",
+    "menu": "操作",
+    "enter_name": "输入姓名",
+    "create_name": "新建 “{name}”",
+    "view_all_photos": "查看 {name} 的所有照片",
+    "rename_person": "重命名人物",
+    "not_person": "不是 {name}",
+    "not_same_person": "不是同一人",
+    "ignore_this_face": "忽略此人脸",
+    "undo": "撤销",
+    "merge": "合并",
+    "merge_confirm": "将 {count} 张人脸合并到 {name}？此操作无法撤销。",
+    "action_failed": "操作失败，请重试",
+    "removed_from_person": "已从 {name} 移出",
+    "ignored_this_face": "已忽略此人脸",
+    "moved_to_person": "已移动到 {name}"
   },
   "person_group": {
     "all": "全部",

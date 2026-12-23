@@ -152,6 +152,7 @@
               class="flex-1"
               :exclude-person-id="person.id"
               :autofocus="true"
+              maxlength="50"
               :placeholder="$t('menu.person.rename')"
               @select="(suggestion: any) => handleRenameSuggestion(person, suggestion)"
               @submit="handleRenamePerson"

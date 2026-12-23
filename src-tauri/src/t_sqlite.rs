@@ -10258,6 +10258,36 @@ pub struct FileFaceItem {
     pub person_name: Option<String>,
     pub is_ignored: bool,
     pub assignment_source: i32,
+    pub is_cover: bool,
+    pub person_face_count: usize,
+    pub person_is_named: bool,
+}
+
+/// State captured before a single-face correction so it can be undone within
+/// five seconds without losing memberships, rejections, or cover choices.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceActionUndoSnapshot {
+    pub face_id: i64,
+    pub person_id: Option<i64>,
+    pub assignment_source: i32,
+    pub is_ignored: bool,
+    pub cover_face_id: Option<i64>,
+    pub created_person_id: Option<i64>,
+    pub previous_rejection_existed: bool,
+    pub previous_person: Option<FaceActionPersonSnapshot>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceActionPersonSnapshot {
+    pub id: i64,
+    pub name: Option<String>,
+    pub is_named: bool,
+    pub is_hidden: bool,
+    pub is_pinned: bool,
+    pub created_at: Option<i64>,
+    pub group_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -11750,7 +11780,8 @@ impl Person {
              WHERE p.is_named = 1 AND p.name IS NOT NULL AND TRIM(p.name) != ''
                AND (?1 = '' OR p.name LIKE ?2 ESCAPE '\\' COLLATE NOCASE){}
              GROUP BY p.id
-             ORDER BY (p.is_named = 1) DESC, count DESC, p.name COLLATE NOCASE ASC, p.id ASC
+             ORDER BY CASE WHEN ?1 <> '' AND p.name = ?1 COLLATE NOCASE THEN 0 ELSE 1 END,
+                      (p.is_named = 1) DESC, count DESC, p.name COLLATE NOCASE ASC, p.id ASC
              LIMIT ?3",
             visible_file_conditions,
         );
@@ -12305,6 +12336,243 @@ impl Face {
         Ok(())
     }
 
+    /// Capture the pre-action state for a single-face correction. The caller
+    /// can fill `created_person_id` when the action creates a new person.
+    pub fn action_undo_snapshot(face_id: i64) -> Result<FaceActionUndoSnapshot, String> {
+        let conn = open_conn()?;
+        let face: Option<(Option<i64>, i64, i64)> = conn
+            .query_row(
+                "SELECT person_id, assignment_source, is_ignored FROM faces WHERE id = ?1",
+                [face_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((person_id, assignment_source, is_ignored)) = face else {
+            return Err("Face not found".to_string());
+        };
+        let mut snapshot = FaceActionUndoSnapshot {
+            face_id,
+            person_id,
+            assignment_source: assignment_source as i32,
+            is_ignored: is_ignored != 0,
+            ..Default::default()
+        };
+        if let Some(person_id) = person_id {
+            let person: Option<(Option<String>, i64, i64, i64, Option<i64>, Option<i64>)> = conn
+                .query_row(
+                    "SELECT name, is_named, is_hidden, is_pinned, created_at, cover_face_id
+                     FROM persons WHERE id = ?1",
+                    [person_id],
+                    |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            if let Some((name, is_named, is_hidden, is_pinned, created_at, cover_face_id)) = person {
+                snapshot.cover_face_id = cover_face_id;
+                let mut statement = conn
+                    .prepare(
+                        "SELECT group_id FROM person_group_members
+                         WHERE person_id = ?1 ORDER BY group_id",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let group_ids = statement
+                    .query_map([person_id], |row| row.get::<_, i64>(0))
+                    .map_err(|e| e.to_string())?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|e| e.to_string())?;
+                snapshot.previous_rejection_existed = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM face_rejections
+                         WHERE face_id = ?1 AND person_id = ?2)",
+                        params![face_id, person_id],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .map_err(|e| e.to_string())?
+                    != 0;
+                snapshot.previous_person = Some(FaceActionPersonSnapshot {
+                    id: person_id,
+                    name,
+                    is_named: is_named != 0,
+                    is_hidden: is_hidden != 0,
+                    is_pinned: is_pinned != 0,
+                    created_at,
+                    group_ids,
+                });
+            }
+        }
+        Ok(snapshot)
+    }
+
+    /// Atomically undo a single-face removal, ignore, or move.
+    pub fn undo_action(snapshot: &FaceActionUndoSnapshot) -> Result<(), String> {
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let face: Option<(i64, Option<i64>)> = tx
+            .query_row(
+                "SELECT file_id, person_id FROM faces WHERE id = ?1",
+                [snapshot.face_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((file_id, current_person_id)) = face else {
+            return Err("Face not found".to_string());
+        };
+        let now = people_now();
+
+        if let Some(previous) = &snapshot.previous_person {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [previous.id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                tx.execute(
+                    "INSERT INTO persons
+                        (id, name, created_at, is_named, is_hidden, is_pinned,
+                         cover_face_id, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        previous.id,
+                        previous.name,
+                        previous.created_at.unwrap_or(now),
+                        previous.is_named as i64,
+                        previous.is_hidden as i64,
+                        previous.is_pinned as i64,
+                        snapshot.cover_face_id,
+                        now
+                    ],
+                )
+                .map_err(|e| e.to_string())?;
+                if !previous.group_ids.is_empty() {
+                    let group_ids =
+                        serde_json::to_string(&previous.group_ids).map_err(|e| e.to_string())?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO person_group_members(group_id, person_id, created_at)
+                         SELECT id, ?2, ?3 FROM person_groups
+                         WHERE id IN (SELECT value FROM json_each(?1))",
+                        params![group_ids, previous.id, now],
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+
+        if let Some(previous_id) = snapshot.person_id {
+            let exists: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [previous_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if exists == 0 {
+                return Err("Previous person not found".to_string());
+            }
+        }
+
+        tx.execute(
+            "UPDATE faces SET person_id = ?1, assignment_source = ?2, is_ignored = ?3
+             WHERE id = ?4",
+            params![
+                snapshot.person_id,
+                snapshot.assignment_source,
+                snapshot.is_ignored as i64,
+                snapshot.face_id
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        if !snapshot.previous_rejection_existed {
+            if let Some(previous_id) = snapshot.person_id {
+                tx.execute(
+                    "DELETE FROM face_rejections WHERE face_id = ?1 AND person_id = ?2",
+                    params![snapshot.face_id, previous_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        if let Some(previous_id) = snapshot.person_id {
+            tx.execute(
+                "UPDATE persons SET cover_face_id = ?1, updated_at = ?2 WHERE id = ?3",
+                params![snapshot.cover_face_id, now, previous_id],
+            )
+            .map_err(|e| e.to_string())?;
+            recompute_person_centroid_on(&tx, previous_id)?;
+        }
+
+        if let Some(created_id) = snapshot.created_person_id {
+            if Some(created_id) != snapshot.person_id {
+                tx.execute(
+                    "DELETE FROM persons WHERE id = ?1
+                     AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = ?1)",
+                    [created_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        if let Some(current_id) = current_person_id {
+            if Some(current_id) != snapshot.person_id {
+                let exists: i64 = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                        [current_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if exists != 0 {
+                    let mut changed = HashSet::new();
+                    changed.insert(snapshot.face_id);
+                    reselect_cover_on(&tx, current_id, &changed)?;
+                    recompute_person_centroid_on(&tx, current_id)?;
+                }
+            }
+        }
+
+        let mut affected_people = Vec::new();
+        if let Some(id) = snapshot.person_id {
+            affected_people.push(id);
+        }
+        if let Some(id) = current_person_id {
+            if !affected_people.contains(&id) {
+                affected_people.push(id);
+            }
+        }
+        if let Some(id) = snapshot.created_person_id {
+            if !affected_people.contains(&id) {
+                affected_people.push(id);
+            }
+        }
+        enqueue_people_xmp_files(&tx, [file_id])?;
+        tx.commit().map_err(|e| e.to_string())?;
+        for person_id in affected_people {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM persons WHERE id = ?1)",
+                    [person_id],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            if exists != 0 {
+                let _ = Person::update_thumbnail(person_id);
+            }
+        }
+        Ok(())
+    }
+
     /// All face boxes of a file, including ignored faces so the viewer can
     /// show and restore them. The bbox is in original image pixel space.
     pub fn get_by_file(file_id: i64) -> Result<Vec<FileFaceItem>, String> {
@@ -12312,7 +12580,11 @@ impl Face {
         let mut stmt = conn
             .prepare(
                 "SELECT f.id, f.file_id, f.bbox, f.person_id, p.name,
-                        f.is_ignored, f.assignment_source
+                        f.is_ignored, f.assignment_source,
+                        CASE WHEN p.cover_face_id = f.id THEN 1 ELSE 0 END,
+                        COALESCE((SELECT COUNT(*) FROM faces pf
+                                  WHERE pf.person_id = p.id AND pf.is_ignored = 0), 0),
+                        COALESCE(p.is_named, 0)
                  FROM faces f
                  LEFT JOIN persons p ON p.id = f.person_id
                  WHERE f.file_id = ?1 ORDER BY f.id",
@@ -12343,6 +12615,9 @@ impl Face {
                     person_name: row.get(4)?,
                     is_ignored: row.get::<_, i64>(5)? != 0,
                     assignment_source: row.get::<_, i64>(6)? as i32,
+                    is_cover: row.get::<_, i64>(7)? != 0,
+                    person_face_count: row.get::<_, i64>(8)? as usize,
+                    person_is_named: row.get::<_, i64>(9)? != 0,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -17028,6 +17303,239 @@ mod people_management_tests {
             })
             .unwrap(),
             0
+        );
+    }
+
+    #[test]
+    fn file_face_items_report_cover_ownership_and_person_face_count() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-metadata.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_cover = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let alice_other = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let bob_face = add_face(&conn, file, None, Some(bob), 1, 0.0);
+        let loose = add_face(&conn, file, None, None, 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![alice_cover, alice],
+        )
+        .unwrap();
+
+        let items = Face::get_by_file(file).unwrap();
+        let by_id = |id: i64| items.iter().find(|item| item.face_id == id).unwrap();
+        assert!(by_id(alice_cover).is_cover);
+        assert!(!by_id(alice_other).is_cover);
+        assert_eq!(by_id(alice_cover).person_face_count, 2);
+        assert_eq!(by_id(alice_other).person_face_count, 2);
+        assert!(by_id(alice_cover).person_is_named);
+        assert_eq!(by_id(alice_cover).person_name.as_deref(), Some("Alice"));
+        assert_eq!(by_id(bob_face).person_face_count, 1);
+        assert!(by_id(bob_face).person_is_named);
+        assert!(!by_id(bob_face).is_cover);
+        assert_eq!(by_id(loose).person_face_count, 0);
+        assert!(!by_id(loose).is_cover);
+        assert!(!by_id(loose).person_is_named);
+        assert!(by_id(loose).person_id.is_none());
+    }
+
+    #[test]
+    fn undo_face_action_restores_rejections_cover_and_cleans_created_person() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-undo.jpg");
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let bob = add_person(&conn, Some("Bob"), true, false, false);
+        let alice_cover = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let alice_other = add_face(&conn, file, None, Some(alice), 1, 0.0);
+        let loose = add_face(&conn, file, None, None, 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![alice_cover, alice],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM face_rejections", []).unwrap();
+
+        let remove_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        assert_eq!(remove_snapshot.person_id, Some(alice));
+        assert_eq!(remove_snapshot.cover_face_id, Some(alice_cover));
+        Face::remove_from_person(vec![alice_cover], alice).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            1
+        );
+        Face::undo_action(&remove_snapshot).unwrap();
+        let (person, source, ignored, cover): (Option<i64>, i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.assignment_source, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(person, Some(alice));
+        assert_eq!(source, 1);
+        assert_eq!(ignored, 0);
+        assert_eq!(cover, Some(alice_cover));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "undo removes the rejection written by the removed-face action"
+        );
+
+        let move_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        let new_person = Face::reassign(
+            vec![alice_cover],
+            None,
+            Some("New Person".to_string()),
+        )
+        .unwrap();
+        let mut move_snapshot = move_snapshot;
+        move_snapshot.created_person_id = Some(new_person.id);
+        assert_ne!(
+            conn.query_row(
+                "SELECT cover_face_id FROM persons WHERE id=?1",
+                [alice],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice_cover)
+        );
+        Face::undo_action(&move_snapshot).unwrap();
+        let (person, source, ignored, cover): (Option<i64>, i64, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.assignment_source, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!((person, source, ignored), (Some(alice), 1, 0));
+        assert_eq!(cover, Some(alice_cover));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id=?1",
+                [new_person.id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "the person created by the move is deleted when undo leaves it empty"
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM face_rejections WHERE face_id=?1 AND person_id=?2",
+                params![alice_cover, alice],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id FROM faces WHERE id=?1",
+                [alice_other],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .unwrap(),
+            Some(alice)
+        );
+
+        let ignore_snapshot = Face::action_undo_snapshot(alice_cover).unwrap();
+        Face::set_ignored(vec![alice_cover], true).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT person_id, is_ignored FROM faces WHERE id=?1",
+                [alice_cover],
+                |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .unwrap(),
+            (None, 1)
+        );
+        Face::undo_action(&ignore_snapshot).unwrap();
+        let (person, ignored, cover): (Option<i64>, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT f.person_id, f.is_ignored, p.cover_face_id
+                 FROM faces f JOIN persons p ON p.id=f.person_id WHERE f.id=?1",
+                [alice_cover],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((person, ignored, cover), (Some(alice), 0, Some(alice_cover)));
+
+        let loose_snapshot = Face::action_undo_snapshot(loose).unwrap();
+        Face::reassign(vec![loose], Some(bob), None).unwrap();
+        Face::undo_action(&loose_snapshot).unwrap();
+        let (person, source): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, assignment_source FROM faces WHERE id=?1",
+                [loose],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person, source), (None, 0));
+    }
+
+    #[test]
+    fn undo_face_action_recreates_a_deleted_unnamed_person_and_its_groups() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "face-overlay-undo-unnamed.jpg");
+        let unnamed = add_person(&conn, None, false, false, false);
+        let face_id = add_face(&conn, file, None, Some(unnamed), 0, 0.0);
+        conn.execute(
+            "UPDATE persons SET cover_face_id=?1 WHERE id=?2",
+            params![face_id, unnamed],
+        )
+        .unwrap();
+        let family = PersonGroup::create("Family").unwrap();
+        PersonGroup::set_person_groups(&[unnamed], &[family.id]).unwrap();
+
+        let snapshot = Face::action_undo_snapshot(face_id).unwrap();
+        Face::remove_from_person(vec![face_id], unnamed).unwrap();
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM persons WHERE id=?1",
+                [unnamed],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0,
+            "an unnamed person is deleted immediately after losing its last face"
+        );
+        Face::undo_action(&snapshot).unwrap();
+        let (name, is_named, cover): (Option<String>, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT name, is_named, cover_face_id FROM persons WHERE id=?1",
+                [unnamed],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(name, None);
+        assert_eq!(is_named, 0);
+        assert_eq!(cover, Some(face_id));
+        let (person, ignored): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT person_id, is_ignored FROM faces WHERE id=?1",
+                [face_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((person, ignored), (Some(unnamed), 0));
+        assert_eq!(
+            PersonGroup::memberships(&[unnamed]).unwrap()[0].group_ids,
+            vec![family.id]
         );
     }
 }

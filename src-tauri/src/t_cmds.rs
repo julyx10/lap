@@ -17,9 +17,9 @@ use crate::metadata::apple_sidecar::{
 use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
-    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, FileFaceItem, GroupedQueryResult,
-    ImageSearchParams, Person, PersonGroup, PersonGroupMembership, PersonPage, PersonPageRequest,
-    PersonSuggestion, QueryParams, SmartQueryParams,
+    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, FaceActionUndoSnapshot,
+    FileFaceItem, GroupedQueryResult, ImageSearchParams, Person, PersonGroup, PersonGroupMembership,
+    PersonPage, PersonPageRequest, PersonSuggestion, QueryParams, SmartQueryParams,
 };
 use crate::t_storage;
 use crate::t_utils;
@@ -6722,6 +6722,27 @@ pub fn add_manual_face(
     .map_err(|e| format!("Error while adding manual face: {}", e))?;
     let _ = app.emit("people-changed", ());
     Ok(face_id)
+}
+
+/// Capture the state of a face immediately before a single-face correction.
+#[tauri::command]
+pub fn get_face_action_undo_snapshot(
+    face_id: i64,
+) -> Result<FaceActionUndoSnapshot, String> {
+    t_sqlite::Face::action_undo_snapshot(face_id)
+        .map_err(|e| format!("Error while preparing face undo: {}", e))
+}
+
+/// Undo a single-face removal, ignore, or move after the user confirms it.
+#[tauri::command]
+pub fn undo_face_action(
+    app: AppHandle,
+    snapshot: FaceActionUndoSnapshot,
+) -> Result<(), String> {
+    t_sqlite::Face::undo_action(&snapshot)
+        .map_err(|e| format!("Error while undoing face action: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
 }
 
 /// Ignore or restore faces (ignored faces stay out of clustering and counts).

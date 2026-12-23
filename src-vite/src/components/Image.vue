@@ -107,28 +107,20 @@
     <!-- Faces Overlay -->
     <div
       v-if="showFaceOverlay"
-      class="absolute inset-0 w-full h-full pointer-events-none overflow-hidden"
+      class="absolute inset-0 z-10 w-full h-full pointer-events-none overflow-hidden"
     >
-      <div
-        class="absolute"
-        :style="{
-          width: `${imageSize[activeImage].width}px`,
-          height: `${imageSize[activeImage].height}px`,
-          ...getImageTransform(activeImage),
-          transition: imageTransformTransition,
-        }"
-      >
-        <FaceOverlay
-          :file-id="fileId ?? null"
-          :scale="scale[activeImage]"
-          :rotation="imageRotate[activeImage]"
-          :active="showFaceOverlay"
-          :add-face-mode="addFaceMode"
-          :image-width="imageSize[activeImage]?.width || 0"
-          :image-height="imageSize[activeImage]?.height || 0"
-          @face-add-mode-change="(value: boolean) => emit('face-add-mode-change', value)"
-        />
-      </div>
+      <FaceOverlay
+        :file-id="fileId ?? null"
+        :scale="scale[activeImage]"
+        :rotation="imageRotate[activeImage]"
+        :active="showFaceOverlay"
+        :add-face-mode="addFaceMode"
+        :image-left="position[activeImage]?.x || 0"
+        :image-top="position[activeImage]?.y || 0"
+        :image-width="imageSize[activeImage]?.width || 0"
+        :image-height="imageSize[activeImage]?.height || 0"
+        @face-add-mode-change="(value: boolean) => emit('face-add-mode-change', value)"
+      />
     </div>
 
     <!-- Navigator view -->
