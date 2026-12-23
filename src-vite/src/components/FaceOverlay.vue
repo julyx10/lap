@@ -8,12 +8,14 @@
       v-for="item in projectedFaces"
       :key="item.face.face_id"
       data-face-hit
+      role="button"
       class="absolute pointer-events-auto"
       :style="faceBoxStyle(item.box)"
       @pointerdown.stop
       @mouseenter="setHovered(item.face.face_id)"
       @mouseleave="clearHoveredSoon(item.face.face_id)"
       @click.stop="selectFace(item.face)"
+      @contextmenu.prevent.stop="openFaceMenu(item.face)"
     >
       <div
         class="absolute inset-0 border-2"
@@ -36,6 +38,7 @@
         :style="labelStyle(item)"
         @mouseenter="setHovered(item.face.face_id)"
         @mouseleave="clearHoveredSoon(item.face.face_id)"
+        @contextmenu.prevent.stop="openFaceMenu(item.face)"
       >
         <button
           type="button"
@@ -47,14 +50,15 @@
         </button>
         <button
           v-if="selectedFaceId === item.face.face_id"
+          ref="moreButtonEl"
           type="button"
-          class="ml-0.5 h-6 w-6 rounded-box border border-base-content/10 bg-base-100/95 text-base leading-none text-base-content/70 shadow-sm hover:text-primary cursor-pointer"
+          class="ml-0.5 btn btn-ghost btn-xs btn-square rounded-box border-0 shadow-none bg-base-300/30 text-base-content/70 hover:bg-base-100/30 hover:text-base-content cursor-pointer"
           :title="$t('face_overlay.menu')"
           :aria-label="$t('face_overlay.menu')"
           @pointerdown.stop
           @click.stop="openFaceMenu(item.face)"
         >
-          ⋯
+          <IconMore class="w-4 h-4" />
         </button>
       </div>
     </template>
@@ -242,6 +246,7 @@ import {
 import { useToast } from '@/common/toast';
 import {
   IconHide,
+  IconMore,
   IconPerson,
   IconPersonSearch,
   IconRemove,
@@ -333,6 +338,15 @@ const composing = ref(false);
 
 const menuEl = ref<HTMLElement | null>(null);
 const menuSize = ref({ width: 0, height: 0 });
+const moreButtonEl = ref<HTMLElement | null>(null);
+const moreButtonBox = ref<{
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+} | null>(null);
 const labelElements = new Map<number, HTMLElement>();
 const labelSizes = reactive<Record<number, { width: number; height: number }>>({});
 
@@ -363,8 +377,7 @@ function faceLabel(face: any) {
 }
 
 function isPersistentLabel(face: any) {
-  return visibleFaces.value.length === 1
-    && Number(face.width || 0) * Math.abs(Number(props.scale || 1)) >= 40;
+  return getFaceState(face) === 'C';
 }
 
 function clampValue(value: number, min: number, max: number) {
@@ -536,9 +549,9 @@ const menuItems = computed(() => {
 function placeLabel(box: ScreenBox, size: { width: number; height: number }) {
   const vw = viewport.value.width;
   const vh = viewport.value.height;
-  if (!vw || !vh) return { x: box.centerX - size.width / 2, y: box.top - MARGIN - size.height };
-  let y = box.top - MARGIN - size.height;
-  if (y < MARGIN) y = box.bottom + MARGIN;
+  if (!vw || !vh) return { x: box.centerX - size.width / 2, y: box.bottom + MARGIN };
+  let y = box.bottom + MARGIN;
+  if (y + size.height > vh - MARGIN) y = box.top - MARGIN - size.height;
   y = clampValue(y, MARGIN, vh - MARGIN - size.height);
   const x = clampValue(box.centerX - size.width / 2, MARGIN, vw - MARGIN - size.width);
   return { x, y };
@@ -557,6 +570,42 @@ function placeBelowLeft(box: ScreenBox, size: { width: number; height: number })
   return { x, y };
 }
 
+function placePopoverForFace(
+  box: ScreenBox,
+  faceId: number | null | undefined,
+  size: { width: number; height: number }
+) {
+  if (faceId != null) {
+    const labelSize = labelSizes[Number(faceId)];
+    if (labelSize && labelSize.height > 0) {
+      const labelPosition = placeLabel(box, labelSize);
+      const labelIsBelow = labelPosition.y >= box.bottom - 0.5;
+      if (labelIsBelow) {
+        const vw = viewport.value.width;
+        const vh = viewport.value.height;
+        if (!vw || !vh) {
+          return {
+            x: labelPosition.x,
+            y: labelPosition.y + labelSize.height + MARGIN,
+          };
+        }
+        let x = labelPosition.x;
+        if (x + size.width > vw - MARGIN) {
+          x = labelPosition.x + labelSize.width - size.width;
+        }
+        x = clampValue(x, MARGIN, vw - MARGIN - size.width);
+        let y = labelPosition.y + labelSize.height + MARGIN;
+        if (y + size.height > vh - MARGIN) {
+          y = box.top - MARGIN - size.height;
+        }
+        y = clampValue(y, MARGIN, vh - MARGIN - size.height);
+        return { x, y };
+      }
+    }
+  }
+  return placeBelowLeft(box, size);
+}
+
 function labelStyle(item: { face: any; box: ScreenBox }) {
   const size = labelSizes[item.face.face_id] || { width: 0, height: 24 };
   const position = placeLabel(item.box, size);
@@ -566,14 +615,28 @@ function labelStyle(item: { face: any; box: ScreenBox }) {
 const menuStyle = computed(() => {
   const box = selectedBox.value;
   if (!box) return {};
-  const position = placeBelowLeft(box, menuSize.value);
+  const moreBox = moreButtonBox.value;
+  if (moreBox) {
+    const vw = viewport.value.width;
+    const vh = viewport.value.height;
+    let x = moreBox.left;
+    if (x + menuSize.value.width > vw - MARGIN) x = moreBox.right - menuSize.value.width;
+    x = clampValue(x, MARGIN, Math.max(MARGIN, vw - MARGIN - menuSize.value.width));
+    let y = moreBox.bottom + MARGIN;
+    if (y + menuSize.value.height > vh - MARGIN) {
+      y = box.top - MARGIN - menuSize.value.height;
+    }
+    y = clampValue(y, MARGIN, Math.max(MARGIN, vh - MARGIN - menuSize.value.height));
+    return { left: `${x}px`, top: `${y}px` };
+  }
+  const position = placePopoverForFace(box, selectedFaceId.value, menuSize.value);
   return { left: `${position.x}px`, top: `${position.y}px` };
 });
 
 const editorStyle = computed(() => {
   const box = editorBox.value;
   if (!box) return {};
-  const position = placeBelowLeft(box, editorSize.value);
+  const position = placePopoverForFace(box, editorFaceId.value, editorSize.value);
   return { left: `${position.x}px`, top: `${position.y}px` };
 });
 
@@ -615,6 +678,30 @@ function measureElements() {
     const rect = editorEl.value.getBoundingClientRect();
     const next = { width: rect.width, height: rect.height };
     if (!sameSize(editorSize.value, next)) editorSize.value = next;
+  }
+  if (root && moreButtonEl.value) {
+    const rootRect = root.getBoundingClientRect();
+    const rect = moreButtonEl.value.getBoundingClientRect();
+    const next = {
+      left: rect.left - rootRect.left,
+      top: rect.top - rootRect.top,
+      right: rect.right - rootRect.left,
+      bottom: rect.bottom - rootRect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    const previous = moreButtonBox.value;
+    if (
+      !previous
+      || Math.abs(previous.left - next.left) >= 0.25
+      || Math.abs(previous.top - next.top) >= 0.25
+      || Math.abs(previous.width - next.width) >= 0.25
+      || Math.abs(previous.height - next.height) >= 0.25
+    ) {
+      moreButtonBox.value = next;
+    }
+  } else if (moreButtonBox.value) {
+    moreButtonBox.value = null;
   }
 }
 
@@ -1358,6 +1445,10 @@ watch(selectedBox, (box) => {
     selectedFaceId.value = null;
     hoveredFaceId.value = null;
   }
+});
+
+watch(selectedFaceId, () => {
+  moreButtonBox.value = null;
 });
 
 watch(pendingScreenBox, (box) => {

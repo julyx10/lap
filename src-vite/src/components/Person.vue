@@ -34,7 +34,7 @@
     <div class="mx-1 mb-2 px-1 shrink-0 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
       <button
         type="button"
-        class="shrink-0 rounded-full border px-2 py-1 text-xs transition-colors"
+        class="shrink-0 rounded-full border px-2 py-1 text-xs transition-colors cursor-pointer"
         :class="selectedPersonGroupId === null ? 'border-primary bg-primary/10 text-primary' : 'border-base-content/10 hover:bg-base-200/60'"
         @click="selectGroupFilter(null)"
       >
@@ -48,7 +48,7 @@
       >
         <button
           type="button"
-          class="px-2 py-1 text-xs"
+          class="px-2 py-1 text-xs cursor-pointer"
           :title="$t('person_group.view_photos_hint')"
           @click="selectGroupFilter(group)"
           @dblclick="openRenameGroup(group)"
