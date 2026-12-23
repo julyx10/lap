@@ -17,8 +17,9 @@ use crate::metadata::apple_sidecar::{
 use crate::t_similar;
 use crate::t_sqlite::{
     ACamera, ACollection, ACollectionOrder, ACollectionSelectionCount, AFile, AFileCollection, AFolder, ALens, ALocation, ATag, ATagFileState,
-    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, GroupedQueryResult, ImageSearchParams, Person,
-    PersonPage, PersonPageRequest, QueryParams, SmartQueryParams,
+    ATagSelectionCount, AThumb, ATimeLine, Album, AlbumDisplayOrder, FileFaceItem, GroupedQueryResult,
+    ImageSearchParams, Person, PersonPage, PersonPageRequest, PersonSuggestion, QueryParams,
+    SmartQueryParams,
 };
 use crate::t_storage;
 use crate::t_utils;
@@ -6558,6 +6559,108 @@ pub fn get_persons(sort: i64) -> Result<Vec<Person>, String> {
 pub fn get_persons_page(request: PersonPageRequest) -> Result<PersonPage, String> {
     Person::get_page(&request)
         .map_err(|e| format!("Error while getting persons page: {}", e))
+}
+
+/// Merge one or more source people into the target person.
+#[tauri::command]
+pub fn merge_persons(
+    app: AppHandle,
+    source_ids: Vec<i64>,
+    target_id: i64,
+) -> Result<Person, String> {
+    let person = Person::merge(source_ids, target_id)
+        .map_err(|e| format!("Error while merging persons: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(person)
+}
+
+/// Remove faces from a person ("not this person") and record rejections.
+#[tauri::command]
+pub fn remove_faces_from_person(
+    app: AppHandle,
+    face_ids: Vec<i64>,
+    person_id: i64,
+) -> Result<(), String> {
+    t_sqlite::Face::remove_from_person(face_ids, person_id)
+        .map_err(|e| format!("Error while removing faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+/// Move faces to an existing person or create a new named person.
+#[tauri::command]
+pub fn reassign_faces(
+    app: AppHandle,
+    face_ids: Vec<i64>,
+    target_person_id: Option<i64>,
+    new_name: Option<String>,
+) -> Result<Person, String> {
+    let person = t_sqlite::Face::reassign(face_ids, target_person_id, new_name)
+        .map_err(|e| format!("Error while reassigning faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(person)
+}
+
+/// Ignore or restore faces (ignored faces stay out of clustering and counts).
+#[tauri::command]
+pub fn ignore_faces(app: AppHandle, face_ids: Vec<i64>, ignored: bool) -> Result<(), String> {
+    t_sqlite::Face::set_ignored(face_ids, ignored)
+        .map_err(|e| format!("Error while updating ignored faces: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_hidden(
+    app: AppHandle,
+    person_id: i64,
+    hidden: bool,
+) -> Result<(), String> {
+    Person::set_hidden(person_id, hidden)
+        .map_err(|e| format!("Error while hiding person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_pinned(
+    app: AppHandle,
+    person_id: i64,
+    pinned: bool,
+) -> Result<(), String> {
+    Person::set_pinned(person_id, pinned)
+        .map_err(|e| format!("Error while pinning person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_person_cover_face(
+    app: AppHandle,
+    person_id: i64,
+    face_id: i64,
+) -> Result<String, String> {
+    let thumbnail = Person::set_cover_face(person_id, face_id)
+        .map_err(|e| format!("Error while setting person cover: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(thumbnail)
+}
+
+/// Faces of one file for the Viewer overlay, including ignored faces.
+#[tauri::command]
+pub fn get_file_faces(file_id: i64) -> Result<Vec<FileFaceItem>, String> {
+    t_sqlite::Face::get_by_file(file_id)
+        .map_err(|e| format!("Error while getting file faces: {}", e))
+}
+
+/// Autocomplete candidates for renaming/merging people.
+#[tauri::command]
+pub fn search_person_names(
+    query: String,
+    limit: usize,
+) -> Result<Vec<PersonSuggestion>, String> {
+    Person::search_names(query, limit)
+        .map_err(|e| format!("Error while searching person names: {}", e))
 }
 
 /// rename a person
