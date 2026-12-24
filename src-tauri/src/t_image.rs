@@ -677,8 +677,18 @@ pub(crate) fn get_image_thumbnail_with_encoding(
     }
 
     let result = panic::catch_unwind(|| {
+        let is_avif = is_avif_path(file_path);
+        let decoded = if is_avif || is_webp_path(file_path) {
+            decode_with_heifer(file_path).ok()
+        } else {
+            None
+        };
+        // heifer already applies the rotation stored in AVIF files.
+        let orientation = if is_avif && decoded.is_some() { 1 } else { orientation };
         let img =
-            if let Some(img) = decode_scaled_jpeg_image(file_path, orientation, thumbnail_size)? {
+            if let Some(img) = decoded {
+                img
+            } else if let Some(img) = decode_scaled_jpeg_image(file_path, orientation, thumbnail_size)? {
                 img
             } else {
                 let img_reader = ImageReader::open(file_path)
@@ -687,7 +697,7 @@ pub(crate) fn get_image_thumbnail_with_encoding(
                 match img_reader.decode() {
                     Ok(img) => img,
                     Err(e) => {
-                        // Some formats/variants (notably AVIF) may fail to decode via `image` depending on
+                        // Some formats/variants may fail to decode via heifer or `image` depending on
                         // the underlying codec support. On macOS, fall back to `sips` which supports
                         // more system formats and returns a JPEG directly.
                         #[cfg(target_os = "macos")]
@@ -1303,6 +1313,31 @@ fn is_avif_path(file_path: &str) -> bool {
             .as_str(),
         "avif"
     )
+}
+
+fn is_webp_path(file_path: &str) -> bool {
+    t_utils::get_file_extension(file_path).is_some_and(|ext| ext.eq_ignore_ascii_case("webp"))
+}
+
+/// Decodes an AVIF or WebP file to sRGB. `image` needs the C library dav1d to decode AVIF.
+fn decode_with_heifer(file_path: &str) -> Result<DynamicImage, String> {
+    let file = File::open(file_path).map_err(|e| format!("Failed to open image: {e}"))?;
+    let options = heifer::Options::new().with_fallback_to_coded_color(true);
+    let mut img = heifer::decode_reader_srgb_rgba8(BufReader::new(file), &options)
+        .map_err(|e| format!("heifer decode failed: {e}"))?;
+    if img.has_alpha && is_avif_path(file_path) {
+        // Thumbnails are JPEG: show transparent areas in white, as `sips` does.
+        for pixel in img.data.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * alpha + 255 * (255 - alpha)) / 255) as u8;
+            }
+            pixel[3] = 255;
+        }
+    }
+    image::RgbaImage::from_raw(img.width, img.height, img.data)
+        .map(DynamicImage::ImageRgba8)
+        .ok_or_else(|| "Failed to build RGBA image from heifer buffer".to_string())
 }
 
 pub(crate) fn is_ffmpeg_backed_image_path(file_path: &str) -> bool {
@@ -2517,5 +2552,90 @@ mod offline_preview_tests {
             .lock()
             .unwrap()
             .retain(|entry| entry.0 != path);
+    }
+}
+
+#[cfg(test)]
+mod heifer_tests {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    // 64x32, red on the left and blue on the right, stored with a 90° rotation.
+    const ROTATED_AVIF: &str = "\
+        AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAD1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAA\
+        AAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAEdAAAAMwAAAChpaW5mAAAA\
+        AAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAAB0aXBycAAAAFRpcGNvAAAAFGlzcGUAAAAAAAAAQAAAACAA\
+        AAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAAAlpcm90AQAAABhpcG1hAAAA\
+        AAAAAAEAAQUBAoMEhQAAADttZGF0EgAKCTgVP/tICGg0gDIkFcJjJKFFFF8oAAAAx5KuWwXOKgI+JxN4DizG3lsJ\
+        DV4ltp3Y\
+        ";
+    // 32x32, transparent on the left and red on the right.
+    const TRANSPARENT_AVIF: &str = "\
+        AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUEAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAA\
+        AAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHKAAAAMAACAAAAAQAAAa4A\
+        AAAcAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxw\
+        aGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAIAAAACAA\
+        AAAQcGl4aQAAAAADCAgIAAAADGF2MUOBIAAAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2\
+        MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAe\
+        aXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABUbWRhdBIACgUYET/2FTIRFMAQQQC0/Fk0PKMlHgPNh7ASAAoI\
+        OBE/9pAQ0GkyIhXCYyShRRRfKAAAALzkNmY4wbX0uQ0zNz6ZgNtFk0F7FPw=\
+        ";
+    // The same picture without the rotation.
+    const WEBP: &str = "\
+        UklGRioAAABXRUJQVlA4TB0AAAAvP8AHAA8wHvdQvRXy/EcLxILJ/KVD6I3of1TBNwA=\
+        ";
+
+    fn write(name: &str, data: &str) -> String {
+        let path = std::env::temp_dir().join(format!("{}-{name}", Uuid::new_v4()));
+        fs::write(&path, STANDARD.decode(data).unwrap()).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    fn assert_blue_above_red(img: &DynamicImage) {
+        assert_eq!((img.width(), img.height()), (32, 64));
+        let (top, bottom) = (img.get_pixel(16, 8).0, img.get_pixel(16, 56).0);
+        assert!(top[2] > 150 && top[0] < 80, "{top:?}");
+        assert!(bottom[0] > 150 && bottom[2] < 80, "{bottom:?}");
+    }
+
+    #[test]
+    fn avif_rotation_is_applied_once() {
+        let path = write("rotated.avif", ROTATED_AVIF);
+        assert_blue_above_red(&decode_with_heifer(&path).unwrap());
+        // An EXIF orientation must not rotate the image again.
+        let thumbnail = get_image_thumbnail(&path, 8, 64).unwrap().unwrap();
+        assert_blue_above_red(&image::load_from_memory(&thumbnail).unwrap());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn transparent_avif_is_shown_on_white() {
+        let path = write("transparent.avif", TRANSPARENT_AVIF);
+        let thumbnail = get_image_thumbnail(&path, 1, 32).unwrap().unwrap();
+        let img = image::load_from_memory(&thumbnail).unwrap();
+        assert!(img.get_pixel(6, 16).0[..3].iter().all(|&c| c > 240));
+        assert!(img.get_pixel(26, 16).0[1] < 80);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn webp_matches_image_and_keeps_its_exif_orientation() {
+        let path = write("photo.webp", WEBP);
+        let expected = image::open(&path).unwrap().to_rgba8();
+        assert_eq!(decode_with_heifer(&path).unwrap().to_rgba8(), expected);
+        let thumbnail = get_image_thumbnail(&path, 8, 64).unwrap().unwrap();
+        assert_blue_above_red(&image::load_from_memory(&thumbnail).unwrap());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn damaged_files_return_an_error() {
+        for (name, data) in [("cut.avif", ROTATED_AVIF), ("cut.webp", WEBP)] {
+            let path = write(name, data);
+            let bytes = fs::read(&path).unwrap();
+            fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+            assert!(decode_with_heifer(&path).is_err(), "{name}");
+            let _ = fs::remove_file(&path);
+        }
     }
 }
