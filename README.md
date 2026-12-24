@@ -248,6 +248,7 @@ sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-good
 | :-- | :-- |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | RAW image decoding and thumbnail extraction |
 | [libheif](https://github.com/strukturag/libheif) | HEIC/HEIF/HIF image decoding and preview generation |
+| [heifer](https://github.com/HarpeLm/Heifer) | AVIF and WebP thumbnail decoding |
 | [libjpeg-turbo](https://libjpeg-turbo.org/) | Fast JPEG decoding and thumbnail generation |
 | [FFmpeg](https://ffmpeg.org/) | Video processing and thumbnail generation |
 | [exiftool-rs](https://github.com/Le-Syl21/exiftool-rs) | Rust port of ExifTool |
