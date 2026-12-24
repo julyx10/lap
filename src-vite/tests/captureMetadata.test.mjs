@@ -79,7 +79,13 @@ test('Content.vue onMetadataSaved and onCaptureMetadataSaved ignore null and pla
   const currentSmartQueryParams = { value: null };
   const currentCollectionId = { value: null };
   const currentSearchFileIds = { value: [] };
-  const libConfig = { library: { item: 0 } };
+  let clearedLazyCounts = 0;
+  let sidebarRefreshCount = 0;
+  const imageViewerSession = { value: { mode: 'normal' } };
+  const libConfig = {
+    library: { item: 0 },
+    clearLazySidebarCounts: () => { clearedLazyCounts++; },
+  };
   const config = {
     main: { sidebarIndex: 0 },
     search: { sortType: 3 },
@@ -130,6 +136,8 @@ test('Content.vue onMetadataSaved and onCaptureMetadataSaved ignore null and pla
     'getFileList',
     'getMapSearchClusterFileList',
     'updateContent',
+    'refreshLibraryTotalCount',
+    'imageViewerSession',
     `${transpiled}; return { onMetadataSaved, onCaptureMetadataSaved };`,
   );
 
@@ -170,17 +178,27 @@ test('Content.vue onMetadataSaved and onCaptureMetadataSaved ignore null and pla
       tempMapClusterCalls.push({ ids, params, requestId });
     },
     async () => { updatedContentCount++; },
+    async () => { sidebarRefreshCount++; },
+    imageViewerSession,
   );
 
   onMetadataSaved([file1], { taken_date: 200 });
   assert.equal(file1.taken_date, 200);
   assert.equal(fileInfoRevision.value, 1);
   assert.equal(synced.length, 1);
+  assert.equal(clearedLazyCounts, 1);
+  assert.equal(sidebarRefreshCount, 1);
+
+  // Batch > 50 items in normal mode (no session.files) must not throw and syncs focused item
+  const largeBatch = Array.from({ length: 60 }, (_, idx) => ({ id: idx + 1, taken_date: 250 }));
+  onCaptureMetadataSaved([file1], largeBatch);
+  assert.equal(file1.taken_date, 250);
+  assert.equal(synced.length, 2);
 
   onCaptureMetadataSaved([file1], [{ id: 1, taken_date: 300, e_date_time: '2026:01:01 00:00:00' }]);
   assert.equal(file1.taken_date, 300);
   assert.equal(captureEditDialog.value, null);
-  assert.equal(fileInfoRevision.value, 2);
+  assert.equal(fileInfoRevision.value, 3);
   assert.equal(updatedContentCount, 0);
 
   // Re-sorts when viewing non-calendar list sorted by taken date (including inline onMetadataSaved)
@@ -282,22 +300,28 @@ test('saveLastPickedLocation and loadLastPickedLocation persist valid coordinate
   });
 });
 
-test('EditCaptureMetadataDialog places Location and GPS rows above the map and Clear in the bottom-right footer', async () => {
+test('computeShiftOffsetSeconds clamps negative and non-finite inputs to zero', () => {
+  assert.equal(computeShiftOffsetSeconds({ direction: 1, days: -2, hours: 1 }), 3600);
+  assert.equal(computeShiftOffsetSeconds({ direction: -1, days: Number.NaN, minutes: 5 }), -300);
+  assert.equal(computeShiftOffsetSeconds({ direction: 1, days: Number.NaN, hours: Number.NaN }), 0);
+});
+
+test('EditCaptureMetadataDialog places lat/lon inputs above the map and handles Escape globally', async () => {
   const dialogSource = await readFile(new URL('../src/components/EditCaptureMetadataDialog.vue', import.meta.url), 'utf8');
-  const gridIndex = dialogSource.indexOf('class="file-info-grid px-1"');
+  const latInputIndex = dialogSource.indexOf('v-model="latInput"');
   const mapIndex = dialogSource.indexOf('<MapView');
   const clearIndex = dialogSource.indexOf('@click="clearValue"');
   const cancelIndex = dialogSource.indexOf('@click="close"');
-  assert.ok(gridIndex > 0 && mapIndex > gridIndex, 'Location and GPS grid should appear above MapView');
-  assert.ok(clearIndex > mapIndex && clearIndex < cancelIndex, 'Clear button should sit in the bottom-right action group before Cancel for both date and gps modes');
-  assert.ok(!dialogSource.includes('mr-auto'), 'Clear button should not sit on the left');
+  assert.ok(latInputIndex > 0 && mapIndex > latInputIndex, 'Latitude/Longitude inputs should appear above MapView');
+  assert.ok(clearIndex > mapIndex && clearIndex < cancelIndex, 'Clear button should appear after MapView and before Cancel');
   assert.ok(!dialogSource.includes("{{ formattedPickedGps || '—' }}"), 'Empty GPS should not render a placeholder dash');
   assert.ok(dialogSource.includes("window.addEventListener('keydown', handleKeyDown)"), 'Dialog should handle Escape globally across both date and gps modes');
 });
 
-test('MapView editable mode uses semi-transparent pin cursor with hotspot at tip', async () => {
+test('MapView editable mode normalizes wrapped longitudes and uses semi-transparent pin cursor', async () => {
   const mapSource = await readFile(new URL('../src/components/MapView.vue', import.meta.url), 'utf8');
   const cssSource = await readFile(new URL('../src/assets/app.css', import.meta.url), 'utf8');
+  assert.ok(mapSource.includes('latlng.wrap()'), 'MapView should wrap longitudes past ±180 degrees');
   assert.ok(mapSource.includes("editable ? 'map-pin-cursor' : ''"), 'MapView should apply map-pin-cursor only when editable');
   assert.ok(cssSource.includes('.map-pin-cursor .leaflet-grab'), 'app.css should override leaflet grab cursor in editable mode');
   assert.ok(cssSource.includes("width='25' height='41'") && cssSource.includes("opacity='0.72'") && cssSource.includes(') 12 40, crosshair'), 'pin cursor should match Leaflet 25x41 marker size, stay semi-transparent, and anchor at tip (12, 40)');

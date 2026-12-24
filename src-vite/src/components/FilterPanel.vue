@@ -72,8 +72,9 @@
             <button
               v-for="option in types"
               :key="option.value"
-              :class="segmentBtnClass(type === option.value)"
-              @click="$emit('type', option.value)"
+              type="button"
+              :class="segmentBtnClass(type === option.value, option.value === 0)"
+              @click="$emit('type', type === option.value ? 0 : option.value)"
             >
               {{ option.label }}
             </button>
@@ -85,8 +86,9 @@
             <button
               v-for="mode in ratingModes"
               :key="mode.value"
-              :class="segmentBtnClass(filters.rating === mode.value)"
-              @click="filters.rating = mode.value"
+              type="button"
+              :class="segmentBtnClass(filters.rating === mode.value, mode.value === -1)"
+              @click="filters.rating = filters.rating === mode.value ? -1 : mode.value"
             >
               <component v-if="mode.icon" :is="mode.icon" class="size-3.5 shrink-0" aria-hidden="true" />{{ tr(mode.label) }}
             </button>
@@ -96,6 +98,7 @@
               <button
                 v-for="star in 5"
                 :key="star"
+                type="button"
                 class="btn btn-ghost btn-xs btn-square"
                 :aria-label="String(star)"
                 :class="star <= filters.rating ? 'text-warning' : 'text-base-content/30'"
@@ -104,12 +107,13 @@
                 <IconStarFilled class="size-4" />
               </button>
             </div>
-            <div class="join shrink-0 border border-base-content/15 rounded-box overflow-hidden">
+            <div :class="[segmentGroupClass, 'shrink-0']">
               <button
                 v-for="op in operators"
                 :key="op.value"
+                type="button"
                 :disabled="filters.rating < 1 || filters.rating > 5"
-                :class="segmentBtnClass(filters.rating > 0 && filters.ratingOp === op.value, false)"
+                :class="segmentBtnClass(filters.rating > 0 && filters.ratingOp === op.value, false, false)"
                 :title="op.label"
                 :aria-label="op.label"
                 @click="filters.ratingOp = op.value"
@@ -125,8 +129,9 @@
             <button
               v-for="option in field.options"
               :key="option.value"
-              :class="segmentBtnClass(filters[field.key] === option.value)"
-              @click="filters[field.key] = option.value"
+              type="button"
+              :class="segmentBtnClass(filters[field.key] === option.value, option.value === -1)"
+              @click="filters[field.key] = filters[field.key] === option.value ? -1 : option.value"
             >
               <component v-if="option.icon" :is="option.icon" class="size-3.5 shrink-0" aria-hidden="true" />{{ tr(option.label) }}
             </button>
@@ -179,11 +184,15 @@ const open = ref(false),
   panel = ref<HTMLElement>();
 const position = ref<Record<string, string>>({});
 const segmentGroupClass =
-  "join flex border border-base-content/15 rounded-box overflow-hidden";
-const segmentBtnClass = (active: boolean, grow = true) => [
-  "join-item btn btn-ghost btn-xs border-transparent px-2 text-base-content/70 hover:text-base-content hover:bg-base-100/30",
-  grow && "flex-1",
-  active && "bg-base-100 hover:bg-base-100 text-primary!",
+  "flex items-center gap-0.5 rounded-box bg-base-200/70 p-0.5 border border-base-content/5";
+const segmentBtnClass = (active: boolean, isDefault = false, grow = true) => [
+  "h-6 px-2 rounded-box text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent disabled:hover:text-base-content/60",
+  grow && "flex-1 min-w-0",
+  active
+    ? isDefault
+      ? "bg-base-100/80 text-base-content font-medium shadow-2xs"
+      : "bg-primary/15 text-primary font-medium"
+    : "text-base-content/60 hover:text-base-content hover:bg-base-100/40",
 ];
 const ratingModes: Array<{ value: number; label: string; icon?: Component }> = [
   { value: -1, label: "all" },

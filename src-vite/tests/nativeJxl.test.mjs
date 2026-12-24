@@ -57,6 +57,7 @@ test('a late thumbnail cannot replace a completed native or fallback image', asy
     const globals = {
       watch: (_source, fn) => { callback = fn; }, displayThumbnailSrc: {},
       props: { originalUnavailable: false, fileType: 1, filePath: 'test.jxl', fileId: 1, fileVersion: 1 },
+      activeEditVersion: { value: '' },
       offlinePreview: { value: false }, currentLoadingId: { value: 1 },
       shouldUseBackendPreview: () => true, getFfmpegBackedPreviewExtensions: async () => new Set(),
       getFileExtension: () => 'jxl', activeImage: { value: 0 }, imageSrc: src,

@@ -50,8 +50,10 @@ pub fn directory_accessible(path: &str) -> bool {
 }
 
 pub fn trash_path(path: &str) -> Result<(), String> {
-    if !path_exists(path) {
-        return Err(format!("Path does not exist: {}", path));
+    let metadata = fs::metadata(path)
+        .map_err(|_| format!("Path does not exist: {}", path))?;
+    if !metadata.is_file() {
+        return Err(format!("Trash only supports files: {}", path));
     }
 
     move_to_trash(path).map_err(|error| error.to_string())?;
@@ -538,9 +540,10 @@ impl FileNode {
         }
     }
 
-    fn apply_flags(&mut self, flags: &HashMap<String, (bool, bool, bool)>, deferred: bool) {
+    fn apply_flags(&mut self, flags: &HashMap<String, (i64, bool, bool, bool)>, deferred: bool) {
         self.is_unscanned = deferred;
-        if let Some((favorite, excluded, scanned)) = flags.get(&self.path) {
+        if let Some((id, favorite, excluded, scanned)) = flags.get(&self.path) {
+            self.id = Some(*id);
             self.is_unscanned = deferred && !scanned;
             self.is_favorite = *favorite;
             self.is_excluded_from_search = *excluded;
@@ -555,6 +558,7 @@ impl FileNode {
     /// Recurse sub-folders
     fn recurse_nodes(path: &Path, is_recursive: bool, sort: i64, album: Option<&Album>) -> Result<Vec<Self>, String> {
         let mut nodes: Vec<FileNode> = Vec::new();
+        let mut sync_timestamps: Vec<Option<i64>> = Vec::new();
 
         for entry in WalkDir::new(path)
             .min_depth(1)
@@ -568,6 +572,7 @@ impl FileNode {
 
             if entry.file_type().is_dir() {
                 let metadata = fs::metadata(entry_path).ok();
+                let sync_ts = metadata.as_ref().and_then(folder_sync_timestamp);
                 let mut node = FileNode::new(
                     &path_str,
                     true,
@@ -589,11 +594,12 @@ impl FileNode {
                 }
 
                 nodes.push(node);
+                sync_timestamps.push(sync_ts);
             }
         }
 
         if !is_recursive {
-            Self::hydrate_subfolder_states(&mut nodes);
+            Self::hydrate_subfolder_states(&mut nodes, &sync_timestamps);
         }
 
         match sort {
@@ -624,16 +630,16 @@ impl FileNode {
     /// Resolve direct-child state from the cache in one database query.  A
     /// shallow directory read is only needed when a folder has changed since
     /// it was indexed (or has not yet been indexed).
-    fn hydrate_subfolder_states(nodes: &mut [Self]) {
+    fn hydrate_subfolder_states(nodes: &mut [Self], sync_timestamps: &[Option<i64>]) {
         let paths = nodes.iter().map(|node| node.path.clone()).collect::<Vec<_>>();
         let cached = FolderSubfolderState::get_many(&paths).unwrap_or_else(|error| {
             eprintln!("Failed to read folder subfolder-state cache: {}", error);
             HashMap::new()
         });
-        for node in nodes {
+        for (node, sync_ts) in nodes.iter_mut().zip(sync_timestamps.iter().copied()) {
             let cached_state = cached.get(&node.path);
-            if let (Some(current_mtime), Some(state)) = (node.modified_at, cached_state) {
-                if state.modified_at == Some(current_mtime) {
+            if let (Some(current_ts), Some(state)) = (sync_ts, cached_state) {
+                if state.modified_at == Some(current_ts) {
                     node.has_subfolders = state.has_subfolders;
                     continue;
                 }
@@ -1052,24 +1058,80 @@ fn compare_relink_directory(
     Ok(result)
 }
 
+pub(crate) fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{}", rest));
+        }
+        if let Some(rest) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+        path
+    }
+    #[cfg(not(windows))]
+    {
+        path
+    }
+}
+
+pub(crate) fn strip_path_prefix_platform(path: &Path, base: &Path) -> Option<PathBuf> {
+    if let Ok(rel) = path.strip_prefix(base) {
+        return Some(rel.to_path_buf());
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let path_comps: Vec<_> = path.components().collect();
+        let base_comps: Vec<_> = base.components().collect();
+        if base_comps.len() > path_comps.len() {
+            return None;
+        }
+        for (p, b) in path_comps.iter().zip(base_comps.iter()) {
+            if p.as_os_str().to_string_lossy().to_lowercase()
+                != b.as_os_str().to_string_lossy().to_lowercase()
+            {
+                return None;
+            }
+        }
+        let mut rel = PathBuf::new();
+        for comp in &path_comps[base_comps.len()..] {
+            rel.push(comp.as_os_str());
+        }
+        Some(rel)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
 // Filesystem preflight may wait on an offline NAS. Never run it under library/writer locks.
 pub(crate) fn validate_relink_location(
     expected_path: &str,
     target: &str,
     locations: &[String],
 ) -> Result<PathBuf, String> {
-    let target = fs::canonicalize(target).map_err(|_| "album.relink.errors.unavailable")?;
+    let target = strip_windows_verbatim_prefix(
+        fs::canonicalize(target).map_err(|_| "album.relink.errors.unavailable")?,
+    );
     if !target.is_dir() {
         return Err("album.relink.errors.unavailable".into());
     }
     fs::read_dir(&target).map_err(|_| "album.relink.errors.unavailable")?;
-    let old = fs::canonicalize(expected_path).unwrap_or_else(|_| PathBuf::from(expected_path));
-    if target == old {
+    let old = fs::canonicalize(expected_path)
+        .map(strip_windows_verbatim_prefix)
+        .unwrap_or_else(|_| strip_windows_verbatim_prefix(PathBuf::from(expected_path)));
+    if strip_path_prefix_platform(&target, &old).is_some_and(|r| r.as_os_str().is_empty()) {
         return Err("album.relink.errors.same".into());
     }
     for path in locations {
-        let other = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-        if target.starts_with(&other) || other.starts_with(&target) {
+        let other = fs::canonicalize(path)
+            .map(strip_windows_verbatim_prefix)
+            .unwrap_or_else(|_| strip_windows_verbatim_prefix(PathBuf::from(path)));
+        if strip_path_prefix_platform(&target, &other).is_some()
+            || strip_path_prefix_platform(&other, &target).is_some()
+        {
             return Err("album.relink.errors.overlap".into());
         }
     }
@@ -1375,7 +1437,7 @@ pub fn rename_folder(folder_path: &str, new_folder_name: &str) -> Option<String>
 /// Checks if a path exists, and if so, returns a new unique path
 /// by appending a number like (1), (2), etc.
 fn get_unique_path(path: PathBuf) -> PathBuf {
-    if !path.exists() {
+    if fs::symlink_metadata(&path).is_err() {
         return path;
     }
 
@@ -1395,7 +1457,7 @@ fn get_unique_path(path: PathBuf) -> PathBuf {
 
         let new_path = parent_dir.join(&new_name);
 
-        if !new_path.exists() {
+        if fs::symlink_metadata(&new_path).is_err() {
             return new_path;
         }
         i += 1;
@@ -1450,7 +1512,7 @@ pub fn resolve_file_transfer_destination(
     resolve_transfer_destination(Path::new(file_path), dest_folder, policy)
 }
 
-fn paths_refer_to_same_item(left: &Path, right: &Path) -> bool {
+pub(crate) fn paths_refer_to_same_item(left: &Path, right: &Path) -> bool {
     match (left.canonicalize(), right.canonicalize()) {
         (Ok(left), Ok(right)) => left == right,
         _ => left == right,
@@ -1626,11 +1688,15 @@ fn copy_folder_to(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let source_path = entry.path();
         let destination_path = dst.join(entry.file_name());
-        if source_path.is_dir() {
+        if file_type.is_dir() {
             copy_folder_to(&source_path, &destination_path)?;
-        } else {
+        } else if file_type.is_file() {
             require_local_content(&source_path)?;
             fs::copy(&source_path, &destination_path)?;
         }
@@ -1701,7 +1767,7 @@ pub fn move_file_to_path_with_policy(
     }
 
     if policy != FileConflictPolicy::Replace || !destination.exists() {
-        if fs::rename(source, &destination).is_ok() {
+        if crate::t_batch_rename::rename_exclusive(source, destination).is_ok() {
             println!("File moved successfully: {}", destination.display());
             return Ok(TransferResult::new(&destination, None));
         }
@@ -1717,7 +1783,7 @@ pub fn move_file_to_path_with_policy(
     })?;
     if let Err(remove_error) = fs::remove_file(source) {
         let rollback_error = TransferResult::new(&destination, backup)
-            .rollback_move(source)
+            .rollback_copy()
             .err();
         return Err(match rollback_error {
             Some(rollback_error) => format!(
@@ -2332,6 +2398,32 @@ fn validate_image_bytes(ext: &str, bytes: &[u8]) -> bool {
 
 /// Save bytes to a folder preserving the original file name.
 /// If the target already exists, append a numeric suffix like `(1)`.
+fn write_unique_bytes(base_dest: PathBuf, bytes: &[u8]) -> Option<String> {
+    for _ in 0..1024 {
+        let destination = get_unique_path(base_dest.clone());
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destination)
+        {
+            Ok(mut file) => {
+                if let Err(e) = std::io::Write::write_all(&mut file, bytes) {
+                    eprintln!("Failed to write file: {}", e);
+                    let _ = fs::remove_file(&destination);
+                    return None;
+                }
+                return destination.to_str().map(|s| s.to_string());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                eprintln!("Failed to create file: {}", e);
+                return None;
+            }
+        }
+    }
+    None
+}
+
 pub fn save_bytes_with_name(bytes: &[u8], name: &str, dest_folder: &str) -> Option<String> {
     let filename = Path::new(name)
         .file_name()
@@ -2339,16 +2431,7 @@ pub fn save_bytes_with_name(bytes: &[u8], name: &str, dest_folder: &str) -> Opti
         .filter(|item| !item.trim().is_empty())?;
     let mut destination = PathBuf::from(dest_folder);
     destination.push(filename);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved with name: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
 /// Save downloaded bytes to a folder preserving the original file name when possible.
@@ -2387,16 +2470,7 @@ pub fn save_downloaded_bytes_with_name(
 
     let mut destination = PathBuf::from(dest_folder);
     destination.push(filename);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved from URL: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
 /// Save downloaded bytes to a folder with auto-generated name.
@@ -2413,19 +2487,41 @@ pub fn save_bytes_to_folder(bytes: &[u8], content_type: &str, dest_folder: &str)
     let name = format!("IMG_{}.{}", now.format("%Y%m%d_%H%M%S"), ext);
     let mut destination = PathBuf::from(dest_folder);
     destination.push(&name);
-    let destination = get_unique_path(destination);
-
-    let mut file = fs::File::create(&destination)
-        .map_err(|e| eprintln!("Failed to create file: {}", e))
-        .ok()?;
-    std::io::Write::write_all(&mut file, bytes)
-        .map_err(|e| eprintln!("Failed to write file: {}", e))
-        .ok()?;
-    println!("File saved from URL: {}", destination.display());
-    destination.to_str().map(|s| s.to_string())
+    write_unique_bytes(destination, bytes)
 }
 
-/// rename a file
+pub(crate) fn is_case_only_rename(old: &Path, new: &Path) -> bool {
+    if old.parent() != new.parent() || old.file_name() == new.file_name() {
+        return false;
+    }
+    let (Some(old_name), Some(new_name)) = (
+        old.file_name().and_then(|n| n.to_str()),
+        new.file_name().and_then(|n| n.to_str()),
+    ) else {
+        return false;
+    };
+    if old_name.to_lowercase() != new_name.to_lowercase() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::symlink_metadata(old), fs::symlink_metadata(new)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(windows)]
+    {
+        paths_refer_to_same_item(old, new)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
+    }
+}
+
+/// Rename a file within the same directory, allowing case-only renames on case-insensitive filesystems.
 pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
     let path = Path::new(file_path);
 
@@ -2442,8 +2538,9 @@ pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
         .to_path_buf();
     new_file_path.push(new_file_name);
 
-    // Check if the new file name already exists
-    if new_file_path.exists() {
+    let case_only = is_case_only_rename(path, &new_file_path);
+    // Check if the new file name already exists (unless this is a case-only rename of the same file)
+    if !case_only && new_file_path.exists() {
         eprintln!(
             "Target file already exists: {}",
             new_file_path.to_string_lossy()
@@ -2452,7 +2549,12 @@ pub fn rename_file(file_path: &str, new_file_name: &str) -> Option<String> {
     }
 
     // Attempt to rename the file
-    match fs::rename(path, &new_file_path) {
+    let result = if case_only {
+        fs::rename(path, &new_file_path).map_err(|e| e.to_string())
+    } else {
+        crate::t_batch_rename::rename_exclusive(path, &new_file_path)
+    };
+    match result {
         Ok(_) => {
             let new_path_str = new_file_path.to_string_lossy().into_owned();
             println!("File renamed successfully: {}", new_path_str);
@@ -2858,6 +2960,10 @@ pub async fn wait_for_album_scan_end(album_id: i64) -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn cancel_folder_mtime_sync() {
+    FOLDER_SYNC_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn sync_generation_valid(generation: u64) -> bool {
     FOLDER_SYNC_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation
 }
@@ -2894,7 +3000,31 @@ pub fn start_folder_mtime_sync(app_handle: tauri::AppHandle) {
     });
 }
 
-/// Check every known folder in the current library using directory mtime.
+/// Effective directory change timestamp for startup and incremental folder sync.
+/// On Unix (notably macOS File Provider volumes such as OneDrive under
+/// `~/Library/CloudStorage`), syncing a new subfolder or file can update
+/// `st_ctime` on the parent directory while leaving `st_mtime` at an older
+/// cloud timestamp. Taking `max(mtime, ctime)` detects both without a schema
+/// migration.
+fn folder_sync_timestamp(metadata: &fs::Metadata) -> Option<i64> {
+    let modified = systemtime_to_timestamp(metadata.modified().ok());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let ctime = metadata.ctime();
+        if ctime > 0 {
+            return Some(modified.map_or(ctime, |m| m.max(ctime)));
+        }
+    }
+    modified
+}
+
+fn folder_sync_timestamp_for_path(folder_path: &str) -> Result<Option<i64>, String> {
+    let metadata = fs::metadata(Path::new(folder_path)).map_err(|e| e.to_string())?;
+    Ok(folder_sync_timestamp(&metadata))
+}
+
+/// Check every known folder in the current library using directory mtime/ctime.
 /// Dirty folders are synced in the background without touching unrelated views.
 fn sync_dirty_folders_by_mtime(
     generation: u64,
@@ -2954,8 +3084,8 @@ fn sync_dirty_folders_by_mtime(
         if !root_accessible {
             continue;
         }
-        let info = match FileInfo::new(&folder.path) {
-            Ok(info) => info,
+        let folder_ts = match folder_sync_timestamp_for_path(&folder.path) {
+            Ok(ts) => ts,
             Err(e) => {
                 if is_path_not_found(&e) {
                     // A missing folder may have been renamed or moved outside
@@ -2974,8 +3104,8 @@ fn sync_dirty_folders_by_mtime(
             .id
             .map(|id| pending_live_photo_folders.contains(&id))
             .unwrap_or(true);
-        if info.modified != folder.modified_at || needs_live_photo_reindex {
-            queue.push((folder, info.modified, needs_live_photo_reindex));
+        if folder_ts != folder.modified_at || needs_live_photo_reindex {
+            queue.push((folder, folder_ts, needs_live_photo_reindex));
         }
     }
 
@@ -3012,7 +3142,13 @@ fn sync_dirty_folders_by_mtime(
         };
         dirty_folder_count += 1;
 
-        let child_scan = scan_new_child_folders(folder.album_id, &folder.path, false, &mut folder_path_migrations)?;
+        let child_scan = match scan_new_child_folders(folder.album_id, &folder.path, false, &mut folder_path_migrations) {
+            Ok(scan) => scan,
+            Err(error) => {
+                eprintln!("Skipping unreadable folder during mtime sync ({}): {}", folder.path, error);
+                continue;
+            }
+        };
         new_folder_count += child_scan.folders.len() as u32;
         deleted_folder_count += child_scan.deleted_folder_count;
         if !deferred_albums.contains(&folder.album_id) {
@@ -3021,12 +3157,18 @@ fn sync_dirty_folders_by_mtime(
             }
         }
 
-        let outcome = sync_folder_direct_files(
+        let outcome = match sync_folder_direct_files(
             folder_id,
             folder.album_id,
             &folder.path,
             FolderSyncOptions { generation, full_live_photo_reindex: needs_live_photo_reindex, ..Default::default() },
-        )?;
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                eprintln!("Skipping folder direct sync ({}): {}", folder.path, error);
+                continue;
+            }
+        };
         if sync_generation_valid(generation) {
             FolderScanState::save_counts([(folder_id, &outcome.counts)])?;
         }
@@ -3036,11 +3178,8 @@ fn sync_dirty_folders_by_mtime(
         rename_count += outcome.rename_count;
         tasks.extend(outcome.tasks);
 
-        let modified_at = latest_mtime.or_else(|| {
-            FileInfo::new(&folder.path)
-                .ok()
-                .and_then(|info| info.modified)
-        });
+        let modified_at = latest_mtime
+            .or_else(|| folder_sync_timestamp_for_path(&folder.path).ok().flatten());
         let _ = FolderSubfolderState::update_after_scan(folder.album_id, &[FolderSubfolderState {
             path: folder.path,
             created_at: None,
@@ -3145,7 +3284,7 @@ fn scan_new_child_folders(
     })
 }
 
-fn is_live_photo_candidate_name(name: &str) -> bool {
+pub(crate) fn is_live_photo_candidate_name(name: &str) -> bool {
     matches!(
         Path::new(name)
             .extension()
@@ -3560,6 +3699,8 @@ fn folder_files_changed(album: &Album, folder_id: i64, folder_path: &str, check_
         return Ok(false);
     }
     let mut files = AFile::file_stats_in_folder(folder_id)?;
+    let check_xmp = crate::metadata::xmp::is_xmp_import_enabled();
+    let min_scan_time = files.values().map(|(_, _, scanned)| *scanned).min();
     for entry in WalkDir::new(folder_path)
         .min_depth(1)
         .max_depth(1)
@@ -3575,13 +3716,28 @@ fn folder_files_changed(album: &Album, folder_id: i64, folder_path: &str, check_
             }
             continue;
         }
-        if let Some((size, modified)) = indexed_stat {
+        if let Some((size, modified, _)) = indexed_stat {
             if check_existing {
                 let metadata = entry.metadata().map_err(|error| error.to_string())?;
                 if metadata.len() as i64 != size
                     || systemtime_to_timestamp(metadata.modified().ok()) != modified
                 {
                     return Ok(true);
+                }
+            }
+            continue;
+        }
+        if check_xmp
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("xmp"))
+        {
+            if let Some(scanned) = min_scan_time {
+                if let Some(modified) = entry.metadata().ok().and_then(|m| m.modified().ok()) {
+                    if chrono::DateTime::<chrono::Utc>::from(modified).timestamp_millis() > scanned {
+                        return Ok(true);
+                    }
                 }
             }
             continue;
@@ -3647,8 +3803,8 @@ pub fn sync_single_folder(
         return Err(format!("Album folder is not accessible: {}", album.path));
     }
 
-    let info = match FileInfo::new(folder_path) {
-        Ok(info) => info,
+    let folder_ts = match folder_sync_timestamp_for_path(folder_path) {
+        Ok(ts) => ts,
         Err(e) => {
             if !refresh_tree && is_path_not_found(&e) {
                 // Keep missing folders until an explicit parent refresh can
@@ -3715,13 +3871,13 @@ pub fn sync_single_folder(
             FolderScanState::LIVE_PHOTO_PAIRING_VERSION,
         )?;
         let (cloud_flags_changed, needs_cloud_indexing) =
-            if info.modified == folder.modified_at && !needs_live_photo_reindex {
+            if folder_ts == folder.modified_at && !needs_live_photo_reindex {
                 AFile::refresh_cloud_state(resolved_folder_id, folder_path)?
             } else {
                 (false, false)
             };
         let scan_failed = FolderScanState::directory_scan_failed(resolved_folder_id)?;
-        let needs_file_sync = refresh_tree || scan_failed.is_none() || info.modified != folder.modified_at
+        let needs_file_sync = refresh_tree || scan_failed.is_none() || folder_ts != folder.modified_at
             || needs_live_photo_reindex || needs_cloud_indexing
             || (scan_failed != Some(true) && folder_files_changed(&album, resolved_folder_id, folder_path, false)?);
         let failed_file_count = if needs_file_sync {
@@ -3753,7 +3909,7 @@ pub fn sync_single_folder(
         let state_update = FolderSubfolderState::update_after_scan(album_id, &[FolderSubfolderState {
             path: folder_path.to_string(),
             created_at: None,
-            modified_at: info.modified,
+            modified_at: folder_ts,
             inode: None,
             has_subfolders: child_scan.has_subfolders,
         }]);
@@ -3967,6 +4123,36 @@ mod folder_refresh_tests {
 
         fs::remove_file(&file).unwrap();
         assert!(folder_files_changed(&album, 1, folder_path, true).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_sync_timestamp_uses_ctime_when_mtime_is_older() {
+        use std::os::unix::fs::MetadataExt;
+        let root = Fixture(std::env::temp_dir().join(format!(
+            "lap-folder-ctime-{}",
+            uuid::Uuid::new_v4()
+        )));
+        fs::create_dir(&root.0).unwrap();
+        let folder = root.0.join("2026");
+        fs::create_dir(&folder).unwrap();
+
+        // Simulate macOS File Provider (OneDrive) where creating a subfolder
+        // leaves the parent directory's st_mtime at an older cloud timestamp
+        // while st_ctime reflects the local update.
+        let old_mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        let dir_handle = fs::File::open(&folder).unwrap();
+        dir_handle.set_modified(old_mtime).unwrap();
+
+        let meta = fs::metadata(&folder).unwrap();
+        let mtime = systemtime_to_timestamp(meta.modified().ok()).unwrap();
+        let ctime = meta.ctime();
+        assert_eq!(mtime, 1_700_000_000);
+        assert!(ctime > mtime);
+        assert_eq!(
+            folder_sync_timestamp_for_path(folder.to_str().unwrap()).unwrap(),
+            Some(ctime)
+        );
     }
 
     #[test]
@@ -4488,13 +4674,24 @@ pub fn meta_date_to_timestamp(date: &str) -> Option<i64> {
     let day = date_fields[2].parse::<u32>().ok()?;
     let hour = time_fields[0].parse::<u32>().ok()?;
     let minute = time_fields[1].parse::<u32>().ok()?;
-    let second = time_fields[2].parse::<u32>().ok()?;
+    let second_str = match time_fields[2].split_once('.') {
+        Some((sec, frac)) if !frac.is_empty() && frac.bytes().all(|b| b.is_ascii_digit()) => sec,
+        Some(_) => return None,
+        None => time_fields[2],
+    };
+    let second = second_str.parse::<u32>().ok()?;
 
     let dt =
         chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(hour, minute, second)?;
 
-    // Treat EXIF time as local time (without timezone information)
-    let local_dt = Local.from_local_datetime(&dt).single()?;
+    // Treat EXIF time as local time (without timezone information),
+    // handling DST fall-back (Ambiguous) and spring-forward (None) windows.
+    let local_dt = match Local.from_local_datetime(&dt) {
+        chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t,
+        chrono::LocalResult::None => Local
+            .from_local_datetime(&(dt + chrono::Duration::hours(1)))
+            .earliest()?,
+    };
     Some(local_dt.timestamp())
 }
 
@@ -5049,6 +5246,7 @@ async fn process_thumbnail_task(
         .map_err(|e| format!("Failed to acquire embedding permit: {}", e))?;
 
     let app_handle_for_embedding = app_handle.clone();
+    let embedding_library_id = task.library_id.clone();
     let file_id = task.file_id;
     let file_path = task.file_path.clone();
     let embedding_ok = tauri::async_runtime::spawn_blocking(move || {
@@ -5057,7 +5255,9 @@ async fn process_thumbnail_task(
             return false;
         }
         let ai_state: State<crate::t_ai::AiState> = app_handle_for_embedding.state();
-        match crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id) {
+        match crate::t_cmds::with_current_library(&embedding_library_id, || {
+            crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id)
+        }) {
             Ok(_) => true,
             Err(e) => {
                 eprintln!("Failed to generate embedding for {}: {}", file_path, e);
@@ -5217,9 +5417,7 @@ pub async fn index_album_worker(
             let directory_path = entry.path().to_string_lossy().to_string();
             directory_counts.entry(directory_path.clone()).or_default();
             let metadata = entry.metadata().ok();
-            let modified_at = metadata
-                .as_ref()
-                .and_then(|metadata| systemtime_to_timestamp(metadata.modified().ok()));
+            let modified_at = metadata.as_ref().and_then(folder_sync_timestamp);
             let created_at = metadata
                 .as_ref()
                 .and_then(|metadata| systemtime_to_timestamp(metadata.created().ok()));
@@ -5236,7 +5434,9 @@ pub async fn index_album_worker(
                 .ok()
                 .map(|info| info.inode as i64)
                 .filter(|inode| *inode != 0);
-            AFolder::migrate_path_by_inode(album_id, &directory_path, inode)?;
+            crate::t_cmds::with_current_library(&scan_library_id, || {
+                AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
+            })?;
             let depth = entry.depth();
             directory_state_stack.truncate(depth);
             if let Some(&parent_index) = directory_state_stack.last() {
@@ -5285,16 +5485,22 @@ pub async fn index_album_worker(
                 if let Some(marker) = &index_marker {
                     marker.record_file(&path_str);
                 }
-                if let Some(outcome) = index_single_file(
-                    &album.path,
-                    album_id,
-                    &path_str,
-                    ftype,
-                    thumbnail_size,
-                    prefer_embedded_raw_thumbnail,
-                    current_scan_time,
-                    album.small_image_filter,
-                ) {
+                let index_outcome = crate::t_cmds::with_current_library(&scan_library_id, || {
+                    Ok(index_single_file(
+                        &album.path,
+                        album_id,
+                        &path_str,
+                        ftype,
+                        thumbnail_size,
+                        prefer_embedded_raw_thumbnail,
+                        current_scan_time,
+                        album.small_image_filter,
+                    ))
+                });
+                let Ok(outcome_opt) = index_outcome else {
+                    break;
+                };
+                if let Some(outcome) = outcome_opt {
                     let file_size = outcome
                         .task
                         .as_ref()
@@ -5393,100 +5599,104 @@ pub async fn index_album_worker(
         .map(|flags| flags.get(&album_id) == Some(&true))
         .unwrap_or(true);
     let scan_complete = !is_cancelled && !scan_failed;
-    if scan_complete {
-        let _ = Album::update_progress(album_id, final_snapshot.processed, final_snapshot.total);
-    } else if scan_failed {
-        final_snapshot.failed += 1;
-        let _ = Album::update_progress(album_id, previous_indexed, previous_total);
-    }
-
-    // Delete files that are in DB but not in file system (Mark-and-Sweep)
-    if scan_complete {
-        if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
-            eprintln!(
-                "Failed to persist folder subfolder states for album {}: {}",
-                album_id, error
-            );
-        }
-        if let Err(error) = AFolder::delete_unseen_in_album(
-            album_id,
-            &folder_subfolder_states,
-        ) {
-            eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
+    let (merged_count, _merged_size) = crate::t_cmds::with_current_library(&scan_library_id, || -> Result<(u64, u64), String> {
+        if scan_complete {
+            let _ = Album::update_progress(album_id, final_snapshot.processed, final_snapshot.total);
+        } else if scan_failed {
+            final_snapshot.failed += 1;
+            let _ = Album::update_progress(album_id, previous_indexed, previous_total);
         }
 
-        let folders = AFolder::get_in_album(album_id)?;
-        if let Err(error) = FolderScanState::save_counts(folders.iter()
-            .filter_map(|folder| Some((folder.id?, directory_counts.get(&folder.path)?)))) {
-            eprintln!("Failed to save directory scan counts for album {album_id}: {error}");
-        }
+        // Delete files that are in DB but not in file system (Mark-and-Sweep)
+        if scan_complete {
+            if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
+                eprintln!(
+                    "Failed to persist folder subfolder states for album {}: {}",
+                    album_id, error
+                );
+            }
+            if let Err(error) = AFolder::delete_unseen_in_album(
+                album_id,
+                &folder_subfolder_states,
+            ) {
+                eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
+            }
 
-        println!("Cleaning up removed files from DB for album {}", album_id);
-        let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
-        if deleted_count > 0 {
-            println!("Deleted {} stale records from DB.", deleted_count);
-        }
+            let folders = AFolder::get_in_album(album_id)?;
+            if let Err(error) = FolderScanState::save_counts(folders.iter()
+                .filter_map(|folder| Some((folder.id?, directory_counts.get(&folder.path)?)))) {
+                eprintln!("Failed to save directory scan counts for album {album_id}: {error}");
+            }
 
-        if let Err(error) = pair_live_photos_after_album_index(album_id) {
-            eprintln!(
-                "Failed to pair Live Photos after indexing album {}: {}",
-                album_id, error
-            );
-        }
-        if let Err(error) = reconcile_raw_jpeg_pairs_after_album_index(
-            album_id,
-            group_raw_jpeg_pairs,
-        ) {
-            eprintln!(
-                "Failed to pair RAW+JPEG files after indexing album {}: {}",
-                album_id, error
-            );
-        }
-    }
+            println!("Cleaning up removed files from DB for album {}", album_id);
+            let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
+            if deleted_count > 0 {
+                println!("Deleted {} stale records from DB.", deleted_count);
+            }
 
-    let (merged_count, merged_size) = if scan_complete {
-        Album::merged_file_stats_in_album(album_id).unwrap_or((0, 0))
-    } else {
-        (0, 0)
-    };
-
-    if scan_complete {
-        // Only a successful explicit full scan restores automatic reconciliation.
-        if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
-            if let Err(error) = Album::clear_relink_protection(album_id) {
-                eprintln!("Failed to clear Relink protection for album {album_id}: {error}");
+            if let Err(error) = pair_live_photos_after_album_index(album_id) {
+                eprintln!(
+                    "Failed to pair Live Photos after indexing album {}: {}",
+                    album_id, error
+                );
+            }
+            if let Err(error) = reconcile_raw_jpeg_pairs_after_album_index(
+                album_id,
+                group_raw_jpeg_pairs,
+            ) {
+                eprintln!(
+                    "Failed to pair RAW+JPEG files after indexing album {}: {}",
+                    album_id, error
+                );
             }
         }
-        // Update last scan time only after a complete filesystem traversal.
-        let _ = Album::update_last_scan_time(album_id, current_scan_time);
-        let _ = Album::update_last_scan_results(
-            album_id,
-            final_snapshot.skipped,
-            final_snapshot.skipped_size,
-            final_snapshot.failed,
-            final_snapshot.failed_size,
-            merged_count,
-            merged_size,
-        );
 
-        // Recount only after a complete traversal so an offline disk cannot
-        // replace the existing album totals with a partial result.
-        let _ = Album::recount_album(album_id);
-    }
+        let (merged_count, merged_size) = if scan_complete {
+            Album::merged_file_stats_in_album(album_id).unwrap_or((0, 0))
+        } else {
+            (0, 0)
+        };
 
-    // Record the final indexed count after recounting the visible files.
-    if scan_complete {
-        if let Ok(album) = Album::get_album_by_id(album_id) {
-            let total = album.total.unwrap_or(0) as u64;
-            let _ = Album::update_progress(album_id, total, total);
+        if scan_complete {
+            // Only a successful explicit full scan restores automatic reconciliation.
+            if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
+                if let Err(error) = Album::clear_relink_protection(album_id) {
+                    eprintln!("Failed to clear Relink protection for album {album_id}: {error}");
+                }
+            }
+            // Update last scan time only after a complete filesystem traversal.
+            let _ = Album::update_last_scan_time(album_id, current_scan_time);
+            let _ = Album::update_last_scan_results(
+                album_id,
+                final_snapshot.skipped,
+                final_snapshot.skipped_size,
+                final_snapshot.failed,
+                final_snapshot.failed_size,
+                merged_count,
+                merged_size,
+            );
+
+            // Recount only after a complete traversal so an offline disk cannot
+            // replace the existing album totals with a partial result.
+            let _ = Album::recount_album(album_id);
         }
-    }
 
-    // 5. Set album cover if needed (must happen before index_finished event)
-    // so frontend refresh gets the latest cover_file_id immediately.
-    if scan_complete {
-        let _ = Album::auto_set_cover(album_id);
-    }
+        // Record the final indexed count after recounting the visible files.
+        if scan_complete {
+            if let Ok(album) = Album::get_album_by_id(album_id) {
+                let total = album.total.unwrap_or(0) as u64;
+                let _ = Album::update_progress(album_id, total, total);
+            }
+        }
+
+        // 5. Set album cover if needed (must happen before index_finished event)
+        // so frontend refresh gets the latest cover_file_id immediately.
+        if scan_complete {
+            let _ = Album::auto_set_cover(album_id);
+        }
+        Ok((merged_count, merged_size))
+    })
+    .unwrap_or((0, 0));
 
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();

@@ -20,10 +20,10 @@ export interface ToastItem {
 }
 
 const DEFAULT_DURATION: Record<ToastType, number> = {
-  info: 1200,
-  success: 1600,
-  warning: 2400,
-  error: 3000,
+  info: 2500,
+  success: 3000,
+  warning: 4000,
+  error: 4500,
 };
 
 const items = reactive<ToastItem[]>([]);

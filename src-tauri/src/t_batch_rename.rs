@@ -12,7 +12,7 @@ use std::{
     sync::Mutex,
 };
 
-static RENAME_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static RENAME_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +45,7 @@ struct RenameMove {
     new_name: String,
 }
 
-fn validate_name(name: &str) -> Result<(), String> {
+pub(crate) fn validate_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty()
         || name.ends_with([' ', '.'])
         || name
@@ -257,25 +257,62 @@ pub fn preview(ids: &[i64], options: &RenameOptions) -> Result<RenamePreview, St
     build_plan(ids, options).map(|(preview, _)| preview)
 }
 
-/// Use platform rename-without-replacement, including for rollback. Files never
-/// fall back to an overwriting rename when the filesystem lacks this operation.
+/// Use platform rename-without-replacement, including for rollback. On
+/// filesystems that do not implement atomic exclusive rename (such as ExFAT,
+/// FAT32, or some network/FUSE volumes), fall back to a non-overwriting check
+/// followed by `std::fs::rename`.
 // METADATA_HARNESS_RENAME_BEGIN
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn rename_excl_unsupported(err: &std::io::Error) -> bool {
+    if err.kind() == std::io::ErrorKind::Unsupported {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        matches!(
+            err.raw_os_error(),
+            Some(libc::ENOTSUP) | Some(libc::EOPNOTSUPP) | Some(libc::EINVAL)
+        )
+    }
+    #[cfg(target_os = "linux")]
+    {
+        matches!(
+            err.raw_os_error(),
+            Some(libc::EINVAL) | Some(libc::ENOSYS) | Some(libc::EOPNOTSUPP)
+        )
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn rename_exclusive_fallback(old: &Path, new: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(new) {
+        Ok(_) => Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).to_string()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::rename(old, new).map_err(|error| error.to_string())
+        }
+        Err(err) => Err(err.to_string()),
+    }
+}
+
 pub(crate) fn rename_exclusive(old: &Path, new: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::{ffi::CString, os::unix::ffi::OsStrExt};
-        let old = CString::new(old.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
-        let new = CString::new(new.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
+        let old_c =
+            CString::new(old.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
+        let new_c =
+            CString::new(new.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
         // SAFETY: both paths are valid null-terminated strings for the call.
         #[cfg(target_os = "macos")]
-        let result = unsafe { libc::renamex_np(old.as_ptr(), new.as_ptr(), libc::RENAME_EXCL) };
+        let result =
+            unsafe { libc::renamex_np(old_c.as_ptr(), new_c.as_ptr(), libc::RENAME_EXCL) };
         #[cfg(target_os = "linux")]
         let result = unsafe {
             libc::renameat2(
                 libc::AT_FDCWD,
-                old.as_ptr(),
+                old_c.as_ptr(),
                 libc::AT_FDCWD,
-                new.as_ptr(),
+                new_c.as_ptr(),
                 libc::RENAME_NOREPLACE,
             )
         };
@@ -285,7 +322,12 @@ pub(crate) fn rename_exclusive(old: &Path, new: &Path) -> Result<(), String> {
         if result == 0 {
             Ok(())
         } else {
-            Err(std::io::Error::last_os_error().to_string())
+            let err = std::io::Error::last_os_error();
+            if rename_excl_unsupported(&err) {
+                rename_exclusive_fallback(old, new)
+            } else {
+                Err(err.to_string())
+            }
         }
     }
     #[cfg(windows)]
@@ -409,6 +451,17 @@ pub fn execute(
     )?;
     apply_moves(&moves, || AFile::batch_rename_names(&updates))?;
     xmp.commit();
+    let mut folder_ids = HashSet::new();
+    for chunk in ids.chunks(500) {
+        if let Ok(files) = AFile::get_files_by_ids(chunk) {
+            for file in files {
+                folder_ids.insert(file.folder_id);
+            }
+        }
+    }
+    for folder_id in folder_ids {
+        let _ = t_utils::reconcile_raw_pairs_in_folder(folder_id, true);
+    }
     Ok(preview)
 }
 
@@ -628,5 +681,31 @@ mod tests {
         fs::create_dir(f.0.join("folder.jpg")).unwrap();
         assert!(!check_plan(&[f.entry("folder.jpg", "new.jpg")]).is_empty());
         assert!(!check_plan(&[f.entry("missing.jpg", "new.jpg")]).is_empty());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn rename_exclusive_fallback_moves_without_overwriting() {
+        let f = Fixture::new();
+        let src = f.0.join("temp.xmp");
+        let dst = f.0.join("photo.JPG.xmp");
+        fs::write(&src, b"new-xmp").unwrap();
+
+        rename_exclusive_fallback(&src, &dst).unwrap();
+        assert!(!src.exists());
+        assert_eq!(fs::read(&dst).unwrap(), b"new-xmp");
+
+        let src2 = f.0.join("temp2.xmp");
+        fs::write(&src2, b"should-not-overwrite").unwrap();
+        assert!(rename_exclusive_fallback(&src2, &dst).is_err());
+        assert_eq!(fs::read(&dst).unwrap(), b"new-xmp");
+        assert!(src2.exists());
+
+        assert!(rename_excl_unsupported(&std::io::Error::from_raw_os_error(
+            libc::ENOTSUP
+        )));
+        assert!(!rename_excl_unsupported(&std::io::Error::from_raw_os_error(
+            libc::EEXIST
+        )));
     }
 }

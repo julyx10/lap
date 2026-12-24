@@ -21,6 +21,8 @@ function fixture({ show = true, grid = true, hydrated = true } = {}) {
     hydrateSelectionRange: async () => hydrated,
     clearLoadedSelectionFlags() {}, resetSelectionSummary() {}, stopSlideShow() {},
     isRealFileItem: item => !!item?.id, ensureGroupedFileAtIndex: () => true,
+    explicitGridSelectionVersion: 0, viewFocusRestoreEntry: null, pendingFocusedFileId: null,
+    flushDeferredVisibleRange() {},
     toast: { error() {} }, t: key => key,
     setItemSelected(index, selected) { values.fileList.value[index].isSelected = selected; },
   };

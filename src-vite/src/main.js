@@ -28,6 +28,38 @@ const config = useConfigStore() // Use the config store
 const currentWindowLabel = getCurrentWebviewWindow().label
 const isMainWindow = currentWindowLabel === 'main'
 const isSettingsWindow = currentWindowLabel === 'settings'
+
+function reportFrontendError(source, err, info = '') {
+  const message = err instanceof Error
+    ? (err.message || String(err))
+    : typeof err === 'string'
+      ? err
+      : String(err ?? 'Unknown error')
+  const stack = err instanceof Error && err.stack
+    ? (info ? `${info}\n${err.stack}` : err.stack)
+    : (info || null)
+  invoke('log_frontend_error', {
+    window: currentWindowLabel,
+    source,
+    message,
+    stack,
+  }).catch(() => {})
+}
+
+app.config.errorHandler = (err, _instance, info) => {
+  console.error('[Vue error]', info, err)
+  reportFrontendError('vue', err, info || '')
+}
+
+window.addEventListener('error', (event) => {
+  const err = event.error ?? event.message ?? 'Uncaught error'
+  const loc = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : ''
+  reportFrontendError('window.error', err, loc)
+})
+
+window.addEventListener('unhandledrejection', (event) => {
+  reportFrontendError('unhandledrejection', event.reason)
+})
 let settingsSyncRequest = 0
 const originalMediaReady = initializeOriginalMedia().then(() => true, error => {
   console.error(error)
@@ -76,7 +108,7 @@ if (isMainWindow) {
   config.$subscribe((_mutation, state) => {
     void emit('config-settings-synced', JSON.parse(JSON.stringify(state.settings)))
   })
-  watch(() => config.dedup.keepRules, () => {
+  watch(() => [config.dedup.keepRules, config.dedup.ignoreJpegMetadata], () => {
     void emit('dedup-config-changed', JSON.parse(JSON.stringify(config.dedup)))
   }, { deep: true })
 } else {
@@ -149,6 +181,9 @@ if (isMainWindow) {
       config.settings.defaultCreator = payload.defaultCreator
       config.settings.defaultCopyright = payload.defaultCopyright
     }
+  })
+  listen('settings-importXmpSidecars-changed', (event) => {
+    config.settings.importXmpSidecars = Boolean(event.payload)
   })
   listen('settings-showToolTip-changed', (event) => {
     config.setShowToolTip(event.payload)
@@ -249,6 +284,9 @@ if (isMainWindow) {
   listen('settings-slideShowTransition-changed', (event) => {
     config.setSlideShowTransition(event.payload)
   })
+  listen('settings-slideShowTransitionDuration-changed', (event) => {
+    config.setSlideShowTransitionDuration(event.payload)
+  })
   listen('settings-imageSearchThresholdIndex-changed', (event) => {
     config.setImageSearchThresholdIndex(event.payload)
   })
@@ -261,11 +299,15 @@ if (isMainWindow) {
   listen('settings-faceClusterThresholdIndex-changed', (event) => {
     config.setFaceClusterThresholdIndex(event.payload)
   })
-  listen('settings-faceEnabled-changed', (event) => {
-    config.setFaceEnabled(event.payload)
-  })
   listen('libraries-changed', () => {
     config.notifyLibrariesChanged()
+  })
+}
+
+// Open viewers need the new fit mode as soon as Settings changes it.
+if (currentWindowLabel !== 'settings') {
+  listen('settings-imageFitMode-changed', ({ payload }) => {
+    config.settings.imageFitMode = payload
   })
 }
 

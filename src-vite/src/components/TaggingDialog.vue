@@ -41,11 +41,56 @@
           <IconHistory class="size-3.5 shrink-0" />
           <span>{{ $t('assign_tags.recent_link') }}</span>
         </button>
+        <button
+          v-if="canShowSuggest"
+          type="button"
+          class="h-8 px-2.5 shrink-0 inline-flex items-center gap-1.5 rounded-box border border-base-content/20 bg-base-100 text-xs text-base-content/70 hover:text-base-content hover:border-base-content/30 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default"
+          :disabled="!canEditTags || !!editor || isSuggesting"
+          :title="$t('tag.suggest_tooltip')"
+          :aria-label="$t('tag.suggest')"
+          @click="suggestTags"
+        >
+          <span v-if="isSuggesting" class="loading loading-spinner loading-xs" aria-hidden="true" />
+          <IconBolt v-else class="size-3.5 shrink-0" />
+          <span>{{ $t('tag.suggest') }}</span>
+        </button>
+      </div>
+      <div
+        ref="selectedChipsContainer"
+        class="flex h-[4.25rem] shrink-0 flex-wrap gap-1.5 overflow-y-auto rounded-box border border-base-content/10 bg-base-100/40 p-2"
+        :class="selectedTagChips.length ? 'content-start' : 'items-center justify-center'"
+      >
+        <span
+          v-if="!selectedTagChips.length"
+          class="text-xs text-base-content/40"
+        >
+          {{ $t("tag.no_selected_tags") }}
+        </span>
+        <span
+          v-for="tag in selectedTagChips"
+          :key="tag.id"
+          class="group/chip inline-flex max-w-full items-center gap-1 rounded-box border px-2 py-0.5 text-xs transition-colors"
+          :class="tag.isNew
+            ? 'border-primary/40 bg-primary/15 text-primary font-medium'
+            : 'border-base-content/15 bg-base-200/80 text-base-content'"
+          :title="formatTagBreadcrumb(tag.path || tag.name)"
+        >
+          <span class="truncate">{{ tag.name }}</span>
+          <button
+            type="button"
+            class="size-3.5 shrink-0 inline-flex items-center justify-center rounded-full opacity-0 transition-opacity group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 hover:bg-base-content/10 cursor-pointer disabled:cursor-default disabled:opacity-0"
+            :disabled="!canEditTags || !!editor"
+            :aria-label="tag.name"
+            @click="toggleTag(tag.id)"
+          >
+            <IconClose class="size-3" />
+          </button>
+        </span>
       </div>
       <div
         ref="tagListContainer"
-        class="relative min-h-0 shrink rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
-        :style="{ height: `min(50vh, max(192px, ${tagContentHeight + 2}px))` }"
+        class="relative min-h-0 shrink-0 rounded-box overflow-hidden bg-base-100/30 border border-base-content/10"
+        :style="{ height: `min(50vh, ${TAG_ROW_HEIGHT * 8 + 2}px)` }"
         role="tree"
         :aria-busy="isLoadingCatalog || isLoadingTags"
       >
@@ -135,21 +180,41 @@
         {{ $t("tag.load_failed") }}
       </p>
     </section>
-    <div class="mt-4 flex shrink-0 justify-end gap-4">
-      <button
-        class="t-button-default"
-        :disabled="isApplyingTags"
-        @click="clickCancel"
-      >
-        {{ $t("msgbox.cancel") }}
-      </button>
-      <button
-        class="t-button-primary"
-        :disabled="!canEditTags || editor !== null"
-        @click="clickOk"
-      >
-        {{ $t("msgbox.ok") }}
-      </button>
+    <div class="mt-4 flex shrink-0 items-center justify-between gap-4">
+      <div class="pl-1 min-w-0 flex-1">
+        <p
+          v-if="suggestError"
+          role="alert"
+          class="truncate text-xs text-error"
+          :title="suggestError"
+        >
+          {{ suggestError }}
+        </p>
+        <p
+          v-else-if="suggestMessage"
+          role="status"
+          class="truncate text-xs text-base-content/70"
+          :title="suggestMessage"
+        >
+          {{ suggestMessage }}
+        </p>
+      </div>
+      <div class="flex shrink-0 items-center gap-4">
+        <button
+          class="t-button-default"
+          :disabled="isApplyingTags"
+          @click="clickCancel"
+        >
+          {{ $t("msgbox.cancel") }}
+        </button>
+        <button
+          class="t-button-primary"
+          :disabled="!canEditTags || editor !== null"
+          @click="clickOk"
+        >
+          {{ $t("msgbox.ok") }}
+        </button>
+      </div>
     </div>
   </ModalDialog>
 </template>
@@ -172,6 +237,7 @@ import {
   createTag,
   getTagSelectionCounts,
   applyTagsToFiles,
+  suggestTagsForFile,
 } from "@/common/api";
 import {
   IconTagAdd,
@@ -179,6 +245,8 @@ import {
   IconRight,
   IconFilter,
   IconHistory,
+  IconBolt,
+  IconClose,
 } from "@/common/icons";
 import {
   tagRows,
@@ -188,7 +256,7 @@ import {
   isValidTagName,
   type LibraryTag,
 } from "@/common/tagTree";
-import { libConfig } from "@/common/config";
+import { config, libConfig } from "@/common/config";
 import { useUIStore } from "@/stores/uiStore";
 import TagNameInput from "./TagNameInput.vue";
 import ModalDialog from "./ModalDialog.vue";
@@ -197,6 +265,7 @@ import VirtualScroll from "./VirtualScroll.vue";
 
 const props = defineProps({
   fileIds: { type: Array as () => number[], default: () => [] },
+  photo: { type: Boolean, default: false },
   positionKey: { type: String, default: "" },
   fileName: { type: String, default: "" },
 });
@@ -204,6 +273,7 @@ const emit = defineEmits(["ok", "cancel", "states-changed", "deleted"]);
 const uiStore = useUIStore();
 const toast = useToast();
 const { t } = useI18n();
+const dialogLibraryId = libConfig._libraryId;
 const allTags = ref<LibraryTag[]>([]);
 const dialogHeader = computed(() =>
   formatSelectionDialogHeader(t('tag.edit_tag'), t, props.fileIds.length, props.fileName),
@@ -219,6 +289,14 @@ const isLoadingTags = ref(true);
 const isLoadingCatalog = ref(true);
 const isApplyingTags = ref(false);
 const isCreatingTag = ref(false);
+const isSuggesting = ref(false);
+const suggestMessage = ref("");
+const suggestError = ref("");
+let suggestRequest = 0;
+const MAX_SUGGESTED_TAGS = 6;
+const canShowSuggest = computed(
+  () => props.photo && props.fileIds.length === 1 && allTags.value.length > 0,
+);
 const catalogLoadFailed = ref(false);
 const selectionLoadFailed = ref(false);
 const tagLoadFailed = computed(
@@ -237,6 +315,49 @@ const intermediateTags = ref<Set<number>>(new Set());
 const initialSelectedTags = ref<Set<number>>(new Set());
 const initialIntermediateTags = ref<Set<number>>(new Set());
 const tagChanges = ref<Map<number, "add" | "remove">>(new Map());
+const selectedChipOrder = ref<number[]>([]);
+const selectedChipsContainer = ref<HTMLElement | null>(null);
+let chipOrderInitialized = false;
+
+function syncSelectedChipOrder() {
+  if (isLoadingCatalog.value || isLoadingTags.value) return;
+  if (!chipOrderInitialized) {
+    selectedChipOrder.value = allTags.value
+      .filter(tag => selectedTags.value.has(tag.id))
+      .map(tag => tag.id);
+    chipOrderInitialized = true;
+    return;
+  }
+  const kept = selectedChipOrder.value.filter(id => selectedTags.value.has(id));
+  const keptSet = new Set(kept);
+  let addedAny = false;
+  for (const id of selectedTags.value) {
+    if (!keptSet.has(id)) {
+      kept.push(id);
+      addedAny = true;
+    }
+  }
+  selectedChipOrder.value = kept;
+  if (addedAny) {
+    nextTick(() => {
+      const el = selectedChipsContainer.value;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }
+}
+
+watch([selectedTags, isLoadingCatalog, isLoadingTags], syncSelectedChipOrder);
+
+const selectedTagChips = computed(() => {
+  const byId = new Map(allTags.value.map(tag => [tag.id, tag]));
+  const chips: Array<LibraryTag & { isNew: boolean }> = [];
+  for (const id of selectedChipOrder.value) {
+    const tag = byId.get(id);
+    if (!tag || !selectedTags.value.has(id)) continue;
+    chips.push({ ...tag, isNew: !initialSelectedTags.value.has(id) });
+  }
+  return chips;
+});
 const filteredTags = computed(() => {
   if (showRecentOnly.value) {
     const byId = new Map(allTags.value.map(tag => [tag.id, tag]));
@@ -547,6 +668,72 @@ function toggleFilterFlag(kind: 'selected' | 'recent', event: MouseEvent) {
   if (kind === 'selected') showSelectedOnly.value = !showSelectedOnly.value;
   else showRecentOnly.value = !showRecentOnly.value;
 }
+
+function expandAncestorsForTags(tagIds: number[]) {
+  if (!collapsed.value.length) return;
+  const byId = new Map(allTags.value.map(tag => [tag.id, tag]));
+  const toExpand = new Set<number>();
+  for (const id of tagIds) {
+    let parentId = byId.get(id)?.parent_id ?? null;
+    while (parentId != null) {
+      toExpand.add(parentId);
+      parentId = byId.get(parentId)?.parent_id ?? null;
+    }
+  }
+  if (toExpand.size) {
+    collapsed.value = collapsed.value.filter(id => !toExpand.has(id));
+  }
+}
+
+async function suggestTags() {
+  if (!canShowSuggest.value || !canEditTags.value || editor.value || isSuggesting.value) return;
+  const request = ++suggestRequest;
+  isSuggesting.value = true;
+  suggestMessage.value = "";
+  suggestError.value = "";
+  const fileId = Number(props.fileIds[0]);
+  const thresholds = config.imageSearchThresholds ?? [0.32, 0.29, 0.26, 0.255];
+  const idx = config.settings?.imageSearch?.thresholdIndex ?? 2;
+  const threshold = thresholds[idx] ?? 0.26;
+  try {
+    const result = await suggestTagsForFile(dialogLibraryId, fileId, threshold, MAX_SUGGESTED_TAGS);
+    if (disposed || request !== suggestRequest || dialogLibraryId !== libConfig._libraryId) return;
+    const existingIds = new Set(allTags.value.map(tag => tag.id));
+    const matchedIds = (result?.tagIds ?? []).map(Number).filter(id => existingIds.has(id));
+    if (!matchedIds.length) {
+      suggestMessage.value = result?.needsMultilingualModel
+        ? `${t("tag.suggest_no_matches")} ${t("tag.suggest_multilingual_hint")}`
+        : t("tag.suggest_no_matches");
+      return;
+    }
+    const newlyMatched = matchedIds.filter(id => !selectedTags.value.has(id));
+    if (!newlyMatched.length) {
+      suggestMessage.value = t("tag.suggest_already_selected");
+      return;
+    }
+    for (const id of newlyMatched) {
+      toggleTag(id);
+    }
+    expandAncestorsForTags(newlyMatched);
+    if (showRecentOnly.value) showRecentOnly.value = false;
+    suggestMessage.value = t("tag.suggest_matched", { count: newlyMatched.length });
+  } catch (err) {
+    if (disposed || request !== suggestRequest) return;
+    console.error("Failed to suggest tags:", err);
+    suggestError.value = t("tag.suggest_failed");
+  } finally {
+    if (!disposed && request === suggestRequest) isSuggesting.value = false;
+  }
+}
+
+watch(() => [libConfig._libraryId, ...props.fileIds], () => {
+  suggestRequest++;
+  isSuggesting.value = false;
+  suggestMessage.value = "";
+  suggestError.value = "";
+  chipOrderInitialized = false;
+  selectedChipOrder.value = [];
+});
 
 function clickCancel() {
   if (!isApplyingTags.value) emit("cancel");

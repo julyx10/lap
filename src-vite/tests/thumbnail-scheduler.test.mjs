@@ -209,13 +209,15 @@ function gridFixture(grouped = false, loadThumbs) {
   const api = new Function('createThumbnailScheduler', 'config', 'getFileThumbs', 'gridRows',
     'visibleItemCount', 'lastVisibleRange', 'isItemRow', 'isRealFileItem', 'onBeforeUnmount',
     'getCachedThumbnailDataUrl', 'getThumbnailDataUrl', 'thumbnailPlaceholder', 'console', 'libConfig',
+    'getActiveEditVersion', 'getThumbUrl',
     adapter + '; return { getFileListThumb, invalidateThumbnailRequests, refreshThumbnailViewport, invalidateRawThumbnailPolicy };')(
     createThumbnailScheduler, { settings: { thumbnailSize: 512 } },
     (requests, thumbnailSize, forceRegenerate) => loadThumbs
       ? loadThumbs(requests, io, { thumbnailSize, forceRegenerate }) : io.load(requests), rows, { value: 4 }, range, row => row?.type === 'item',
     file => file && !file.isPlaceholder && typeof file.id === 'number', callback => { dispose = callback; },
     id => memory.get(id), thumb => { memory.set(thumb.id, thumb.url); return thumb.url; },
-    'placeholder', { log(...args) { errors.push(args); } }, library);
+    'placeholder', { log(...args) { errors.push(args); } }, library,
+    file => file?.edit_version_id || '', id => `thumb:${id}`);
   const finish = index => io.calls[index].finish(io.calls[index].payloads.map(p => ({
     error_code: 0, id: p.fileId, url: `thumb:${p.fileId}`,
   })));
@@ -372,10 +374,10 @@ test('thumbnail decoding failures request one repair for protocol and base64 cac
   for (const src of ['thumb://localhost/lib/1', 'data:image/jpeg;base64,broken']) {
     const calls = [];
     const thumbnailSrc = { value: src };
-    const build = new Function('thumbnailSrc', 'getThumbUrl', 'props', 'config', 'isThumbnailLoaded',
+    const build = new Function('thumbnailSrc', 'getThumbUrl', 'props', 'config', 'isThumbnailLoaded', 'getActiveEditVersion',
       `let thumbnailRetryCount = 0; ${source.slice(start, end)}; return retryThumbnail;`);
     const retry = build(thumbnailSrc, (...args) => { calls.push(args); return 'thumb://localhost/lib/1?t=123'; },
-      { file: { id: 1, modified_at: 2 } }, { settings: { thumbnailSize: 512 } }, { value: true });
+      { file: { id: 1, modified_at: 2 } }, { settings: { thumbnailSize: 512 } }, { value: true }, () => '');
     retry(); retry();
     assert.equal(calls.length, 1);
     assert.match(thumbnailSrc.value, /repair=true/);

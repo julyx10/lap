@@ -5,8 +5,8 @@
       isRegionHovered || isDragging || isScrolling ? 'opacity-100 duration-200' : 'opacity-0 duration-500',
       isGroupingMarkers ? 'w-10' : (markers.length > 0 ? 'w-14' : 'w-4.5')
     ]"
-    @mouseenter="isRegionHovered = true"
-    @mouseleave="isRegionHovered = false"
+    @mouseenter="handleRegionMouseEnter"
+    @mouseleave="handleRegionMouseLeave"
   >
     <IconScrollUp 
       :class="[
@@ -142,7 +142,20 @@ const thumbRef = ref<HTMLElement | null>(null);
 const isDragging = ref(false);
 const isRegionHovered = ref(false);
 const isScrolling = ref(false);
+let hoverShowTimer: ReturnType<typeof setTimeout> | undefined;
 let scrollIdleTimer: ReturnType<typeof setTimeout> | undefined;
+function handleRegionMouseEnter() {
+  clearTimeout(hoverShowTimer);
+  hoverShowTimer = setTimeout(() => {
+    isRegionHovered.value = true;
+    hoverShowTimer = undefined;
+  }, 150);
+}
+function handleRegionMouseLeave() {
+  clearTimeout(hoverShowTimer);
+  hoverShowTimer = undefined;
+  isRegionHovered.value = false;
+}
 watch(() => props.scrollActivity, () => {
   isScrolling.value = true;
   clearTimeout(scrollIdleTimer);
@@ -338,6 +351,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(hoverShowTimer);
   clearTimeout(scrollIdleTimer);
   if (trackRef.value) {
     resizeObserver.unobserve(trackRef.value);

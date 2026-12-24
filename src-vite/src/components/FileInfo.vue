@@ -129,15 +129,26 @@
                     @navigate="emit('navigator-navigate', $event)"
                     @zoom="emit('navigator-zoom', $event)"
                     @toggle-fit="emit('navigator-toggle-fit')"
+                    @activate="revealSelection"
                   />
-                  <img
+                  <component
                     v-else-if="fileInfo?.thumbnail"
-                    :src="fileInfo.thumbnail"
-                    @load="onPreviewImageLoad"
-                    class="h-full w-full object-contain"
-                    :style="previewImageStyle"
-                    draggable="false"
-                  />
+                    :is="canRevealSelection ? 'button' : 'div'"
+                    :type="canRevealSelection ? 'button' : undefined"
+                    class="block h-full w-full"
+                    :class="{ 'cursor-pointer': canRevealSelection }"
+                    :aria-label="canRevealSelection ? $t('file_info.reveal_selection', 'Show selected file in current view') : undefined"
+                    @click.stop="revealSelection"
+                  >
+                    <img
+                      :src="fileInfo.thumbnail"
+                      @load="onPreviewImageLoad"
+                      class="h-full w-full object-contain"
+                      :style="previewImageStyle"
+                      alt=""
+                      draggable="false"
+                    />
+                  </component>
                   <video
                     v-if="showVideoPreview"
                     ref="previewVideoRef"
@@ -268,7 +279,7 @@
                 </template>
 
                 <!-- People -->
-                <template v-if="config.settings.face.enabled && filePersons.length">
+                <template v-if="filePersons.length">
                   <div class="flex items-center text-xs text-base-content/50 min-h-6 py-1.5">
                     {{ $t('sidebar.people') }}
                   </div>
@@ -966,6 +977,7 @@ import MapView from '@/components/MapView.vue';
 const props = defineProps({
   empty: { type: Boolean, default: false },
   navigatorViewport: { type: Object, default: null },
+  canRevealSelection: Boolean,
   refreshFile: { type: Function, default: null },
   changeThumbnail: { type: Function, default: null },
   fileInfo: {
@@ -983,6 +995,7 @@ const emit = defineEmits([
   'navigator-navigate',
   'navigator-zoom',
   'navigator-toggle-fit',
+  'reveal-selection',
   'close',
   'success',
   'toggleFavorite',
@@ -998,6 +1011,10 @@ const emit = defineEmits([
   'navigateMetadata',
   'navigatePerson',
 ]);
+
+function revealSelection() {
+  if (props.canRevealSelection) emit('reveal-selection');
+}
 
 const showFieldSettings = ref(false);
 const visibleFields = computed(() => new Set(normalizeFileInfoFields(config.infoPanel.fields)));
@@ -1864,7 +1881,7 @@ function revealFileInFolder() {
 }
 
 watch(
-  () => [props.fileInfo?.id, hasFileCompanion.value, props.fileInfo?.live_photo_video_id] as const,
+  () => [props.fileInfo?.id, hasFileCompanion.value, props.fileInfo?.live_photo_video_id, props.fileInfo?.live_photo_video_path] as const,
   () => {
     fileCompanionRequestSeq++;
     generalInfoTab.value = 'primary';
@@ -1940,6 +1957,10 @@ const finishRename = async () => {
     // Update local props to reflect change immediately (assuming parent passes object ref)
     props.fileInfo.name = fullNewName;
     props.fileInfo.file_path = newPath;
+    if (props.fileInfo.live_photo_video_id) {
+      const updated = await getFileInfo(props.fileInfo.id).catch(() => null);
+      if (updated) Object.assign(props.fileInfo, updated);
+    }
   } else {
     // Optionally show error
     console.error('Rename failed');

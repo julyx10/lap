@@ -3,7 +3,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
-import { appendRawDisplayParams, rawDisplayKey } from './rawDisplay';
+import { appendRawDisplayParams, rawDisplayKey, getRawDisplayOptions, type RawDisplayOptions } from './rawDisplay';
 
 /// get the current operating system (mac, win, linux, or '')
 export function getOS() {
@@ -637,9 +637,10 @@ export function getThumbUrl(
   bustCache = false,
   thumbnailSize = 0,
   fileVersion = 0,
+  editVersion = '',
 ): string {
   if (!fileId || fileId <= 0) return '';
-  if (isWin && !bustCache) {
+  if (isWin && !bustCache && !editVersion) {
     const cached = getCachedThumbnailDataUrl(fileId, thumbnailSize);
     if (cached) return cached;
   }
@@ -649,9 +650,27 @@ export function getThumbUrl(
   appendRawDisplayParams(params);
   if (thumbnailSize > 0) params.set('size', String(thumbnailSize));
   if (fileVersion > 0) params.set('v', String(fileVersion));
+  if (editVersion) params.set('editVersion', editVersion);
   if (bustCache) params.set('t', String(Date.now()));
   const query = params.toString();
   return query ? `${base}?${query}` : base;
+}
+
+export function getActiveEditVersion(file: any): string {
+  if (!file || (!file.edit_version_id && !file.paired_edit_version_id)) return '';
+  return (file.media_subtype === 'raw_jpeg_pair' && getRawDisplayOptions().preferPair
+    ? file.paired_edit_version_id : file.edit_version_id) || '';
+}
+
+export function getEditedDimensions(file: any): [number, number] | null {
+  if (!file || (!file.edit_dimensions && !file.paired_edit_dimensions)) return null;
+  return (file.media_subtype === 'raw_jpeg_pair' && getRawDisplayOptions().preferPair
+    ? file.paired_edit_dimensions : file.edit_dimensions) || null;
+}
+
+export function getDisplayGeometry(file: any) {
+  const dimensions = getEditedDimensions(file);
+  return dimensions ? { ...file, width: dimensions[0], height: dimensions[1] } : file;
 }
 
 export function getPreviewUrl(
@@ -660,6 +679,8 @@ export function getPreviewUrl(
   bustCache = false,
   fileVersion = 0,
   forEditing = false,
+  editingRawOptions?: RawDisplayOptions,
+  editVersion = '',
 ): string {
   if (!fileId || fileId <= 0) return '';
   const scheme = isWin ? 'http://preview.localhost' : 'preview://localhost';
@@ -667,12 +688,13 @@ export function getPreviewUrl(
 
   const params = new URLSearchParams();
   if (forEditing) {
-    // Editing uses the same decoder pipeline as export, independently of browsing.
     params.set('forEditing', 'true');
+    if (editingRawOptions) appendRawDisplayParams(params, editingRawOptions);
   } else {
     appendRawDisplayParams(params);
   }
   if (fileVersion > 0) params.set('v', String(fileVersion));
+  if (editVersion) params.set('editVersion', editVersion);
 
   if (filePath) {
     const uiStore = useUIStore();
@@ -708,7 +730,7 @@ export function shouldUseBackendPreview(filePath = '', fileType = 0): boolean {
 }
 
 export function getThumbnailDataUrl(
-  thumb: { file_id?: number | null; error_code?: number | null; thumb_data_base64?: string | null } | null | undefined,
+  thumb: { file_id?: number | null; error_code?: number | null; thumb_data_base64?: string | null; edit_version_id?: string | null } | null | undefined,
   placeholder = '',
   bustCache = false,
   thumbnailSize = 0,
@@ -719,6 +741,9 @@ export function getThumbnailDataUrl(
   }
   if (thumb.error_code !== 0) {
     return placeholder;
+  }
+  if (thumb.edit_version_id) {
+    return getThumbUrl(thumb.file_id, bustCache, thumbnailSize, fileVersion, thumb.edit_version_id);
   }
   if (thumb.thumb_data_base64) {
     const mimeType = thumb.thumb_data_base64.startsWith('iVBORw0KGgo') ? 'image/png' : 'image/jpeg';

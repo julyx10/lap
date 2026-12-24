@@ -42,8 +42,10 @@ function fixture(index = 1) {
   const selectedCount = ref(0);
   const selectedSize = ref(0);
   const selectedFileIds = new Set();
-  const deps = { config, libConfig, selectedItemIndex, fileList, contentReady, totalFileCount, watch,
+  const deps = { config, libConfig, selectedItemIndex, fileList, contentReady, totalFileCount, watch, ref,
     selectMode, selectedCount, selectedSize, selectedFileIds, scrollPosition: ref(0), console,
+    suppressImageViewerSync: false, pendingRestoreScrollTop: ref(null), syncSelectionToImageViewer() {},
+    showQuickView: ref(false),
     nextTick: async () => { await nextTick(); await tickWait(); },
     getCurrentQueryFileIds: async () => resultIds,
     resetSelectionSummary() { selectedFileIds.clear(); selectedCount.value = 0; selectedSize.value = 0; },

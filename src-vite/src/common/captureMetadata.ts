@@ -50,10 +50,11 @@ export function computeShiftOffsetSeconds({
   minutes?: number;
   seconds?: number;
 }): number {
-  const total = Math.trunc(days) * 86400
-    + Math.trunc(hours) * 3600
-    + Math.trunc(minutes) * 60
-    + Math.trunc(seconds);
+  const sanitizeUnit = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0);
+  const total = sanitizeUnit(Number(days)) * 86400
+    + sanitizeUnit(Number(hours)) * 3600
+    + sanitizeUnit(Number(minutes)) * 60
+    + sanitizeUnit(Number(seconds));
   return direction * total;
 }
 

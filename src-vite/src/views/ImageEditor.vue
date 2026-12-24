@@ -40,7 +40,7 @@
             <p v-if="originalUnavailable" class="p-4 text-sm text-base-content/70">{{ t('offline.requires_original') }}</p>
             <template v-else-if="imageSrc">
               <figure
-                v-if="showDiffPreview && canShowDiffPreview"
+                v-if="imageReady && showDiffPreview && canShowDiffPreview"
                 class="diff absolute inset-0 z-20 h-full w-full"
                 tabindex="0"
               >
@@ -72,17 +72,16 @@
               </div>
 
               <img
-                v-show="imageReady && !(showDiffPreview && canShowDiffPreview)"
                 ref="imageRef"
                 :src="imageSrc"
                 :style="imageStyle"
-                class="block"
+                :class="['block', imageReady && !(showDiffPreview && canShowDiffPreview) ? 'opacity-100' : 'opacity-0 pointer-events-none']"
                 draggable="false"
                 @load="onImageLoad"
               />
             </template>
 
-            <div v-if="cropStatus === 1 || cropApplied"
+            <div v-if="imageReady && (cropStatus === 1 || cropApplied)"
               :class="[
                 cropStatus === 1 ? 'crop-box-active' : 'crop-box-done',
                 isResizing ? 'no-transition' : '',
@@ -470,6 +469,12 @@
     <!-- Bottom Bar -->
     <div v-if="fileInfo" class="h-14 shrink-0 flex items-center justify-end px-4 gap-2">
       <button
+        v-if="versionState?.state.activeVersionId"
+        class="btn btn-ghost btn-sm mr-auto"
+        :disabled="isProcessing || cropStatus === 1"
+        @click="revertToOriginal"
+      >{{ $t('msgbox.image_editor.revert_original') }}</button>
+      <button
         class="px-4 py-1 rounded-box hover:bg-base-100 hover:text-base-content cursor-pointer text-sm mr-4"
         @click="clickCancel"
       >{{ $t('msgbox.image_editor.cancel') }}</button>
@@ -483,14 +488,14 @@
         <div class="join">
           <button
             class="btn btn-sm btn-primary join-item px-4"
-            :disabled="cropStatus === 1 || isProcessing"
+            :disabled="cropStatus === 1 || isProcessing || (!effectiveSaveAsNew && !versionState)"
             @click="clickSave"
-          >{{ effectiveSaveAsNew ? $t('msgbox.image_editor.save_as_new') : $t('msgbox.image_editor.overwrite') }}</button>
+          >{{ effectiveSaveAsNew ? $t('msgbox.image_editor.save_as_new') : $t('msgbox.image_editor.save') }}</button>
           <div class="dropdown dropdown-top dropdown-end">
             <button
               tabindex="0"
               class="btn btn-sm btn-primary join-item border-l border-primary-content/20 px-1.5"
-            :disabled="!canOverwriteOriginal || cropStatus === 1"
+            :disabled="isProcessing || cropStatus === 1"
             >
               <IconArrowDown class="w-3 h-3" />
             </button>
@@ -498,7 +503,7 @@
               <li>
                 <a :class="config.imageEditor.saveAs === 0 ? 'active' : ''"
                    @click="config.imageEditor.saveAs = 0; closeSaveDropdown()">
-                  {{ $t('msgbox.image_editor.overwrite') }}
+                  {{ $t('msgbox.image_editor.save') }}
                 </a>
               </li>
               <li>
@@ -513,14 +518,21 @@
     </div>
   </div>
 
-  <MessageBox v-if="showOverwriteConfirm"
-    :title="$t('msgbox.image_editor.overwrite')"
-    :message="$t('msgbox.image_editor.overwrite_confirm')"
+  <MessageBox v-if="versionError"
+    :title="$t('msgbox.image_editor.title')"
+    :message="versionError"
+    :OkText="$t('msgbox.ok')"
+    @ok="versionError = ''"
+    @cancel="versionError = ''"
+  />
+  <MessageBox v-if="pendingDiscard"
+    :title="$t('msgbox.image_editor.discard_changes')"
+    :message="$t('msgbox.image_editor.discard_changes_confirm')"
     :warningOk="true"
     :OkText="$t('msgbox.ok')"
     :cancelText="$t('msgbox.cancel')"
-    @ok="handleOverwriteConfirm"
-    @cancel="handleOverwriteCancel"
+    @ok="confirmDiscard"
+    @cancel="pendingDiscard = null"
   />
 
 </template>
@@ -530,12 +542,14 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch, type CSSPropert
 import { useRouter } from 'vue-router';
 import { useUIStore } from '@/stores/uiStore';
 import { useI18n } from 'vue-i18n';
-import { config } from '@/common/config';
-import { isWin, isLinux, SCALE_VALUES, getFolderPath, getFileExtension, formatSelectionTitle, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
+import { config, libConfig } from '@/common/config';
+import { isWin, isLinux, SCALE_VALUES, getFolderPath, formatSelectionTitle, getFullPath, combineFileName, getSelectOptions, getAssetSrc, getPreviewUrl, getThumbUrl, shouldUseBackendPreview } from '@/common/utils';
+import { getRawDisplayOptions, type RawDisplayOptions } from '@/common/rawDisplay';
 import { editImage, checkFileExists, getFileInfo, isCloudOnlyFile } from '@/common/api';
 import { getMaxInscribedRect, clampCenterInRotatedRect, maxResizeT } from '@/common/geometry';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 
 watch(() => config.imageEditor, (preferences) => {
   void tauriEmit('image-editor-config-changed', JSON.parse(JSON.stringify(preferences)));
@@ -570,6 +584,22 @@ import {
 const router = useRouter();
 const fileInfo = ref<any>(null);
 const initialImageSrc = ref('');
+type EditVersion = { id: string; number: number; createdAt: string; adjustments: ReturnType<typeof setEditParams> };
+type VersionState = {
+  state: { activeVersionId: string | null; versions: EditVersion[] };
+  revision: string;
+  sourceRevision: string;
+  warning?: string;
+};
+const versionState = ref<VersionState | null>(null);
+const versionError = ref('');
+let pendingVersion: EditVersion | null | undefined;
+const pendingDiscard = ref<(() => void) | null>(null);
+let savedControlState = '';
+let editingRawOptions: RawDisplayOptions | undefined;
+const editorTargetId = ref(0);
+let editorRawMode: unknown;
+let editorFileRequest = 0;
 
 const { locale, messages, t } = useI18n();
 const localeMsg = computed(() => messages.value[locale.value] as any);
@@ -582,12 +612,17 @@ const editorTitle = computed(() =>
 );
 
 function sendToParent(payload: Record<string, any>) {
+  if (payload.type === 'success') allowClose = true;
   void tauriEmit('message-from-image-editor', payload).catch((error) => {
     console.error('Failed to notify parent from image editor:', error);
   });
 }
 
+let allowClose = false;
+let unlistenCloseRequested: (() => void) | null = null;
+
 async function closeEditorWindow() {
+  allowClose = true;
   try {
     await appWindow.close();
   } catch (error) {
@@ -609,29 +644,69 @@ async function closeEditorWindow() {
   }
 }
 
-async function loadFileInfo(fileId: number) {
+async function loadFileInfo(fileId: number, rawMode?: unknown) {
+  const request = ++editorFileRequest;
   try {
     imageReady.value = false;
-    const file = await getFileInfo(fileId);
-    if (file) {
+    const target = await getFileInfo(fileId);
+    if (target) {
+      const pairId = Number(target.live_photo_video_id || 0);
+      const companion = rawMode === 'pair' && Number(target.file_type) === 3
+        && target.media_subtype === 'raw_jpeg_pair' && pairId > 0
+        ? await getFileInfo(pairId)
+        : null;
+      if (request !== editorFileRequest) return false;
+      const file = companion?.file_path && Number(companion.file_type) === 1 ? companion : target;
+      editorTargetId.value = fileId;
+      editorRawMode = rawMode;
       file.thumbnail = getThumbUrl(file.id);
-      fileInfo.value = file;
+      editingRawOptions = Number(file.file_type) === 3
+        ? { ...getRawDisplayOptions(), preferPair: false }
+        : undefined;
+      if (editingRawOptions && (rawMode === 'embedded' || rawMode === 'rendered' || rawMode === 'brightened')) {
+        editingRawOptions.mode = rawMode === 'embedded' ? 'embedded' : 'rendered';
+        editingRawOptions.autoBright = rawMode === 'brightened';
+      }
+      allowClose = false;
+      versionState.value = null;
+      pendingVersion = undefined;
+      savedControlState = '';
+      try {
+        const versions = await invoke<VersionState>('load_image_versions', {
+          libraryId: libConfig._libraryId, fileId: file.id,
+        });
+        if (request !== editorFileRequest) return false;
+        versionState.value = versions;
+        pendingVersion = versions.state.versions.find(version => version.id === versions.state.activeVersionId);
+        if (pendingVersion?.adjustments.rawDisplayOptions) {
+          editingRawOptions = { ...pendingVersion.adjustments.rawDisplayOptions };
+        }
+      } catch (error) {
+        if (request !== editorFileRequest) return false;
+        versionError.value = String(error);
+      }
       newFileName.value = file.name?.substring(0, file.name.lastIndexOf('.')) || file.name || '';
       const src = getPreviewUrl(
         file.id,
         file.file_path,
         false,
         Number(file.modified_at || 0),
-        true, // Match the export decoder and pixel coordinates.
+        true,
+        editingRawOptions,
       );
       initialImageSrc.value = typeof src === 'string' ? src : '';
+      fileInfo.value = file;
+      return true;
     }
   } catch {
-    await closeEditorWindow();
+    if (request === editorFileRequest) await closeEditorWindow();
   }
+  return false;
 }
 
-const isProcessing = ref(false);
+const isLoadingImage = ref(true);
+const isSaving = ref(false);
+const isProcessing = computed(() => isLoadingImage.value || isSaving.value);
 const imageReady = ref(false);
 const activeEditorTab = ref<'edit' | 'adjust'>('edit');
 
@@ -697,7 +772,7 @@ type AdjustmentValues = {
 };
 
 const histogramRef = ref<InstanceType<typeof ImageHistogram> | null>(null);
-const histogramSource = computed(() => imageSrc.value || fileInfo.value?.thumbnail || '');
+const histogramSource = computed(() => imageSrc.value || '');
 const histogramCrop = computed(() => (
   cropApplied.value && crop.value.width > 0 && crop.value.height > 0
     ? {
@@ -766,13 +841,14 @@ const currentPresetLabel = computed(() => {
   return presetOptions.value.find(o => o.value === key)?.label || '';
 });
 const previewOverlayBadges = computed(() => {
+  if (!imageReady.value) return [];
   if (showDiffPreview.value && canShowDiffPreview.value) {
     return [
       { key: 'original', pos: 'left-3 top-3', text: localeMsg.value.msgbox.image_editor.original },
       { key: 'adjusted', pos: 'right-3 top-3', text: currentPresetLabel.value || localeMsg.value.msgbox.image_editor.adjusted },
     ];
   }
-  if (imageReady.value && currentPresetLabel.value) {
+  if (currentPresetLabel.value) {
     return [{ key: 'preset', pos: 'right-3 top-3', text: currentPresetLabel.value }];
   }
   return [];
@@ -1123,35 +1199,7 @@ const combinedFormatOptions = computed(() => {
   return items;
 });
 
-const canOverwriteOriginal = computed(() => {
-  const ext = getFileExtension(fileInfo.value?.name || fileInfo.value?.file_path || '').toLowerCase();
-  return ['jpg', 'jpeg', 'jfif', 'png', 'webp'].includes(ext);
-});
-const effectiveSaveAsNew = computed(() => config.imageEditor.saveAs === 1 || !canOverwriteOriginal.value);
-
-const showOverwriteConfirm = ref(false);
-
-const handleOverwriteConfirm = () => {
-  showOverwriteConfirm.value = false;
-
-  if (!canOverwriteOriginal.value) {
-    return;
-  }
-
-  const originalPath = fileInfo.value.file_path;
-  const ext = getFileExtension(fileInfo.value.name).toLowerCase();
-  const outputFormat = ['jpg', 'jpeg', 'jfif'].includes(ext) ? 'jpg' : ext;
-
-  executeSave({
-    destFilePath: originalPath,
-    outputFormat,
-  });
-};
-
-const handleOverwriteCancel = () => {
-  showOverwriteConfirm.value = false;
-  isProcessing.value = false;
-};
+const effectiveSaveAsNew = computed(() => config.imageEditor.saveAs === 1);
 
 const handleResizeWidthInput = () => {
   const width = parsedResizeWidth.value;
@@ -1341,7 +1389,7 @@ onMounted(async () => {
   const query = router.currentRoute.value.query;
   const fileId = Number(query.fileId || 0);
   if (fileId > 0) {
-    await loadFileInfo(fileId);
+    await loadFileInfo(fileId, query.rawMode);
   }
 
   if (!fileInfo.value) {
@@ -1349,23 +1397,41 @@ onMounted(async () => {
     return;
   }
 
-  isProcessing.value = true;
+  await nextTick();
+  isLoadingImage.value = true;
   initEditImage();
+
+  // Show the hidden window after mount (avoid requestAnimationFrame: macOS WKWebView suspends rAF on hidden windows).
+  try {
+    await appWindow.show();
+    await appWindow.setFocus();
+  } catch {
+    // Window might already be visible.
+  }
+
+  unlistenCloseRequested = await appWindow.onCloseRequested((event) => {
+    if (allowClose || !hasUnsavedChanges()) return;
+    event.preventDefault();
+    clickCancel();
+  });
 
   unlistenUpdateFile = await listen('update-file', async (event: any) => {
     const newFileId = Number(event?.payload?.fileId || 0);
-    if (newFileId > 0 && newFileId !== Number(fileInfo.value?.id || 0)) {
-      await loadFileInfo(newFileId);
-      if (fileInfo.value) {
+    const rawMode = event?.payload?.rawMode;
+    if (newFileId > 0 && (newFileId !== editorTargetId.value || rawMode !== editorRawMode)) {
+      const request = editorFileRequest + 1;
+      isLoadingImage.value = true;
+      if (await loadFileInfo(newFileId, rawMode)) {
+        clearCrop();
+        resetResize();
         initEditImage();
+      } else if (request === editorFileRequest) {
+        isLoadingImage.value = false;
       }
     }
   });
 
   containerResizeObserver = new ResizeObserver(() => {
-    isResizing.value = true;
-    enableTransition.value = false;
-    cropBoxFixed.value = false;
     containerRect.value = containerRef.value?.getBoundingClientRect() || null;
     if (containerRect.value) {
       containerBounds.value = {
@@ -1374,6 +1440,12 @@ onMounted(async () => {
         width: containerRect.value.width - containerPadding * 2,
         height: containerRect.value.height - containerPadding * 2,
       };
+    }
+    if (!imageReady.value) return;
+    isResizing.value = true;
+    enableTransition.value = false;
+    cropBoxFixed.value = false;
+    if (containerRect.value) {
       autoFitVisualArea();
     }
     if (cropStatus.value === 1 || cropApplied.value) {
@@ -1401,6 +1473,10 @@ onUnmounted(() => {
     containerResizeObserver.disconnect();
     containerResizeObserver = null;
   }
+  if (unlistenCloseRequested) {
+    unlistenCloseRequested();
+    unlistenCloseRequested = null;
+  }
   if (unlistenUpdateFile) {
     unlistenUpdateFile();
     unlistenUpdateFile = null;
@@ -1408,6 +1484,7 @@ onUnmounted(() => {
 });
 
 const onImageLoad = async () => {
+  enableTransition.value = false;
   await nextTick();
 
   if (imageRef.value && imageRef.value.naturalWidth > 0 && imageRef.value.naturalHeight > 0) {
@@ -1416,13 +1493,21 @@ const onImageLoad = async () => {
     isPortrait.value = isPortraitForRotation(imageWidth.value, imageHeight.value, rotate.value);
   }
 
-  autoFitVisualArea();
+  if (pendingVersion !== undefined) {
+    const version = pendingVersion;
+    pendingVersion = undefined;
+    await applyVersion(version);
+  } else {
+    autoFitVisualArea();
+  }
+  await nextTick();
+  savedControlState = JSON.stringify(setEditParams('', ''));
 
   requestAnimationFrame(() => {
+    imageReady.value = true;
+    isLoadingImage.value = false;
     requestAnimationFrame(() => {
       enableTransition.value = true;
-      imageReady.value = true;
-      isProcessing.value = false;
     });
   });
 };
@@ -1440,32 +1525,12 @@ const initEditImage = async () => {
     originalUnavailable.value = true;
     imageSrc.value = '';
     imageReady.value = false;
-    isProcessing.value = false;
+    isLoadingImage.value = false;
     return;
   }
 
   if (usesBackendPreview.value) {
-    if (initialImageSrc.value) {
-      imageSrc.value = initialImageSrc.value;
-    }
-
-    void (async () => {
-      try {
-        if (loadingId !== initEditImageLoadingId.value) return;
-        const previewSrc = getPreviewUrl(
-          fileInfo.value.id,
-          fileInfo.value.file_path,
-          false,
-          Number(fileInfo.value.modified_at || 0),
-          true, // Match the export decoder and pixel coordinates.
-        );
-        if (previewSrc) {
-          imageSrc.value = previewSrc;
-        }
-      } catch {
-        if (loadingId !== initEditImageLoadingId.value) return;
-      }
-    })();
+    imageSrc.value = initialImageSrc.value;
   } else {
     imageSrc.value = getAssetSrc(filePath);
   }
@@ -1473,10 +1538,6 @@ const initEditImage = async () => {
   imageWidth.value = fileInfo.value.width;
   imageHeight.value = fileInfo.value.height;
   isPortrait.value = isPortraitForRotation(imageWidth.value, imageHeight.value, initialDisplayRotate.value);
-  if (isRawFile.value || !canOverwriteOriginal.value) {
-    config.imageEditor.saveAs = 1;
-  }
-
   containerRect.value = containerRef.value?.getBoundingClientRect() || null;
   if (!containerRect.value) return;
 
@@ -1840,10 +1901,10 @@ const updateCropFromCropBox = (cached?: { imageRect?: DOMRect | null; containerR
   const scaleY = bbH / imageRect.value.height;
 
   crop.value = {
-    left: Math.round(scaleX * (cropBox.value.left + containerRect.value.left - imageRect.value.left)),
-    top: Math.round(scaleY * (cropBox.value.top + containerRect.value.top - imageRect.value.top)),
-    width: Math.round(scaleX * cropBox.value.width),
-    height: Math.round(scaleY * cropBox.value.height),
+    left: Math.max(0, Math.round(scaleX * (cropBox.value.left + containerRect.value.left - imageRect.value.left))),
+    top: Math.max(0, Math.round(scaleY * (cropBox.value.top + containerRect.value.top - imageRect.value.top))),
+    width: Math.max(0, Math.round(scaleX * cropBox.value.width)),
+    height: Math.max(0, Math.round(scaleY * cropBox.value.height)),
   };
 };
 
@@ -2152,11 +2213,13 @@ function handleKeyDown(event: KeyboardEvent) {
   }
 }
 
-const clickCancel = async () => {
-  if (uiStore.activeAdjustments.filePath === fileInfo.value?.file_path) {
-    uiStore.clearActiveAdjustments();
-  }
-  await closeEditorWindow();
+const clickCancel = () => {
+  discardIfNeeded(() => {
+    if (uiStore.activeAdjustments.filePath === fileInfo.value?.file_path) {
+      uiStore.clearActiveAdjustments();
+    }
+    void closeEditorWindow();
+  });
 };
 
 function closeSaveDropdown() {
@@ -2170,24 +2233,19 @@ function movePresetSelection(direction: number) {
   selectedPreset.value = presetOptions.value[nextIndex].value;
 }
 
-const setEditParams = (overrides: { fileName?: string; destFilePath?: string; outputFormat?: string } = {}) => {
-  let name = overrides.fileName || newFileName.value;
-  let outputFormat = overrides.outputFormat || getSelectedOutputFormat();
-
-  let destFilePath = overrides.destFilePath;
-  if (!destFilePath) {
-    destFilePath = getFullPath(getFolderPath(fileInfo.value.file_path), combineFileName(name, outputFormat));
-  }
-
+const setEditParams = (destFilePath: string, outputFormat: string) => {
   return {
     sourceFilePath: fileInfo.value.file_path,
+    rawDisplayOptions: editingRawOptions && { ...editingRawOptions },
+    inputWidth: imageWidth.value,
+    inputHeight: imageHeight.value,
     destFilePath,
     outputFormat,
     quality: [90, 80, 60][config.imageEditor.quality] || 80,
     orientation: fileInfo.value.e_orientation || 1,
     flipHorizontal: isFlippedX.value,
     flipVertical: isFlippedY.value,
-    rotate: rotate.value,
+    rotate: ((rotate.value % 360) + 360) % 360,
     cropAngle: cropAngle.value,
     crop: {
       x: crop.value.left,
@@ -2208,61 +2266,144 @@ const setEditParams = (overrides: { fileName?: string; destFilePath?: string; ou
   };
 };
 
-const executeSave = async (overrides: { fileName?: string; destFilePath?: string; outputFormat?: string } = {}) => {
-  isProcessing.value = true;
-  let success = false;
-  const sourceFileId = Number(fileInfo.value?.id || 0);
-  const savedFilePath = overrides.destFilePath || fileInfo.value.file_path;
-  const saveAsNew = savedFilePath !== fileInfo.value.file_path;
+async function applyVersion(version: EditVersion | null) {
+  clearCrop();
+  resetAdjustments();
+  const p = version?.adjustments;
+  rotate.value = p?.rotate ?? initialDisplayRotate.value;
+  isFlippedX.value = p?.flipHorizontal ?? false;
+  isFlippedY.value = p?.flipVertical ?? false;
+  brightness.value = p?.brightness ?? 0;
+  contrast.value = p?.contrast ?? 0;
+  saturation.value = (p?.saturation ?? 1) * 100;
+  hue.value = p?.hue_rotate ?? 0;
+  blur.value = p?.blur ?? 0;
+  selectedFilter.value = p?.filter || '';
+  const restoredPreset = resolvePresetKey({
+    brightness: brightness.value, contrast: contrast.value, saturation: saturation.value,
+    hue: hue.value, blur: blur.value, filter: selectedFilter.value,
+  });
+  skipNextCustomPresetLoad = restoredPreset === 'custom';
+  selectedPreset.value = restoredPreset;
+  if (p?.crop.width && p.crop.height) {
+    cropAngle.value = p.cropAngle;
+    crop.value = { left: p.crop.x, top: p.crop.y, width: p.crop.width, height: p.crop.height };
+    cropStatus.value = 1;
+  }
+  await nextTick();
+  fitImageToContainer();
+  await nextTick();
+  if (cropStatus.value === 1) {
+    imageRectOriginal.value = imageRef.value?.getBoundingClientRect() || null;
+    updateCropBoxFromCrop();
+    clickDoCrop();
+  }
+  await nextTick();
+  resetResize();
+  if (p?.resize.width && p.resize.height) {
+    resizeWidthInput.value = String(p.resize.width);
+    resizeHeightInput.value = String(p.resize.height);
+    keepAspectRatio.value = Math.abs(p.resize.width / p.resize.height - resizeAspectRatio.value) < 0.001;
+    syncResizePercentage();
+  }
+  await nextTick();
+  savedControlState = JSON.stringify(setEditParams('', ''));
+}
+
+function hasUnsavedChanges() {
+  return !!savedControlState && savedControlState !== JSON.stringify(setEditParams('', ''));
+}
+
+function discardIfNeeded(action: () => void) {
+  if (hasUnsavedChanges()) {
+    pendingDiscard.value = action;
+  } else action();
+}
+
+function confirmDiscard() {
+  const action = pendingDiscard.value;
+  pendingDiscard.value = null;
+  action?.();
+}
+
+async function changeVersion(change: Record<string, unknown>) {
+  const current = versionState.value;
+  if (!current || isSaving.value) return;
+  isSaving.value = true;
   try {
-    success = await editImage(setEditParams(overrides));
+    const updated = await invoke<VersionState>('change_image_version', {
+      libraryId: libConfig._libraryId, fileId: fileInfo.value.id,
+      expectedRevision: current.revision, expectedSourceRevision: current.sourceRevision, change,
+      thumbnailSize: config.settings.thumbnailSize,
+    });
+    versionState.value = updated;
+    const filePath = fileInfo.value.file_path;
+    uiStore.updateFileVersion(filePath);
+    uiStore.clearActiveAdjustments();
+    sendToParent({ type: 'success', sourceFileId: editorTargetId.value, editedFileId: fileInfo.value.id,
+      saveAsNew: false, nonDestructive: true, filePath, libraryId: libConfig._libraryId, warning: updated.warning });
+  } catch (error) {
+    versionError.value = String(error);
   } finally {
-    isProcessing.value = false;
+    isSaving.value = false;
+  }
+}
+
+function revertToOriginal() {
+  discardIfNeeded(() => { void changeVersion({ action: 'restore', id: null }); });
+}
+
+const executeSave = async (sourceFileId: number, params: ReturnType<typeof setEditParams>) => {
+  let success = false;
+  const { sourceFilePath, destFilePath } = params;
+  const saveAsNew = destFilePath !== sourceFilePath;
+  try {
+    success = await editImage(params);
+  } finally {
+    isSaving.value = false;
     if (success) {
-      uiStore.updateFileVersion(fileInfo.value.file_path);
-      if (savedFilePath !== fileInfo.value.file_path) {
-        uiStore.updateFileVersion(savedFilePath);
+      uiStore.updateFileVersion(sourceFilePath);
+      if (saveAsNew) {
+        uiStore.updateFileVersion(destFilePath);
       }
-      if (uiStore.activeAdjustments.filePath === fileInfo.value.file_path) {
+      if (uiStore.activeAdjustments.filePath === sourceFilePath) {
         uiStore.clearActiveAdjustments();
       }
-      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: savedFilePath });
+      sendToParent({ type: 'success', sourceFileId, saveAsNew, filePath: destFilePath, libraryId: libConfig._libraryId });
     } else {
-      sendToParent({ type: 'failed', sourceFileId });
+      sendToParent({ type: 'failed', sourceFileId, libraryId: libConfig._libraryId });
     }
   }
 };
 
 const clickSave = async () => {
-  if (cropStatus.value === 1 || isProcessing.value) return;
+  if (cropStatus.value === 1 || isProcessing.value || pendingDiscard.value) return;
 
+  const sourceFileId = editorTargetId.value;
+  const sourceFilePath = fileInfo.value.file_path;
   if (effectiveSaveAsNew.value) {
-    isProcessing.value = true;
+    const params = setEditParams('', getSelectedOutputFormat());
+    const folderPath = getFolderPath(sourceFilePath);
+    const baseName = newFileName.value;
+    isSaving.value = true;
     try {
-      const folderPath = getFolderPath(fileInfo.value.file_path);
-      const ext = getSelectedOutputFormat();
-      const baseName = newFileName.value;
-
       let counter = 1;
-      let candidateName = `${baseName}_${counter}`;
-      let candidatePath = getFullPath(folderPath, combineFileName(candidateName, ext));
+      let candidatePath = getFullPath(folderPath, combineFileName(`${baseName}_${counter}`, params.outputFormat));
 
       while (await checkFileExists(candidatePath)) {
         counter++;
-        candidateName = `${baseName}_${counter}`;
-        candidatePath = getFullPath(folderPath, combineFileName(candidateName, ext));
+        candidatePath = getFullPath(folderPath, combineFileName(`${baseName}_${counter}`, params.outputFormat));
       }
 
-      await executeSave({
-        fileName: candidateName,
-        destFilePath: candidatePath,
-      });
+      params.destFilePath = candidatePath;
     } catch {
-      isProcessing.value = false;
-      sendToParent({ type: 'failed', sourceFileId: Number(fileInfo.value?.id || 0) });
+      isSaving.value = false;
+      sendToParent({ type: 'failed', sourceFileId });
+      return;
     }
+    await executeSave(sourceFileId, params);
   } else {
-    showOverwriteConfirm.value = true;
+    await changeVersion({ action: 'save', params: setEditParams('', ''), base_version_id: versionState.value?.state.activeVersionId || null });
   }
 };
 

@@ -81,7 +81,7 @@
           <!-- library title -->
           <div
             v-if="leftPanelMounted || databaseCorrupted"
-            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 border-b border-base-content/5 flex items-center gap-1"
+            class="absolute top-0 inset-x-0 z-10 h-10 pl-3 pr-1 flex items-center gap-1"
             data-tauri-drag-region
           >
             <ContextMenu class="min-w-0" :menuItems="getLibraryMenuItems">
@@ -170,7 +170,7 @@
       <!-- content area -->
       <div 
         :class="[
-          'flex-1 flex relative z-0',
+          'min-w-0 flex-1 flex relative z-0',
           showDesktopTitleBar ? 'rounded-tl-box' : '',
         ]"
       >
@@ -453,7 +453,7 @@ const buttons = computed(() =>  [
   { index: SIDEBAR.SMART_ALBUM, icon: IconFolderCog, component: SmartAlbumList, text: localeMsg.value.album.smart_album_list },
   { index: SIDEBAR.CALENDAR, icon: IconCalendar, component: Calendar, text: localeMsg.value.sidebar.calendar },
   { index: SIDEBAR.TAG, icon: IconTag, component: Tag, text: localeMsg.value.sidebar.tag },
-  { index: SIDEBAR.PERSON, icon: IconPerson, component: Person, text: localeMsg.value.sidebar.people, hidden: !config.settings.face.enabled },
+  { index: SIDEBAR.PERSON, icon: IconPerson, component: Person, text: localeMsg.value.sidebar.people },
   { index: SIDEBAR.LOCATION, icon: IconLocation, component: Location, text: localeMsg.value.sidebar.location },
   { index: SIDEBAR.CAMERA, icon: IconCamera, component: Camera, text: localeMsg.value.sidebar.camera },
 ]);
@@ -472,12 +472,6 @@ const visibleButtons = computed(() =>
     .filter(item => !item.hidden)
     .sort((a, b) => a.index - b.index)
 );
-
-watch(() => config.settings.face.enabled, (enabled) => {
-  if (!enabled && config.main.sidebarIndex === SIDEBAR.PERSON) {
-    config.main.sidebarIndex = SIDEBAR.ALBUM;
-  }
-});
 
 watch(() => config.libraryChangedVersion, async () => {
   appConfig.value = await getAppConfig();
@@ -578,6 +572,8 @@ onMounted(async () => {
 
   unlistenAddAlbumRequested = await listen('add-album-requested', async () => {
     if (config.main.sidebarIndex !== SIDEBAR.ALBUM) config.main.sidebarIndex = SIDEBAR.ALBUM;
+    showPanel.value = true;
+    showLeftPane.value = true;
     await nextTick();
     (panelRef.value as any)?.clickNewAlbum?.();
   });
@@ -698,6 +694,12 @@ const doSwitchLibrary = async (libraryId: string) => {
     
     // Cancel face indexing if running
     await cancelFaceIndex();
+
+    // Close open ImageEditor window so in-flight edits from the old library cannot save into the new one
+    try {
+      const editorWindow = await WebviewWindow.getByLabel('imageeditor');
+      if (editorWindow) await editorWindow.destroy();
+    } catch {}
     
     await switchLibrary(libraryId);
 

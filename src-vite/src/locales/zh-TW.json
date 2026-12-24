@@ -1,5 +1,7 @@
 {
   "sidebar": {
+    "show_sidebar": "顯示側邊欄",
+    "hide_sidebar": "隱藏側邊欄",
     "library": "媒體庫",
     "album": "相簿",
     "tag": "標籤",
@@ -200,7 +202,8 @@
         "collection": "收藏",
         "camera": "相機",
         "lens": "鏡頭",
-        "location": "地點"
+        "location": "地點",
+        "person_group": "人物分組"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 配對",
@@ -264,7 +267,8 @@
   "file_transfer": {
     "moving": "正在移動項目",
     "copying": "正在複製項目",
-    "progress": "{processed} / {total} 個項目"
+    "progress": "{processed} / {total} 個項目",
+    "pair_update_failed": "部分相片配對無法更新"
   },
   "import_files": {
     "title": "匯入檔案",
@@ -353,7 +357,10 @@
     "cluster_thumbnail": "正在產生縮圖...",
     "cancel": "取消",
     "incomplete": "人臉索引未完成（{count} 張相片未處理）",
-    "resume": "繼續建立索引"
+    "resume": "繼續建立索引",
+    "cluster_incremental_assign": "正在將新人臉分配到既有的人物：{current}/{total}",
+    "selected_count": "已選取 {count} 人",
+    "clear_selection": "清除"
   },
   "favorite": {
     "files": "我的最愛"
@@ -407,7 +414,14 @@
     "add_child": "新增子標籤",
     "invalid_name": "標籤名稱不能包含 , ; {'|'}。",
     "invalid_move": "無法將標籤移至自身或其子標籤下。",
-    "delete_tree": "將移除此標籤及其子標籤，保留照片。"
+    "delete_tree": "將移除此標籤及其子標籤，保留照片。",
+    "suggest": "自動匹配",
+    "suggest_tooltip": "使用本機 AI 從現有標籤中匹配目前相片",
+    "suggest_matched": "已匹配 {count} 個標籤",
+    "suggest_already_selected": "匹配的標籤均已選取",
+    "suggest_no_matches": "未匹配到相關標籤。",
+    "suggest_multilingual_hint": "如需匹配非英文標籤，請在「設定 → 搜尋」中啟用多語言模型。",
+    "suggest_failed": "標籤匹配失敗，請重試。"
   },
   "subject": {
     "title": "主題",
@@ -485,6 +499,7 @@
       "tagged": "有標籤",
       "untagged": "無標籤",
       "reset": "重設篩選",
+      "no_filter": "無篩選",
       "rated": "已評分",
       "remove": "移除篩選",
       "clear_all": "清除全部",
@@ -605,7 +620,7 @@
       },
       "title": "重複項",
       "tabs": {
-        "exact": "重複項",
+        "exact": "精確重複",
         "similar": "相似圖片"
       },
       "scanning": "正在掃描重複項...",
@@ -640,7 +655,15 @@
       "delete_all": "全部刪除",
       "no_removable_files": "沒有可移到垃圾桶的可移除項目",
       "removable_items_summary": "{count} 個可移除項目 · {size}",
-      "similar_items_summary": "{count} 個相似項目 · {size}"
+      "similar_items_summary": "{count} 個相似項目 · {size}",
+      "settings": {
+        "matching": "比對方式",
+        "ignore_jpeg_metadata": "忽略 JPEG 中繼資料",
+        "ignore_jpeg_metadata_hint": "影像資料完全一致時視為重複，即使 EXIF 或 XMP 中繼資料不同",
+        "exact_title": "精確重複設定",
+        "similar_title": "相似圖片設定"
+      },
+      "metadata_differs": "中繼資料不同"
     }
   },
   "tooltip": {
@@ -785,7 +808,13 @@
       "create_montage": "建立拼貼...",
       "save_xmp": "儲存中繼資料至 XMP",
       "xmp_save_success": "已儲存 {count} 個檔案的 XMP 中繼資料",
-      "xmp_save_failed": "{count} 個檔案的 XMP 儲存失敗"
+      "xmp_save_failed": "{count} 個檔案的 XMP 儲存失敗",
+      "read_xmp": "從 XMP 讀取中繼資料",
+      "xmp_read_confirm_title": "從 XMP 讀取中繼資料",
+      "xmp_read_confirm": "確定以磁碟上的 XMP 檔案覆蓋已選 {count} 個檔案在圖庫中的中繼資料嗎？",
+      "xmp_read_success": "已從 XMP 讀取 {count} 個檔案的中繼資料",
+      "xmp_read_failed": "{count} 個檔案的 XMP 讀取失敗",
+      "xmp_read_not_found": "找不到 XMP 檔案"
     },
     "location": {
       "search": "搜尋地點"
@@ -803,7 +832,18 @@
       "index_faces": "建立人臉索引",
       "reset_index": "重設索引",
       "unnamed": "未命名人物",
-      "search": "搜尋人物"
+      "search": "搜尋人物",
+      "recluster_unnamed": "僅重新分群未命名人臉",
+      "show_hidden": "顯示已隱藏人物",
+      "hide_hidden": "不再顯示已隱藏人物",
+      "merge": "合併人物",
+      "merge_selected": "合併所選人物（{count}）",
+      "hide": "隱藏人物",
+      "update_failed": "無法更新人物",
+      "rename": "重新命名",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "favorite_only": "僅收藏人物"
     },
     "tag": {
       "rename": "重新命名",
@@ -834,8 +874,8 @@
       "file_name_invalid": "名稱不可包含下列字元：\\ / : * ? \" < > |。"
     },
     "reset_faces": {
-      "title": "重設索引",
-      "content": "確定要重設所有人臉資料嗎？此操作無法復原。",
+      "title": "重設人臉索引",
+      "content": "確定要重設目前媒體庫中的所有人臉資料嗎？已命名人物與手動編輯都會遺失，此操作無法復原。",
       "ok": "重設"
     },
     "clear_search_history": {
@@ -1023,6 +1063,9 @@
       "failed": "失敗：{count}"
     },
     "image_editor": {
+      "discard_changes": "放棄修改",
+      "discard_changes_confirm": "放棄未儲存的修改？",
+      "revert_original": "恢復原圖",
       "title": "編輯",
       "tab_edit": "一般",
       "tab_adjust": "調整",
@@ -1049,7 +1092,7 @@
         "toyo": "Toyo",
         "cinematic": "電影感",
         "dramatic": "戲劇化",
-        "cyberpunk": "Cyberpunk",
+        "cyberpunk": "賽博龐克",
         "invert": "負片"
       },
       "filters": "濾鏡",
@@ -1136,6 +1179,7 @@
       "page_size": "尺寸",
       "page_screen": "螢幕 16:9",
       "page_square": "正方形",
+      "margin": "頁邊距",
       "orientation": "方向",
       "landscape": "橫向",
       "portrait": "直向",
@@ -1153,6 +1197,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "在目前檢視中定位選取檔案",
     "add_metadata": "新增{field}…",
     "metadata_placeholders": {
       "e_title": "簡短標題",
@@ -1344,6 +1389,7 @@
       "zoom_in": "放大",
       "zoom_out": "縮小",
       "zoom_fit": "符合視窗",
+      "zoom_fit_shrink_only": "縮小至符合視窗",
       "zoom_fit_short": "適應",
       "af_area": "顯示自動對焦區域",
       "fullscreen": "全螢幕",
@@ -1354,7 +1400,11 @@
       "sync_viewport_on": "同步縮放與平移",
       "sync_viewport_off": "取消同步縮放與平移",
       "show_histograms": "顯示直方圖",
-      "hide_histograms": "隱藏直方圖"
+      "hide_histograms": "隱藏直方圖",
+      "show_faces": "顯示人臉框",
+      "hide_faces": "隱藏人臉框",
+      "add_face": "新增人臉",
+      "cancel_add_face": "停止新增人臉"
     }
   },
   "video": {
@@ -1455,6 +1505,7 @@
         "abyss": "深淵"
       },
       "theme_edit": "編輯主題…",
+      "theme_edit_title": "編輯主題 - {theme}",
       "theme_colors": {
         "primary": "強調色",
         "background": "背景色",
@@ -1499,7 +1550,12 @@
       "title": "中繼資料",
       "section_import": "匯入中繼資料",
       "import": "從 EXIF、IPTC 和 XMP 匯入",
-      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯"
+      "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯",
+      "section_xmp": "XMP 附屬檔案",
+      "group_mapping": "將人物分組對應到 XMP 關鍵字",
+      "group_mapping_hint": "將分組歸屬寫為層級關鍵字，例如 People{'|'}家庭{'|'}Alice，而不覆蓋現有關鍵字。",
+      "group_mapping_saved": "人物分組 XMP 對應已儲存",
+      "group_mapping_failed": "無法更新人物分組 XMP 對應"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -1523,8 +1579,8 @@
       ]
     },
     "grid": {
-      "title": "版面配置",
-      "section_grid": "格狀",
+      "title": "瀏覽",
+      "section_grid": "縮圖",
       "style": "樣式",
       "style_options": [
         "卡片檢視",
@@ -1562,7 +1618,9 @@
         "地點",
         "相機",
         "鏡頭",
-        "曝光參數"
+        "曝光參數",
+        "標籤",
+        "人物"
       ],
       "show_thumbnail_badges": "縮圖標記",
       "thumbnail_badge_options": [
@@ -1584,8 +1642,8 @@
           "右"
         ]
       },
-      "section_map": "地圖",
-      "map_marker_size": "地圖標記大小",
+      "section_map": "地圖檢視",
+      "map_marker_size": "照片標記大小",
       "map_marker_size_options": [
         "小",
         "中",
@@ -1596,6 +1654,10 @@
     "image_view": {
       "title": "檢視器",
       "section_navigation": "導覽",
+      "fit_mode": "適應模式",
+      "fit_mode_shrink": "僅縮小",
+      "fit_mode_hint": "選擇「僅縮小」時，小圖維持 100% 顯示。",
+      "show_navigator": "顯示導航器",
       "mouse_wheel": "滑鼠滾輪",
       "mouse_wheel_options": [
         "上/下一張相片（Ctrl 縮放）",
@@ -1614,7 +1676,7 @@
         "大（320 px）",
         "特大（400 px）"
       ],
-      "section_view": "檢視",
+      "section_view": "顯示",
       "view_background": "背景",
       "view_background_hint": "選擇檢視器背景顏色",
       "view_background_options": [
@@ -1630,8 +1692,11 @@
       "slide_show_transition_options": [
         "滑動",
         "淡入淡出",
-        "無"
+        "無",
+        "縮放",
+        "Ken Burns 效果"
       ],
+      "slide_show_transition_duration": "轉場時長",
       "section_video": "影片",
       "auto_play_video": "自動播放影片",
       "loop_video": "循環播放影片"
@@ -1746,11 +1811,12 @@
         "rotate": "旋轉檢視（順時針）",
         "rotate_counterclockwise": "旋轉檢視（逆時針）",
         "thumbnail_increase": "增大縮圖",
-        "thumbnail_decrease": "縮小縮圖"
+        "thumbnail_decrease": "縮小縮圖",
+        "toggle_faces": "顯示／隱藏人臉框"
       }
     },
     "advanced": {
-      "file_delete_section": "檔案刪除",
+      "file_delete_section": "行為",
       "file_delete_behavior": "刪除時的行為",
       "file_delete_trash_hint": "單一檔案直接移到垃圾桶",
       "file_delete_permanent_hint": "永久刪除前一律需要確認",
@@ -1865,7 +1931,7 @@
       "restore_note": "名稱衝突的媒體庫將被重新命名，現有資料不會被覆寫。"
     },
     "face_recognition": {
-      "title": "人物搜尋",
+      "title": "人物",
       "enable": "啟用人臉辨識",
       "beta_hint": "測試版：仍開發中",
       "similarity": "人臉相似度",
@@ -1876,7 +1942,8 @@
         "高",
         "中（建議）",
         "低（寬鬆）"
-      ]
+      ],
+      "enable_hint": "在照片庫中尋找並合併相似人臉。"
     },
     "about": {
       "title": "關於",
@@ -1914,6 +1981,77 @@
         "failed_check": "無法檢查更新",
         "failed_install": "無法安裝更新"
       }
+    },
+    "people": {
+      "title": "人物",
+      "maintenance": "維護",
+      "reset_index": "重設人臉索引",
+      "reset_index_hint": "刪除全部人臉資料並重新建立索引。已命名人物與手動修正都會遺失，請僅在索引損壞時使用。",
+      "reset_index_action": "重設人臉索引",
+      "reset_index_success": "人臉索引已重設",
+      "reset_index_failed": "無法重設人臉索引"
     }
+  },
+  "merge_person": {
+    "title": "合併人物",
+    "description": "選擇要保留的人物，其餘人物將合併到其中。",
+    "photo_count": "{count} 張照片",
+    "keep": "保留",
+    "result_hint": "保留人物：{name} · 照片數合計 {count}",
+    "warning": "合併操作不可復原，請確認後繼續。",
+    "merging": "正在合併…",
+    "confirm": "合併",
+    "failed": "無法合併人物"
+  },
+  "face_overlay": {
+    "ignored": "已忽略",
+    "add_name": "新增姓名",
+    "rename": "重新命名",
+    "reassign": "換到其他人物",
+    "remove": "不是此人",
+    "ignore": "忽略人臉",
+    "restore": "還原人臉",
+    "set_cover": "設為封面",
+    "save": "儲存",
+    "failed": "無法更新人臉",
+    "cover_updated": "已更新人物封面",
+    "manual_face_placeholder": "人物姓名",
+    "add_face_failed": "新增人臉失敗",
+    "menu": "操作",
+    "enter_name": "輸入姓名",
+    "create_name": "新增 “{name}”",
+    "view_all_photos": "查看 {name} 的所有照片",
+    "rename_person": "重新命名人物",
+    "not_person": "不是 {name}",
+    "not_same_person": "不是同一人",
+    "ignore_this_face": "忽略此人臉",
+    "undo": "復原",
+    "merge": "合併",
+    "merge_confirm": "將 {count} 張人臉合併到 {name}？此操作無法復原。",
+    "action_failed": "操作失敗，請重試",
+    "removed_from_person": "已從 {name} 移出",
+    "ignored_this_face": "已忽略此人臉",
+    "moved_to_person": "已移動到 {name}"
+  },
+  "person_group": {
+    "all": "全部",
+    "add": "新增分組",
+    "rename": "重新命名分組",
+    "delete": "刪除分組",
+    "delete_title": "刪除分組",
+    "delete_message": "確定要刪除分組「{name}」嗎？人物不會被刪除。",
+    "name_placeholder": "分組名稱",
+    "name_required": "請輸入分組名稱",
+    "save_failed": "儲存分組失敗",
+    "delete_failed": "刪除分組失敗",
+    "assign": "加入/移出分組...",
+    "assign_title": "人物分組",
+    "assign_description": "為所選的 {count} 位人物選擇分組。",
+    "update_failed": "更新分組失敗",
+    "load_failed": "載入人物分組失敗",
+    "empty": "還沒有分組",
+    "saved": "分組已更新",
+    "view_photos_hint": "查看該分組全部人物的相片並篩選人物",
+    "remove": "移除分組"
   }
 }

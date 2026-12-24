@@ -14,12 +14,13 @@ const imageRef = ref<HTMLImageElement | null>(null);
 let finish: (() => void) | undefined;
 let pageStyle: HTMLStyleElement | undefined;
 
-async function print(source: string, orientation?: 'landscape' | 'portrait') {
+async function print(source: string, orientation?: 'landscape' | 'portrait', paperSize?: [number, number]) {
   src.value = source;
   try {
-    if (orientation) {
+    if (orientation || paperSize) {
       pageStyle = document.createElement('style');
-      pageStyle.textContent = `@media print { @page { size: A4 ${orientation}; margin: 0; } }`;
+      const size = paperSize ? `${paperSize[0]}in ${paperSize[1]}in` : `A4 ${orientation}`;
+      pageStyle.textContent = `@media print { @page { size: ${size}; margin: 0; } }`;
       document.head.appendChild(pageStyle);
     }
     await nextTick();

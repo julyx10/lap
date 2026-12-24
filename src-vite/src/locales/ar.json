@@ -23,10 +23,10 @@
     "default_name": "المجموعة {index}",
     "rename": "إعادة تسمية",
     "reorder": "إعادة الترتيب",
-    "delete": "حذف",
-    "delete_confirm_title": "حذف المجموعة",
-    "delete_confirm_message": "هل تريد حذف “{name}”؟ لن تُحذف الملفات الموجودة في المجموعة.",
-    "delete_confirm_ok": "حذف",
+    "delete": "إزالة",
+    "delete_confirm_title": "إزالة المجموعة",
+    "delete_confirm_message": "هل تريد إزالة “{name}”؟ لن تُحذف الملفات الموجودة في المجموعة.",
+    "delete_confirm_ok": "إزالة",
     "empty_content": "المجموعة فارغة",
     "drop_here": "أفلِت الملفات هنا",
     "drop_action": "إضافة",
@@ -48,6 +48,7 @@
     "database_corrupted_hint": "جرّب التبديل إلى مكتبة أخرى"
   },
   "album": {
+    "folder_unscanned": "لم يُفحص بعد. افتح هذا المجلد لفحصه.",
     "relink": {
       "title": "إعادة ربط الألبوم",
       "action": "إعادة الربط",
@@ -93,6 +94,8 @@
       "description": "أعد توصيل جهاز التخزين أو تحقق من موقع المجلد"
     },
     "edit": {
+      "scan_immediately": "الفحص فور الإضافة",
+      "scan_immediately_hint": "عند التحديد، تُفحص جميع الملفات فورًا بعد إضافة الألبوم. وإلا، فإن فتح مجلد يفحص ذلك المجلد فقط. يمكنك أيضًا فحص الألبوم بالكامل لاحقًا",
       "title_add": "ألبوم جديد",
       "title": "تحرير الألبوم",
       "folder": "المجلد",
@@ -103,18 +106,20 @@
       "images": "الصور",
       "videos": "مقاطع الفيديو",
       "section_general": "عام",
+      "last_full_scan": "آخر فحص كامل",
+      "not_fully_scanned": "لم يُفحص بالكامل بعد",
+      "stats_unavailable": "الإحصاءات غير متاحة",
       "section_scan": "حالة الفحص",
-      "scanned_files": "المفحوصة",
       "indexed_files": "المفهرسة",
       "skipped_files": "المتخطّاة",
       "skipped_files_hint": "ملفات غير مدعومة، مثل الملفات النصية ومستندات PDF والأرشيفات",
-      "merged_files": "الملفات المقترنة",
-      "merged_files_hint": "ملفات مرافقة لأزواج RAW والصور الحية، وتظهر مع الصورة الرئيسية",
       "failed_files": "الفاشلة",
       "pending_files": "قيد الانتظار",
       "files_to_scan": "للفحص",
       "scanning": "جارٍ الفحص",
-      "scanning_files": "{current}/{total} من الملفات ({size})",
+      "items_count": "العناصر: {count} ({size})",
+      "items_count_without_size": "العناصر: {count}",
+      "items_counting": "جارٍ عدّ العناصر…",
       "files_count": "الملفات: {count} ({size})",
       "files_count_without_size": "الملفات: {count}",
       "section_scan_preview": "معاينة الفحص",
@@ -133,11 +138,11 @@
       "filter_off": "إيقاف",
       "pixel_hint": "استبعد الصور التي يقل عرضها وارتفاعها معًا عن هذه القيمة",
       "excluded_folders": "استبعاد المجلدات",
-      "excluded_hint": "اختر المجلدات الفرعية من المستوى الأول لاستبعادها، مع جميع محتوياتها",
+      "excluded_hint": "اختر المجلدات التي تريد استبعادها، بما في ذلك جميع المجلدات الفرعية والملفات داخلها",
       "search_folders": "بحث في المجلدات",
       "loading_folders": "جارٍ تحميل المجلدات…",
       "folders_unavailable": "المجلدات غير متاحة. تم الاحتفاظ بالاستبعادات المحفوظة.",
-      "no_subfolders": "لا توجد مجلدات فرعية من المستوى الأول.",
+      "no_subfolders": "لا توجد مجلدات فرعية.",
       "save_update": "حفظ وتحديث",
       "save_failed": "تعذّر حفظ إعدادات الألبوم. يرجى المحاولة مرة أخرى.",
       "file_types_hint": "أنواع الملفات المحددة مستبعدة من هذا الألبوم",
@@ -167,8 +172,9 @@
       "group": "التجميع",
       "sort": "الترتيب",
       "order": "الاتجاه",
-      "delete": "حذف",
-      "delete_message": "سيُحذف الألبوم الذكي «{name}».",
+      "delete": "إزالة",
+      "remove_title": "إزالة الألبوم الذكي",
+      "delete_message": "ستتم إزالة الألبوم الذكي «{name}».",
       "validation_name": "أدخل اسمًا للألبوم الذكي.",
       "validation_rule": "أضف قاعدة واحدة مكتملة على الأقل.",
       "fields": {
@@ -196,7 +202,8 @@
         "collection": "المجموعة",
         "camera": "الكاميرا",
         "lens": "العدسة",
-        "location": "الموقع"
+        "location": "الموقع",
+        "person_group": "مجموعة الأشخاص"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "زوج RAW",
@@ -256,6 +263,12 @@
     "cloud_only_pending": "متاح عبر الإنترنت فقط — المعلومات غير مكتملة",
     "original_unavailable": "الملف الأصلي غير متاح",
     "requires_original": "يتطلب الملف الأصلي. أعد توصيل جهاز التخزين لاستخدام هذا الإجراء."
+  },
+  "file_transfer": {
+    "moving": "جارٍ نقل العناصر",
+    "copying": "جارٍ نسخ العناصر",
+    "progress": "العناصر: {processed} / {total}",
+    "pair_update_failed": "تعذّر تحديث بعض أزواج الصور"
   },
   "import_files": {
     "title": "استيراد الملفات",
@@ -344,7 +357,10 @@
     "cluster_thumbnail": "جارٍ إنشاء الصور المصغّرة...",
     "cancel": "إلغاء",
     "incomplete": "فهرسة الوجوه غير مكتملة (الصور غير المعالجة: {count})",
-    "resume": "استئناف الفهرسة"
+    "resume": "استئناف الفهرسة",
+    "cluster_incremental_assign": "تعيين الوجوه الجديدة إلى الأشخاص الموجودين: {current}/{total}",
+    "selected_count": "تم تحديد {count}",
+    "clear_selection": "مسح التحديد"
   },
   "favorite": {
     "files": "المفضلة"
@@ -374,31 +390,38 @@
   "tag": {
     "multi_filter": "تحديد متعدد",
     "exit_multi_filter": "إنهاء التحديد المتعدد",
-    "selected_files": "العناصر المحددة: {count}",
-    "no_selected_tags": "لا توجد وسوم محددة",
-    "no_recent_tags": "لا توجد وسوم حديثة",
-    "show_selected_only": "عرض الوسوم المحددة فقط",
-    "title": "الوسوم",
-    "delete_tag": "حذف الوسم",
-    "edit_tag": "تحرير الوسوم",
-    "not_found": "لم يُعثر على وسوم",
-    "name_exists": "يوجد وسم بهذا الاسم مسبقًا",
-    "name_save_failed": "تعذّر حفظ اسم الوسم",
-    "move_failed": "تعذّر نقل الوسم",
-    "delete_failed": "تعذّر حذف الوسم",
-    "load_failed": "تعذّر تحميل حالات الوسوم. حاول مرة أخرى.",
-    "root": "المستوى الجذري",
-    "add_child": "وسم فرعي جديد",
-    "invalid_name": "لا يمكن أن تحتوي أسماء الوسوم على , ; أو {'|'}.",
-    "invalid_move": "لا يمكن نقل وسم إلى داخل شجرته الفرعية.",
-    "delete_tree": "سيُحذف هذا الوسم وجميع وسومه الفرعية. ستبقى الصور محفوظة.",
     "selected_count": "المحدد: {count}",
     "match_all_hint": "مطابقة جميع الوسوم المحددة (AND)",
     "match_any_hint": "مطابقة أي وسم محدد (OR)",
     "delete_selected": "إزالة الوسوم المحددة",
     "delete_selected_title": "إزالة {count} من الوسوم المحددة؟",
     "delete_selected_message": "ستتم إزالة الوسوم المحددة مع الاحتفاظ بالصور.",
-    "delete_selected_with_subtags": "ستتم إزالة ما مجموعه {total} وسوم بما في ذلك الوسوم الفرعية مع الاحتفاظ بالصور."
+    "delete_selected_with_subtags": "ستتم إزالة ما مجموعه {total} وسوم بما في ذلك الوسوم الفرعية مع الاحتفاظ بالصور.",
+    "selected_files": "العناصر المحددة: {count}",
+    "no_selected_tags": "لا توجد وسوم محددة",
+    "no_recent_tags": "لا توجد وسوم حديثة",
+    "show_selected_only": "عرض الوسوم المحددة فقط",
+    "title": "الوسوم",
+    "delete_tag": "إزالة الوسم",
+    "edit_tag": "تحرير الوسوم",
+    "not_found": "لم يُعثر على وسوم",
+    "name_exists": "يوجد وسم بهذا الاسم مسبقًا",
+    "name_save_failed": "تعذّر حفظ اسم الوسم",
+    "move_failed": "تعذّر نقل الوسم",
+    "delete_failed": "تعذّرت إزالة الوسم",
+    "load_failed": "تعذّر تحميل حالات الوسوم. حاول مرة أخرى.",
+    "root": "المستوى الجذري",
+    "add_child": "وسم فرعي جديد",
+    "invalid_name": "لا يمكن أن تحتوي أسماء الوسوم على , ; أو {'|'}.",
+    "invalid_move": "لا يمكن نقل وسم إلى داخل شجرته الفرعية.",
+    "delete_tree": "ستتم إزالة هذا الوسم ووسومه الفرعية. ستبقى الصور محفوظة.",
+    "suggest": "اقتراح",
+    "suggest_tooltip": "مطابقة الوسوم الحالية مع هذه الصورة باستخدام الذكاء الاصطناعي المحلي",
+    "suggest_matched": "تمت مطابقة {count} وسم",
+    "suggest_already_selected": "جميع الوسوم المطابقة محددة بالفعل",
+    "suggest_no_matches": "لم يتم العثور على وسوم مطابقة.",
+    "suggest_multilingual_hint": "فعّل النموذج متعدد اللغات في الإعدادات ← البحث لمطابقة الوسوم غير الإنجليزية.",
+    "suggest_failed": "فشلت مطابقة الوسوم. حاول مرة أخرى."
   },
   "subject": {
     "title": "المواضيع",
@@ -597,8 +620,8 @@
       },
       "title": "المكرّرات",
       "tabs": {
-        "exact": "المكرّرات",
-        "similar": "الصور المتشابهة"
+        "exact": "مطابق تمامًا",
+        "similar": "متشابهة"
       },
       "scanning": "جارٍ فحص المكرّرات…",
       "error_title": "تعذّر فحص المكرّرات",
@@ -632,7 +655,15 @@
       "delete_all": "حذف الكل",
       "no_removable_files": "لا توجد عناصر يمكن نقلها إلى سلة المهملات",
       "removable_items_summary": "عناصر قابلة للإزالة: {count} · {size}",
-      "similar_items_summary": "عناصر متشابهة: {count} · {size}"
+      "similar_items_summary": "عناصر متشابهة: {count} · {size}",
+      "settings": {
+        "matching": "المطابقة",
+        "ignore_jpeg_metadata": "تجاهل البيانات الوصفية لملفات JPEG",
+        "ignore_jpeg_metadata_hint": "مطابقة صور JPEG ذات بيانات الصورة المتطابقة حتى لو اختلفت بيانات EXIF أو XMP",
+        "exact_title": "إعدادات المطابقة التامة",
+        "similar_title": "إعدادات الصور المتشابهة"
+      },
+      "metadata_differs": "تختلف البيانات الوصفية"
     }
   },
   "tooltip": {
@@ -651,8 +682,8 @@
       "folders": "لم يتم العثور على مجلدات",
       "favorite_folders": "لم يتم العثور على مجلدات مفضلة",
       "favorite_folders_hint": "أضف مجلدًا إلى المفضلة من الألبومات لعرض عناصره، بما فيها المجلدات الفرعية",
-      "folder_excluded": "هذا المجلد مستبعد من البحث",
-      "folder_excluded_hint": "أدرج هذا المجلد من قائمة السياق لعرض عناصره هنا",
+      "folder_hidden": "هذا المجلد مخفي",
+      "folder_hidden_hint": "أظهر هذا المجلد من قائمة السياق لرؤية عناصره هنا",
       "tag": "لم يتم العثور على وسوم",
       "tag_hint": "أضف وسومًا إلى عناصرك لعرضها هنا",
       "calendar": "لم يتم العثور على عناصر في التقويم",
@@ -727,7 +758,7 @@
       "invert": "عكس التحديد"
     },
     "home": {
-      "delete": "حذف"
+      "delete": "إزالة"
     },
     "library": {
       "manage": "إدارة المكتبات…"
@@ -739,8 +770,8 @@
       "scan": "فحص الألبوم",
       "reorder": "إعادة الترتيب",
       "pause_scan": "إيقاف الفحص مؤقتًا",
-      "include_in_search": "إدراج في البحث",
-      "exclude_from_search": "استبعاد من البحث",
+      "unhide_folder": "إظهار المجلد",
+      "hide_folder": "إخفاء المجلد",
       "remove": "إزالة",
       "delete_folder": "حذف المجلد",
       "refresh_folders": "تحديث المجلدات"
@@ -777,7 +808,13 @@
       "create_montage": "إنشاء كولاج…",
       "save_xmp": "حفظ البيانات الوصفية إلى XMP",
       "xmp_save_success": "تم حفظ بيانات XMP الوصفية للملفات: {count}",
-      "xmp_save_failed": "تعذّر حفظ بيانات XMP الوصفية للملفات: {count}"
+      "xmp_save_failed": "تعذّر حفظ بيانات XMP الوصفية للملفات: {count}",
+      "read_xmp": "قراءة البيانات الوصفية من XMP",
+      "xmp_read_confirm_title": "قراءة البيانات الوصفية من XMP",
+      "xmp_read_confirm": "هل تريد استبدال البيانات الوصفية في المكتبة لـ {count} ملف/ملفات بالقيم الموجودة في ملفات XMP؟",
+      "xmp_read_success": "تمت قراءة بيانات XMP الوصفية لـ {count} ملف/ملفات",
+      "xmp_read_failed": "فشلت قراءة XMP لـ {count} ملف/ملفات",
+      "xmp_read_not_found": "لم يتم العثور على ملف XMP"
     },
     "location": {
       "search": "البحث عن المواقع"
@@ -795,11 +832,22 @@
       "index_faces": "فهرسة الوجوه",
       "reset_index": "إعادة ضبط الفهرس",
       "unnamed": "شخص بدون اسم",
-      "search": "البحث عن الأشخاص"
+      "search": "البحث عن الأشخاص",
+      "recluster_unnamed": "إعادة تجميع الأشخاص غير المسمين",
+      "show_hidden": "إظهار الأشخاص المخفيين",
+      "hide_hidden": "إخفاء الأشخاص المخفيين",
+      "merge": "دمج الأشخاص",
+      "merge_selected": "دمج المحددين ({count})",
+      "hide": "إخفاء الشخص",
+      "update_failed": "تعذر تحديث الشخص",
+      "rename": "إعادة تسمية",
+      "favorite": "إضافة إلى المفضلة",
+      "unfavorite": "إزالة من المفضلة",
+      "favorite_only": "الأشخاص المفضلون فقط"
     },
     "tag": {
       "rename": "إعادة تسمية",
-      "delete": "حذف",
+      "delete": "إزالة",
       "search": "البحث عن الوسوم",
       "clear_search": "مسح البحث"
     },
@@ -826,8 +874,8 @@
       "file_name_invalid": "لا يمكن أن يحتوي الاسم على الأحرف التالية: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "إعادة ضبط الفهرس",
-      "content": "هل أنت متأكد من حذف جميع بيانات الوجوه؟ لا يمكن التراجع عن هذا الإجراء.",
+      "title": "إعادة ضبط فهرس الوجوه",
+      "content": "هل أنت متأكد من إعادة ضبط جميع بيانات الوجوه في المكتبة الحالية؟ ستفقد الأشخاص المسمّون والتعديلات اليدوية. لا يمكن التراجع عن هذا الإجراء.",
       "ok": "إعادة ضبط"
     },
     "clear_search_history": {
@@ -836,9 +884,9 @@
       "ok": "مسح"
     },
     "delete_person": {
-      "title": "حذف شخص",
-      "content": "هل أنت متأكد من حذف '{person}'؟",
-      "ok": "حذف"
+      "title": "إزالة شخص",
+      "content": "هل أنت متأكد من إزالة '{person}'؟",
+      "ok": "إزالة"
     },
     "drop_import": {
       "title": "تعذّر استيراد الملفات",
@@ -967,7 +1015,7 @@
       "folder_content": "سيُنقل المجلد '{folder}' إلى سلة المهملات.",
       "ok": "نقل إلى سلة المهملات",
       "file_success": "تم نقل الملف '{file}' إلى سلة المهملات.",
-      "files_success": "تم نقل {count} من العناصر المحددة إلى سلة المهملات.",
+      "files_success": "تم نقل {count} من الملفات إلى سلة المهملات.",
       "folder_success": "تم نقل المجلد '{folder}' إلى سلة المهملات.",
       "files_error": "تعذّر نقل العناصر المحددة إلى سلة المهملات.",
       "folder_error": "تعذّر نقل المجلد إلى سلة المهملات."
@@ -978,12 +1026,13 @@
       "removable_files_content": "سيُحذف نهائيًا جميع العناصر القابلة للإزالة، وعددها {count}.",
       "folder_content": "سيُحذف المجلد '{folder}' نهائيًا.",
       "file_success": "تم حذف الملف '{file}' نهائيًا.",
-      "files_success": "تم حذف {count} من العناصر المحددة نهائيًا.",
+      "files_success": "تم حذف {count} من الملفات نهائيًا.",
       "folder_success": "تم حذف المجلد '{folder}' نهائيًا.",
       "files_error": "تعذّر حذف العناصر المحددة نهائيًا.",
       "folder_error": "تعذّر حذف المجلد نهائيًا."
     },
     "trash_failed": {
+      "hint": "استخدم {shortcut} للحذف النهائي كإجراء منفصل.",
       "title": "تعذّر النقل إلى سلة المهملات",
       "folder_partial_warning": "ربما نقلت المحاولة السابقة بعض المحتويات إلى سلة المهملات."
     },
@@ -996,8 +1045,8 @@
       "title": "وسم جديد"
     },
     "delete_tag": {
-      "title": "حذف “{tag}”؟",
-      "ok": "حذف"
+      "title": "إزالة “{tag}”؟",
+      "ok": "إزالة"
     },
     "select_folder": {
       "error": "تعذّر تحديد المجلد."
@@ -1014,6 +1063,9 @@
       "failed": "فشل: {count}"
     },
     "image_editor": {
+      "discard_changes": "تجاهل التغييرات",
+      "discard_changes_confirm": "تجاهل التغييرات غير المحفوظة؟",
+      "revert_original": "العودة إلى الأصل",
       "title": "تحرير",
       "tab_edit": "عام",
       "tab_adjust": "ضبط",
@@ -1127,6 +1179,7 @@
       "page_size": "الحجم",
       "page_screen": "شاشة 16:9",
       "page_square": "مربع",
+      "margin": "الهامش",
       "orientation": "الاتجاه",
       "landscape": "أفقي",
       "portrait": "عمودي",
@@ -1144,6 +1197,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "إظهار الملف المحدد في العرض الحالي",
     "add_metadata": "إضافة {field}…",
     "metadata_placeholders": {
       "e_title": "عنوان قصير",
@@ -1335,6 +1389,7 @@
       "zoom_in": "تكبير",
       "zoom_out": "تصغير",
       "zoom_fit": "ملاءمة للنافذة",
+      "zoom_fit_shrink_only": "تصغير ليلائم النافذة",
       "zoom_fit_short": "ملاءمة",
       "af_area": "إظهار مناطق التركيز التلقائي",
       "fullscreen": "ملء الشاشة",
@@ -1343,10 +1398,27 @@
       "unpin": "إلغاء تثبيت شريط الأدوات",
       "close": "إغلاق",
       "sync_viewport_on": "ربط التكبير والتحريك",
-      "sync_viewport_off": "إلغاء ربط التكبير والتحريك"
+      "sync_viewport_off": "إلغاء ربط التكبير والتحريك",
+      "show_histograms": "إظهار المدرجات التكرارية",
+      "hide_histograms": "إخفاء المدرجات التكرارية",
+      "show_faces": "إظهار مربعات الوجوه",
+      "hide_faces": "إخفاء مربعات الوجوه",
+      "add_face": "أضف الوجه",
+      "cancel_add_face": "التوقف عن إضافة الوجوه"
     }
   },
   "video": {
+    "controls": {
+      "play": "تشغيل",
+      "pause": "إيقاف مؤقت",
+      "replay": "إعادة التشغيل",
+      "mute": "كتم الصوت",
+      "unmute": "إلغاء كتم الصوت",
+      "volume": "مستوى الصوت",
+      "progress": "تقدّم التشغيل",
+      "seek_backward": "إرجاع الفيديو",
+      "seek_forward": "تقديم الفيديو"
+    },
     "loading": "جارٍ تحميل الفيديو...",
     "loading_compatible": "جارٍ تجهيز تشغيل متوافق...",
     "errors": {
@@ -1433,6 +1505,7 @@
         "abyss": "الهاوية"
       },
       "theme_edit": "تحرير السمة…",
+      "theme_edit_title": "تحرير السمة - {theme}",
       "theme_colors": {
         "primary": "لون التمييز",
         "background": "الخلفية",
@@ -1457,6 +1530,10 @@
       "preview_mode": "وضع معاينة RAW"
     },
     "metadata": {
+      "section_defaults": "القيم الافتراضية",
+      "default_creator": "المنشئ الافتراضي",
+      "default_copyright": "حقوق النشر الافتراضية",
+      "defaults_hint": "تعبئة حقلي المنشئ وحقوق النشر الفارغين عند تحرير البيانات الوصفية",
       "tasks_title": "مهام حفظ XMP",
       "saved": "تم حفظ جميع التغييرات.",
       "more_failures": "عرض أول {count} من العناصر. ستظهر المزيد عند حل هذه العناصر.",
@@ -1473,7 +1550,12 @@
       "title": "البيانات الوصفية",
       "section_import": "استيراد البيانات الوصفية",
       "import": "من EXIF و IPTC و XMP",
-      "import_hint": "استيراد المفضلة والتقييمات وأعلام الفرز والوسوم والأوصاف أثناء الفحص والتحديث، مع الحفاظ على التعديلات المحلية"
+      "import_hint": "استيراد المفضلة والتقييمات وأعلام الفرز والوسوم والأوصاف أثناء الفحص والتحديث، مع الحفاظ على التعديلات المحلية",
+      "section_xmp": "ملفات XMP الجانبية",
+      "group_mapping": "قم بتعيين مجموعات الأشخاص إلى كلمات XMP المفتاحية",
+      "group_mapping_hint": "اكتب عضويات المجموعات ككلمات مفتاحية هرمية مثل People{'|'}العائلة{'|'}Alice دون استبدال الكلمات المفتاحية الموجودة.",
+      "group_mapping_saved": "تم حفظ تعيين XMP لمجموعة الأشخاص",
+      "group_mapping_failed": "تعذر تحديث تعيين XMP لمجموعة الأشخاص"
     },
     "browse": {
       "show_subfolder_files": "إظهار المجلدات الفرعية",
@@ -1497,8 +1579,8 @@
       ]
     },
     "grid": {
-      "title": "التخطيط",
-      "section_grid": "الشبكة",
+      "title": "المتصفح",
+      "section_grid": "الصور المصغّرة",
       "style": "النمط",
       "style_options": [
         "عرض البطاقات",
@@ -1536,7 +1618,9 @@
         "الموقع",
         "الكاميرا",
         "العدسة",
-        "التعريض الضوئي"
+        "التعريض الضوئي",
+        "الوسوم",
+        "الأشخاص"
       ],
       "show_thumbnail_badges": "شارات الصور المصغّرة",
       "thumbnail_badge_options": [
@@ -1558,8 +1642,8 @@
           "يمين"
         ]
       },
-      "section_map": "الخريطة",
-      "map_marker_size": "حجم علامة الخريطة",
+      "section_map": "عرض الخريطة",
+      "map_marker_size": "حجم علامة الصورة",
       "map_marker_size_options": [
         "صغير",
         "متوسط",
@@ -1570,6 +1654,10 @@
     "image_view": {
       "title": "العارض",
       "section_navigation": "التنقل",
+      "fit_mode": "وضع الملاءمة",
+      "fit_mode_shrink": "تصغير فقط",
+      "fit_mode_hint": "تُعرض الصور الصغيرة بنسبة 100% في وضع التصغير فقط.",
+      "show_navigator": "إظهار نافذة التنقل",
       "mouse_wheel": "عجلة الفأرة",
       "mouse_wheel_options": [
         "الصورة السابقة / التالية (Ctrl للتكبير)",
@@ -1604,8 +1692,11 @@
       "slide_show_transition_options": [
         "انزلاق",
         "تلاشي",
-        "بدون"
+        "بدون",
+        "تكبير",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "مدة الانتقال",
       "section_video": "الفيديو",
       "auto_play_video": "تشغيل الفيديو تلقائيًا",
       "loop_video": "تكرار الفيديو"
@@ -1720,11 +1811,12 @@
         "rotate": "تدوير العرض (باتجاه عقارب الساعة)",
         "rotate_counterclockwise": "تدوير العرض (عكس اتجاه عقارب الساعة)",
         "thumbnail_increase": "تكبير حجم الصور المصغّرة",
-        "thumbnail_decrease": "تصغير حجم الصور المصغّرة"
+        "thumbnail_decrease": "تصغير حجم الصور المصغّرة",
+        "toggle_faces": "تبديل مربعات الوجوه"
       }
     },
     "advanced": {
-      "file_delete_section": "حذف الملفات",
+      "file_delete_section": "السلوك",
       "file_delete_behavior": "عند حذف الملفات",
       "file_delete_trash_hint": "نقل ملف واحد إلى سلة المهملات دون تأكيد",
       "file_delete_permanent_hint": "طلب التأكيد دائمًا قبل الحذف النهائي",
@@ -1769,6 +1861,7 @@
         },
         "rolling_back": "جارٍ التراجع…",
         "cancelled": "أُلغي. تم الاحتفاظ بذاكرة التخزين المؤقت الأصلية.",
+        "new_location_label": "الموقع الجديد",
         "new_location": "الموقع الجديد: {path}",
         "migrating": "جارٍ نقل الصور المصغّرة…",
         "migration_hint": "سيتم نقل الصور المصغّرة لجميع المكتبات. لن يُطبَّق الموقع الجديد إلا بعد نجاح النقل. عند الإلغاء يبقى موقع ذاكرة التخزين المؤقت الحالي",
@@ -1796,10 +1889,13 @@
       }
     },
     "database": {
+      "current_location_label": "الموقع الحالي",
+      "new_location_label": "الموقع الجديد",
+      "start_move": "بدء",
       "section_storage": "صيانة بيانات المكتبة",
       "current_location": "تغيير موقع البيانات",
       "system_default": "الافتراضي للنظام",
-      "change_location": "تغيير",
+      "change_location": "تغيير...",
       "change_location_confirm": "اختر المجلد",
       "prechange_title": "تغيير موقع البيانات",
       "prechange_message": "تخزّن بيانات المكتبة البيانات الوصفية والمفضلة والتقييمات والوسوم وبيانات التنظيم الأخرى. يُوصى بالموقع الافتراضي للنظام. إذا نقلته، فاستخدم مجلدًا محليًا لأداء أفضل",
@@ -1812,7 +1908,7 @@
       "cleanup_warning": "تم نقل بيانات المكتبة، لكن تعذّر حذف بعض الملفات القديمة:",
       "change_success": "تم نقل بيانات المكتبة بنجاح",
       "restore_default_success": "تم نقل بيانات المكتبة إلى الموقع الافتراضي",
-      "backup": "النسخ الاحتياطي",
+      "backup": "النسخ الاحتياطي...",
       "backup_title": "النسخ الاحتياطي للمكتبات",
       "backup_hint": "حفظ قواعد بيانات المكتبات المحددة في ملف نسخ احتياطي بصيغة ZIP",
       "backup_dialog_title": "النسخ الاحتياطي للمكتبات",
@@ -1821,7 +1917,7 @@
       "backup_select_all": "تحديد الكل",
       "backup_creating": "جارٍ إنشاء النسخة الاحتياطية...",
       "backup_success": "تم حفظ النسخة الاحتياطية في {path} ({size})",
-      "restore": "استعادة",
+      "restore": "استعادة...",
       "restore_title": "الاستعادة من نسخة احتياطية",
       "restore_hint": "استعادة المكتبات من ملف نسخ احتياطي بصيغة ZIP",
       "restore_dialog_title": "الاستعادة من نسخة احتياطية",
@@ -1846,7 +1942,8 @@
         "عالية",
         "متوسطة (موصى بها)",
         "منخفضة (متساهل)"
-      ]
+      ],
+      "enable_hint": "ابحث عن الوجوه المتشابهة وجمّعها في مكتبتك."
     },
     "about": {
       "title": "حول",
@@ -1884,6 +1981,77 @@
         "failed_check": "تعذّر التحقق من التحديثات",
         "failed_install": "تعذّر تثبيت التحديث"
       }
+    },
+    "people": {
+      "title": "الأشخاص",
+      "maintenance": "الصيانة",
+      "reset_index": "إعادة تعيين فهرس الوجوه",
+      "reset_index_hint": "حذف جميع بيانات الوجوه وإعادة الفهرسة من البداية. ستفقد الأشخاص المسمون والتصحيحات. استخدم هذا فقط إذا كان الفهرس تالفًا.",
+      "reset_index_action": "إعادة تعيين فهرس الوجوه",
+      "reset_index_success": "تمت إعادة تعيين فهرس الوجوه",
+      "reset_index_failed": "تعذر إعادة تعيين فهرس الوجوه"
     }
+  },
+  "merge_person": {
+    "title": "دمج الأشخاص",
+    "description": "اختر الشخص الذي تريد الاحتفاظ به؛ سيتم دمج الآخرين فيه.",
+    "photo_count": "{count} صورة",
+    "keep": "الاحتفاظ",
+    "result_hint": "الشخص المحتفظ به: {name} · إجمالي الصور {count}",
+    "warning": "الدمج لا رجعة فيه. يرجى التأكيد قبل المتابعة.",
+    "merging": "جارٍ الدمج...",
+    "confirm": "دمج",
+    "failed": "تعذر دمج الأشخاص"
+  },
+  "face_overlay": {
+    "ignored": "تم التجاهل",
+    "add_name": "إضافة اسم",
+    "rename": "إعادة تسمية",
+    "reassign": "نقل إلى شخص آخر",
+    "remove": "ليس هذا الشخص",
+    "ignore": "تجاهل الوجه",
+    "restore": "استعادة الوجه",
+    "set_cover": "تعيين كصورة غلاف",
+    "save": "حفظ",
+    "failed": "تعذر تحديث الوجه",
+    "cover_updated": "تم تحديث صورة غلاف الشخص",
+    "manual_face_placeholder": "اسم الشخص",
+    "add_face_failed": "لا يمكن إضافة الوجه",
+    "menu": "الإجراءات",
+    "enter_name": "أدخل اسما",
+    "create_name": "قم بإنشاء \"{name}\"",
+    "view_all_photos": "شاهد جميع صور {name}",
+    "rename_person": "إعادة تسمية الشخص",
+    "not_person": "ليس {name}",
+    "not_same_person": "ليس نفس الشخص",
+    "ignore_this_face": "تجاهل هذا الوجه",
+    "undo": "تراجع",
+    "merge": "دمج",
+    "merge_confirm": "دمج {count} وجوه في {name}؟ لا يمكن التراجع عن هذا.",
+    "action_failed": "حدث خطأ ما. يرجى المحاولة مرة أخرى",
+    "removed_from_person": "تمت الإزالة من {name}",
+    "ignored_this_face": "تم تجاهل الوجه",
+    "moved_to_person": "تم النقل إلى {name}"
+  },
+  "person_group": {
+    "all": "الكل",
+    "add": "مجموعة جديدة",
+    "rename": "إعادة تسمية المجموعة",
+    "delete": "حذف المجموعة",
+    "delete_title": "حذف المجموعة",
+    "delete_message": "هل تريد حذف المجموعة \"{name}\"؟ لا يتم حذف الأشخاص.",
+    "name_placeholder": "اسم المجموعة",
+    "name_required": "الرجاء إدخال اسم المجموعة",
+    "save_failed": "تعذر حفظ المجموعة",
+    "delete_failed": "لا يمكن حذف المجموعة",
+    "assign": "المجموعات...",
+    "assign_title": "مجموعات الأشخاص",
+    "assign_description": "اختر مجموعات لعدد {count} من الأشخاص المحددين.",
+    "update_failed": "لا يمكن تحديث المجموعات",
+    "load_failed": "تعذر تحميل عضويات المجموعة",
+    "empty": "لا توجد مجموعات حتى الآن",
+    "saved": "تم تحديث المجموعات",
+    "view_photos_hint": "عرض جميع الصور من هذه المجموعة وتصفية الأشخاص",
+    "remove": "إزالة المجموعة"
   }
 }

@@ -202,7 +202,8 @@
         "collection": "Collection",
         "camera": "Camera",
         "lens": "Lens",
-        "location": "Location"
+        "location": "Location",
+        "person_group": "Person group"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW Pair",
@@ -266,7 +267,8 @@
   "file_transfer": {
     "moving": "Moving items",
     "copying": "Copying items",
-    "progress": "{processed} / {total} items"
+    "progress": "{processed} / {total} items",
+    "pair_update_failed": "Some photo pairs could not be updated"
   },
   "import_files": {
     "title": "Import Files",
@@ -355,7 +357,10 @@
     "cluster_thumbnail": "Generating thumbnails...",
     "cancel": "Cancel",
     "incomplete": "Face indexing incomplete ({count} photos unprocessed)",
-    "resume": "Resume indexing"
+    "resume": "Resume indexing",
+    "cluster_incremental_assign": "Assigning new faces to existing people: {current}/{total}",
+    "selected_count": "{count} selected",
+    "clear_selection": "Clear"
   },
   "favorite": {
     "files": "Favorites"
@@ -409,7 +414,14 @@
     "add_child": "New child tag",
     "invalid_name": "Tag names cannot contain , ; or {'|'}.",
     "invalid_move": "A tag cannot be moved into its own subtree.",
-    "delete_tree": "This tag and its subtags will be removed. Images will be kept."
+    "delete_tree": "This tag and its subtags will be removed. Images will be kept.",
+    "suggest": "Suggest",
+    "suggest_tooltip": "Match existing tags to this photo using local AI",
+    "suggest_matched": "Matched {count} tag(s)",
+    "suggest_already_selected": "All matching tags are already selected",
+    "suggest_no_matches": "No matching tags found.",
+    "suggest_multilingual_hint": "Enable the Multilingual model in Settings → Search to match non-English tags.",
+    "suggest_failed": "Failed to match tags. Try again."
   },
   "subject": {
     "title": "Subjects",
@@ -608,8 +620,8 @@
       },
       "title": "Duplicates",
       "tabs": {
-        "exact": "Duplicates",
-        "similar": "Similar Images"
+        "exact": "Exact",
+        "similar": "Similar"
       },
       "scanning": "Scanning duplicates...",
       "error_title": "Unable to scan duplicates",
@@ -643,7 +655,15 @@
       "delete_all": "Delete all",
       "no_removable_files": "No removable items to move to trash",
       "removable_items_summary": "{count} removable items · {size}",
-      "similar_items_summary": "{count} similar items · {size}"
+      "similar_items_summary": "{count} similar items · {size}",
+      "settings": {
+        "matching": "Matching",
+        "ignore_jpeg_metadata": "Ignore JPEG metadata",
+        "ignore_jpeg_metadata_hint": "Match JPEGs with identical image data even if EXIF or XMP metadata differs",
+        "exact_title": "Exact settings",
+        "similar_title": "Similar settings"
+      },
+      "metadata_differs": "Metadata differs"
     }
   },
   "tooltip": {
@@ -788,7 +808,13 @@
       "create_montage": "Create collage...",
       "save_xmp": "Save Metadata to XMP",
       "xmp_save_success": "Saved XMP metadata for {count} file(s)",
-      "xmp_save_failed": "Failed to save XMP for {count} file(s)"
+      "xmp_save_failed": "Failed to save XMP for {count} file(s)",
+      "read_xmp": "Read Metadata from XMP",
+      "xmp_read_confirm_title": "Read Metadata from XMP",
+      "xmp_read_confirm": "Overwrite catalog metadata for {count} selected file(s) with values from their XMP sidecar files?",
+      "xmp_read_success": "Read XMP metadata for {count} file(s)",
+      "xmp_read_failed": "Failed to read XMP for {count} file(s)",
+      "xmp_read_not_found": "No XMP sidecar file found"
     },
     "location": {
       "search": "Search locations"
@@ -806,7 +832,18 @@
       "index_faces": "Index faces",
       "reset_index": "Reset index",
       "unnamed": "Unnamed person",
-      "search": "Search people"
+      "search": "Search people",
+      "recluster_unnamed": "Re-cluster unnamed",
+      "show_hidden": "Show hidden people",
+      "hide_hidden": "Hide hidden people",
+      "merge": "Merge people",
+      "merge_selected": "Merge selected ({count})",
+      "favorite_only": "Favorite people only",
+      "hide": "Hide person",
+      "update_failed": "Could not update person",
+      "rename": "Rename",
+      "favorite": "Favorite",
+      "unfavorite": "Unfavorite"
     },
     "tag": {
       "rename": "Rename",
@@ -837,8 +874,8 @@
       "file_name_invalid": "Name cannot contain the following characters: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Reset index",
-      "content": "Are you sure you want to reset ALL face data? This cannot be undone.",
+      "title": "Reset face index",
+      "content": "Are you sure you want to reset ALL face data in the current library? Named people and manual edits will be lost. This cannot be undone.",
       "ok": "Reset"
     },
     "clear_search_history": {
@@ -1026,6 +1063,9 @@
       "failed": "Failed: {count}"
     },
     "image_editor": {
+      "discard_changes": "Discard changes",
+      "discard_changes_confirm": "Discard unsaved changes?",
+      "revert_original": "Revert to Original",
       "title": "Edit",
       "tab_edit": "General",
       "tab_adjust": "Adjust",
@@ -1139,6 +1179,7 @@
       "page_size": "Size",
       "page_screen": "Screen 16:9",
       "page_square": "Square",
+      "margin": "Margin",
       "orientation": "Orientation",
       "landscape": "Landscape",
       "portrait": "Portrait",
@@ -1156,6 +1197,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Show selected file in current view",
     "add_metadata": "Add {field}…",
     "metadata_placeholders": {
       "e_title": "Short title",
@@ -1347,6 +1389,7 @@
       "zoom_in": "Zoom in",
       "zoom_out": "Zoom out",
       "zoom_fit": "Fit to window",
+      "zoom_fit_shrink_only": "Shrink to fit",
       "zoom_fit_short": "Fit",
       "af_area": "Show AF areas",
       "fullscreen": "Fullscreen",
@@ -1357,7 +1400,11 @@
       "sync_viewport_on": "Link zoom and pan",
       "sync_viewport_off": "Unlink zoom and pan",
       "show_histograms": "Show histograms",
-      "hide_histograms": "Hide histograms"
+      "hide_histograms": "Hide histograms",
+      "show_faces": "Show face boxes",
+      "hide_faces": "Hide face boxes",
+      "add_face": "Add face",
+      "cancel_add_face": "Stop adding faces"
     }
   },
   "video": {
@@ -1458,6 +1505,7 @@
         "abyss": "Abyss"
       },
       "theme_edit": "Edit theme…",
+      "theme_edit_title": "Edit theme - {theme}",
       "theme_colors": {
         "primary": "Accent",
         "background": "Background",
@@ -1502,7 +1550,12 @@
       "title": "Metadata",
       "section_import": "Import metadata",
       "import": "From EXIF, IPTC and XMP",
-      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits"
+      "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits",
+      "section_xmp": "XMP sidecars",
+      "group_mapping": "Map person groups to XMP keywords",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People{'|'}Family{'|'}Alice without replacing existing keywords.",
+      "group_mapping_saved": "Person group XMP mapping saved",
+      "group_mapping_failed": "Could not update person group XMP mapping"
     },
     "browse": {
       "show_subfolder_files": "Show subfolders",
@@ -1526,8 +1579,8 @@
       ]
     },
     "grid": {
-      "title": "Layout",
-      "section_grid": "Grid",
+      "title": "Browser",
+      "section_grid": "Thumbnails",
       "style": "Style",
       "style_options": [
         "Card view",
@@ -1565,7 +1618,9 @@
         "Location",
         "Camera",
         "Lens",
-        "Exposure"
+        "Exposure",
+        "Tags",
+        "People"
       ],
       "show_thumbnail_badges": "Thumbnail badges",
       "thumbnail_badge_options": [
@@ -1587,8 +1642,8 @@
           "Right"
         ]
       },
-      "section_map": "Map",
-      "map_marker_size": "Map marker size",
+      "section_map": "Map view",
+      "map_marker_size": "Photo marker size",
       "map_marker_size_options": [
         "Small",
         "Medium",
@@ -1599,6 +1654,10 @@
     "image_view": {
       "title": "Viewer",
       "section_navigation": "Navigation",
+      "fit_mode": "Fit mode",
+      "fit_mode_shrink": "Shrink only",
+      "fit_mode_hint": "Small images stay at 100% in Shrink only.",
+      "show_navigator": "Show navigator",
       "mouse_wheel": "Mouse wheel",
       "mouse_wheel_options": [
         "Previous / Next photo (Ctrl to zoom)",
@@ -1617,7 +1676,7 @@
         "Large (320 px)",
         "Extra Large (400 px)"
       ],
-      "section_view": "View",
+      "section_view": "Display",
       "view_background": "Background",
       "view_background_hint": "Choose the viewer background color",
       "view_background_options": [
@@ -1633,8 +1692,11 @@
       "slide_show_transition_options": [
         "Slide",
         "Fade",
-        "None"
+        "None",
+        "Zoom",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Transition duration",
       "section_video": "Video",
       "auto_play_video": "Auto play video",
       "loop_video": "Loop video"
@@ -1749,11 +1811,12 @@
         "rotate": "Rotate view (clockwise)",
         "rotate_counterclockwise": "Rotate view (counterclockwise)",
         "thumbnail_increase": "Increase thumbnail size",
-        "thumbnail_decrease": "Decrease thumbnail size"
+        "thumbnail_decrease": "Decrease thumbnail size",
+        "toggle_faces": "Toggle face boxes"
       }
     },
     "advanced": {
-      "file_delete_section": "File deletion",
+      "file_delete_section": "Behavior",
       "file_delete_behavior": "When deleting files",
       "file_delete_trash_hint": "Move a single file to trash without confirmation",
       "file_delete_permanent_hint": "Always confirm before permanent deletion",
@@ -1868,7 +1931,7 @@
       "restore_note": "Libraries with conflicting names will be renamed, and existing data will not be overwritten."
     },
     "face_recognition": {
-      "title": "People search",
+      "title": "People",
       "enable": "Enable face recognition",
       "beta_hint": "Beta: still in development",
       "similarity": "Face similarity",
@@ -1879,7 +1942,8 @@
         "High",
         "Medium (Recommended)",
         "Low (Loose)"
-      ]
+      ],
+      "enable_hint": "Find and group similar faces in your library."
     },
     "about": {
       "title": "About",
@@ -1917,6 +1981,77 @@
         "failed_check": "Failed to check for updates",
         "failed_install": "Failed to install update"
       }
+    },
+    "people": {
+      "title": "People",
+      "maintenance": "Maintenance",
+      "reset_index": "Reset Face Index",
+      "reset_index_hint": "Delete all face data and index from scratch. Named people and corrections will be lost. Use this only if the index is corrupted.",
+      "reset_index_action": "Reset Face Index",
+      "reset_index_success": "Face index reset",
+      "reset_index_failed": "Could not reset face index"
     }
+  },
+  "merge_person": {
+    "title": "Merge people",
+    "description": "Choose the person to keep; the others will be merged into it.",
+    "photo_count": "{count} photos",
+    "keep": "Keep",
+    "result_hint": "Kept person: {name} · photo count total {count}",
+    "warning": "Merging is irreversible. Please confirm before continuing.",
+    "merging": "Merging...",
+    "confirm": "Merge",
+    "failed": "Could not merge people"
+  },
+  "face_overlay": {
+    "ignored": "Ignored",
+    "add_name": "Add name",
+    "rename": "Rename",
+    "reassign": "Move to another person",
+    "remove": "Not this person",
+    "ignore": "Ignore face",
+    "restore": "Restore face",
+    "set_cover": "Set as cover",
+    "save": "Save",
+    "failed": "Could not update face",
+    "cover_updated": "Person cover updated",
+    "manual_face_placeholder": "Person name",
+    "add_face_failed": "Could not add face",
+    "menu": "Actions",
+    "enter_name": "Enter a name",
+    "create_name": "Create “{name}”",
+    "view_all_photos": "View all photos of {name}",
+    "rename_person": "Rename person",
+    "not_person": "Not {name}",
+    "not_same_person": "Not the same person",
+    "ignore_this_face": "Ignore this face",
+    "undo": "Undo",
+    "merge": "Merge",
+    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
+    "action_failed": "Something went wrong. Please try again",
+    "removed_from_person": "Removed from {name}",
+    "ignored_this_face": "Face ignored",
+    "moved_to_person": "Moved to {name}"
+  },
+  "person_group": {
+    "all": "All",
+    "add": "New group",
+    "rename": "Rename group",
+    "delete": "Delete group",
+    "delete_title": "Delete group",
+    "delete_message": "Delete the group “{name}”? People are not deleted.",
+    "name_placeholder": "Group name",
+    "name_required": "Please enter a group name",
+    "save_failed": "Could not save the group",
+    "delete_failed": "Could not delete the group",
+    "assign": "Groups...",
+    "assign_title": "Person groups",
+    "assign_description": "Choose the groups for {count} selected person(s).",
+    "update_failed": "Could not update groups",
+    "load_failed": "Could not load group memberships",
+    "empty": "No groups yet",
+    "saved": "Groups updated",
+    "view_photos_hint": "Show all photos from this group and filter people",
+    "remove": "Remove group"
   }
 }

@@ -397,7 +397,7 @@ test('restoring the same index refreshes the photo and syncs ImageViewer', async
   const calls = [];
   const deps = {
     selectedItemIndex, nextTick: async () => {}, groupedModeActive: ref(false),
-    gridViewRef: ref(null), suppressImageViewerSync: false,
+    gridViewRef: ref(null), suppressImageViewerSync: false, restoringSelectionIndex: null,
     updateSelectedImage: index => calls.push(['photo', index]),
     syncSelectionToImageViewer: index => calls.push(['viewer', index]),
   };

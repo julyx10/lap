@@ -113,7 +113,7 @@ test("both viewer move entries use the shared ownership sync", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   const content = await read("../src/components/Content.vue");
   assert.match(viewer, /async function applyMovedFile/);
-  const calls = [...viewer.matchAll(/await applyMovedFile\(file, movedPath/g)];
+  const calls = [...viewer.matchAll(/await applyMovedFile\(file, (?:movedPath|moved\.path)/g)];
   assert.equal(calls.length, 2, "library and system-folder moves must share sync");
   assert.match(viewer, /message: 'file-moved'/);
   assert.match(viewer, /file: updatedFile/);
@@ -125,7 +125,7 @@ test("moving outside the library drops the deleted viewer identity", async () =>
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /move_file_outside_library removes the database row/);
   assert.match(viewer, /if \(!libraryDestination\)/);
-  assert.match(viewer, /fileIds: \[file\.id\]/);
+  assert.match(viewer, /fileIds: removedIds/);
   assert.match(viewer, /albumId: Number\(file\.album_id/);
   assert.match(viewer, /:file="null"/);
   assert.match(viewer, /:fileCount="0"/);
@@ -212,7 +212,7 @@ test("image editor overwrite reloads the viewer even when the source left the li
 test("viewer deletion reports its snapshot count when the main list moved away", async () => {
   const viewer = await read("../src/views/ImageViewer.vue");
   assert.match(viewer, /fileCount: isCompareModeSession\.value/);
-  assert.match(viewer, /fileCount\.value - deletedIds\.length/);
+  assert.match(viewer, /fileCount\.value - removedGroupCount/);
 });
 
 
@@ -230,9 +230,9 @@ test("Compare histogram sources are lazy and track only current visible photos",
   });
   const ids = ref({ left: 1, right: 2, bottomLeft: 3, bottomRight: 4 });
   const requests = [];
-  const sources = new Function("computed", "showCompareHistograms", "isCompareModeSession", "splitCount", "visiblePanes", "getFileInfoByPane", "getFileIdByPane", "getThumbUrl", "config",
+  const sources = new Function("computed", "showCompareHistograms", "isCompareModeSession", "splitCount", "visiblePanes", "getFileInfoByPane", "getFileIdByPane", "getThumbUrl", "config", "getActiveEditVersion",
     ts.transpile(body, { target: ts.ScriptTarget.ES2022 }) + "; return compareHistogramSources;",
-  )(computed, enabled, compare, split, panes, pane => files.value[pane], pane => ids.value[pane], id => { requests.push(id); return `cached:${id}`; }, { settings: { thumbnailSize: 512 } });
+  )(computed, enabled, compare, split, panes, pane => files.value[pane], pane => ids.value[pane], id => { requests.push(id); return `cached:${id}`; }, { settings: { thumbnailSize: 512 } }, () => "");
   assert.deepEqual(sources.value, {});
   assert.deepEqual(requests, []);
   enabled.value = true;

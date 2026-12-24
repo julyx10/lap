@@ -3,6 +3,7 @@
     ref="container"
     class="relative isolate w-full h-full overflow-hidden cursor-default"
     style="touch-action: none;"
+    :style="slideShowStyle"
     @wheel="handleImageWheel"
   >
 
@@ -60,125 +61,66 @@
     </transition>
 
     <!-- main image -->
-    <TransitionGroup :name="transitionName" @after-leave="handleTransitionEnd">
+    <TransitionGroup :name="transitionName" @before-leave="handleTransitionStart" @after-leave="handleTransitionEnd">
       <div 
         v-for="(src, index) in imageSrc"
         v-show="activeImage === index"
         :key="`img-${imageFilePath[index] || 'empty'}-${index}`"
         class="slide-wrapper absolute inset-0 w-full h-full pointer-events-none overflow-hidden"
       >
-        <img
-          ref="activeImageEl"
-          :src="src"
-          :class="isGrabbing ? (isDraggingImage ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
-          :style="getImageStyle(index)"
-          draggable="false"
-          @mousedown="handleImageMouseDown"
-          @mousemove="handleImageMouseMove"
-          @mouseup="handleImageMouseUp"
-          @mouseleave="handleImageMouseLeave"
-          @dblclick.stop="toggleZoomFit"
-          @contextmenu.prevent.stop="$emit('context-menu', $event)"
-        />
-        <!-- AF areas share the image buffer's layout and outer transition. -->
-        <div v-if="showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
-          class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
-            <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
-              class="af-area absolute box-border"
-              :style="{
-                left: `${(region.x + region.width * 0.025) * 100}%`,
-                top: `${(region.y + region.height * 0.025) * 100}%`,
-                width: `${region.width * 95}%`, height: `${region.height * 95}%`,
-                color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
-                '--af-stroke': `${2 / scale[index]}px`,
-                '--af-corner': `${Math.min(region.width * imageSize[index].width, region.height * imageSize[index].height) * 0.95 * 0.20}px`,
-              }" />
+        <!-- Ken Burns animates this layer so it never fights the image's own zoom/pan transform. -->
+        <div class="absolute inset-0" :class="{ 'ken-burns': isKenBurns }" :style="isKenBurns ? getKenBurnsStyle(index) : undefined">
+          <img
+            ref="activeImageEl"
+            :data-active-image="index === activeImage"
+            :src="src"
+            :class="isGrabbing ? (isDraggingImage ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'"
+            :style="getImageStyle(index)"
+            draggable="false"
+            @mousedown="handleImageMouseDown"
+            @mousemove="handleImageMouseMove"
+            @mouseup="handleImageMouseUp"
+            @mouseleave="handleImageMouseLeave"
+            @dblclick.stop="toggleZoomFit"
+            @contextmenu.prevent.stop="$emit('context-menu', $event)"
+          />
+          <!-- AF areas share the image buffer's layout and outer transition. -->
+          <div v-if="showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
+            class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+            <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
+              <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
+                class="af-area absolute box-border"
+                :class="{ 'af-point': region.width === 0 && region.height === 0 }"
+                :style="{
+                  left: `${(region.x + region.width * 0.025) * 100}%`,
+                  top: `${(region.y + region.height * 0.025) * 100}%`,
+                  width: `${region.width * 95}%`, height: `${region.height * 95}%`,
+                  color: region.focused === true ? '#22c55e' : region.focused === false ? '#ef4444' : '#94a3b8',
+                  ...getAfOutlineStyle(region, index),
+                }" />
+            </div>
           </div>
         </div>
       </div>
     </TransitionGroup>
 
     <!-- Faces Overlay -->
-    <div 
-      v-if="showFaceOverlay && faces.length > 0 && !isDraggingImage && !isSlideShow"
-      class="absolute inset-0 w-full h-full pointer-events-none overflow-hidden"
+    <div
+      v-if="showFaceOverlay"
+      class="absolute inset-0 z-10 w-full h-full pointer-events-none overflow-hidden"
     >
-      <div
-        class="absolute"
-        :style="{
-          width: `${imageSize[activeImage].width}px`,
-          height: `${imageSize[activeImage].height}px`,
-          transform: `translate(${position[activeImage].x}px, ${position[activeImage].y}px) 
-                      scale(${scale[activeImage]}) 
-                      rotate(${imageRotate[activeImage]}deg)`,
-          transition: !isDraggingImage && !noTransition && !isResizingContainer ? (isDraggingNavBox ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out') : 'none',
-        }"
-      >
-        <div
-          v-for="face in faces"
-          :key="face.id"
-          v-show="face.person_id === libConfig.person.id"
-          class="absolute group"
-          :style="{
-            left: `${face.bbox.x}px`,
-            top: `${face.bbox.y}px`,
-            width: `${face.bbox.width}px`,
-            height: `${face.bbox.height}px`,
-          }"
-        >
-          <!-- Corner: Top Left -->
-          <div 
-            class="absolute top-0 left-0 w-1/8 h-1/8 border-secondary/50 rounded-tl-lg"
-            :style="{ 
-              borderTopWidth: `${2 / scale[activeImage]}px`, 
-              borderLeftWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-          
-          <!-- Corner: Top Right -->
-          <div 
-            class="absolute top-0 right-0 w-1/8 h-1/8 border-secondary/50 rounded-tr-lg"
-            :style="{ 
-              borderTopWidth: `${2 / scale[activeImage]}px`, 
-              borderRightWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Corner: Bottom Left -->
-          <div 
-            class="absolute bottom-0 left-0 w-1/8 h-1/8 border-secondary/50 rounded-bl-lg"
-            :style="{ 
-              borderBottomWidth: `${2 / scale[activeImage]}px`, 
-              borderLeftWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Corner: Bottom Right -->
-          <div 
-            class="absolute bottom-0 right-0 w-1/8 h-1/8 border-secondary/50 rounded-br-lg"
-            :style="{ 
-              borderBottomWidth: `${2 / scale[activeImage]}px`, 
-              borderRightWidth: `${2 / scale[activeImage]}px` 
-            }"
-          ></div>
-
-          <!-- Person Name Tag (Hover) -->
-          <!-- <div 
-            class="hidden group-hover:flex absolute left-1/2 -translate-x-1/2 
-                   bg-black/60 backdrop-blur-sm text-white text-xs font-medium 
-                   px-2 py-1 rounded shadow-sm whitespace-nowrap z-10 pointer-events-none"
-            :style="{
-              bottom: '100%',
-              marginBottom: `${8 / scale[activeImage]}px`,
-              transform: `translateX(-50%) scale(${1 / scale[activeImage]})`,
-              transformOrigin: 'bottom center',
-            }"
-          >
-            {{ face.person_id ? `Person ${face.person_id}` : 'Unknown' }}
-          </div> -->
-        </div>
-      </div>
+      <FaceOverlay
+        :file-id="fileId ?? null"
+        :scale="scale[activeImage]"
+        :rotation="imageRotate[activeImage]"
+        :active="showFaceOverlay"
+        :add-face-mode="addFaceMode"
+        :image-left="position[activeImage]?.x || 0"
+        :image-top="position[activeImage]?.y || 0"
+        :image-width="imageSize[activeImage]?.width || 0"
+        :image-height="imageSize[activeImage]?.height || 0"
+        @face-add-mode-change="(value: boolean) => emit('face-add-mode-change', value)"
+      />
     </div>
 
     <!-- Navigator view -->
@@ -188,7 +130,7 @@
       <ImageNavigator
         class="h-full w-full outline outline-gray-50 shadow-lg shadow-gray-500"
         :style="{ width: `${navContainerSize.width}px`, height: `${navContainerSize.height}px` }"
-        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion)"
+        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion)"
         :viewport="navigatorViewport"
         :sharpness="config.settings.navigatorSharpnessGrid"
         @mouseenter="pauseNavigatorAutoHide"
@@ -209,8 +151,8 @@ import { loadNativeJxl, loadBrowserImage } from '@/common/nativeJxl';
 import { ref, shallowRef, triggerRef, watch, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { useUIStore } from '@/stores/uiStore';
-import { config, libConfig } from '@/common/config';
-import { SIDEBAR, GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD } from '@/common/constants';
+import { config } from '@/common/config';
+import { GESTURE_LOCK_THRESHOLD, HORIZONTAL_NAV_THRESHOLD, MOUSE_DRAG_NAV_THRESHOLD, SLIDE_SHOW_TRANSITION } from '@/common/constants';
 import {
   getAssetSrc,
   getPreviewUrl,
@@ -222,8 +164,7 @@ import {
   isWin,
   setThumbnailDataUrlInflight,
 } from '@/common/utils';
-import { getFacesForFile, getFileThumbById, getFfmpegBackedImageExtensions } from '@/common/api';
-import { RawFace, Face } from '@/common/types';
+import { getFileThumbById, getFfmpegBackedImageExtensions } from '@/common/api';
 import { rawDisplayKey, getRawDisplayOptions, appendRawDisplayParams, type RawPreviewSource, type RawDisplayOptions } from '@/common/rawDisplay';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
@@ -233,12 +174,15 @@ import { checkFileAccessibility, isCloudOnlyFile } from '@/common/api';
 import { setFileAccessibility } from '@/common/availability';
 import { IconCloud, IconError, IconBrightness, IconEmbedded, IconRender } from '@/common/icons';
 import ImageNavigator from '@/components/ImageNavigator.vue';
+import FaceOverlay from '@/components/FaceOverlay.vue';
 
 const { t } = useI18n();
 const toast = useToast();
 // Props
 const props = defineProps({
+  animateContainerResize: Boolean,
   showAfAreas: { type: Boolean, default: false },
+  addFaceMode: { type: Boolean, default: false },
   afAreaFeedbackRequest: { type: Object, default: null },
   originalUnavailable: { type: Boolean, default: false },
   filePath: {
@@ -265,6 +209,14 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  slideShowTransitionDuration: { // ms
+    type: Number,
+    default: 600,
+  },
+  slideShowIntervalMs: {
+    type: Number,
+    default: 0,
+  },
   fileId: {
     type: Number,
     required: false,
@@ -273,7 +225,13 @@ const props = defineProps({
     type: Number,
     default: 1,
   },
+  editVersion: { type: String, default: '' },
+  pairedEditVersion: { type: String, default: '' },
   rawPairPath: {
+    type: String,
+    default: '',
+  },
+  livePhotoVideoPath: {
     type: String,
     default: '',
   },
@@ -297,6 +255,7 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  hideNavigator: { type: Boolean, default: false },
   suppressAutoNavigator: { type: Boolean, default: false },
   showInlineLoading: {
     type: Boolean,
@@ -304,10 +263,20 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['message-from-image-viewer', 'scale', 'update:isZoomFit', 'viewport-change', 'context-menu']);
+const emit = defineEmits(['message-from-image-viewer', 'scale', 'update:isZoomFit', 'viewport-change', 'context-menu', 'face-add-mode-change']);
 
 type AfArea = { x: number; y: number; width: number; height: number; focused: boolean | null };
 const afAreas = ref<AfArea[]>([]);
+function getAfOutlineStyle(region: AfArea, index: number) {
+  const size = imageSize.value[index];
+  const zoom = scale.value[index];
+  const corner = Math.min(region.width * size.width, region.height * size.height) * 0.95 * 0.20;
+  // Extend each corner stroke across its edge when it would be shorter than 4 screen pixels.
+  return {
+    '--af-stroke': `${2 / zoom}px`,
+    '--af-corner': corner > 0 && corner * zoom < 4 ? '100%' : `${corner}px`,
+  };
+}
 let afAreaRequest = 0;
 let afAreaTimer: ReturnType<typeof setTimeout> | undefined;
 let afAreaBusy = false;
@@ -362,7 +331,7 @@ const container = ref(null);
 const containerSize = ref({ width: 0, height: 0 });
 const containerPos = ref({ x: 0, y: 0 });
 let hasManualZoom = false;
-const isZoomFit = ref(props.isZoomFit);     // Zoom to fit image in container
+const isZoomFit = ref(props.isZoomFit); // Zoom to fit image in container
 
 // image
 const activeImage = ref(1);                 // which image is active (0 or 1)
@@ -382,10 +351,10 @@ const imageSizeRotated = ref([{ width: 0, height: 0 }, { width: 0, height: 0 }])
 const isDraggingImage = ref(false);         // Dragging state
 const isGrabbing = ref(false);              // Grabbing state
 const navigatorAutoVisible = ref(true);
-const showNavigator = computed(() =>
+const showNavigator = computed(() => !props.hideNavigator && (
   config.settings.navigatorViewMode === 1
   || (config.settings.navigatorViewMode === 0 && !props.suppressAutoNavigator && isGrabbing.value && navigatorAutoVisible.value)
-);
+));
 let navigatorAutoHideTimer: ReturnType<typeof setTimeout> | null = null;
 const isResizingContainer = ref(false);
 let resizeTransitionFrame = 0;
@@ -396,9 +365,8 @@ const mouseDragNavDeltaX = ref(0);
 const mouseDragNavDeltaY = ref(0);
 const mouseDragNavTriggered = ref(false);
 
-const faces = ref<any[]>([]); // Store faces for the current image
 const showFaceOverlay = computed(() =>
-  config.settings.face.enabled && config.main.sidebarIndex === SIDEBAR.PERSON
+  Boolean(config.mediaViewer.showFaces) && !props.isSlideShow
 );
 
 let animationFrameId: number | null = null;
@@ -412,8 +380,13 @@ const gestureType = ref<'none' | 'zoom' | 'nav'>('none');
 let horizontalDeltaAccumulator = 0;
 let verticalDeltaAccumulator = 0;
 let gestureResetTimeout: NodeJS.Timeout | null = null;
-let hasNavigatedThisGesture = false;
-let lastDeltaX = 0;
+// After a swipe navigates, the rest of that swipe (including macOS momentum events, which
+// keep arriving after the fingers lift) is ignored, so one swipe moves exactly one photo.
+// A clear new flick (reversal, or re-acceleration after momentum has died down) unlocks it.
+let swipeNavLock: { direction: number; at: number; minAbsDelta: number } | null = null;
+const SWIPE_NAV_MIN_INTERVAL_MS = 250;
+const SWIPE_MOMENTUM_TAIL_DELTA = 3;
+const SWIPE_NEW_FLICK_DELTA = 30;
 
 const isWheelZooming = ref(false);
 let wheelZoomTimeout: NodeJS.Timeout | null = null;
@@ -439,22 +412,115 @@ const isTouchActive = ref(false);
 
 // Swipe state
 const navDirection = ref<'next' | 'prev' | ''>('');
+// Normally cleared when the slide-out finishes; this fallback covers navigation that never
+// switches images (first/last photo) or a photo that takes too long to load.
+const NAV_DIRECTION_TIMEOUT_MS = 1500;
+let navDirectionTimer: ReturnType<typeof setTimeout> | undefined;
+let navGeneration = 0;
+const navLeaveGenerations = new WeakMap<Element, number>();
+
+function clearNavDirection() {
+  clearTimeout(navDirectionTimer);
+  navDirectionTimer = undefined;
+  navDirection.value = '';
+}
+
+function armNavDirectionTimeout() {
+  clearTimeout(navDirectionTimer);
+  navDirectionTimer = setTimeout(clearNavDirection, NAV_DIRECTION_TIMEOUT_MS);
+}
+
+function beginNavTransition(direction: 'next' | 'prev') {
+  navGeneration++;
+  navDirection.value = direction;
+  armNavDirectionTimeout();
+}
+
+function handleTransitionStart(el: Element) {
+  if (navDirection.value && (el as HTMLElement).style.display !== 'none') {
+    navLeaveGenerations.set(el, navGeneration);
+    armNavDirectionTimeout();
+  }
+}
+
+function handleTransitionEnd(el: Element) {
+  const generation = navLeaveGenerations.get(el);
+  navLeaveGenerations.delete(el);
+  if (generation === navGeneration) clearNavDirection();
+}
 const isSliding = computed(() => {
   if (props.isSlideShow) {
-    return props.slideShowTransitionMode === 0;
+    return props.slideShowTransitionMode === SLIDE_SHOW_TRANSITION.SLIDE;
   }
   return navDirection.value !== '';
 });
 const transitionName = computed(() => {
   if (props.isSlideShow) {
-    if (props.slideShowTransitionMode === 1) return 'slideshow-fade';
-    if (props.slideShowTransitionMode === 2) return '';
-    return 'slide-next';
+    switch (props.slideShowTransitionMode) {
+      case SLIDE_SHOW_TRANSITION.FADE:
+      case SLIDE_SHOW_TRANSITION.KEN_BURNS: return 'slideshow-fade';
+      case SLIDE_SHOW_TRANSITION.ZOOM: return 'slideshow-zoom';
+      case SLIDE_SHOW_TRANSITION.NONE: return '';
+      default: return 'slide-next';
+    }
   }
   if (navDirection.value) {
     return navDirection.value === 'next' ? 'slide-next' : 'slide-prev';
   }
   return '';
+});
+
+// Transitions stay shorter than the interval so consecutive slides never overlap.
+const slideShowDurationMs = computed(() => {
+  const duration = Math.max(0, Number(props.slideShowTransitionDuration) || 0);
+  return props.slideShowIntervalMs > 0 ? Math.min(duration, Math.round(props.slideShowIntervalMs * 0.8)) : duration;
+});
+const slideShowStyle = computed(() => props.isSlideShow ? {
+  '--slideshow-duration': `${slideShowDurationMs.value}ms`,
+  // Ken Burns keeps moving through the outgoing crossfade.
+  '--ken-burns-duration': `${props.slideShowIntervalMs + slideShowDurationMs.value}ms`,
+} : undefined);
+const isKenBurns = computed(() => props.isSlideShow && props.slideShowTransitionMode === SLIDE_SHOW_TRANSITION.KEN_BURNS);
+
+// Pan/zoom paths; each photo picks one from its path so consecutive slides vary.
+const KEN_BURNS_PATHS = [
+  ['scale(1) translate(0, 0)', 'scale(1.12) translate(-2%, -1.5%)'],
+  ['scale(1.12) translate(2%, 1.5%)', 'scale(1) translate(0, 0)'],
+  ['scale(1.04) translate(-2%, 1%)', 'scale(1.12) translate(2%, -1%)'],
+  ['scale(1.12) translate(1.5%, -2%)', 'scale(1.04) translate(-1.5%, 1%)'],
+];
+function getKenBurnsStyle(index: number) {
+  const path = String(imageFilePath.value[index] || '');
+  let hash = 0;
+  for (let i = 0; i < path.length; i++) hash = (hash * 31 + path.charCodeAt(i)) | 0;
+  const [from, to] = KEN_BURNS_PATHS[Math.abs(hash) % KEN_BURNS_PATHS.length];
+  return { '--kb-from': from, '--kb-to': to };
+}
+
+// The image box uses the photo's natural size and is scaled down by transform. As its own
+// compositing layer, a large photo is rasterized at full size and smears while it slides in.
+// During slide transitions, paint it into the viewport-sized wrapper layer instead.
+const flattenImageLayer = computed(() => props.isSlideShow || navDirection.value !== '');
+
+const getImageTransform = (index: number) => {
+  const centered = props.animateContainerResize;
+  const size = imageSize.value[index];
+  const x = position.value[index].x - (centered ? (containerSize.value.width - size.width) / 2 : 0);
+  const y = position.value[index].y - (centered ? (containerSize.value.height - size.height) / 2 : 0);
+  const translate = flattenImageLayer.value ? `translate(${x}px, ${y}px)` : `translate3d(${x}px, ${y}px, 0)`;
+  return {
+    left: centered ? `calc(50% - ${size.width / 2}px)` : undefined,
+    top: centered ? `calc(50% - ${size.height / 2}px)` : undefined,
+    transform: `${translate} scale(${scale.value[index]}) rotate(${imageRotate.value[index]}deg)`,
+  };
+};
+
+const imageTransformTransition = computed(() => {
+  if (isSliding.value || isDraggingImage.value || noTransition.value || isWheelZooming.value) return 'none';
+  if (isResizingContainer.value) {
+    return props.animateContainerResize ? 'transform 0.3s ease-out' : 'none';
+  }
+  return isDraggingNavBox.value ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out';
 });
 
 const getImageStyle = (index: number) => ({
@@ -464,14 +530,10 @@ const getImageStyle = (index: number) => ({
   width: `${imageSize.value[index].width}px`,
   height: `${imageSize.value[index].height}px`,
   maxWidth: 'none', // Override Tailwind's img max-width: 100%; zoom handles fitting.
-  transform: `translate3d(${position.value[index].x}px, ${position.value[index].y}px, 0)
-              scale(${scale.value[index]})
-              rotate(${imageRotate.value[index]}deg)`,
-  transition: !isSliding.value && !isDraggingImage.value && !noTransition.value && !isResizingContainer.value && !isWheelZooming.value
-    ? (isDraggingNavBox.value ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out')
-    : 'none',
-  willChange: 'transform',
-  backfaceVisibility: 'hidden',
+  ...getImageTransform(index),
+  transition: imageTransformTransition.value,
+  willChange: flattenImageLayer.value ? 'auto' : 'transform',
+  backfaceVisibility: flattenImageLayer.value ? undefined : 'hidden',
   pointerEvents: 'auto',
   filter: adjustmentStyle.value(index === activeImage.value ? imageSrc.value[activeImage.value] : imageSrc.value[index]),
 });
@@ -511,6 +573,8 @@ let rawUpgradeRetryAt = 0;
 const rawViewerId = crypto.randomUUID();
 let rawUpgradeTimer: ReturnType<typeof setTimeout> | null = null;
 const requestedRawOptions = computed(() => rawOverride.value || getRawDisplayOptions());
+const activeEditVersion = computed(() => Number(props.fileType) === 3 && requestedRawOptions.value.preferPair && props.rawPairPath
+  ? props.pairedEditVersion : props.editVersion);
 // The RAW's own preview mode, independent of whether the paired JPEG/HEIC is
 // the source currently on screen — the RAW button always shows this mode.
 const rawModeSource = computed<'embedded' | 'rendered' | 'brightened'>(() => {
@@ -536,6 +600,9 @@ const rawPreviewButtons = [
 type RawMode = typeof rawPreviewButtons[number]['mode'];
 const failedRawModes = ref(new Set<RawMode>());
 function rawModeDisabled(mode: RawMode) {
+  if (props.editVersion && rawSource.value && rawSource.value !== 'pair') {
+    return mode !== rawSource.value;
+  }
   return failedRawModes.value.has(mode)
     || (mode === 'embedded' && (!rawSource.value || rawEmbeddedUnavailable.value));
 }
@@ -576,7 +643,7 @@ watch(() => props.filePath, () => {
   rawRequestPending.value = false;
   rawFullSize.value = false;
 }, { flush: 'sync' });
-watch([rawDisplayKey, rawSelectionVersion, () => props.fileVersion, () => props.filePath], () => {
+watch([rawDisplayKey, rawSelectionVersion, () => props.fileVersion, () => props.filePath, activeEditVersion], () => {
   rawFullSize.value = false;
   rawUpgradeFailed = false;
   rawUpgradeRetryAt = 0;
@@ -589,6 +656,8 @@ async function loadRawImage(filePath: string, fullSize = false): Promise<LoadedI
   rawAbortController = controller;
   const url = new URL(getPreviewUrl(props.fileId, filePath, false, props.fileVersion));
   const options = requestedRawOptions.value;
+  const version = options.preferPair && props.rawPairPath ? props.pairedEditVersion : props.editVersion;
+  if (version) url.searchParams.set('editVersion', version);
   appendRawDisplayParams(url.searchParams, options);
   url.searchParams.set('rawViewerId', rawViewerId);
   if (fullSize) url.searchParams.set('rawFullSize', 'true');
@@ -626,7 +695,8 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
   const natural = imageNaturalSize.value[index];
   const layout = imageSize.value[index];
   const pixelScale = scale.value[index] * (window.devicePixelRatio || 1);
-  if (Number(props.fileType) !== 3 || !['rendered', 'brightened'].includes(rawSource.value)
+  const edited = !!activeEditVersion.value;
+  if ((!edited && (Number(props.fileType) !== 3 || !['rendered', 'brightened'].includes(rawSource.value)))
     || rawFullSize.value || rawUpgradeFailed || rawRequestPending.value || isLoading.value
     || imageFilePath.value[index] !== props.filePath || props.originalUnavailable
     || (layout.width * pixelScale <= natural.width && layout.height * pixelScale <= natural.height)) return;
@@ -646,7 +716,7 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
       }
       // A full-size render that fell back to the embedded preview must not
       // replace the sharper rendered preview or flip the user's selected mode.
-      if (loaded.raw && loaded.raw.source !== 'rendered' && loaded.raw.source !== 'brightened') {
+      if (!edited && loaded.raw && loaded.raw.source !== 'rendered' && loaded.raw.source !== 'brightened') {
         URL.revokeObjectURL(loaded.src);
         rawObjectUrls.delete(loaded.src);
         rawUpgradeFailed = true;
@@ -663,17 +733,18 @@ watch(() => [scale.value[activeImage.value], rawSource.value, rawRequestPending.
       setImageSlot(slot, filePath, loaded.src, loaded.naturalWidth, loaded.naturalHeight, size.width, size.height);
       imageRotate.value[slot] = rotate;
       imageSizeRotated.value[slot] = rotated;
-      if (loaded.raw) {
+      if (loaded.raw && Number(props.fileType) === 3) {
         rawSource.value = loaded.raw.source;
         rawEmbeddedUnavailable.value ||= loaded.raw.unavailable;
         rawFullSize.value = loaded.raw.source === 'rendered' || loaded.raw.source === 'brightened';
       }
+      if (edited) rawFullSize.value = true;
       if (rawObjectUrls.delete(previous)) URL.revokeObjectURL(previous);
     } catch {
       if (loadingId === currentLoadingId.value && selectionVersion === rawSelectionVersion.value) {
         rawUpgradeFailed = true;
         rawUpgradeRetryAt = Date.now() + 5000;
-        toast.warning(t('image_viewer.raw_render_unavailable'), { placement: 'bottom-right' });
+        if (Number(props.fileType) === 3) toast.warning(t('image_viewer.raw_render_unavailable'), { placement: 'bottom-right' });
       }
     } finally {
       if (loadingId === currentLoadingId.value && selectionVersion === rawSelectionVersion.value) rawRequestPending.value = false;
@@ -709,10 +780,11 @@ function waitForNextPaint() {
 
 // inline loading for formats that require backend preview decoding
 const showInlineLoading = computed(() =>
-  props.showInlineLoading || (shouldUseBackendPreview(props.filePath, Number(props.fileType || 0)) && !!displayThumbnailSrc.value)
+  props.showInlineLoading || ((activeEditVersion.value || shouldUseBackendPreview(props.filePath, Number(props.fileType || 0))) && !!displayThumbnailSrc.value)
 );
 
 async function getEffectiveThumbnailSrc() {
+  if (activeEditVersion.value) return getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion.value);
   if (props.thumbnailSrc) return props.thumbnailSrc;
   const fileId = props.fileId;
   if (!fileId) return '';
@@ -800,6 +872,10 @@ function loadImageResource(filePath?: string) {
   }
 
   if (Number(props.fileType) === 3) return loadRawImage(filePath);
+
+  if (filePath === props.filePath && props.editVersion) {
+    return loadRawImage(filePath);
+  }
 
   const cached = preloadCache.get(filePath);
   if (cached) {
@@ -903,10 +979,10 @@ function warmImage(filePath?: string) {
     warmImageTimeout = null;
     if (props.nextFilePath !== filePath || filePath === props.filePath) return;
 
-    const runWarmup = () => {
+    const runWarmup = async () => {
       warmImageIdleId = null;
-      if (props.nextFilePath !== filePath || filePath === props.filePath) return;
-
+      if (request !== warmImageRequest || props.nextFilePath !== filePath || filePath === props.filePath) return;
+      if (await isCloudOnlyFile(filePath)) return;
       if (request !== warmImageRequest || props.nextFilePath !== filePath || filePath === props.filePath) return;
       void loadImageResource(filePath).catch(() => {
         // Ignore preload failures and let the main load path surface errors.
@@ -1091,6 +1167,7 @@ onBeforeUnmount(() => {
   if (navigatorAutoHideTimer) {
     clearTimeout(navigatorAutoHideTimer);
   }
+  clearTimeout(navDirectionTimer);
   cancelWarmImageScheduling();
 });
 
@@ -1203,7 +1280,7 @@ function handlePinchPointerMove(event: PointerEvent) {
       const absY = Math.abs(totalY);
       if (absX >= MOUSE_DRAG_NAV_THRESHOLD && absX > absY) {
         const direction = totalX < 0 ? 'next' : 'prev';
-        navDirection.value = direction;
+        beginNavTransition(direction);
         emit('message-from-image-viewer', { message: direction });
         touchSwipeTriggered = true;
         isDraggingImage.value = false;
@@ -1300,7 +1377,8 @@ watch([
   () => props.fileVersion,
   () => Number(props.fileType || 0) === 3 ? `${rawDisplayKey()}:${rawSelectionVersion.value}:${JSON.stringify(rawOverride.value)}` : '',
   () => props.originalUnavailable,
-], async ([newFilePath, newFileVersion, newRawThumbnailSource], [oldFilePath, oldFileVersion, oldRawThumbnailSource, oldUnavailable]) => {
+  activeEditVersion,
+], async ([newFilePath, newFileVersion, newRawThumbnailSource, , newEditVersion], [oldFilePath, oldFileVersion, oldRawThumbnailSource, oldUnavailable, oldEditVersion]) => {
   // Cancel previous loading
   if (rawUpgradeTimer) { clearTimeout(rawUpgradeTimer); rawUpgradeTimer = null; }
   rawAbortController?.abort();
@@ -1310,7 +1388,7 @@ watch([
   if (
     newFilePath
     && newFilePath === oldFilePath
-    && (newFileVersion !== oldFileVersion || newRawThumbnailSource !== oldRawThumbnailSource || (oldUnavailable && !props.originalUnavailable))
+    && (newFileVersion !== oldFileVersion || newRawThumbnailSource !== oldRawThumbnailSource || newEditVersion !== oldEditVersion || (oldUnavailable && !props.originalUnavailable))
   ) {
     preloadCache.delete(newFilePath);
   }
@@ -1342,7 +1420,7 @@ watch([
     isLoading.value = true;
   }, 500);
 
-  const usesBackendPreview = shouldUseBackendPreview(newFilePath, Number(props.fileType || 0));
+  const usesBackendPreview = !!activeEditVersion.value || shouldUseBackendPreview(newFilePath, Number(props.fileType || 0));
   const ffmpegExtensionsPromise = getFfmpegBackedPreviewExtensions();
   const isRawPreview = Number(props.fileType || 0) === 3;
   const requested = requestedRawOptions.value;
@@ -1431,7 +1509,7 @@ watch([
         // RAW-only requests do not query companions; retain the known pair.
         if (loaded.raw.pair !== null) resolvedRawPairLabel.value = loaded.raw.pair;
         rawEmbeddedUnavailable.value ||= loaded.raw.unavailable;
-        if (attemptedMode && loaded.raw.source !== attemptedMode && loaded.raw.source !== 'image') {
+        if (!activeEditVersion.value && attemptedMode && loaded.raw.source !== attemptedMode && loaded.raw.source !== 'image') {
           failedRawModes.value.add(attemptedMode);
         }
       }
@@ -1461,10 +1539,10 @@ watch([
           placeholderLayout.height,
         );
 
-        if (containerSize.value.width > 0 && isZoomFit.value) {
+        if (containerSize.value.width > 0 && isZoomFit.value && !hasManualZoom) {
           // Orientation/aspect differences can change the placeholder layout.
           updateZoomFit(true);
-        } else if (isRawPreview && containerSize.value.width > 0) {
+        } else if ((isRawPreview || hasManualZoom) && containerSize.value.width > 0) {
           clampPosition(true);
         }
 
@@ -1475,7 +1553,7 @@ watch([
         const nextImageIndex = activeIndex ^ 1;
         scale.value[nextImageIndex] = 1;
         position.value[nextImageIndex] = { x: 0, y: 0 };
-        const layout = isRawPreview
+        const layout = isRawPreview || activeEditVersion.value
           ? getCompatibleLayout(loaded.naturalWidth, loaded.naturalHeight, props.imageWidth, props.imageHeight)
           : { width: loaded.naturalWidth, height: loaded.naturalHeight };
         setImageSlot(
@@ -1540,7 +1618,7 @@ watch(displayThumbnailSrc, async (newThumbSrc) => {
   if (!currentFilePath) return;
   const loadingId = currentLoadingId.value;
 
-  const usesBackendPreview = shouldUseBackendPreview(currentFilePath, Number(props.fileType || 0));
+  const usesBackendPreview = !!activeEditVersion.value || shouldUseBackendPreview(currentFilePath, Number(props.fileType || 0));
   const ffmpegExtensions = await getFfmpegBackedPreviewExtensions();
   if (loadingId !== currentLoadingId.value || props.filePath !== currentFilePath) return;
   if (!usesBackendPreview || ffmpegExtensions.has(getFileExtension(currentFilePath).toLowerCase())) return;
@@ -1615,28 +1693,6 @@ watch(displayThumbnailSrc, async (newThumbSrc) => {
     // ignore
   }
 });
-
-// watch fileId / face toggle changes to fetch faces
-watch(() => [props.fileId, config.settings.face.enabled], async ([newFileId, faceEnabled]) => {
-  faces.value = []; // Clear previous faces
-  if (faceEnabled && newFileId) {
-    const result = await getFacesForFile(newFileId);
-    if (result && result.length > 0) {
-      // Parse bbox JSON string for each face
-      faces.value = result.map((face: RawFace) => {
-        try {
-          return {
-            ...face,
-            bbox: JSON.parse(face.bbox)
-          };
-        } catch (e) {
-          console.error("Error parsing face bbox", e);
-          return null;
-        }
-      }).filter((f: Face | null) => f);
-    }
-  }
-}, { immediate: true });
 
 // watch rotate changes
 watch(() => props.rotate, (newRotate) => {
@@ -1729,14 +1785,22 @@ watch(() => props.isZoomFit, (newValue) => {
 // A resize changes the coordinate system, not the user's zoom intent. Apply
 // its fit/position before paint instead of displaying the old layout for 100ms
 // and then animating from that stale position (especially after Teleport).
-watch(containerSize, (size) => {
+watch(containerSize, (size, prevSize) => {
   if (size.width <= 0 || size.height <= 0) return;
   const image = imageSizeRotated.value[activeImage.value];
   if (image.width <= 0 || image.height <= 0) return;
   isResizingContainer.value = true;
   cancelAnimationFrame(resizeTransitionFrame);
-  if (isZoomFit.value) zoomFit();
-  else clampPosition();
+  if (isZoomFit.value && !hasManualZoom) {
+    zoomFit();
+  } else {
+    if (prevSize && prevSize.width > 0 && prevSize.height > 0) {
+      const pos = position.value[activeImage.value];
+      pos.x += (size.width - prevSize.width) / 2;
+      pos.y += (size.height - prevSize.height) / 2;
+    }
+    clampPosition();
+  }
   // Keep transitions disabled through a painted frame, including consecutive
   // resize notifications from the native fullscreen animation.
   resizeTransitionFrame = requestAnimationFrame(() => {
@@ -1751,7 +1815,7 @@ let debounceTimeout: NodeJS.Timeout | null = null;
 watch(() => imageSize.value, () => {
   if (debounceTimeout) clearTimeout(debounceTimeout);
   debounceTimeout = setTimeout(() => {
-    if (isZoomFit.value) {
+    if (isZoomFit.value && !hasManualZoom) {
       zoomFit();
     } else {
       clampPosition();
@@ -1804,7 +1868,7 @@ const onImageReady = (nextIndex: number, preserveLoading: boolean = false) => {
         const cursorY = mousePosition.value.y - containerPos.value.y;
 
         // Calculate a conceptual "before" state, as if the image was fitted to the container.
-        const fitScale = Math.min(container.width / imgSize.width, container.height / imgSize.height);
+        const fitScale = getFitScale(container, imgSize);
         const initialPos = {
           x: (container.width - imgSize.width) / 2,
           y: (container.height - imgSize.height) / 2,
@@ -1878,6 +1942,11 @@ const updateZoomFit = (force: boolean = false) => {
   // position.value[nextImageIndex] = position.value[activeImage.value];
 };
 
+function getFitScale(container: { width: number; height: number }, image: { width: number; height: number }) {
+  const fitScale = Math.min(container.width / image.width, container.height / image.height);
+  return config.settings.imageFitMode === 'shrink' ? Math.min(fitScale, getActualSizeScale()) : fitScale;
+}
+
 // Zoom to fit image in container
 const zoomFit = (force: boolean = false) => {
   hasManualZoom = false;
@@ -1889,16 +1958,13 @@ const zoomFit = (force: boolean = false) => {
   if (container.width <= 0 || container.height <= 0
     || imgRotatedSize.width <= 0 || imgRotatedSize.height <= 0) return;
 
-  const containerAspectRatio = container.width / container.height;
-  const imageAspectRatio = imgRotatedSize.width / imgRotatedSize.height;
-
-  const scale = containerAspectRatio > imageAspectRatio 
-    ? container.height / imgRotatedSize.height
-    : container.width / imgRotatedSize.width;
-
   // set position to center
-  zoomImage(container.width / 2, container.height / 2, scale, force, false);
+  zoomImage(container.width / 2, container.height / 2, getFitScale(container, imgRotatedSize), force, false);
 };
+
+watch(() => config.settings.imageFitMode, () => {
+  if (isZoomFit.value && !hasManualZoom) zoomFit();
+});
 
 // Reset zoom level and position
 const zoomReset = (force: boolean = false) => {
@@ -1909,7 +1975,7 @@ const zoomReset = (force: boolean = false) => {
   zoomImage(mousePos.x - containerPosVal.x, mousePos.y - containerPosVal.y, getActualSizeScale(), force, false);
 };
 
-let dragOutStart: { x: number; y: number; path: string; preview: number[] } | null = null;
+let dragOutStart: { x: number; y: number; paths: string[]; preview: number[] } | null = null;
 function trackImageDragOut(event: MouseEvent) {
   const start = dragOutStart;
   if (!start || !(event.buttons & 1)) return;
@@ -1917,7 +1983,7 @@ function trackImageDragOut(event: MouseEvent) {
   mouseDragNavDeltaX.value = 0;
   mouseDragNavDeltaY.value = 0;
   finishImageMouseDrag(false);
-  void startNativeFileDrag([start.path], start.preview).catch(error => {
+  void startNativeFileDrag(start.paths, start.preview).catch(error => {
     console.error('Native image drag failed:', error);
     toast.error(t('tooltip.drag_out.failed'));
   });
@@ -1931,8 +1997,12 @@ const handleImageMouseDown = (event: MouseEvent) => {
 
   if (event.button === 0) {     // left click: drag image
     if (!props.originalUnavailable && !props.isSlideShow && props.filePath) {
+      const companionPath = props.rawPairPath || props.livePhotoVideoPath;
       dragOutStart = {
-        x: event.clientX, y: event.clientY, path: props.filePath,
+        x: event.clientX, y: event.clientY,
+        paths: companionPath && companionPath !== props.filePath
+          ? [props.filePath, companionPath]
+          : [props.filePath],
         preview: createDragPreview(event.target as HTMLImageElement),
       };
       document.addEventListener('mousemove', trackImageDragOut, true);
@@ -1985,7 +2055,7 @@ function finishImageMouseDrag(navigate: boolean) {
   latestMouseEvent.value = null;
   if (navigate && mouseDragNavTriggered.value && Math.abs(mouseDragNavDeltaX.value) >= MOUSE_DRAG_NAV_THRESHOLD) {
     const direction = mouseDragNavDeltaX.value > 0 ? 'prev' : 'next';
-    navDirection.value = direction;
+    beginNavTransition(direction);
     emit('message-from-image-viewer', { message: direction });
   }
   dragOutStart = null;
@@ -2062,18 +2132,14 @@ function resetSwipeState() {
   gestureType.value = 'none';
   horizontalDeltaAccumulator = 0;
   verticalDeltaAccumulator = 0;
-  hasNavigatedThisGesture = false;
-  lastDeltaX = 0;
-  navDirection.value = '';
+  swipeNavLock = null;
+  // navDirection is left alone: clearing it here (150 ms after the last wheel event) would
+  // switch transitions and re-promote the image layer in the middle of the slide.
   noTransition.value = false;
   if (gestureResetTimeout) {
     clearTimeout(gestureResetTimeout);
     gestureResetTimeout = null;
   }
-}
-
-function handleTransitionEnd() {
-  navDirection.value = '';
 }
 
 // mouse wheel zoom
@@ -2110,18 +2176,19 @@ function handleImageWheel(event: WheelEvent) {
   }, 150);
 
   if (isTouchPad) {
-    // If already navigated this gesture, check if speed increased
-    if (hasNavigatedThisGesture) {
-      const speedIncreased = Math.abs(event.deltaX) > Math.abs(lastDeltaX) + 5;
-      if (!speedIncreased) {
-        lastDeltaX = event.deltaX;
-        return; // Block - not a new intentional flick
+    if (swipeNavLock) {
+      const absX = Math.abs(event.deltaX);
+      swipeNavLock.minAbsDelta = Math.min(swipeNavLock.minAbsDelta, absX);
+      const reversed = Math.sign(event.deltaX) === -swipeNavLock.direction && absX >= SWIPE_NEW_FLICK_DELTA;
+      const reaccelerated = swipeNavLock.minAbsDelta <= SWIPE_MOMENTUM_TAIL_DELTA && absX >= SWIPE_NEW_FLICK_DELTA;
+      if (performance.now() - swipeNavLock.at < SWIPE_NAV_MIN_INTERVAL_MS || !(reversed || reaccelerated)) {
+        return; // still the same swipe or its momentum
       }
-      // Speed increased - allow new navigation
-      hasNavigatedThisGesture = false;
+      swipeNavLock = null;
+      gestureType.value = 'none';
       horizontalDeltaAccumulator = 0;
+      verticalDeltaAccumulator = 0;
     }
-    lastDeltaX = event.deltaX;
 
     // Determine gesture direction
     if (gestureType.value === 'none') {
@@ -2143,8 +2210,8 @@ function handleImageWheel(event: WheelEvent) {
       // Trigger navigation when threshold reached
       if (Math.abs(horizontalDeltaAccumulator) >= HORIZONTAL_NAV_THRESHOLD) {
         const direction = horizontalDeltaAccumulator > 0 ? 'next' : 'prev';
-        navDirection.value = direction;
-        hasNavigatedThisGesture = true;
+        beginNavTransition(direction);
+        swipeNavLock = { direction: Math.sign(horizontalDeltaAccumulator), at: performance.now(), minAbsDelta: Infinity };
         horizontalDeltaAccumulator = 0;
         gestureType.value = 'none'; // Allow new image to be centered
         emit('message-from-image-viewer', { message: direction });
@@ -2303,7 +2370,7 @@ function applyViewportState(viewport: { scale?: number; normX?: number; normY?: 
 
   scale.value[imgIndex] = safeScale;
   const rotatedSize = imageSizeRotated.value[imgIndex];
-  const fitScale = Math.min(container.width / rotatedSize.width, container.height / rotatedSize.height);
+  const fitScale = getFitScale(container, rotatedSize);
   isZoomFit.value = viewport.isZoomFit === true && Number.isFinite(fitScale)
     && Math.abs(safeScale - fitScale) <= fitScale * 0.001;
   hasManualZoom = !isZoomFit.value;
@@ -2374,8 +2441,74 @@ function clampPosition(force: boolean = false) {
   }
 };
 
+function captureFullscreenMotion() {
+  if (!isZoomFit.value || hasManualZoom || isLoading.value || isSliding.value || imageRotate.value[activeImage.value] % 360) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const image = container.value?.querySelector<HTMLImageElement>('img[data-active-image="true"]');
+  if (!image?.complete || !image.naturalWidth) return;
+  const from = image.getBoundingClientRect();
+  const src = image.currentSrc;
+  if (!from.width || !from.height) return;
+
+  const visibility = image.style.visibility;
+  const snapshot = image.cloneNode(false) as HTMLImageElement;
+  snapshot.removeAttribute('data-active-image');
+  snapshot.setAttribute('aria-hidden', 'true');
+  Object.assign(snapshot.style, {
+    position: 'fixed',
+    left: `${from.left}px`,
+    top: `${from.top}px`,
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    transform: 'none',
+    transition: 'none',
+    pointerEvents: 'none',
+    zIndex: '201',
+  });
+  const screenX = window.screenX;
+  const screenY = window.screenY;
+  const moveSnapshot = (offsetX: number, offsetY: number) => {
+    snapshot.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+  };
+  // Rebase before the resized WebView paints, without waiting for native IPC.
+  const alignSnapshot = () => moveSnapshot(screenX - window.screenX, screenY - window.screenY);
+  return {
+    hold: () => {
+      document.body.append(snapshot);
+      image.style.visibility = 'hidden';
+      window.addEventListener('resize', alignSnapshot);
+    },
+    moveSnapshot,
+    restore: () => {
+      window.removeEventListener('resize', alignSnapshot);
+      snapshot.remove();
+      image.style.visibility = visibility;
+    },
+    play(offsetX: number, offsetY: number) {
+      if (!image.isConnected || image.currentSrc !== src || !isZoomFit.value) return;
+      for (const animation of image.getAnimations()) {
+        if (animation instanceof CSSTransition && animation.transitionProperty === 'transform') animation.cancel();
+      }
+      const to = image.getBoundingClientRect();
+      if (!to.width || !to.height) return;
+      const x = from.left + offsetX + from.width / 2 - to.left - to.width / 2;
+      const y = from.top + offsetY + from.height / 2 - to.top - to.height / 2;
+      const transform = getComputedStyle(image).transform;
+      image.animate([
+        { transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height}) ${transform === 'none' ? '' : transform}` },
+        { transform },
+      ], { duration: 300, easing: 'ease-out' });
+    },
+  };
+}
+
 // Expose methods
 defineExpose({
+  getRawPreviewMode: (fileId: number) => {
+    if (Number(props.fileId) !== fileId) return undefined;
+    return rawSource.value === 'pair' ? 'pair' : rawModeSource.value;
+  },
+  captureFullscreenMotion,
   cycleRawPreview,
   zoomIn, 
   zoomOut,
@@ -2414,12 +2547,20 @@ defineExpose({
   background-repeat: no-repeat;
 }
 
+.af-area.af-point {
+  width: calc(var(--af-stroke) * 5) !important;
+  height: calc(var(--af-stroke) * 5) !important;
+  transform: translate(-50%, -50%);
+  border: var(--af-stroke) solid currentColor;
+  border-radius: 50%;
+}
+
 /* Slideshow / Swipe transition */
 .slide-next-enter-active,
 .slide-next-leave-active,
 .slide-prev-enter-active,
 .slide-prev-leave-active {
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--slideshow-duration, 0.6s) cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
   backface-visibility: hidden;
   transform: translateZ(0);
@@ -2452,40 +2593,91 @@ defineExpose({
   z-index: 1;
 }
 
-.slideshow-fade-enter-active,
-.slideshow-fade-leave-active {
-  transition:
-    opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.5s ease;
-  will-change: opacity, filter;
-}
-
+/* Crossfade: the new photo fades in on top while the old one stays opaque until late, so
+   the frame never dips toward the background halfway. Opacity only, which compositors
+   animate cheaply. */
 .slideshow-fade-enter-active {
+  transition: opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: opacity;
   z-index: 2;
 }
 
 .slideshow-fade-leave-active {
+  transition: opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.7, 0, 0.84, 0);
+  will-change: opacity;
   z-index: 1;
 }
 
-.slideshow-fade-enter-from {
-  opacity: 0;
-  filter: brightness(0.88);
-}
-
-.slideshow-fade-enter-to {
-  opacity: 1;
-  filter: brightness(1);
-}
-
-.slideshow-fade-leave-from {
-  opacity: 1;
-  filter: brightness(1);
-}
-
+.slideshow-fade-enter-from,
 .slideshow-fade-leave-to {
   opacity: 0;
-  filter: brightness(0.72);
+}
+
+/* zoom: the new photo grows into place while the old one zooms past */
+.slideshow-zoom-enter-active,
+.slideshow-zoom-leave-active {
+  transition:
+    opacity var(--slideshow-duration, 0.6s) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--slideshow-duration, 0.6s) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.slideshow-zoom-enter-active {
+  z-index: 2;
+}
+
+.slideshow-zoom-leave-active {
+  z-index: 1;
+}
+
+.slideshow-zoom-enter-from {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.slideshow-zoom-leave-to {
+  opacity: 0;
+  transform: scale(1.06);
+}
+
+/* Ken Burns: slow pan and zoom for the whole time a photo is on screen */
+.ken-burns {
+  animation: ken-burns var(--ken-burns-duration, 6s) linear both;
+  will-change: transform;
+}
+
+@keyframes ken-burns {
+  from { transform: var(--kb-from); }
+  to { transform: var(--kb-to); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ken-burns {
+    animation: none;
+  }
+  .slideshow-zoom-enter-from,
+  .slideshow-zoom-leave-to {
+    transform: none;
+  }
+  /* Slide (slideshow and swipe navigation) becomes a short crossfade instead of motion. */
+  .slide-next-enter-active,
+  .slide-prev-enter-active {
+    transition: opacity 0.3s ease;
+  }
+  /* Nothing changes on the old photo; the duration only keeps it under the fade-in. */
+  .slide-next-leave-active,
+  .slide-prev-leave-active {
+    transition: opacity 0.3s;
+  }
+  .slide-next-enter-from,
+  .slide-prev-enter-from {
+    transform: none;
+    opacity: 0;
+  }
+  .slide-next-leave-to,
+  .slide-prev-leave-to {
+    transform: none;
+  }
 }
 
 </style>

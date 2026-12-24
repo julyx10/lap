@@ -59,29 +59,29 @@ Previously installed via the `julyx10/lap` tap? See the [migration instructions]
 - **Metadata that works across apps.** Read embedded EXIF/IPTC/XMP and existing sidecars, with support for saving edited metadata to XMP sidecars while leaving original files untouched.
 - **Culling built for photographers.** Instant Space-bar preview, auto-advance after rating, autofocus area overlay, four-pane comparison, and duplicate keep rules.
 - **Built for libraries with 100,000+ photos and videos.** A native Rust core powers browsing, search, and scanning.
-- **Free and open source.** No subscription, no account, no forced ecosystem. 17 languages, on macOS, Windows, and Linux.
+- **Free and open source.** No subscription, no account, no forced ecosystem. 19 languages, on macOS, Windows, and Linux.
 
 ## Features
 
-- **Flexible library browsing** by date, folder, location, camera, lens, tags, ratings, and faces, with sorting and search.
-- **Folder-first workflow** with multiple libraries, drag-&-drop import/export, copy-paste import/export, batch rename, filesystem sync, and safe move/copy/delete operations.
+- **Flexible library browsing** by date, recently added, folder, location, camera, lens, tags, ratings, and faces, with sorting, filters, and search.
+- **Folder-first workflow** with multiple libraries, on-demand folder indexing, album relinking, drag-&-drop and copy-paste import/export, batch rename, filesystem sync, and safe move/copy/delete operations.
 - **Local AI search** for text prompts, visual similarity, subjects, face clustering, and optional multilingual search in 50+ languages.
-- **Metadata import and XMP writeback**: read embedded EXIF/IPTC/XMP and sidecars (ratings, tags, favorites, culling flags, GPS, dates, and more), edit text fields, and write your organization back to XMP sidecars.
+- **Metadata editing and XMP sync**: read embedded EXIF/IPTC/XMP and sidecars, edit text fields, capture dates, GPS, and IPTC locations, and sync via **Save/Read Metadata to/from XMP** or opt-in automatic XMP writeback.
 - **Smart Albums** save rule-based views with custom grouping, sorting, folder-name filters, and searchable value pickers.
 - **Date-organized import** with day, month, year, or single-folder layouts, original filenames, and duplicate skipping.
 - **Collections and hierarchical tags** to organize files in bulk, with a drag-to-reorder tag tree and subtree counts.
-- **Duplicate cleanup** with keep rules (preferred folders, format, size, date), reclaimable-space summaries, and bulk removal.
-- **Culling and comparison tools** including a four-pane comparison viewer and auto-advance.
+- **Duplicate cleanup** with keep rules (preferred folders, format, size, date), optional ignore-JPEG-metadata matching, reclaimable-space summaries, and bulk removal.
+- **Culling and comparison tools** including a four-pane comparison viewer with histograms and auto-advance.
 - **Built-in editing** for crop, arbitrary-angle straighten, rotate, flip, resize, and basic image adjustments.
 - **Photo Collage** to compose selected photos into grid, justified-mosaic, or picture-pile layouts.
 - **Apple Live Photos and Google Motion Photos** with motion playback and a unified Smart Album filter.
 - **RAW + JPEG/HEIC pairs** displayed as one item and kept together during file operations, with a choice of deletion scope.
 - **Configurable RAW thumbnails and previews** using RAW rendering or the camera's embedded preview, with adjustable brightness and RAW+JPEG pair display.
-- **Customizable File Info** with selectable fields, lazy-loaded details, and an autofocus area overlay in the viewer.
+- **Customizable File Info** with selectable fields, Camera Settings MakerNotes, lazy-loaded details, and an autofocus area overlay in the viewer.
 - **Interactive Map View** to explore geotagged photos and videos in clusters that follow your current filters.
 - **Offline album browsing** that keeps albums on disconnected or network storage visible with cached thumbnails.
 - **Cloud-only file browsing** for OneDrive Files On-Demand and macOS dataless files: indexed and shown without downloading. Lap never downloads them automatically.
-- **Light and dark themes**, optionally following the system appearance.
+- **Customizable light and dark themes**, optionally following the system appearance.
 - **Broad format support** for 60+ image, RAW, and video formats, plus Affinity document previews.
 
 ## Metadata and Data Ownership
@@ -98,8 +98,8 @@ Lap imports compatible metadata from Lightroom, digiKam, darktable, and ACDSee. 
 
 ### Save supported edits to XMP
 
-- Title, headline, description, creator, and copyright are editable in Lap. Edits are saved to the local database.
-- **Save Metadata to XMP** writes tags (including hierarchical keywords), ratings, favorites, culling states, title, headline, description, creator, and copyright to sidecars. It preserves unrelated XMP properties and leaves the original files untouched.
+- Title, headline, description, creator, copyright, capture date, GPS coordinates, and IPTC location fields are editable in Lap. Edits are saved to the local database.
+- **Save Metadata to XMP** (or opt-in automatic XMP writeback in **Settings → Metadata**) writes tags, ratings, favorites, culling states, editable text fields, capture dates, GPS, and IPTC locations to sidecars while preserving unrelated XMP properties and leaving original files untouched. **Read Metadata from XMP** reloads supported fields from sidecars on demand.
 - When you rename, move, copy, delete, or import files **in Lap**, Lap updates its local database and keeps XMP sidecars and supported grouped assets — Apple Live Photo components, AAE sidecars, and enabled RAW + JPEG/HEIC pairs — together with the files. When deleting a RAW pair, you can delete either file or both. The shared XMP sidecar stays with the remaining file if you keep one.
 - Saving a built-in image edit writes the resulting image to the selected destination.
 
@@ -109,15 +109,15 @@ The following are Lap library data. They are stored in Lap's local database or l
 
 - Collections, Smart Albums and their rules, grouping, sorting, and ordering
 - AI search data, face data, thumbnails, and other index/cache data
-- Tags, ratings, favorites, culling states (picks and rejects), and editable text fields are stored in the local database and can be written to XMP as described above.
+- Tags, ratings, favorites, culling states (picks and rejects), and editable metadata fields are stored in the local database and can be written to XMP as described above.
 
-Edits stay in Lap’s database until you choose **Save Metadata to XMP** for the supported fields. Collections, Smart Albums, AI search data, and face data remain local to Lap and are not included in XMP sidecars. Back up your database to preserve this organization; copying your original files alone does not preserve it.
+Edits stay in Lap’s database until you choose **Save Metadata to XMP** (or enable automatic XMP writeback) for the supported fields. Collections, Smart Albums, AI search data, and face data remain local to Lap and are not included in XMP sidecars. Back up your database to preserve this organization; copying your original files alone does not preserve it.
 
 ### Working with files outside Lap
 
 Lap can rescan folders and detect many filesystem changes. With metadata import enabled, it also checks for changes to XMP sidecars. But changes made outside Lap—such as renaming, moving, replacing, or copying files—can disrupt organization that is stored only in Lap.
 
-Rename and move files in Lap to preserve their data in the local database, including collection membership. To share supported metadata with other apps, use **Save Metadata to XMP** and keep the sidecar with the file. If you also manage files outside Lap, back up Lap's database and configuration together with your photos. You can manage the database location and create a backup in **Settings → Storage**.
+Rename and move files in Lap to preserve their data in the local database, including collection membership. If an external folder or drive is moved, you can relink the album in Lap to preserve its catalog data. To share supported metadata with other apps, use **Save Metadata to XMP** (or enable automatic XMP writeback) and keep the sidecar with the file. If you also manage files outside Lap, back up Lap's database and configuration together with your photos. You can manage the database location and create a backup in **Settings → Advanced**.
 
 Deleting Lap's database or configuration removes this local organization and index data, but does not delete your original media files.
 

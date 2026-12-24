@@ -182,8 +182,12 @@ fn migrate_db_storage(new_dir: Option<&str>) -> Result<DbStorageChangeResult, St
     fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed to create target database directory: {}", e))?;
     let current_dir = get_db_storage_dir_from_config(&config)?;
-    let current_dir = fs::canonicalize(&current_dir).map_err(|e| e.to_string())?;
-    let target_dir = fs::canonicalize(&target_dir).map_err(|e| e.to_string())?;
+    let current_dir = crate::t_utils::strip_windows_verbatim_prefix(
+        fs::canonicalize(&current_dir).map_err(|e| e.to_string())?,
+    );
+    let target_dir = crate::t_utils::strip_windows_verbatim_prefix(
+        fs::canonicalize(&target_dir).map_err(|e| e.to_string())?,
+    );
     let path = target_dir.to_string_lossy().into_owned();
 
     let mut migrated_libraries = Vec::new();
@@ -358,82 +362,143 @@ pub fn backup_databases(library_ids: &[String], dest_path: &str) -> Result<Backu
         checkpoint_db(Path::new(&db_path))?;
     }
 
-    let file =
-        fs::File::create(dest_path).map_err(|e| format!("Failed to create backup file: {}", e))?;
-    let mut zip = ZipWriter::new(file);
+    let dest = Path::new(dest_path);
+    let staged_dest = dest.with_file_name(format!(
+        ".{}.lap-backup-{}.tmp",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("backup"),
+        Uuid::new_v4()
+    ));
 
-    let backup_info = serde_json::json!({
-        "createdAt": SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0),
-        "libraries": selected.iter().map(|lib| {
-            let db_path = get_library_db_path_from_config(&config, &lib.id).ok();
-            let size = db_path.as_ref()
-                .and_then(|p| fs::metadata(p).ok())
-                .map(|m| m.len() as i64)
-                .unwrap_or(0);
-            serde_json::json!({ "name": lib.name, "dbSize": size })
-        }).collect::<Vec<_>>()
-    });
+    let mut used_zip_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut planned_entries: Vec<(&Library, String, i64)> = Vec::with_capacity(selected.len());
+    for lib in &selected {
+        let db_path = get_library_db_path_from_config(&config, &lib.id).ok();
+        let size = db_path
+            .as_ref()
+            .and_then(|p| fs::metadata(p).ok())
+            .map(|m| m.len() as i64)
+            .unwrap_or(0);
+        let safe_name = sanitize_filename(&lib.name);
+        let base_name = if safe_name.is_empty() {
+            "library".to_string()
+        } else {
+            safe_name
+        };
+        let mut zip_path = format!("{}.db", base_name);
+        let mut suffix = 2usize;
+        while !used_zip_names.insert(zip_path.to_lowercase()) {
+            zip_path = format!("{}_{}.db", base_name, suffix);
+            suffix += 1;
+        }
+        planned_entries.push((lib, zip_path, size));
+    }
 
-    let info_json = serde_json::to_string_pretty(&backup_info)
-        .map_err(|e| format!("Failed to serialize backup info: {}", e))?;
+    let write_res = (|| -> Result<(i64, Vec<String>), String> {
+        let file = fs::File::create(&staged_dest)
+            .map_err(|e| format!("Failed to create backup file: {}", e))?;
+        let mut zip = ZipWriter::new(file);
 
-    let options =
-        FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
-    zip.start_file("backup-info.json", options)
-        .map_err(|e| format!("Failed to write backup-info.json to zip: {}", e))?;
-    zip.write_all(info_json.as_bytes())
-        .map_err(|e| format!("Failed to write backup-info.json content: {}", e))?;
+        let backup_info = serde_json::json!({
+            "createdAt": SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0),
+            "libraries": planned_entries.iter().map(|(lib, entry_name, size)| {
+                serde_json::json!({ "name": lib.name, "dbSize": size, "entryName": entry_name })
+            }).collect::<Vec<_>>()
+        });
 
-    let app_config_path = t_config::get_config_file_path()?;
-    if app_config_path.exists() {
-        let mut config_content = String::new();
-        fs::File::open(&app_config_path)
-            .map_err(|e| format!("Failed to read config file: {}", e))?
-            .read_to_string(&mut config_content)
-            .map_err(|e| format!("Failed to read config file: {}", e))?;
+        let info_json = serde_json::to_string_pretty(&backup_info)
+            .map_err(|e| format!("Failed to serialize backup info: {}", e))?;
 
         let options =
             FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
-        zip.start_file("app-config.json", options)
-            .map_err(|e| format!("Failed to write app-config.json to zip: {}", e))?;
-        zip.write_all(config_content.as_bytes())
-            .map_err(|e| format!("Failed to write app-config.json content: {}", e))?;
-    }
+        zip.start_file("backup-info.json", options)
+            .map_err(|e| format!("Failed to write backup-info.json to zip: {}", e))?;
+        zip.write_all(info_json.as_bytes())
+            .map_err(|e| format!("Failed to write backup-info.json content: {}", e))?;
 
-    let mut library_names = Vec::new();
-    for lib in &selected {
-        let db_path = get_library_db_path_from_config(&config, &lib.id)?;
-        let path = Path::new(&db_path);
-        if !path.exists() {
-            continue;
+        let app_config_path = t_config::get_config_file_path()?;
+        if app_config_path.exists() {
+            let mut config_file = fs::File::open(&app_config_path)
+                .map_err(|e| format!("Failed to read config file: {}", e))?;
+            let options =
+                FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
+            zip.start_file("app-config.json", options)
+                .map_err(|e| format!("Failed to write app-config.json to zip: {}", e))?;
+            std::io::copy(&mut config_file, &mut zip)
+                .map_err(|e| format!("Failed to write app-config.json content: {}", e))?;
         }
 
-        let mut db_content = Vec::new();
-        fs::File::open(path)
-            .map_err(|e| format!("Failed to read database '{}': {}", lib.name, e))?
-            .read_to_end(&mut db_content)
-            .map_err(|e| format!("Failed to read database '{}': {}", lib.name, e))?;
+        let mut library_names = Vec::new();
+        for (lib, zip_path, _) in &planned_entries {
+            let db_path = get_library_db_path_from_config(&config, &lib.id)?;
+            let path = Path::new(&db_path);
+            if !path.exists() {
+                continue;
+            }
 
-        let safe_name = sanitize_filename(&lib.name);
-        let zip_path = format!("{}.db", safe_name);
+            let mut db_file = fs::File::open(path)
+                .map_err(|e| format!("Failed to read database '{}': {}", lib.name, e))?;
+            let options =
+                FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
+            zip.start_file(zip_path, options)
+                .map_err(|e| format!("Failed to write {} to zip: {}", zip_path, e))?;
+            std::io::copy(&mut db_file, &mut zip)
+                .map_err(|e| format!("Failed to write {} content: {}", zip_path, e))?;
 
-        let options =
-            FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
-        zip.start_file(&zip_path, options)
-            .map_err(|e| format!("Failed to write {} to zip: {}", zip_path, e))?;
-        zip.write_all(&db_content)
-            .map_err(|e| format!("Failed to write {} content: {}", zip_path, e))?;
+            library_names.push(lib.name.clone());
+        }
 
-        library_names.push(lib.name.clone());
+        let file = zip
+            .finish()
+            .map_err(|e| format!("Failed to finalize backup zip: {}", e))?;
+        let _ = file.sync_all();
+        let final_size = file.metadata().map(|m| m.len() as i64).unwrap_or(0);
+        Ok((final_size, library_names))
+    })();
+
+    let (final_size, library_names) = match write_res {
+        Ok(res) => res,
+        Err(err) => {
+            let _ = fs::remove_file(&staged_dest);
+            return Err(err);
+        }
+    };
+
+    #[cfg(unix)]
+    if let Err(err) = fs::rename(&staged_dest, dest) {
+        let _ = fs::remove_file(&staged_dest);
+        return Err(format!("Failed to finalize backup file: {}", err));
     }
 
-    let file = zip
-        .finish()
-        .map_err(|e| format!("Failed to finalize backup zip: {}", e))?;
-    let final_size = file.metadata().map(|m| m.len() as i64).unwrap_or(0);
+    #[cfg(windows)]
+    {
+        let backup = if dest.exists() {
+            let backup_path = dest.with_file_name(format!(
+                ".{}.lap-bak-{}",
+                dest.file_name().and_then(|n| n.to_str()).unwrap_or("backup"),
+                Uuid::new_v4()
+            ));
+            if let Err(err) = fs::rename(dest, &backup_path) {
+                let _ = fs::remove_file(&staged_dest);
+                return Err(format!("Failed to backup existing destination file: {}", err));
+            }
+            Some(backup_path)
+        } else {
+            None
+        };
+        if let Err(err) = fs::rename(&staged_dest, dest) {
+            if let Some(backup_path) = backup {
+                let _ = fs::rename(&backup_path, dest);
+            }
+            let _ = fs::remove_file(&staged_dest);
+            return Err(format!("Failed to finalize backup file: {}", err));
+        }
+        if let Some(backup_path) = backup {
+            let _ = fs::remove_file(&backup_path);
+        }
+    }
 
     Ok(BackupResult {
         file_path: dest_path.to_string(),
@@ -477,73 +542,124 @@ pub fn restore_databases(
     let mut archive =
         ZipArchive::new(file).map_err(|e| format!("Failed to read backup zip: {}", e))?;
 
-    let mut db_entries: std::collections::HashMap<String, Vec<u8>> =
+    let mut manifest_entries: std::collections::HashMap<String, std::collections::VecDeque<String>> =
         std::collections::HashMap::new();
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|e| format!("Failed to read zip entry: {}", e))?;
-        let entry_name = entry.name().to_string();
-        if !entry_name.ends_with(".db") {
-            continue;
+    if let Some(info_index) = archive.index_for_name("backup-info.json") {
+        if let Ok(mut info_file) = archive.by_index(info_index) {
+            let mut info_content = String::new();
+            if info_file.read_to_string(&mut info_content).is_ok() {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&info_content) {
+                    if let Some(libs) = val.get("libraries").and_then(|v| v.as_array()) {
+                        for lib in libs {
+                            if let (Some(name), Some(entry_name)) = (
+                                lib.get("name").and_then(|v| v.as_str()),
+                                lib.get("entryName").and_then(|v| v.as_str()),
+                            ) {
+                                manifest_entries
+                                    .entry(name.to_string())
+                                    .or_default()
+                                    .push_back(entry_name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
         }
-        let lib_name = entry_name.trim_end_matches(".db").to_string();
-        let mut content = Vec::new();
-        entry
-            .read_to_end(&mut content)
-            .map_err(|e| format!("Failed to read zip entry '{}': {}", entry_name, e))?;
-        db_entries.insert(lib_name, content);
     }
 
     let mut restored_names = Vec::new();
     let mut restored_libraries = Vec::new();
+    let mut written_db_paths: Vec<PathBuf> = Vec::new();
     let mut existing_names: std::collections::HashSet<String> =
         config.libraries.iter().map(|l| l.name.clone()).collect();
 
-    for selection in selections {
-        let zip_lib_name = sanitize_filename(&selection.library_name);
-        let Some(db_content) = db_entries.remove(&zip_lib_name) else {
-            continue;
-        };
+    let restore_res: Result<(), String> = (|| {
+        for selection in selections {
+            let entry_name = manifest_entries
+                .get_mut(&selection.library_name)
+                .and_then(|q| q.pop_front())
+                .unwrap_or_else(|| format!("{}.db", sanitize_filename(&selection.library_name)));
+            let Some(entry_index) = archive.index_for_name(&entry_name) else {
+                continue;
+            };
 
-        let final_lib_name = if selection.should_rename {
-            resolve_unique_name(&selection.library_name, &existing_names)
-        } else {
-            selection.library_name.clone()
-        };
+            let final_lib_name = if selection.should_rename {
+                resolve_unique_name(&selection.library_name, &existing_names)
+            } else {
+                selection.library_name.clone()
+            };
 
-        let lib_id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().timestamp();
-        let new_lib = Library {
-            id: lib_id.clone(),
-            name: final_lib_name.clone(),
-            created_at: now,
-            state: LibraryState::default(),
-            hidden: false,
-        };
+            let lib_id = Uuid::new_v4().to_string();
+            let now = chrono::Utc::now().timestamp();
+            let new_lib = Library {
+                id: lib_id.clone(),
+                name: final_lib_name.clone(),
+                created_at: now,
+                state: LibraryState::default(),
+                hidden: false,
+            };
 
-        let db_path = get_library_db_path_from_config(&config, &lib_id)?;
-        let db_path_obj = Path::new(&db_path);
-        if let Some(parent) = db_path_obj.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create directory for library: {}", e))?;
+            let db_path = get_library_db_path_from_config(&config, &lib_id)?;
+            let db_path_obj = PathBuf::from(&db_path);
+            if let Some(parent) = db_path_obj.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("Failed to create directory for library: {}", e))?;
+            }
+            let staged_db = db_path_obj.with_extension(format!("db.part-{}", Uuid::new_v4()));
+            let mut entry = archive
+                .by_index(entry_index)
+                .map_err(|e| format!("Failed to read zip entry '{}': {}", entry_name, e))?;
+            let copy_res = (|| -> Result<(), String> {
+                let mut header = [0u8; 16];
+                entry
+                    .read_exact(&mut header)
+                    .map_err(|_| format!("Backup entry '{}' is not a valid SQLite database", entry_name))?;
+                if &header != b"SQLite format 3\0" {
+                    return Err(format!("Backup entry '{}' is not a valid SQLite database", entry_name));
+                }
+                let mut out = fs::File::create(&staged_db).map_err(|e| {
+                    format!("Failed to write database file for '{}': {}", final_lib_name, e)
+                })?;
+                out.write_all(&header).map_err(|e| {
+                    format!("Failed to write database file for '{}': {}", final_lib_name, e)
+                })?;
+                std::io::copy(&mut entry, &mut out).map_err(|e| {
+                    format!("Failed to write database file for '{}': {}", final_lib_name, e)
+                })?;
+                out.sync_all().map_err(|e| {
+                    format!("Failed to sync database file for '{}': {}", final_lib_name, e)
+                })?;
+                Ok(())
+            })();
+            if let Err(err) = copy_res {
+                let _ = fs::remove_file(&staged_db);
+                return Err(err);
+            }
+            if let Err(err) = fs::rename(&staged_db, &db_path_obj) {
+                let _ = fs::remove_file(&staged_db);
+                return Err(format!(
+                    "Failed to finalize database file for '{}': {}",
+                    final_lib_name, err
+                ));
+            }
+            written_db_paths.push(db_path_obj);
+            restored_libraries.push(new_lib);
+            existing_names.insert(final_lib_name.clone());
+            restored_names.push(final_lib_name);
         }
-        fs::write(db_path_obj, &db_content).map_err(|e| {
-            format!(
-                "Failed to write database file for '{}': {}",
-                final_lib_name, e
-            )
-        })?;
 
-        restored_libraries.push(new_lib);
-        existing_names.insert(final_lib_name.clone());
-        restored_names.push(final_lib_name);
+        t_config::update_app_config(|config| {
+            config.libraries.extend(restored_libraries);
+            Ok(())
+        })
+    })();
+
+    if let Err(err) = restore_res {
+        for path in written_db_paths {
+            let _ = fs::remove_file(path);
+        }
+        return Err(err);
     }
-
-    t_config::update_app_config(|config| {
-        config.libraries.extend(restored_libraries);
-        Ok(())
-    })?;
     Ok(RestoreResult {
         restored_count: restored_names.len(),
         restored_names,

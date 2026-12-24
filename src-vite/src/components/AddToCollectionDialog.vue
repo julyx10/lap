@@ -24,7 +24,7 @@
         </template>
       </SearchInput>
       <div class="relative min-h-0 shrink overflow-y-auto rounded-box p-2 bg-base-100/30 border border-base-content/10"
-        :style="{ height: `min(50vh, max(192px, ${(visibleCollections.length + (isAddingCollection ? 1 : 0)) * 40 + 18}px))` }">
+        :style="{ height: `min(50vh, 338px, max(192px, ${(visibleCollections.length + (isAddingCollection ? 1 : 0)) * 40 + 18}px))` }">
         <div v-if="isAddingCollection" class="px-7 py-1 flex items-center gap-1 text-primary">
           <IconCollection class="w-4 h-4 shrink-0" />
           <input

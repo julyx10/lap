@@ -77,7 +77,7 @@
           </div>
           </Transition>
         </div>
-        <div class="mx-1 inline-flex shrink-0 items-center gap-0 overflow-hidden rounded-box border border-base-content/5" role="group" :aria-label="$t('image_viewer.toolbar.zoom_fit')">
+        <div class="mx-1 inline-flex shrink-0 items-center gap-0 overflow-hidden rounded-box border border-base-content/5" role="group" :aria-label="zoomFitLabel">
           <TButton
             :icon="IconZoomOut"
             buttonClasses="h-7! w-7! min-h-0!"
@@ -89,6 +89,8 @@
           <ContextMenu :menuItems="zoomPercentMenuItems" :disabled="fileIndex < 0 || isSlideShow || !canInteract" @open-change="handleMenuOpenChange" @click.stop>
             <template #trigger="{ toggle }">
               <button class="h-7 w-14 rounded-box inline-flex items-center justify-center gap-0.5 text-xs tabular-nums text-base-content/70 hover:bg-base-100/30 cursor-pointer"
+                :title="displayIsFit ? zoomFitLabel : undefined"
+                :aria-label="displayIsFit ? zoomFitLabel : undefined"
                 :disabled="fileIndex < 0 || isSlideShow || !canInteract" @click.stop="toggle">
                 {{ zoomScaleLabel }}<IconArrowDown class="size-3" />
               </button>
@@ -119,6 +121,21 @@
           :tooltip="$t('image_viewer.toolbar.af_area')"
           :shortcut="shortcut('view.toggleAfAreas')"
           @click="toggleAfAreas"
+        />
+        <TButton
+          :icon="IconPerson"
+          :selected="showFaces"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
+          :shortcut="shortcut('view.toggleFaces')"
+          @click="toggleFaces"
+        />
+        <TButton
+          :icon="IconAdd"
+          :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
+          @click="toggleAddFaceMode"
         />
         <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
@@ -210,7 +227,7 @@
           :tooltip="$t('info_panel.more')"
           :menuItems="singleFileMenuItems"
           :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-          @open-change="handleMenuOpenChange"
+          @open-change="handleSingleFileMenuOpenChange"
           @click.stop
         />
         <IconSeparator v-if="mode !== 2" class="t-icon-size-sm text-base-content/30" />
@@ -383,25 +400,33 @@
       >
         <Image
           ref="mediaRef"
+          animate-container-resize
           :showAfAreas="showAfAreas"
           :afAreaFeedbackRequest="afAreaFeedbackRequest"
+          :addFaceMode="addFaceMode"
           :filePath="file?.file_path"
           :fileId="file?.id"
           :fileType="file?.file_type"
+          :editVersion="file?.edit_version_id || ''"
+          :pairedEditVersion="file?.paired_edit_version_id || ''"
           :originalUnavailable="originalUnavailable"
           :rawPairPath="file?.media_subtype === 'raw_jpeg_pair' ? file?.live_photo_video_path : ''"
+          :livePhotoVideoPath="file?.media_subtype === 'live_photo' ? file?.live_photo_video_path : ''"
           :fileVersion="file?.modified_at || 0"
-          :imageWidth="file?.width"
-          :imageHeight="file?.height"
+          :imageWidth="getEditedDimensions(file)?.[0] || file?.width"
+          :imageHeight="getEditedDimensions(file)?.[1] || file?.height"
           :thumbnailSrc="file?.thumbnail || ''"
           :showThumbnailPlaceholder="showThumbnailPlaceholder"
           :showInlineLoading="mode === 2"
+          :hideNavigator="hideNavigator"
           :suppressAutoNavigator="suppressAutoNavigator && !previewFullScreen"
           :nextFilePath="nextFilePath"
           :rotate="file?.rotate ?? 0"
           :isZoomFit="isZoomFit"
           :isSlideShow="isSlideShow"
           :slideShowTransitionMode="slideShowTransitionMode"
+          :slideShowTransitionDuration="slideShowTransitionDuration"
+          :slideShowIntervalMs="getSlideShowInterval(effectiveSlideShowIntervalIndex) * 1000"
           @update:isZoomFit="(val: boolean) => $emit('update:isZoomFit', val)"
           @scale="handleScale"
           @viewport-change="handleViewportChange"
@@ -410,6 +435,7 @@
           @pointerdown.capture="handleOverlayPointerDown"
           @pointerup.capture="handleOverlayPointerUp"
           @pointercancel.capture="resetOverlayPointer"
+          @face-add-mode-change="setAddFaceMode"
         ></Image>
       </div>
 
@@ -473,16 +499,16 @@
 
 <script setup lang="ts">
 import { OVERLAY_CLICK_MOVE_TOLERANCE } from '@/common/constants';
-import { defineAsyncComponent, ref, computed, watch, onMounted, onUpdated, onBeforeUnmount, type Component, type CSSProperties } from 'vue';
+import { defineAsyncComponent, ref, computed, watch, nextTick, onMounted, onUpdated, onBeforeUnmount, type Component, type CSSProperties } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { runPreviewWindowOperation, recoverPreviewWindowFocus } from '@/common/previewWindow';
+import { capturePreviewViewport, previewWindowLayoutSuspended, runPreviewWindowOperation, recoverPreviewWindowFocus, setWindowsFullscreen } from '@/common/previewWindow';
 import { config, libConfig } from '@/common/config';
 import { useToast } from '@/common/toast';
-import { isWin, isMac, isLinux, getSlideShowInterval } from '@/common/utils';
+import { isWin, isMac, isLinux, getSlideShowInterval, SCALE_VALUES, getEditedDimensions } from '@/common/utils';
 import { getShortcutLabel, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
 import { isOriginalUnavailable, setFileAccessibility } from '@/common/availability';
-import { getMotionPhotoVideoPath, checkFileAccessibility } from '@/common/api';
+import { getMotionPhotoVideoPath, checkFileAccessibility, hasXmpSidecar } from '@/common/api';
 
 import Image from '@/components/Image.vue';
 import { emit as tauriEmit } from '@tauri-apps/api/event';
@@ -527,6 +553,8 @@ import {
   IconLivePhoto,
   IconExclamation,
   IconAutoFocus,
+  IconPerson,
+  IconAdd,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';
 import iconLogo from '@/assets/images/icon.png';
@@ -569,6 +597,7 @@ const props = defineProps({
     type: String,
     default: ''
   },
+  hideNavigator: { type: Boolean, default: false },
   suppressAutoNavigator: { type: Boolean, default: false },
   showThumbnailPlaceholder: {
     type: Boolean,
@@ -633,6 +662,10 @@ const props = defineProps({
     default: true
   },
   showViewerMenu: {
+    type: Boolean,
+    default: false
+  },
+  externalAddFaceMode: {
     type: Boolean,
     default: false
   },
@@ -717,6 +750,9 @@ const emit = defineEmits([
   'viewer-more',
   'activate',
   'toggle-af-areas',
+  'toggle-faces',
+  'toggle-add-face-mode',
+  'face-add-mode-change',
 ]);
 
 const { locale, messages, t } = useI18n();
@@ -730,6 +766,11 @@ const mediaRef = ref<any>(null);
 const reportedDisplayScale = ref<number | null>(null);
 const reportedFit = ref<boolean | null>(null);
 const displayIsFit = computed(() => (props.toolbarOnly ? props.displayZoomFit : reportedFit.value) ?? props.isZoomFit);
+const zoomFitLabel = computed(() => t(
+  config.settings.imageFitMode === 'shrink'
+    ? 'image_viewer.toolbar.zoom_fit_shrink_only'
+    : 'image_viewer.toolbar.zoom_fit'
+));
 const zoomScaleLabel = computed(() => {
   if (!props.file || props.fileIndex < 0) return '—';
   if (displayIsFit.value) return t('image_viewer.toolbar.zoom_fit_short');
@@ -775,6 +816,45 @@ function toggleAfAreas() {
   showAfAreas.value = enabled;
 }
 
+const showFaces = computed({
+  get: () => Boolean(config.mediaViewer.showFaces),
+  set: (value: boolean) => {
+    config.mediaViewer.showFaces = value;
+  },
+});
+const addFaceMode = ref(false);
+function setAddFaceMode(value: boolean) {
+  addFaceMode.value = value;
+  if (!props.toolbarOnly) emit('face-add-mode-change', value);
+}
+function toggleAddFaceMode() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-add-face-mode');
+    return;
+  }
+  const next = !addFaceMode.value;
+  if (next && !showFaces.value) showFaces.value = true;
+  setAddFaceMode(next);
+}
+function toggleFaces() {
+  if (props.fileIndex < 0 || !props.canInteract || ![1, 3].includes(Number(props.file?.file_type))) return;
+  if (props.toolbarOnly) {
+    emit('toggle-faces');
+    return;
+  }
+  const next = !showFaces.value;
+  if (!next) setAddFaceMode(false);
+  showFaces.value = next;
+}
+
+watch(() => props.file?.id, () => {
+  if (!props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
+watch(showFaces, (visible) => {
+  if (!visible && !props.toolbarOnly && addFaceMode.value) setAddFaceMode(false);
+});
+
 const isHoverLeft = ref(false);
 const isHoverRight = ref(false);
 const isHoverTop = ref(false);
@@ -816,7 +896,12 @@ const filenameMaxWidth = computed(() => {
   }
   return 200; // Fallback
 });
-const showExtraIcons = computed(() => containerWidth.value > 600);
+const showExtraIcons = computed(() => {
+  const scale = SCALE_VALUES.find(value => value === Number(config.settings.scale)) ?? 1;
+  // Reserve room for the complete button row, floating padding and slideshow interval.
+  const minimumWidth = 720 + (props.isSlideShow && props.canSlideShow ? 56 : 0);
+  return containerWidth.value >= minimumWidth * scale;
+});
 // Window control state (Windows + ImageViewer mode)
 const showDesktopWindowControls = isWin || isLinux;
 // Preview owns its fullscreen session; the standalone viewer delegates to its window.
@@ -825,7 +910,7 @@ const isFullScreen = computed(() => props.isFullScreen || previewFullScreen.valu
 let fullscreenBusy = false;
 let previewDisposed = false;
 let windowWasFullScreen = false;
-let windowWasMaximized = false;
+let waitForPreviewViewport: ReturnType<typeof capturePreviewViewport> | undefined;
 let unlistenPreviewResize: (() => void) | undefined;
 function stopPreviewResizeListener() {
   unlistenPreviewResize?.();
@@ -835,10 +920,14 @@ function stopPreviewResizeListener() {
 async function restorePreviewWindow() {
   const appWindow = getCurrentWindow();
   if (!windowWasFullScreen) {
-    if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
-    if (isWin && windowWasMaximized) {
-      await new Promise(resolve => setTimeout(resolve, 80));
-      await appWindow.maximize();
+    try {
+      const { innerWidth, innerHeight } = window;
+      if (isWin) await setWindowsFullscreen(appWindow, false);
+      else if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
+      await waitForPreviewViewport?.(innerWidth, innerHeight);
+    } finally {
+      waitForPreviewViewport = undefined;
+      previewWindowLayoutSuspended.value = false;
     }
   }
   await recoverPreviewWindowFocus();
@@ -877,22 +966,57 @@ async function toggleFullScreen() {
     stopPreviewResizeListener();
     const appWindow = getCurrentWindow();
     let capturedWindowState = false;
+    let restoreMotionImage: (() => void) | undefined;
+    let motionScheduled = false;
     try {
       windowWasFullScreen = await appWindow.isFullscreen();
-      windowWasMaximized = await appWindow.isMaximized();
+      if (previewDisposed) return;
+      const motion = !isLivePhotoLike.value && !props.showAfAreas && !props.isSlideShow
+        ? mediaRef.value?.captureFullscreenMotion?.()
+        : undefined;
+      const start = motion ? await appWindow.innerPosition().catch(() => null) : null;
+      const entryViewport = start ? { width: window.innerWidth, height: window.innerHeight } : null;
+      if (previewDisposed) return;
       capturedWindowState = true;
+      if (start) {
+        motion.hold();
+        restoreMotionImage = motion.restore;
+      }
+      // Cover the main window before the native resize can expose its old layout.
+      previewFullScreen.value = true;
+      await nextTick();
+      if (previewDisposed) return;
       if (!windowWasFullScreen) {
-        if (isWin && windowWasMaximized) {
-          await appWindow.unmaximize();
-          await new Promise(resolve => setTimeout(resolve, 80));
+        waitForPreviewViewport = capturePreviewViewport();
+        previewWindowLayoutSuspended.value = true;
+        // The native fullscreen transition saves and restores window placement.
+        if (isWin) await setWindowsFullscreen(appWindow, true);
+        else await appWindow.setFullscreen(true);
+      }
+      const entryReady = !windowWasFullScreen && entryViewport
+        && await waitForPreviewViewport?.(entryViewport.width, entryViewport.height, false);
+      if (start && entryReady && !previewDisposed) {
+        const end = await appWindow.innerPosition().catch(() => null);
+        if (end && !previewDisposed) {
+          const offsetX = (start.x - end.x) / window.devicePixelRatio;
+          const offsetY = (start.y - end.y) / window.devicePixelRatio;
+          motion.moveSnapshot(offsetX, offsetY);
+          motionScheduled = true;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            try {
+              if (!previewDisposed && previewFullScreen.value) {
+                motion.play(offsetX, offsetY);
+              }
+            } finally {
+              restoreMotionImage?.();
+            }
+          }));
         }
-        await appWindow.setFullscreen(true);
       }
       if (previewDisposed) {
         await restorePreviewWindow();
         return;
       }
-      previewFullScreen.value = true;
       unlistenPreviewResize = await appWindow.onResized(async () => {
         if (!fullscreenBusy && previewFullScreen.value && !(await appWindow.isFullscreen())) {
           void exitPreviewFullScreen();
@@ -912,6 +1036,7 @@ async function toggleFullScreen() {
       }
       previewFullScreen.value = false;
     } finally {
+      if (!motionScheduled) restoreMotionImage?.();
       fullscreenBusy = false;
     }
   });
@@ -945,6 +1070,7 @@ const effectiveSlideShowIntervalIndex = computed(() => {
 });
 const currentSlideShowIntervalLabel = computed(() => `${getSlideShowInterval(effectiveSlideShowIntervalIndex.value)}s`);
 const slideShowTransitionMode = computed(() => Number(config.settings.slideShowTransition ?? 0));
+const slideShowTransitionDuration = computed(() => Number(config.settings.slideShowTransitionDuration ?? 600));
 const viewBackgroundColors = ['transparent', '#000000', '#333333', '#808080', '#d3d3d3', '#ffffff'];
 const viewBackgroundSwatches: CSSProperties[] = [
   { background: 'linear-gradient(135deg, var(--color-base-100) 0 50%, var(--color-base-300) 50% 100%)' },
@@ -956,6 +1082,20 @@ const viewBackgroundStyle = computed(() => {
     ? undefined
     : { backgroundColor };
 });
+
+watch(
+  () => [props.mode, previewFullScreen.value, viewBackgroundStyle.value?.backgroundColor] as const,
+  ([mode, fullscreen, backgroundColor], _, onCleanup) => {
+    if (props.toolbarOnly || (mode !== 0 && !(mode === 1 && fullscreen))) return;
+    const style = document.documentElement.style;
+    const previous = style.backgroundColor;
+    style.backgroundColor = backgroundColor && backgroundColor !== 'transparent'
+      ? backgroundColor
+      : 'var(--color-base-200)';
+    onCleanup(() => { style.backgroundColor = previous; });
+  },
+  { immediate: true, flush: 'sync' },
+);
 const viewBackgroundMenuItems = computed(() => {
   const labels = localeMsg.value.settings.image_view.view_background_options || [];
   const selectedBackground = Number(config.settings.viewBackground ?? 0);
@@ -1273,7 +1413,7 @@ function handleContextMenu(e: MouseEvent) {
     emit('context-menu', e);
     return;
   }
-  contextMenuRef.value?.open(e.clientX, e.clientY);
+  contextMenuRef.value?.open(e.clientX, e.clientY, e);
 }
 
 function handleBackgroundContextMenu(e: MouseEvent) {
@@ -1284,7 +1424,7 @@ function handleBackgroundContextMenu(e: MouseEvent) {
     emit('context-menu', e);
     return;
   }
-  backgroundContextMenuRef.value?.open(e.clientX, e.clientY);
+  backgroundContextMenuRef.value?.open(e.clientX, e.clientY, e);
 }
 
 function cycleViewBackground() {
@@ -1353,7 +1493,7 @@ const zoomToFit = () => {
   else mediaRef.value?.zoomToFit?.();
 };
 const zoomPercentMenuItems = computed(() => [
-  { label: t('image_viewer.toolbar.zoom_fit'), icon: displayIsFit.value ? IconDot : null, shortcut: shortcut('view.zoomFit'), action: zoomToFit },
+  { label: zoomFitLabel.value, icon: displayIsFit.value ? IconDot : null, shortcut: shortcut('view.zoomFit'), action: zoomToFit },
   { label: '-' },
   ...[10, 25, 50, 75, 100, 125, 150, 200, 400, 800].map(percent => ({
     label: `${percent}%`, icon: zoomScaleLabel.value === `${percent}%` ? IconDot : null,
@@ -1451,7 +1591,7 @@ const isOverlayBackdropTarget = (event: PointerEvent) => {
   if (target === currentTarget) return true;
 
   if (target.closest(
-    'img, video, button, a, input, select, textarea, label, [role="button"], [data-raw-preview-controls], [data-image-navigator], [data-video-play-overlay], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
+    'img, video, button, a, input, select, textarea, label, [role="button"], [data-face-hit], [data-face-overlay-ui], [data-raw-preview-controls], [data-image-navigator], [data-video-play-overlay], .vjs-tech, .vjs-control-bar, .vjs-control, .vjs-big-play-button, .vjs-menu'
   )) {
     return false;
   }
@@ -1504,6 +1644,7 @@ const handleMessageFromImageViewer = (payload: { message: string }) => {
 };
 
 defineExpose({
+  getRawPreviewMode: (fileId: number) => mediaRef.value?.getRawPreviewMode?.(fileId),
   isFullScreen,
   exitPreviewFullScreen,
   toggleFullScreen,
@@ -1514,6 +1655,8 @@ defineExpose({
   togglePlay,
   seekByStep,
   toggleAfAreas,
+  toggleFaces,
+  toggleAddFaceMode,
   cycleRawPreview: () => !isLivePhotoPlaying.value && mediaRef.value?.cycleRawPreview?.(),
   getViewportState,
   applyViewportState,
@@ -1547,6 +1690,24 @@ async function refreshOriginalAccess() {
 watch(() => [props.file, props.file?.file_path, libConfig._libraryId], refreshOriginalAccess, { immediate: true });
 
 const selectedFile = computed(() => props.file);
+const selectedFileHasXmp = ref(false);
+let xmpCheckSeq = 0;
+async function refreshSelectedFileHasXmp() {
+  const seq = ++xmpCheckSeq;
+  const target = props.file;
+  if (!target?.file_path || target.cloud_only || isOriginalUnavailable(target)) {
+    selectedFileHasXmp.value = false;
+    return;
+  }
+  const exists = await hasXmpSidecar(target.file_path);
+  if (seq === xmpCheckSeq && props.file?.file_path === target.file_path) {
+    selectedFileHasXmp.value = exists;
+  }
+}
+const handleSingleFileMenuOpenChange = (isOpen: boolean) => {
+  handleMenuOpenChange(isOpen);
+  if (isOpen) void refreshSelectedFileHasXmp();
+};
 
 const singleFileMenuItems = computed(() => {
   if (props.mode === 2) return [];
@@ -1557,7 +1718,7 @@ const singleFileMenuItems = computed(() => {
     isMac,
     t,
     (action) => emit('item-action', { action, index: props.fileIndex }),
-    { inCollection: computed(() => props.inCollection) }
+    { inCollection: computed(() => props.inCollection), hasXmpSidecar: selectedFileHasXmp }
   ).value;
 });
 </script>

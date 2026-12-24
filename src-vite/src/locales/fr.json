@@ -1,8 +1,10 @@
 {
   "sidebar": {
+    "show_sidebar": "Afficher la barre latérale",
+    "hide_sidebar": "Masquer la barre latérale",
     "library": "Bibliothèque",
     "album": "Albums",
-    "tag": "Tags",
+    "tag": "Étiquettes",
     "calendar": "Calendrier",
     "location": "Lieux",
     "people": "Personnes",
@@ -46,6 +48,33 @@
     "database_corrupted_hint": "Veuillez essayer de passer à une autre bibliothèque"
   },
   "album": {
+    "folder_unscanned": "Pas encore analysé. Ouvrez ce dossier pour l’analyser.",
+    "relink": {
+      "title": "Rattacher l’album",
+      "action": "Rattacher",
+      "unavailable_hint": "L’emplacement actuel est indisponible. Si le dossier a été déplacé, utilisez Rattacher pour mettre à jour son emplacement",
+      "current": "Emplacement actuel",
+      "summary": "{files} fichiers · {folders} dossiers · {size} (enregistrements du catalogue)",
+      "new_location": "Nouvel emplacement",
+      "change": "Modifier…",
+      "choose": "Choisir un dossier…",
+      "errors": {
+        "changed": "L’emplacement de l’album a changé. Rouvrez la fenêtre Rattacher et réessayez.",
+        "catalog": "Impossible de lire les enregistrements de l’album. Veuillez réessayer.",
+        "unavailable": "Impossible de lire le dossier sélectionné ou l’un de ses fichiers. Vérifiez l’accès et réessayez.",
+        "same": "Choisissez un autre dossier.",
+        "overlap": "Cet emplacement chevauche un autre album. Choisissez un autre dossier.",
+        "scan": "Terminez ou annulez l’analyse de l’album avant de le rattacher.",
+        "cancelled": "La vérification a été annulée.",
+        "failed": "Impossible de terminer l’opération. Veuillez réessayer."
+      },
+      "comparison": "{matched} fichiers correspondent, {changed} diffèrent en taille, {missing} sont manquants et {added} sont nouveaux.",
+      "checking": "{checked} fichiers vérifiés…",
+      "zero": "Aucun fichier ne correspond. Je comprends et je souhaite rattacher à cet emplacement.",
+      "hint": "Rattacher cet album à un nouveau dossier tout en conservant son organisation et ses métadonnées",
+      "saving": "Rattachement…",
+      "success": "Emplacement de l’album mis à jour"
+    },
     "drop": {
       "add": "Glissez un dossier pour l’ajouter",
       "separate": "Glissez les fichiers et les dossiers séparément.",
@@ -65,6 +94,8 @@
       "description": "Reconnectez le périphérique de stockage ou vérifiez l’emplacement du dossier"
     },
     "edit": {
+      "scan_immediately": "Analyser immédiatement après l’ajout",
+      "scan_immediately_hint": "Lorsque cette option est cochée, tous les fichiers sont analysés immédiatement après l’ajout de l’album. Sinon, l’ouverture d’un dossier n’analyse que ce dossier. Vous pouvez également analyser l’album entier plus tard",
       "title_add": "Nouvel album",
       "title": "Modifier l’album",
       "folder": "Dossier",
@@ -75,16 +106,20 @@
       "images": "Images",
       "videos": "Vidéos",
       "section_general": "Général",
+      "last_full_scan": "Dernière analyse complète",
+      "not_fully_scanned": "Pas encore entièrement analysé",
+      "stats_unavailable": "Statistiques indisponibles",
       "section_scan": "État de l’analyse",
-      "scanned_files": "Analysés",
       "indexed_files": "Indexés",
       "skipped_files": "Ignorés",
-      "merged_files": "Fichiers associés",
-      "merged_files_hint": "Fichiers associés aux paires RAW et aux Live Photos, affichés avec la photo principale",
+      "skipped_files_hint": "Fichiers non pris en charge, comme les fichiers texte, les documents PDF et les archives",
       "failed_files": "En échec",
+      "pending_files": "En attente",
       "files_to_scan": "À analyser",
       "scanning": "Analyse en cours",
-      "scanning_files": "{current}/{total} fichiers ({size})",
+      "items_count": "{count} éléments ({size})",
+      "items_count_without_size": "{count} éléments",
+      "items_counting": "Comptage des éléments...",
       "files_count": "{count} fichiers ({size})",
       "files_count_without_size": "{count} fichiers",
       "section_scan_preview": "Aperçu de l’analyse",
@@ -103,11 +138,11 @@
       "filter_off": "Désactivé",
       "pixel_hint": "Exclure les images dont la largeur et la hauteur sont toutes deux inférieures à cette valeur",
       "excluded_folders": "Exclure des dossiers",
-      "excluded_hint": "Sélectionnez les sous-dossiers de premier niveau à exclure, avec tout leur contenu",
+      "excluded_hint": "Sélectionnez les dossiers à exclure, avec tous leurs sous-dossiers et fichiers",
       "search_folders": "Rechercher des dossiers",
       "loading_folders": "Chargement des dossiers…",
       "folders_unavailable": "Les dossiers sont indisponibles. Les exclusions enregistrées sont conservées.",
-      "no_subfolders": "Aucun sous-dossier de premier niveau.",
+      "no_subfolders": "Aucun sous-dossier.",
       "save_update": "Enregistrer et actualiser",
       "save_failed": "Impossible d’enregistrer les paramètres de l’album. Veuillez réessayer.",
       "file_types_hint": "Les types de fichiers sélectionnés sont exclus de cet album",
@@ -138,6 +173,7 @@
       "sort": "Tri",
       "order": "Ordre",
       "delete": "Supprimer",
+      "remove_title": "Supprimer l’album intelligent",
       "delete_message": "L’album intelligent « {name} » sera supprimé.",
       "validation_name": "Saisissez un nom d’album intelligent.",
       "validation_rule": "Ajoutez au moins une règle complète.",
@@ -160,13 +196,14 @@
         "duration": "Durée",
         "orientation": "Orientation",
         "has_gps": "GPS",
-        "tag": "Tag",
+        "tag": "Étiquette",
         "person": "Personne",
         "album": "Album",
         "collection": "Collection",
         "camera": "Appareil",
         "lens": "Objectif",
-        "location": "Lieu"
+        "location": "Lieu",
+        "person_group": "Groupe de personnes"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Paire RAW",
@@ -226,6 +263,12 @@
     "cloud_only_pending": "Disponible uniquement en ligne — informations incomplètes",
     "original_unavailable": "Le fichier original est indisponible",
     "requires_original": "Nécessite le fichier original. Reconnectez le périphérique de stockage."
+  },
+  "file_transfer": {
+    "moving": "Déplacement des éléments",
+    "copying": "Copie des éléments",
+    "progress": "{processed} / {total} éléments",
+    "pair_update_failed": "Certaines paires de photos n’ont pas pu être mises à jour"
   },
   "import_files": {
     "title": "Importer des fichiers",
@@ -314,7 +357,10 @@
     "cluster_thumbnail": "Génération miniatures...",
     "cancel": "Annuler",
     "incomplete": "Indexation incomplète ({count} photos restantes)",
-    "resume": "Reprendre"
+    "resume": "Reprendre",
+    "cluster_incremental_assign": "Attribution des nouveaux visages aux personnes existantes : {current}/{total}",
+    "selected_count": "{count} sélectionné(s)",
+    "clear_selection": "Effacer la sélection"
   },
   "favorite": {
     "files": "Favoris"
@@ -344,11 +390,18 @@
   "tag": {
     "multi_filter": "Sélection multiple",
     "exit_multi_filter": "Quitter la sélection multiple",
+    "selected_count": "{count} sélectionné(s)",
+    "match_all_hint": "Toutes les étiquettes sélectionnées (AND)",
+    "match_any_hint": "N’importe quelle étiquette sélectionnée (OR)",
+    "delete_selected": "Supprimer les étiquettes sélectionnées",
+    "delete_selected_title": "Supprimer {count} étiquettes sélectionnées ?",
+    "delete_selected_message": "Les étiquettes sélectionnées seront supprimées. Les images seront conservées.",
+    "delete_selected_with_subtags": "{total} étiquettes au total, sous-étiquettes incluses, seront supprimées. Les images seront conservées.",
     "selected_files": "{count} fichiers sélectionnés",
     "no_selected_tags": "Aucune étiquette sélectionnée",
     "no_recent_tags": "Aucune étiquette récente",
     "show_selected_only": "Afficher uniquement les étiquettes sélectionnées",
-    "title": "Tags",
+    "title": "Étiquettes",
     "delete_tag": "Supprimer tag",
     "edit_tag": "Modifier les étiquettes",
     "not_found": "Aucun tag trouvé",
@@ -362,13 +415,13 @@
     "invalid_name": "Les noms des étiquettes ne peuvent pas contenir , ; ou {'|'}.",
     "invalid_move": "Une étiquette ne peut pas être déplacée dans sa propre arborescence.",
     "delete_tree": "Cette étiquette et ses sous-étiquettes seront supprimées. Les images seront conservées.",
-    "selected_count": "{count} sélectionné(s)",
-    "match_all_hint": "Toutes les étiquettes sélectionnées (AND)",
-    "match_any_hint": "N’importe quelle étiquette sélectionnée (OR)",
-    "delete_selected": "Supprimer les étiquettes sélectionnées",
-    "delete_selected_title": "Supprimer {count} étiquettes sélectionnées ?",
-    "delete_selected_message": "Les étiquettes sélectionnées seront supprimées. Les images seront conservées.",
-    "delete_selected_with_subtags": "{total} étiquettes au total, sous-étiquettes incluses, seront supprimées. Les images seront conservées."
+    "suggest": "Suggérer",
+    "suggest_tooltip": "Associer les tags existants à cette photo via l’IA locale",
+    "suggest_matched": "{count} tag(s) correspondant(s)",
+    "suggest_already_selected": "Tous les tags correspondants sont déjà sélectionnés",
+    "suggest_no_matches": "Aucun tag correspondant trouvé.",
+    "suggest_multilingual_hint": "Activez le modèle multilingue dans Paramètres → Recherche pour les tags non anglais.",
+    "suggest_failed": "Échec de la correspondance des tags. Veuillez réessayer."
   },
   "subject": {
     "title": "Sujets",
@@ -446,6 +499,7 @@
       "tagged": "Étiquetées",
       "untagged": "Non étiquetées",
       "reset": "Réinitialiser les filtres",
+      "no_filter": "Aucun filtre",
       "rated": "Notées",
       "remove": "Retirer le filtre",
       "clear_all": "Tout effacer",
@@ -566,8 +620,8 @@
       },
       "title": "Doublons",
       "tabs": {
-        "exact": "Doublons",
-        "similar": "Images similaires"
+        "exact": "Exacts",
+        "similar": "Similaires"
       },
       "scanning": "Analyse des doublons en cours...",
       "error_title": "Impossible d’analyser les doublons",
@@ -601,7 +655,15 @@
       "delete_all": "Tout supprimer",
       "no_removable_files": "Aucun élément supprimable à mettre à la corbeille",
       "removable_items_summary": "{count} éléments supprimables · {size}",
-      "similar_items_summary": "{count} éléments similaires · {size}"
+      "similar_items_summary": "{count} éléments similaires · {size}",
+      "settings": {
+        "matching": "Correspondance",
+        "ignore_jpeg_metadata": "Ignorer les métadonnées JPEG",
+        "ignore_jpeg_metadata_hint": "Associer les JPEG aux données image identiques même si les métadonnées EXIF ou XMP diffèrent",
+        "exact_title": "Paramètres des exacts",
+        "similar_title": "Paramètres des similaires"
+      },
+      "metadata_differs": "Métadonnées différentes"
     }
   },
   "tooltip": {
@@ -620,8 +682,8 @@
       "folders": "Aucun dossier trouvé",
       "favorite_folders": "Aucun dossier favori trouvé",
       "favorite_folders_hint": "Mettez un dossier en favori dans Albums pour voir ici ses fichiers et sous-dossiers",
-      "folder_hidden": "Ce dossier est exclu de la recherche",
-      "folder_hidden_hint": "Incluez ce dossier via le menu contextuel pour voir ses fichiers ici",
+      "folder_hidden": "Ce dossier est masqué",
+      "folder_hidden_hint": "Affichez ce dossier via le menu contextuel pour voir ses éléments ici",
       "tag": "Aucun tag trouvé",
       "tag_hint": "Ajoutez des tags à vos fichiers pour les voir ici",
       "calendar": "Aucun élément de calendrier trouvé",
@@ -708,8 +770,8 @@
       "scan": "Scanner l'album",
       "reorder": "Réorganiser",
       "pause_scan": "Mettre en pause le scan",
-      "unhide_folder": "Inclure dans recherche",
-      "hide_folder": "Exclure de recherche",
+      "unhide_folder": "Afficher le dossier",
+      "hide_folder": "Masquer le dossier",
       "remove": "Supprimer",
       "delete_folder": "Supprimer le dossier",
       "refresh_folders": "Actualiser les dossiers"
@@ -746,7 +808,13 @@
       "create_montage": "Créer un collage...",
       "save_xmp": "Enregistrer les métadonnées dans XMP",
       "xmp_save_success": "Métadonnées XMP enregistrées pour {count} fichier(s)",
-      "xmp_save_failed": "Échec de l’enregistrement XMP pour {count} fichier(s)"
+      "xmp_save_failed": "Échec de l’enregistrement XMP pour {count} fichier(s)",
+      "read_xmp": "Lire les métadonnées depuis XMP",
+      "xmp_read_confirm_title": "Lire les métadonnées depuis XMP",
+      "xmp_read_confirm": "Remplacer les métadonnées du catalogue pour {count} fichier(s) sélectionné(s) par les valeurs de leurs fichiers XMP ?",
+      "xmp_read_success": "Métadonnées XMP lues pour {count} fichier(s)",
+      "xmp_read_failed": "Échec de la lecture XMP pour {count} fichier(s)",
+      "xmp_read_not_found": "Aucun fichier XMP trouvé"
     },
     "location": {
       "search": "Rechercher des lieux"
@@ -764,7 +832,18 @@
       "index_faces": "Indexer visages",
       "reset_index": "Réinitialiser index",
       "unnamed": "Personne sans nom",
-      "search": "Rechercher des personnes"
+      "search": "Rechercher des personnes",
+      "recluster_unnamed": "Regrouper les personnes sans nom",
+      "show_hidden": "Afficher les personnes masquées",
+      "hide_hidden": "Masquer les personnes masquées",
+      "merge": "Fusionner des personnes",
+      "merge_selected": "Fusionner la sélection ({count})",
+      "hide": "Masquer la personne",
+      "update_failed": "Impossible de mettre à jour la personne",
+      "rename": "Renommer",
+      "favorite": "Favori",
+      "unfavorite": "Retirer favori",
+      "favorite_only": "Personnes favorites uniquement"
     },
     "tag": {
       "rename": "Renommer",
@@ -775,7 +854,7 @@
     "meta": {
       "favorite": "Favori",
       "unfavorite": "Retirer favori",
-      "tag": "Tags...",
+      "tag": "Étiquettes...",
       "collection": "Collections...",
       "rotate": "Pivoter la vue"
     }
@@ -795,8 +874,8 @@
       "file_name_invalid": "Nom invalide: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Réinitialiser index",
-      "content": "Supprimer toutes les données faciales ? Irréversible.",
+      "title": "Réinitialiser l'index des visages",
+      "content": "Réinitialiser toutes les données faciales de la bibliothèque actuelle ? Les personnes nommées et les modifications manuelles seront perdues. Cette action est irréversible.",
       "ok": "Réinitialiser"
     },
     "clear_search_history": {
@@ -936,7 +1015,7 @@
       "folder_content": "Le dossier '{folder}' sera mis à la corbeille.",
       "ok": "Mettre",
       "file_success": "Le fichier '{file}' a été mis à la corbeille.",
-      "files_success": "{count} éléments sélectionnés ont été mis à la corbeille.",
+      "files_success": "{count} fichiers ont été mis à la corbeille.",
       "folder_success": "Le dossier '{folder}' a été mis à la corbeille.",
       "files_error": "Impossible de mettre les éléments sélectionnés à la corbeille.",
       "folder_error": "Impossible de mettre le dossier à la corbeille."
@@ -947,12 +1026,13 @@
       "removable_files_content": "Les {count} éléments supprimables seront tous supprimés définitivement.",
       "folder_content": "Le dossier '{folder}' sera supprimé définitivement.",
       "file_success": "Le fichier '{file}' a été supprimé définitivement.",
-      "files_success": "{count} éléments sélectionnés ont été supprimés définitivement.",
+      "files_success": "{count} fichiers ont été supprimés définitivement.",
       "folder_success": "Le dossier '{folder}' a été supprimé définitivement.",
       "files_error": "Impossible de supprimer définitivement les éléments sélectionnés.",
       "folder_error": "Impossible de supprimer définitivement le dossier."
     },
     "trash_failed": {
+      "hint": "Utilisez {shortcut} pour supprimer définitivement via une action distincte.",
       "title": "Échec du déplacement vers la Corbeille",
       "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille."
     },
@@ -983,6 +1063,9 @@
       "failed": "Échecs : {count}"
     },
     "image_editor": {
+      "discard_changes": "Ignorer les modifications",
+      "discard_changes_confirm": "Ignorer les modifications non enregistrées ?",
+      "revert_original": "Revenir à l’original",
       "title": "Modifier",
       "tab_edit": "Général",
       "tab_adjust": "Ajuster",
@@ -1034,7 +1117,7 @@
       "crop_shape_portrait": "Portrait",
       "crop_hint": "Activez le mode recadrage pour choisir un format et cadrer la photo.",
       "crop_applied_hint": "Recadrage appliqué. Cliquez sur Restaurer pour le revoir ou l'ajuster.",
-      "zoom": "Zoom",
+      "zoom": "Zoomer",
       "aspect_ratio": "Ratio",
       "zoom_in": "Zoom avant",
       "zoom_out": "Zoom arrière",
@@ -1044,7 +1127,7 @@
       "flip_vertical": "Miroir V",
       "restore": "Restaurer",
       "transform": "Transformer",
-      "original": "Original",
+      "original": "Originale",
       "adjusted": "Ajusté",
       "compare_view": "Vue de comparaison",
       "output": "Sortie",
@@ -1054,7 +1137,7 @@
       "height": "Hauteur",
       "percentage": "Pourcentage",
       "pixel": "Pixels",
-      "options": "Options",
+      "options": "Possibilités",
       "save": "Enregistrer",
       "save_file": "Enregistrer le fichier",
       "save_as_options": [
@@ -1082,7 +1165,7 @@
       "overwrite_confirm": "Écraser le fichier original ? Irréversible."
     },
     "montage": {
-      "title": "Collage",
+      "title": "Collages",
       "layout": "Disposition",
       "pile": "Collage libre",
       "shuffle": "Collage aléatoire",
@@ -1092,10 +1175,11 @@
       "random_rotation": "Rotation aléatoire",
       "border_color": "Couleur de bordure",
       "border_width": "Épaisseur de la bordure",
-      "page": "Page",
+      "page": "Pages",
       "page_size": "Format",
       "page_screen": "Écran 16:9",
       "page_square": "Carré",
+      "margin": "Marge",
       "orientation": "Orientation",
       "landscape": "Paysage",
       "portrait": "Portrait",
@@ -1113,6 +1197,7 @@
     }
   },
   "file_info": {
+    "reveal_selection": "Afficher le fichier sélectionné dans la vue actuelle",
     "add_metadata": "Ajouter : {field}…",
     "metadata_placeholders": {
       "e_title": "Titre court",
@@ -1153,7 +1238,7 @@
     "album_name": "Album",
     "name": "Nom",
     "folder": "Dossier",
-    "dimension": "Dimension",
+    "dimension": "Dimensions",
     "size": "Taille",
     "created_at": "Créé le",
     "modified_at": "Modifié le",
@@ -1173,7 +1258,7 @@
       "title": "Titre",
       "headline": "En-tête",
       "creator": "Auteur",
-      "copyright": "Copyright",
+      "copyright": "Droit d'auteur",
       "credit": "Crédit",
       "source": "Source",
       "usageTerms": "Conditions d’utilisation",
@@ -1304,6 +1389,7 @@
       "zoom_in": "Zoom av.",
       "zoom_out": "Zoom arr.",
       "zoom_fit": "Ajuster à la fenêtre",
+      "zoom_fit_shrink_only": "Réduire à la fenêtre",
       "zoom_fit_short": "Adapt.",
       "af_area": "Afficher les zones AF",
       "fullscreen": "Plein écran",
@@ -1312,10 +1398,27 @@
       "unpin": "Désépingler barre",
       "close": "Fermer",
       "sync_viewport_on": "Lier le zoom et le déplacement",
-      "sync_viewport_off": "Délier le zoom et le déplacement"
+      "sync_viewport_off": "Délier le zoom et le déplacement",
+      "show_histograms": "Afficher les histogrammes",
+      "hide_histograms": "Masquer les histogrammes",
+      "show_faces": "Afficher les cadres des visages",
+      "hide_faces": "Masquer les cadres des visages",
+      "add_face": "Ajouter un visage",
+      "cancel_add_face": "Arrêtez d'ajouter des visages"
     }
   },
   "video": {
+    "controls": {
+      "play": "Lire",
+      "pause": "Pause",
+      "replay": "Relire",
+      "mute": "Couper le son",
+      "unmute": "Rétablir le son",
+      "volume": "Niveau du son",
+      "progress": "Progression de la lecture",
+      "seek_backward": "Rembobiner la vidéo",
+      "seek_forward": "Avancer rapidement la vidéo"
+    },
     "loading": "Chargement vidéo...",
     "loading_compatible": "Préparation de la lecture compatible...",
     "errors": {
@@ -1402,6 +1505,7 @@
         "abyss": "Abîme"
       },
       "theme_edit": "Modifier le thème…",
+      "theme_edit_title": "Modifier le thème - {theme}",
       "theme_colors": {
         "primary": "Accentuation",
         "background": "Arrière-plan",
@@ -1426,10 +1530,32 @@
       "preview_mode": "Mode d'aperçu RAW"
     },
     "metadata": {
+      "section_defaults": "Valeurs par défaut",
+      "default_creator": "Auteur par défaut",
+      "default_copyright": "Copyright par défaut",
+      "defaults_hint": "Renseigner les champs Auteur et Copyright vides lors de la modification des métadonnées",
+      "tasks_title": "Tâches d’enregistrement XMP",
+      "saved": "Toutes les modifications sont enregistrées.",
+      "more_failures": "Affichage des {count} premiers éléments. D’autres apparaîtront au fur et à mesure de leur résolution.",
+      "section_write": "Enregistrer les métadonnées",
+      "auto_write": "Enregistrer automatiquement dans XMP",
+      "auto_write_hint": "Enregistrer les modifications futures dans les fichiers XMP à côté des originaux",
+      "write_status": "Bibliothèque actuelle : {pending} en attente, {failed} à vérifier",
+      "conflict_hint": "Lire XMP remplace les métadonnées dans Lap. Écraser XMP enregistre vos modifications depuis Lap",
+      "retry": "Réessayer",
+      "read_external": "Lire XMP",
+      "overwrite": "Écraser XMP",
+      "pending_short": "Enregistrement XMP · {count}",
+      "failed_short": "XMP · {count} non enregistré",
       "title": "Métadonnées",
       "section_import": "Importer les métadonnées",
       "import": "Depuis EXIF, IPTC et XMP",
-      "import_hint": "Importer les favoris, notes, marqueurs de sélection, étiquettes et descriptions lors des analyses et actualisations, en conservant les modifications locales"
+      "import_hint": "Importer les favoris, notes, marqueurs de sélection, étiquettes et descriptions lors des analyses et actualisations, en conservant les modifications locales",
+      "section_xmp": "Fichiers XMP",
+      "group_mapping": "Mapper des groupes de personnes avec des mots-clés XMP",
+      "group_mapping_hint": "Écrivez les appartenances aux groupes comme des mots-clés hiérarchiques, par exemple People{'|'}Famille{'|'}Alice, sans remplacer les mots-clés existants.",
+      "group_mapping_saved": "Mappage XMP du groupe de personnes enregistré",
+      "group_mapping_failed": "Impossible de mettre à jour le mappage XMP du groupe de personnes"
     },
     "browse": {
       "show_subfolder_files": "Afficher les sous-dossiers",
@@ -1453,8 +1579,8 @@
       ]
     },
     "grid": {
-      "title": "Disposition",
-      "section_grid": "Grille",
+      "title": "Navigateur",
+      "section_grid": "Vignettes",
       "style": "Style",
       "style_options": [
         "Vue carte",
@@ -1492,7 +1618,9 @@
         "Lieu",
         "Appareil",
         "Objectif",
-        "Exposition"
+        "Exposition",
+        "Tags",
+        "Personnes"
       ],
       "show_thumbnail_badges": "Badges sur les miniatures",
       "thumbnail_badge_options": [
@@ -1514,8 +1642,8 @@
           "Droite"
         ]
       },
-      "section_map": "Carte",
-      "map_marker_size": "Taille du marqueur de carte",
+      "section_map": "Vue carte",
+      "map_marker_size": "Taille des marqueurs photo",
       "map_marker_size_options": [
         "Petit",
         "Moyen",
@@ -1526,6 +1654,10 @@
     "image_view": {
       "title": "Visionneuse",
       "section_navigation": "Navigation",
+      "fit_mode": "Mode d’ajustement",
+      "fit_mode_shrink": "Réduire uniquement",
+      "fit_mode_hint": "Les petites images restent à 100 % en mode « Réduire uniquement ».",
+      "show_navigator": "Afficher le navigateur",
       "mouse_wheel": "Molette",
       "mouse_wheel_options": [
         "Photo précédente / suivante (Ctrl pour zoomer)",
@@ -1560,8 +1692,11 @@
       "slide_show_transition_options": [
         "Glissement",
         "Fondu",
-        "Aucune"
+        "Aucune",
+        "Zoom",
+        "Ken Burns"
       ],
+      "slide_show_transition_duration": "Durée de la transition",
       "section_video": "Vidéo",
       "auto_play_video": "Lecture auto vidéo",
       "loop_video": "Vidéo en boucle"
@@ -1604,7 +1739,7 @@
     "shortcuts": {
       "title": "Raccourcis",
       "sections": {
-        "global": "Global",
+        "global": "Général",
         "image_browsing": "Navigation dans les médias",
         "viewing": "Affichage",
         "file_actions": "Actions sur les fichiers",
@@ -1676,11 +1811,12 @@
         "rotate": "Pivoter la vue dans le sens horaire",
         "rotate_counterclockwise": "Pivoter la vue dans le sens antihoraire",
         "thumbnail_increase": "Agrandir les miniatures",
-        "thumbnail_decrease": "Réduire les miniatures"
+        "thumbnail_decrease": "Réduire les miniatures",
+        "toggle_faces": "Afficher/masquer les cadres des visages"
       }
     },
     "advanced": {
-      "file_delete_section": "Suppression de fichiers",
+      "file_delete_section": "Comportement",
       "file_delete_behavior": "Lors de la suppression",
       "file_delete_trash_hint": "Place un seul fichier dans la corbeille sans confirmation",
       "file_delete_permanent_hint": "La suppression définitive exige toujours une confirmation",
@@ -1696,7 +1832,7 @@
         "default_app": "Par défaut",
         "set_default": "Définir par défaut"
       },
-      "section_diagnostics": "Diagnostics",
+      "section_diagnostics": "Diagnostic",
       "debug_mode": "Mode débogage",
       "map": {
         "section_map": "Carte",
@@ -1725,6 +1861,7 @@
         },
         "rolling_back": "Restauration en cours…",
         "cancelled": "Annulé. Le cache d’origine est conservé.",
+        "new_location_label": "Nouvel emplacement",
         "new_location": "Nouvel emplacement : {path}",
         "migrating": "Migration des miniatures…",
         "migration_hint": "Les miniatures de toutes les bibliothèques seront déplacées. Le nouvel emplacement ne sera utilisé qu’après la réussite de la migration. L’annulation conserve l’emplacement actuel",
@@ -1752,10 +1889,13 @@
       }
     },
     "database": {
+      "current_location_label": "Emplacement actuel",
+      "new_location_label": "Nouvel emplacement",
+      "start_move": "Démarrer",
       "section_storage": "Maintenance des données",
       "current_location": "Changer l’emplacement des données",
       "system_default": "Valeur système par défaut",
-      "change_location": "Modifier",
+      "change_location": "Modifier...",
       "change_location_confirm": "Choisir un dossier",
       "prechange_title": "Changer l’emplacement des données",
       "prechange_message": "Les données de la bibliothèque contiennent les métadonnées, favoris, notes, tags et autres informations d’organisation. L’emplacement système par défaut est recommandé. Si vous le changez, utilisez un dossier local pour de meilleures performances",
@@ -1768,7 +1908,7 @@
       "cleanup_warning": "Les données de la bibliothèque ont été déplacées, mais certains anciens fichiers n’ont pas pu être supprimés :",
       "change_success": "Les données de la bibliothèque ont été déplacées avec succès",
       "restore_default_success": "Les données de la bibliothèque ont été rétablies à l’emplacement par défaut",
-      "backup": "Sauvegarder",
+      "backup": "Sauvegarder...",
       "backup_title": "Sauvegarder les bibliothèques",
       "backup_hint": "Enregistrer les bases de données sélectionnées dans un fichier ZIP",
       "backup_dialog_title": "Sauvegarder les bibliothèques",
@@ -1777,7 +1917,7 @@
       "backup_select_all": "Tout sélectionner",
       "backup_creating": "Création de la sauvegarde...",
       "backup_success": "Sauvegarde enregistrée dans {path} ({size})",
-      "restore": "Restaurer",
+      "restore": "Restaurer...",
       "restore_title": "Restaurer depuis une sauvegarde",
       "restore_hint": "Restaurer les bibliothèques depuis un fichier ZIP",
       "restore_dialog_title": "Restaurer depuis une sauvegarde",
@@ -1802,7 +1942,8 @@
         "Élevé",
         "Moyen",
         "Faible"
-      ]
+      ],
+      "enable_hint": "Trouvez et regroupez les visages similaires de votre bibliothèque."
     },
     "about": {
       "title": "À propos",
@@ -1840,6 +1981,77 @@
         "failed_check": "Échec de la vérification des mises à jour",
         "failed_install": "Échec de l'installation de la mise à jour"
       }
+    },
+    "people": {
+      "title": "Personnes",
+      "maintenance": "Entretien",
+      "reset_index": "Réinitialiser l’index des visages",
+      "reset_index_hint": "Supprime toutes les données de visages et relance l’indexation. Les personnes nommées et les corrections seront perdues. À utiliser uniquement si l’index est corrompu.",
+      "reset_index_action": "Réinitialiser l’index des visages",
+      "reset_index_success": "Index des visages réinitialisé",
+      "reset_index_failed": "Impossible de réinitialiser l’index des visages"
     }
+  },
+  "merge_person": {
+    "title": "Fusionner des personnes",
+    "description": "Choisissez la personne à conserver ; les autres seront fusionnées dans celle-ci.",
+    "photo_count": "{count} photos",
+    "keep": "Conserver",
+    "result_hint": "Personne conservée : {name} · total des photos {count}",
+    "warning": "La fusion est irréversible. Veuillez confirmer avant de continuer.",
+    "merging": "Fusion en cours...",
+    "confirm": "Fusionner",
+    "failed": "Impossible de fusionner les personnes"
+  },
+  "face_overlay": {
+    "ignored": "Ignoré",
+    "add_name": "Ajouter un nom",
+    "rename": "Renommer",
+    "reassign": "Déplacer vers une autre personne",
+    "remove": "Pas cette personne",
+    "ignore": "Ignorer le visage",
+    "restore": "Restaurer le visage",
+    "set_cover": "Définir comme couverture",
+    "save": "Enregistrer",
+    "failed": "Impossible de mettre à jour le visage",
+    "cover_updated": "Couverture de la personne mise à jour",
+    "manual_face_placeholder": "Nom de la personne",
+    "add_face_failed": "Impossible d'ajouter un visage",
+    "menu": "Actions",
+    "enter_name": "Entrez un nom",
+    "create_name": "Créer « {name} »",
+    "view_all_photos": "Voir toutes les photos de {name}",
+    "rename_person": "Renommer la personne",
+    "not_person": "Pas {name}",
+    "not_same_person": "Pas la même personne",
+    "ignore_this_face": "Ignorer ce visage",
+    "undo": "Annuler",
+    "merge": "Fusionner",
+    "merge_confirm": "Fusionner {count} visages dans {name} ? Cela ne peut pas être annulé.",
+    "action_failed": "Quelque chose s'est mal passé. Veuillez réessayer",
+    "removed_from_person": "Supprimé de {name}",
+    "ignored_this_face": "Visage ignoré",
+    "moved_to_person": "Déplacé vers {name}"
+  },
+  "person_group": {
+    "all": "Tout",
+    "add": "Nouveau groupe",
+    "rename": "Renommer le groupe",
+    "delete": "Supprimer le groupe",
+    "delete_title": "Supprimer le groupe",
+    "delete_message": "Supprimer le groupe « {name} » ? Les personnes ne sont pas supprimées.",
+    "name_placeholder": "Nom du groupe",
+    "name_required": "Veuillez entrer un nom de groupe",
+    "save_failed": "Impossible d'enregistrer le groupe",
+    "delete_failed": "Impossible de supprimer le groupe",
+    "assign": "Groupes...",
+    "assign_title": "Groupes de personnes",
+    "assign_description": "Choisissez des groupes pour {count} personnes sélectionnées.",
+    "update_failed": "Impossible de mettre à jour les groupes",
+    "load_failed": "Impossible de charger les adhésions aux groupes",
+    "empty": "Aucun groupe pour l'instant",
+    "saved": "Groupes mis à jour",
+    "view_photos_hint": "Afficher toutes les photos de ce groupe et filtrer les personnes",
+    "remove": "Retirer le groupe"
   }
 }

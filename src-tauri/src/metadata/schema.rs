@@ -7,6 +7,10 @@ pub(crate) const IMPORT_PREFIX: &str = "embedded-v12:";
 pub const NS_LR: &str = "http://ns.adobe.com/lightroom/1.0/";
 pub const NS_DIGIKAM: &str = "http://www.digikam.org/ns/1.0/";
 pub const NS_ACDSEE: &str = "http://ns.acdsee.com/iptc/1.0/";
+pub const NS_MWG_RS: &str = "http://www.metadataworkinggroup.com/schemas/regions/";
+pub const NS_ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
+pub const NS_ST_DIM: &str = "http://ns.adobe.com/xap/1.0/sType/Dimensions#";
+pub const NS_MICROSOFT_PHOTO_1_2: &str = "http://ns.microsoft.com/photo/1.2/";
 
 #[derive(Clone, Copy)]
 pub(super) enum Encoding {
@@ -946,6 +950,7 @@ pub(crate) const IPTC_LOCATION_COLUMNS: [&str; 5] = [
 ];
 pub(crate) const CAPTURE_DATE_BIT: i32 = 512;
 pub(crate) const GPS_BIT: i32 = 1024;
+pub(crate) const FACE_REGION_BIT: i32 = 65536;
 
 pub(super) const CATALOG_FIELDS: &[CatalogField] = &[
     CatalogField::Rating,

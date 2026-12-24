@@ -320,6 +320,11 @@ function getTransformContainer(player: ReturnType<typeof videojs> | null): HTMLE
   return player?.isFullscreen() && playerElement ? playerElement : videoContainer.value;
 }
 
+function getFitScale(containerWidth: number, containerHeight: number, width: number, height: number) {
+  const fitScale = Math.min(containerWidth / width, containerHeight / height);
+  return config.settings.imageFitMode === 'shrink' ? Math.min(fitScale, 1) : fitScale;
+}
+
 const updateTransform = (options: boolean | { resetRotation?: boolean, recalcScale?: boolean } = false) => {
   const resetRotation = typeof options === 'boolean' ? options : (options.resetRotation ?? false);
   const recalcScale = typeof options === 'boolean' ? options : (options.recalcScale ?? false);
@@ -361,7 +366,7 @@ const updateTransform = (options: boolean | { resetRotation?: boolean, recalcSca
     if (isFit.value && videoWidth && videoHeight && containerWidth && containerHeight) {
       const w = isRotated ? videoHeight : videoWidth;
       const h = isRotated ? videoWidth : videoHeight;
-      scale.value = Math.min(containerWidth / w, containerHeight / h);
+      scale.value = getFitScale(containerWidth, containerHeight, w, h);
     }
   }
 
@@ -1019,7 +1024,11 @@ watch(() => [props.filePath, props.originalUnavailable], ([newPath]) => {
 
 watch(() => props.rotate, (val) => {
   rotate.value = val;
-  updateTransform();
+  updateTransform({ recalcScale: isFit.value });
+});
+
+watch(() => config.settings.imageFitMode, () => {
+  if (isFit.value) updateTransform({ recalcScale: true });
 });
 
 watch(() => props.isZoomFit, (val) => {
@@ -1091,7 +1100,7 @@ const zoomActual = () => {
 };
 const rotateView = (delta = 90) => {
   rotate.value += delta;
-  updateTransform();
+  updateTransform({ recalcScale: isFit.value });
 };
 const togglePlay = () => {
   const player = getActivePlayer();
@@ -1159,7 +1168,7 @@ function applyViewportState(
   const fitWidth = isRotatedForFit ? videoHeight : videoWidth;
   const fitHeight = isRotatedForFit ? videoWidth : videoHeight;
   const fitScale = fitWidth && fitHeight && containerWidth && containerHeight
-    ? Math.min(containerWidth / fitWidth, containerHeight / fitHeight)
+    ? getFitScale(containerWidth, containerHeight, fitWidth, fitHeight)
     : NaN;
   isFit.value = viewport.isZoomFit === true && Number.isFinite(fitScale)
     && Math.abs(scale.value - fitScale) <= fitScale * 0.001;

@@ -39,7 +39,9 @@ export function useAlbumRootPath(
 
   let disposed = false;
   let unlisten: (() => void) | undefined;
-  void listen<{ libraryId?: string; albums?: { id: number; path: string }[] }>('albums-refreshed', ({ payload }) => {
+  void listen<{ libraryId?: string; albums?: { id: number; path: string }[] } | undefined>('albums-refreshed', ({ payload }) => {
+    // Some refreshes (for example, removing an album) omit the payload.
+    if (!payload) return;
     if (payload.libraryId && payload.libraryId !== libConfig._libraryId) return;
     for (const album of payload.albums || []) {
       if (!album.path) continue;

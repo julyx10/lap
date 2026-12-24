@@ -220,6 +220,7 @@
           :iconMenu="IconMore"
           :menuItems="menuItems"
           :smallIcon="true"
+          @open-change="handleContextMenuOpenChange"
         />
       </div>
     </div>
@@ -237,12 +238,14 @@
       <span 
         class="w-full text-sm leading-5 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.primaryLineHeight / 16}rem` }"
+        :title="getCardLabelTitle(config.settings.grid.labelPrimary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelPrimary) }}
       </span>
       <span 
         class="w-full text-xs leading-4 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
         :style="{ lineHeight: `${labelMetrics.secondaryLineHeight / 16}rem` }"
+        :title="getCardLabelTitle(config.settings.grid.labelSecondary)"
       >
         {{ getGridLabelText(file, config.settings.grid.labelSecondary) }}
       </span>
@@ -275,15 +278,17 @@ import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config } from '@/common/config';
 import { cardItemMetrics } from '@/common/thumbnailSpacing';
+import { formatTagBreadcrumb } from '@/common/tagTree';
 
 const labelMetrics = computed(() => cardItemMetrics(1, true, true, config.settings.grid.spacing));
-import { THUMBNAIL_BADGE } from '@/common/constants';
-import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation } from '@/common/utils';
+import { THUMBNAIL_BADGE, GRID_LABEL, type CardLabels } from '@/common/constants';
+import { isMac, shortenFilename, formatFileSize, getMediaItemSize, formatDimensionText, formatVideoDurationBadge, formatTimestamp, formatCaptureSettings, formatCaptureSettingValue, formatCameraInfo, getAssetSrc, getThumbUrl, getFileExtension, formatRawPairBadge, buildFolderBreadcrumbs, formatTakenDate, formatGeoLocation, getActiveEditVersion } from '@/common/utils';
 import { isWebViewVideoPlaybackDisabled, getGStreamerAvailability } from '@/common/video';
 import { claimHoverPreview, releaseHoverPreview } from '@/common/hoverPreview';
 import ContextMenu from '@/components/ContextMenu.vue';
 import InfoTooltip from '@/components/InfoTooltip.vue';
 import { isOriginalUnavailable } from '@/common/availability';
+import { hasXmpSidecar } from '@/common/api';
 import { isCloudOnlyFile } from '@/common/api';
 import { useFileMenuItems } from '@/common/fileMenu';
 import { useAlbumRootPath } from '@/composables/useAlbumRootPath';
@@ -301,6 +306,7 @@ import {
   IconFlagFilled,
   IconFlagOff,
   IconLivePhoto,
+  IconImageEdit,
   IconZoomIn
 } from '@/common/icons';
 
@@ -333,6 +339,10 @@ const props = defineProps({
   gridSize: {
     type: Number,
     required: true,
+  },
+  cardLabels: {
+    type: Object as () => CardLabels,
+    default: undefined,
   },
 });
 
@@ -382,7 +392,7 @@ const isAnimatableImageFile = computed(() => ANIMATABLE_IMAGE_EXTENSIONS.has(
 const isGifFile = computed(() => getFileExtension(props.file?.name || props.file?.file_path || '').toLowerCase() === 'gif');
 const animatedImagePreviewSrc = computed(() => getAssetSrc(props.file?.file_path || '', Number(props.file?.modified_at || 0)));
 const canPreviewAnimatedImage = computed(() => !originalUnavailable.value && !props.file?.cloud_only
-  && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
+  && !getActiveEditVersion(props.file) && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
 const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
 const isHovered = ref(false);
 // In normal mode `isSelected` marks the active item, not a multi-selection.
@@ -436,7 +446,7 @@ function retryThumbnail() {
   }
   thumbnailRetryCount++;
   isThumbnailLoaded.value = false;
-  const retryUrl = getThumbUrl(props.file.id, true, config.settings.thumbnailSize, Number(props.file.modified_at || 0));
+  const retryUrl = getThumbUrl(props.file.id, true, config.settings.thumbnailSize, Number(props.file.modified_at || 0), getActiveEditVersion(props.file));
   thumbnailSrc.value = `${retryUrl}${retryUrl.includes('?') ? '&' : '?'}repair=true`;
 }
 
@@ -484,7 +494,7 @@ watch(() => props.file.rotate, () => {
   }, 500);
 });
 
-watch(() => [props.file.file_path, props.file.live_photo_video_path], () => {
+watch(() => [props.file.file_path, props.file.live_photo_video_path, getActiveEditVersion(props.file)], () => {
   stopMediaPreview();
 });
 
@@ -568,12 +578,12 @@ function startAnimatedImagePreview() {
 
   const request = ++animatedImagePreviewRequest;
   const filePath = props.file?.file_path || '';
-  animatedImagePreviewTimer = setTimeout(() => {
+  animatedImagePreviewTimer = setTimeout(async () => {
     animatedImagePreviewTimer = null;
-    if (!canPreviewAnimatedImage.value) return;
+    if (!canPreviewAnimatedImage.value || !filePath) return;
     // The catalog flag can be stale; loading an online-only image would download it.
-    if (request !== animatedImagePreviewRequest || props.file?.file_path !== filePath
-      || !canPreviewAnimatedImage.value) return;
+    if (await isCloudOnlyFile(filePath) || request !== animatedImagePreviewRequest
+      || props.file?.file_path !== filePath || !canPreviewAnimatedImage.value) return;
     isAnimatedImagePreviewReady.value = false;
     showAnimatedImagePreview.value = true;
   }, 400);
@@ -684,7 +694,7 @@ function handleContextMenu(event: MouseEvent) {
   if (!props.isSelected) {
     emit('clicked', false);
   }
-  contextMenuRef.value?.open?.(event.clientX, event.clientY);
+  contextMenuRef.value?.open?.(event.clientX, event.clientY, event);
 }
 
 
@@ -751,29 +761,54 @@ const { locale, messages, t } = useI18n();
 const cloudOnlyLabel = computed(() => t(props.file?.metadata_pending ? 'offline.cloud_only_pending' : 'offline.cloud_only'));
 const localeMsg = computed(() => messages.value[locale.value] as any);
 
+const fileHasXmpSidecar = ref(false);
+let xmpCheckSeq = 0;
+async function refreshFileHasXmp() {
+  const seq = ++xmpCheckSeq;
+  const target = props.file;
+  if (!target?.file_path || target.cloud_only || isOriginalUnavailable(target)) {
+    fileHasXmpSidecar.value = false;
+    return;
+  }
+  const exists = await hasXmpSidecar(target.file_path);
+  if (seq === xmpCheckSeq && props.file?.file_path === target.file_path) {
+    fileHasXmpSidecar.value = exists;
+  }
+}
+function handleContextMenuOpenChange(isOpen: boolean) {
+  if (isOpen) void refreshFileHasXmp();
+}
+
 const menuItems = useFileMenuItems(
   toRef(props, 'file'),
   localeMsg,
   isMac,
   t,
   (action) => emit('action', action),
-  { inCollection: computed(() => props.inCollection) },
+  { inCollection: computed(() => props.inCollection), hasXmpSidecar: fileHasXmpSidecar },
 );
 
 const getGridLabelText = (file: any, option: number) => {
   switch (option) {
-    case 0: return '';
-    case 1: return shortenFilename(file.name) || ' ';
-    case 2: return formatFileSize(getMediaItemSize(file)) || ' ';
-    case 3: return formatDimensionText(file.width, file.height) || ' ';
-    case 4: return formatTimestamp(file.taken_date, 'date_time') || ' ';
-    case 5: return file.geo_name || ' ';
-    case 6: return formatCameraInfo(file.e_make, file.e_model) || ' ';
-    case 7: return file.e_lens_model || ' ';
-    case 8: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
+    case GRID_LABEL.EMPTY: return '';
+    case GRID_LABEL.NAME: return shortenFilename(file.name) || ' ';
+    case GRID_LABEL.SIZE: return formatFileSize(getMediaItemSize(file)) || ' ';
+    case GRID_LABEL.DIMENSION: return formatDimensionText(file.width, file.height) || ' ';
+    case GRID_LABEL.TIME: return formatTimestamp(file.taken_date, 'date_time') || ' ';
+    case GRID_LABEL.LOCATION: return file.geo_name || ' ';
+    case GRID_LABEL.CAMERA: return formatCameraInfo(file.e_make, file.e_model) || ' ';
+    case GRID_LABEL.LENS: return file.e_lens_model || ' ';
+    case GRID_LABEL.EXPOSURE: return formatCaptureSettings(file.e_focal_length, file.e_exposure_time, file.e_f_number, file.e_iso_speed, file.e_exposure_bias, ' · ') || ' ';
+    case GRID_LABEL.TAGS: return props.cardLabels?.tags.map(([name]) => name).join(' · ') || ' ';
+    case GRID_LABEL.PEOPLE: return props.cardLabels?.people.join(' · ') || ' ';
     default: return '';
   }
 };
+
+function getCardLabelTitle(option: number): string | undefined {
+  if (option === GRID_LABEL.TAGS) return props.cardLabels?.tags.map(([, path]) => formatTagBreadcrumb(path)).join('\n') || undefined;
+  if (option === GRID_LABEL.PEOPLE) return props.cardLabels?.people.join('\n') || undefined;
+}
 
 type ThumbnailBadge = {
   key: string;
@@ -864,6 +899,7 @@ const statusBadges = computed<ThumbnailBadge[]>(() => {
   }
   if (props.file.has_tags) badges.push({ key: 'tag', icon: IconTag });
   if (props.file.has_collections) badges.push({ key: 'collection', icon: IconCollection });
+  if (getActiveEditVersion(props.file)) badges.push({ key: 'edited', icon: IconImageEdit });
 
   return badges;
 });

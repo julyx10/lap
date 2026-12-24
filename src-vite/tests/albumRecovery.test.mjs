@@ -166,3 +166,21 @@ test('a failed album read remains retryable without blocking other albums', asyn
   assert.deepEqual(f.calls.checks, [1, 2, 1]);
   assert.equal(f.isOriginalUnavailable(file), false);
 });
+
+test('a failed album list refresh preserves the current albums and selection', async () => {
+  const source = read('../src/components/AlbumList.vue');
+  const code = source.slice(source.indexOf('const refreshAlbums ='), source.indexOf('const handleRootRenamed ='));
+  const previous = [{ id: 1 }];
+  const albums = { value: previous };
+  const isLoading = { value: false };
+  const selection = { albumId: { value: 1 }, folderPath: { value: '/photos' }, selected: { value: true } };
+  const refresh = new Function('albums', 'isLoading', 'selection', 'getAllAlbums', 'disposed', 'refreshFolderSearchFolders',
+    compile(code) + ';return refreshAlbums;')(albums, isLoading, selection, async () => null, false,
+    () => assert.fail('failed refresh must not change the folder list'));
+  await refresh();
+  assert.equal(albums.value, previous);
+  assert.equal(selection.albumId.value, 1);
+  assert.equal(selection.folderPath.value, '/photos');
+  assert.equal(selection.selected.value, true);
+  assert.equal(isLoading.value, false);
+});

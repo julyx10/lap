@@ -123,29 +123,37 @@
             </div>
           </div>
 
+          <section class="ui-section" aria-labelledby="file-delete-settings">
+            <div class="ui-section-header">
+              <h2 id="file-delete-settings" >{{ $t('settings.advanced.file_delete_section') }}</h2>
+            </div>
+            <label class="ui-section-row gap-4">
+              <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.advanced.file_delete_behavior') }}</span>
+                <span class="ui-section-label-desp">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
+              </span>
+              <select v-model="config.settings.fileDeleteBehavior" class="select select-bordered select-sm w-auto min-w-36 shrink-0">
+                <option value="trash">{{ $t('msgbox.move_to_trash.title') }}</option>
+                <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
+              </select>
+            </label>
+          </section>
+
         </div>
 
         <!-- Grid Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.GRID" class="flex flex-col space-y-2">
 
-          <!-- grid view -->
+          <!-- thumbnails -->
           <div class="ui-section">
             <div class="ui-section-header">
               <span >{{ $t('settings.grid.section_grid') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.grid.style') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.style">
-                <option v-for="(option, index) in gridStyleOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.scaling') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling" :disabled="config.settings.grid.style !== 0 && config.settings.grid.style !== 1">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling">
                 <option v-for="(option, index) in gridScalingOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -177,7 +185,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.label_primary') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelPrimary" :disabled="config.settings.grid.style !== 0">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelPrimary">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -185,7 +193,7 @@
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.label_secondary') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelSecondary" :disabled="config.settings.grid.style !== 0">
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.labelSecondary">
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
@@ -197,25 +205,9 @@
             </div>
           </div>
 
-          <!-- filmstrip -->
           <div class="ui-section">
             <div class="ui-section-header">
-              <span >{{ $t('settings.grid.filmstrip_view.title') }}</span>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.grid.filmstrip_view.preview_position') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.previewPosition">
-                <option v-for="(option, index) in filmStripViewPreviewPositionOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- map -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.grid.section_map') }}</span>
+              <span>{{ $t('settings.grid.section_map') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -232,10 +224,10 @@
         <!-- Viewer Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.IMAGE_VIEW" class="flex flex-col space-y-2">
 
-          <!-- navigation -->
+          <!-- view -->
           <div class="ui-section">
             <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_navigation') }}</span>
+              <span >{{ $t('settings.image_view.section_view') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -248,34 +240,14 @@
               </select>
             </div>
             <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.image_view.navigator_view') }}</div>
-              </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewMode">
-                  <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              <label for="image-fit-mode" class="flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.image_view.fit_mode') }}</span>
+                <span class="ui-section-label-desp">{{ $t('settings.image_view.fit_mode_hint') }}</span>
+              </label>
+              <select id="image-fit-mode" class="select select-bordered select-sm min-w-32" v-model="config.settings.imageFitMode">
+                <option value="fit">{{ $t('image_viewer.toolbar.zoom_fit') }}</option>
+                <option value="shrink">{{ $t('settings.image_view.fit_mode_shrink') }}</option>
               </select>
-            </div>
-            <div class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
-              </div>
-                <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewSize">
-                  <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
-              </select>
-            </div>
-            <label class="ui-section-row">
-              <span class="flex flex-col gap-0.5 ui-section-label">
-                <span>{{ $t('image_viewer.sharpness_grid') }}</span>
-                <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
-              </span>
-              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.navigatorSharpnessGrid" />
-            </label>
-          </div>
-
-          <!-- view -->
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.image_view.section_view') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
@@ -296,6 +268,45 @@
                   <option v-for="(option, index) in slideShowTransitionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.slide_show_transition_duration') }}</div>
+              </div>
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.slideShowTransitionDuration"
+                :disabled="config.settings.slideShowTransition === SLIDE_SHOW_TRANSITION.NONE">
+                <option v-for="duration in SLIDE_SHOW_TRANSITION_DURATIONS" :key="duration" :value="duration">{{ formatTransitionDuration(duration) }}</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- navigator -->
+          <div class="ui-section">
+            <div class="ui-section-header">
+              <span >{{ $t('settings.image_view.navigator_view') }}</span>
+            </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.show_navigator') }}</div>
+              </div>
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewMode">
+                  <option v-for="(option, index) in navigatorViewModeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <div v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.image_view.navigator_view__size') }}</div>
+              </div>
+                <select class="select select-bordered select-sm min-w-32" v-model="config.settings.navigatorViewSize">
+                  <option v-for="(option, index) in navigatorViewSizeOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              </select>
+            </div>
+            <label v-if="config.settings.navigatorViewMode !== 2" class="ui-section-row">
+              <span class="flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('image_viewer.sharpness_grid') }}</span>
+                <span class="ui-section-label-desp">{{ $t('image_viewer.sharpness_grid_hint') }}</span>
+              </span>
+              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.navigatorSharpnessGrid" />
+            </label>
           </div>
 
           <!-- video -->
@@ -361,9 +372,9 @@
 
         <!-- Metadata Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.METADATA" class="flex flex-col space-y-2">
-          <section aria-labelledby="metadata-import-heading" class="ui-section">
+          <section aria-labelledby="metadata-xmp-heading" class="ui-section">
             <div class="ui-section-header">
-              <span id="metadata-import-heading" role="heading" aria-level="2" >{{ $t('settings.metadata.section_import') }}</span>
+              <span id="metadata-xmp-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_xmp') }}</span>
             </div>
             <div class="ui-section-row gap-4">
               <label for="metadata-import" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
@@ -371,11 +382,6 @@
                 <span id="metadata-import-hint" class="ui-section-label-desp">{{ $t('settings.metadata.import_hint') }}</span>
               </label>
               <input id="metadata-import" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.importXmpSidecars" aria-describedby="metadata-import-hint" />
-            </div>
-          </section>
-          <section aria-labelledby="metadata-write-heading" class="ui-section">
-            <div class="ui-section-header">
-              <span id="metadata-write-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_write') }}</span>
             </div>
             <div class="ui-section-row gap-4">
               <label for="metadata-auto-write" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
@@ -385,6 +391,35 @@
               <input id="metadata-auto-write" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
                 :checked="autoWriteXmp ?? false" :disabled="autoWriteXmp === null || xmpBusy"
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-group-mapping" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.group_mapping') }}</span>
+                <span id="metadata-group-mapping-hint" class="ui-section-label-desp">{{ $t('settings.metadata.group_mapping_hint') }}</span>
+              </label>
+              <input id="metadata-group-mapping" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="xmpPersonGroupMapping ?? false" :disabled="xmpPersonGroupMapping === null || xmpGroupMappingBusy"
+                aria-describedby="metadata-group-mapping-hint" @change="setXmpGroupMappingFromInput" />
+            </div>
+            <div v-if="(xmpStatus && xmpStatus.pending > 0) || xmpError" class="flex flex-col gap-2 pt-2 border-t border-base-content/10">
+              <p v-if="xmpStatus" role="status" class="text-xs text-base-content/70">{{ xmpStatus.pending
+                ? $t('settings.metadata.write_status', { pending: xmpWaiting, failed: xmpStatus.failed })
+                : $t('settings.metadata.saved') }}</p>
+              <p v-if="xmpError" role="alert" class="text-xs break-words text-error">{{ xmpError }}</p>
+              <p v-if="xmpStatus?.failures.some(failure => failure.conflict)" class="text-xs text-base-content/50">{{ $t('settings.metadata.conflict_hint') }}</p>
+              <ul v-if="xmpStatus?.failures.length" class="max-h-52 overflow-y-auto rounded-box border border-base-content/10 bg-base-100/30 divide-y divide-base-content/10">
+                <li v-for="failure in xmpStatus.failures" :key="failure.fileId" class="flex flex-col gap-2 p-2.5">
+                  <p class="text-xs break-words text-error">{{ failure.error }}</p>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'retry')">{{ $t('settings.metadata.retry') }}</button>
+                    <template v-if="failure.conflict">
+                      <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'read')">{{ $t('settings.metadata.read_external') }}</button>
+                      <button type="button" class="btn btn-xs" :disabled="xmpBusy" @click="resolveXmp(failure.fileId, 'overwrite')">{{ $t('settings.metadata.overwrite') }}</button>
+                    </template>
+                  </div>
+                </li>
+              </ul>
+              <p v-if="xmpStatus && xmpStatus.failed > xmpStatus.failures.length" class="text-xs text-base-content/50">{{ $t('settings.metadata.more_failures', { count: xmpStatus.failures.length }) }}</p>
             </div>
           </section>
           <section aria-labelledby="metadata-defaults-heading" class="ui-section">
@@ -488,60 +523,28 @@
           <!-- face recognition -->
           <div class="ui-section">
             <div class="ui-section-header">
-              <span >{{ $t('settings.face_recognition.title') }}</span>
+              <span>{{ $t('settings.face_recognition.title') }}</span>
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
-                <div class="flex items-center">
-                  <div>{{ $t('settings.face_recognition.enable') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
-                    BETA
-                  </span>
-                </div>
-                <div class="ui-section-label-desp">{{ $t('settings.face_recognition.beta_hint') }}</div>
-              </div>
-              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.face.enabled" />
-            </div>
-            <div v-if="config.settings.face.enabled" class="ui-section-row">
-              <div class="flex flex-col gap-0.5 ui-section-label">
-                <div class="flex items-center">
-                  <div>{{ $t('settings.face_recognition.similarity') }}</div>
-                  <span class="ml-2 px-1.5 h-5 inline-flex items-center rounded-box text-xs font-medium tracking-[0.08em] text-warning border border-warning/30 bg-warning/10 cursor-default">
-                    BETA
-                  </span>
-                </div>
+                <div>{{ $t('settings.face_recognition.similarity') }}</div>
                 <div class="ui-section-label-desp">{{ $t('settings.face_recognition.cluster_threshold_hint') }}</div>
               </div>
-                <select class="select select-bordered select-sm min-w-32" v-model="config.settings.face.clusterThresholdIndex" :disabled="!config.settings.face.enabled">
-                  <option v-for="(option, index) in faceClusterOptions" :key="index" :value="option.value">{{ option.label }}</option>
+              <select class="select select-bordered select-sm w-auto min-w-32 shrink-0" v-model="config.settings.face.clusterThresholdIndex">
+                <option v-for="(option, index) in faceClusterOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
           </div>
+
         </div>
 
         <!-- Advanced Tab -->
         <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.ADVANCED" class="flex flex-col space-y-2">
-          <section class="ui-section" aria-labelledby="file-delete-settings">
-            <div class="ui-section-header">
-              <h2 id="file-delete-settings" >{{ $t('settings.advanced.file_delete_section') }}</h2>
-            </div>
-            <label class="ui-section-row gap-4">
-              <span class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <span>{{ $t('settings.advanced.file_delete_behavior') }}</span>
-                <span class="ui-section-label-desp">{{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'settings.advanced.file_delete_permanent_hint' : 'settings.advanced.file_delete_trash_hint') }}</span>
-              </span>
-              <select v-model="config.settings.fileDeleteBehavior" class="select select-bordered select-sm w-auto min-w-36 shrink-0">
-                <option value="trash">{{ $t('msgbox.move_to_trash.title') }}</option>
-                <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
-              </select>
-            </label>
-          </section>
-
-
           <!-- thumbnail cache -->
           <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.advanced.thumbnail_cache.section_thumbnail_cache') }}</span>
+            <div class="ui-section-header justify-between gap-2">
+              <span>{{ $t('settings.advanced.thumbnail_cache.section_thumbnail_cache') }}</span>
+              <span class="text-xs text-base-content/50 tabular-nums" role="status">{{ thumbnailCacheSizeText }}</span>
             </div>
 
             <!-- cache location -->
@@ -586,9 +589,7 @@
             </div>
             <div class="ui-section-row gap-4">
               <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <div>
-                  {{ $t(cleanupKey + '.title') }}<span role="status">（{{ thumbnailCacheSizeText }}）</span>
-                </div>
+                <div>{{ $t(cleanupKey + '.title') }}</div>
                 <div class="ui-section-label-desp">{{ $t(cleanupKey + '.hint') }}</div>
               </div>
               <button
@@ -603,8 +604,9 @@
 
           <!-- data -->
           <div class="ui-section">
-            <div class="ui-section-header">
-              <span >{{ $t('settings.database.section_storage') }}</span>
+            <div class="ui-section-header justify-between gap-2">
+              <span>{{ $t('settings.database.section_storage') }}</span>
+              <span class="text-xs text-base-content/50 tabular-nums" role="status">{{ dbStorageSizeText }}</span>
             </div>
 
             <div class="ui-section-row gap-4">
@@ -779,7 +781,7 @@
     <StatusBarFieldsDialog v-if="showStatusBarFieldsDialog" @cancel="showStatusBarFieldsDialog = false" />
     <ThemeEditorDialog
       v-if="showThemeEditor"
-      :title="editingThemeTitle"
+      :title="$t('settings.general.theme_edit_title', { theme: editingThemeTitle })"
       :defaults="editingThemeDefaults"
       :overrides="themeOverrides[editingThemeId] || null"
       @update="updateThemeOverrides"
@@ -885,9 +887,11 @@ import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT } from '@/common/constants';
+import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, SLIDE_SHOW_TRANSITION, SLIDE_SHOW_TRANSITION_ORDER, SLIDE_SHOW_TRANSITION_DURATIONS } from '@/common/constants';
 import {
   getAppConfig,
+  getXmpPersonGroupMapping,
+  setXmpPersonGroupMapping,
   cleanUnusedThumbnailCache,
   getThumbnailCacheLocation,
   getThumbnailCacheSize,
@@ -895,6 +899,7 @@ import {
   changeThumbnailCacheLocation,
   cancelThumbnailCacheMigration,
   getDbStorageDir,
+  getDbStorageInfo,
   changeDbStorageDir,
   resetDbStorageDir,
   isFaceIndexing,
@@ -932,9 +937,9 @@ const settingsTabs = [
   { id: SETTINGS_TAB.GENERAL, label: 'settings.general.title' },
   { id: SETTINGS_TAB.GRID, label: 'settings.grid.title' },
   { id: SETTINGS_TAB.IMAGE_VIEW, label: 'settings.image_view.title' },
+  { id: SETTINGS_TAB.IMAGE_SEARCH, label: 'settings.image_search.title' },
   { id: SETTINGS_TAB.RAW, label: 'settings.raw.title' },
   { id: SETTINGS_TAB.METADATA, label: 'settings.metadata.title' },
-  { id: SETTINGS_TAB.IMAGE_SEARCH, label: 'settings.image_search.title' },
   { id: SETTINGS_TAB.ADVANCED, label: 'settings.advanced.title' },
   { id: SETTINGS_TAB.SHORTCUTS, label: 'settings.shortcuts.title' },
   { id: SETTINGS_TAB.ABOUT, label: 'settings.about.title' },
@@ -947,7 +952,47 @@ const appWindow = getCurrentWebviewWindow()
 let unlistenCloseRequested: (() => void) | null = null;
 
 const autoWriteXmp = ref<boolean | null>(null);
+const xmpPersonGroupMapping = ref<boolean | null>(null);
+const xmpGroupMappingBusy = ref(false);
 const xmpBusy = ref(false);
+type XmpFailure = { fileId: number; error: string; conflict: boolean };
+type XmpStatus = { libraryId: string; pending: number; failed: number; failures: XmpFailure[] };
+const xmpStatus = ref<XmpStatus | null>(null);
+const xmpError = ref('');
+const xmpWaiting = computed(() => Math.max(0, (xmpStatus.value?.pending ?? 0) - (xmpStatus.value?.failed ?? 0)));
+let unlistenXmpWriteback: (() => void) | null = null;
+let xmpStatusRequest = 0;
+
+async function refreshXmpStatus() {
+  const request = ++xmpStatusRequest;
+  try {
+    const status = await invoke<XmpStatus>('get_xmp_writeback_status');
+    if (request !== xmpStatusRequest || (libConfig._libraryId && status.libraryId !== libConfig._libraryId)) return;
+    xmpStatus.value = status;
+    xmpError.value = '';
+  } catch (error) {
+    if (request === xmpStatusRequest) xmpError.value = String(error);
+  }
+}
+
+async function resolveXmp(fileId: number, action: 'retry' | 'read' | 'overwrite') {
+  const libraryId = xmpStatus.value?.libraryId;
+  if (!libraryId || xmpBusy.value) return;
+  xmpBusy.value = true;
+  ++xmpStatusRequest;
+  try {
+    const changes = await invoke<Record<string, unknown> | null>('resolve_xmp_writeback', { libraryId, fileId, action });
+    if (changes && (!libConfig._libraryId || libraryId === libConfig._libraryId)) {
+      const payload = { message: 'update-file-meta', libraryId, fileId, changes };
+      await Promise.all([emit('message-from-image-viewer', payload), emit('message-from-content', payload), emit('tags-changed')]);
+    }
+  } catch (error) {
+    toast.error(String(error));
+  } finally {
+    await refreshXmpStatus();
+    xmpBusy.value = false;
+  }
+}
 async function setXmpAutoWrite(event: Event) {
   const input = event.target as HTMLInputElement;
   xmpBusy.value = true;
@@ -965,6 +1010,23 @@ async function setXmpAutoWrite(event: Event) {
   } finally {
     input.checked = autoWriteXmp.value ?? false;
     xmpBusy.value = false;
+  }
+}
+
+async function setXmpGroupMappingFromInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  xmpGroupMappingBusy.value = true;
+  try {
+    const ok = await setXmpPersonGroupMapping(input.checked);
+    if (!ok) {
+      toast.error(t('settings.metadata.group_mapping_failed'));
+      return;
+    }
+    xmpPersonGroupMapping.value = input.checked;
+    toast.success(t('settings.metadata.group_mapping_saved'));
+  } finally {
+    input.checked = xmpPersonGroupMapping.value ?? false;
+    xmpGroupMappingBusy.value = false;
   }
 }
 
@@ -1003,10 +1065,42 @@ async function refreshThumbnailCacheSize(force = false) {
   }
 }
 
+const dbStorageBytes = ref<number | null>(null);
+const dbStorageSizeFailed = ref(false);
+let dbStorageSizeRequest = 0;
+const dbStorageSizeText = computed(() =>
+  dbStorageSizeFailed.value
+    ? t('msgbox.manage_libraries.unable_to_load')
+    : dbStorageBytes.value === null
+      ? t('tooltip.loading')
+      : formatFileSize(dbStorageBytes.value),
+);
+
+async function refreshDbStorageSize(force = false) {
+  if (!force && dbStorageBytes.value !== null && !dbStorageSizeFailed.value) return;
+  const request = ++dbStorageSizeRequest;
+  dbStorageBytes.value = null;
+  dbStorageSizeFailed.value = false;
+  try {
+    const info = await getDbStorageInfo();
+    if (!Array.isArray(info)) {
+      if (request === dbStorageSizeRequest) dbStorageSizeFailed.value = true;
+      return;
+    }
+    const total = info.reduce((sum: number, item: { dbFileSize?: number }) => sum + Number(item?.dbFileSize || 0), 0);
+    if (request === dbStorageSizeRequest) dbStorageBytes.value = total;
+  } catch {
+    if (request === dbStorageSizeRequest) dbStorageSizeFailed.value = true;
+  }
+}
+
 watch(
   () => config.settings.tabIndex,
   (tab) => {
-    if (tab === SETTINGS_TAB.ADVANCED) void refreshThumbnailCacheSize();
+    if (tab === SETTINGS_TAB.ADVANCED) {
+      void refreshThumbnailCacheSize();
+      void refreshDbStorageSize();
+    }
   },
   { immediate: true },
 );
@@ -1097,6 +1191,7 @@ let unlistenGridHoverInfoTooltip: (() => void) | null = null;
 const onRestoreDone = () => {
   showRestoreDialog.value = false;
   emit('libraries-changed');
+  void refreshDbStorageSize(true);
 };
 
 const languages = [
@@ -1280,18 +1375,6 @@ const thumbnailCornerOptions = computed(() => {
   return options.map((label: string, index: number) => ({ label, value: index }));
 });
 
-// Define the grid style options
-const gridStyleOptions = computed(() => {
-  const options = localeMsg.value.settings.grid.style_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
-});
-
 const mapMarkerSizeOptions = computed(() => {
   const labels = localeMsg.value.settings.grid.map_marker_size_options;
   return MAP_MARKER_SIZES.map((size, index) => ({ label: labels[index], value: size }));
@@ -1300,13 +1383,7 @@ const mapMarkerSizeOptions = computed(() => {
 // Define the grid label options
 const gridLabelOptions = computed(() => {
   const options = localeMsg.value.settings.grid.label_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
+  return GRID_LABEL_ORDER.map(value => ({ label: options[value], value }));
 });
 
 const thumbnailBadgeOptions = computed(() => {
@@ -1356,19 +1433,12 @@ const viewBackgroundOptions = computed(() => {
 });
 const slideShowTransitionOptions = computed(() => {
   const options = localeMsg.value.settings.image_view.slide_show_transition_options;
-  const result = [];
-
-  for (let i = 0; i < options.length; i++) {
-    result.push({ label: options[i], value: i });
-  }
-
-  return result;
+  return SLIDE_SHOW_TRANSITION_ORDER
+    .filter(value => options[value])
+    .map(value => ({ label: options[value], value }));
 });
-
-const filmStripViewPreviewPositionOptions = computed(() => {
-  const options = localeMsg.value.settings.grid.filmstrip_view.preview_position_options;
-  return options.map((label, i) => ({ label, value: i }));
-});
+const formatTransitionDuration = (ms: number) =>
+  `${(ms / 1000).toLocaleString(String(locale.value), { maximumFractionDigits: 1 })} s`;
 
 // Define the similarity options
 const similarityOptions = computed(() => {
@@ -1486,6 +1556,7 @@ const shortcutDisplaySections: Array<{ key: string; items: ShortcutDisplayItem[]
       { actionId: 'meta.rotate', labelKey: 'rotate' },
       { actionId: 'meta.rotateCounterclockwise', labelKey: 'rotate_counterclockwise' },
       { actionId: 'view.toggleAfAreas', labelKey: 'toggle_af_areas' },
+      { actionId: 'view.toggleFaces', labelKey: 'toggle_faces' },
       { actionId: 'view.togglePlayback', labelKey: 'toggle_playback' },
       { actionId: 'view.seekBackward', labelKey: 'seek_backward' },
       { actionId: 'view.seekForward', labelKey: 'seek_forward' },
@@ -1769,6 +1840,14 @@ onMounted(async () => {
   const appConfig = await getAppConfig();
   cleanupLibraryCount.value = appConfig?.libraries?.length ?? 0;
   autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
+  const groupMapping = await getXmpPersonGroupMapping();
+  xmpPersonGroupMapping.value = typeof groupMapping === 'boolean' ? groupMapping : null;
+  void refreshXmpStatus();
+  unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
+    if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {
+      void refreshXmpStatus();
+    }
+  });
 
   // Show window after mount
   await appWindow.show();
@@ -1802,6 +1881,10 @@ onUnmounted(() => {
   if (unlistenGridHoverInfoTooltip) {
     unlistenGridHoverInfoTooltip();
     unlistenGridHoverInfoTooltip = null;
+  }
+  if (unlistenXmpWriteback) {
+    unlistenXmpWriteback();
+    unlistenXmpWriteback = null;
   }
   document.documentElement.style.fontSize = '';
   window.removeEventListener('keydown', handleKeyDown);
@@ -1881,15 +1964,15 @@ watch(() => config.settings.thumbnailSize, (newValue) => {
 watch(() => [config.settings.defaultCreator, config.settings.defaultCopyright], ([defaultCreator, defaultCopyright]) => {
   emit('settings-metadata-defaults-changed', { defaultCreator, defaultCopyright });
 });
+watch(() => config.settings.importXmpSidecars, (newValue) => {
+  emit('settings-importXmpSidecars-changed', Boolean(newValue));
+});
 
 watch(() => config.settings.mapProvider, (newValue) => {
   emit('settings-mapProvider-changed', newValue);
 });
 watch(() => config.settings.tiandituToken, (newValue) => {
   emit('settings-tiandituToken-changed', newValue);
-});
-watch(() => config.settings.grid.style, (newValue) => {
-  emit('settings-gridStyle-changed', newValue);
 });
 watch(() => config.settings.grid.scaling, (newValue) => {
   emit('settings-gridScaling-changed', newValue);
@@ -1912,13 +1995,13 @@ watch(() => config.settings.grid.thumbnailBadge, (newValue) => {
 watch(() => config.settings.grid.hoverInfoTooltip, (newValue) => {
   emit('settings-gridHoverInfoTooltip-changed', newValue);
 });
-watch(() => config.settings.grid.previewPosition, (newValue) => {
-  emit('settings-filmStripViewPreviewPosition-changed', newValue);
-});
 watch(() => config.settings.mapMarkerSize, (newValue) => {
   emit('settings-mapMarkerSize-changed', newValue);
 });
 // image viewer settings
+watch(() => config.settings.imageFitMode, (newValue) => {
+  emit('settings-imageFitMode-changed', newValue);
+});
 watch(() => config.settings.mouseWheelMode, (newValue) => {
   emit('settings-mouseWheelMode-changed', newValue);
 });
@@ -1936,6 +2019,9 @@ watch(() => config.settings.viewBackground, (newValue) => {
 });
 watch(() => config.settings.slideShowTransition, (newValue) => {
   emit('settings-slideShowTransition-changed', newValue);
+});
+watch(() => config.settings.slideShowTransitionDuration, (newValue) => {
+  emit('settings-slideShowTransitionDuration-changed', newValue);
 });
 watch(() => config.settings.autoPlayVideo, (newValue) => {
   emit('settings-autoPlayVideo-changed', newValue);
@@ -1956,9 +2042,6 @@ watch(similarPhotoGroupingThresholdIndex, (newValue) => {
 });
 
 // face settings
-watch(() => config.settings.face.enabled, (newValue) => {
-  emit('settings-faceEnabled-changed', newValue);
-});
 watch(() => config.settings.face.clusterThresholdIndex, (newValue) => {
   emit('settings-faceClusterThresholdIndex-changed', newValue);
 });
@@ -2144,6 +2227,7 @@ async function moveDbStorage() {
     toast.error(error?.message || String(error));
   } finally {
     isChangingDbStorage.value = false;
+    void refreshDbStorageSize(true);
   }
 }
 
@@ -2179,6 +2263,7 @@ async function confirmResetDbStorageDir() {
     toast.error(error?.message || String(error));
   } finally {
     isChangingDbStorage.value = false;
+    void refreshDbStorageSize(true);
   }
 }
 

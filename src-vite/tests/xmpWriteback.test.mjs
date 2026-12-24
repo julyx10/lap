@@ -21,23 +21,33 @@ const deps = {
 };
 const useFileMenuItems = new Function(...Object.keys(deps), menuCode + ';return useFileMenuItems;')(...Object.values(deps));
 
-test('single and selection menus offer XMP save without an overwrite-import action', () => {
+test('single and selection menus offer XMP save and read actions with unavailable and sidecar gating', () => {
   for (const selected of [false, true]) {
     const calls = [];
-    const options = { selectMode: ref(selected), selectionCount: ref(2), selectionHasUnavailable: ref(false), selectionMediaKind: ref('image') };
+    const hasXmpSidecar = ref(true);
+    const options = { selectMode: ref(selected), selectionCount: ref(2), selectionHasUnavailable: ref(false), selectionMediaKind: ref('image'), hasXmpSidecar };
     const file = ref({ id: 1, name: 'photo.jpg', file_type: 1 });
     const menu = useFileMenuItems(file, ref(locale), true, key => key, action => calls.push(action), options);
-    const item = menu.value.find(item => item.action?.actionName === 'save-xmp');
-    assert.ok(item);
-    assert.equal(menu.value.some(item => item.action?.actionName === 'import-xmp'), false);
-    item.action();
-    assert.deepEqual(calls, ['save-xmp']);
+    const saveItem = menu.value.find(item => item.action?.actionName === 'save-xmp');
+    const readItem = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    assert.ok(saveItem);
+    assert.ok(readItem);
+    saveItem.action();
+    readItem.action();
+    assert.deepEqual(calls, ['save-xmp', 'read-xmp']);
+    hasXmpSidecar.value = false;
+    const readWithoutSidecar = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    assert.equal(readWithoutSidecar.disabled, !selected);
+    hasXmpSidecar.value = true;
     file.value.unavailable = true;
     options.selectionHasUnavailable.value = true;
-    const blocked = menu.value.find(item => item.action?.actionName === 'save-xmp');
-    assert.equal(blocked.disabled, true);
-    blocked.action();
-    assert.deepEqual(calls, ['save-xmp']);
+    const blockedSave = menu.value.find(item => item.action?.actionName === 'save-xmp');
+    const blockedRead = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    assert.equal(blockedSave.disabled, true);
+    assert.equal(blockedRead.disabled, true);
+    blockedSave.action();
+    blockedRead.action();
+    assert.deepEqual(calls, ['save-xmp', 'read-xmp']);
   }
 });
 

@@ -3,13 +3,13 @@
     <div 
       ref="triggerRef"
       class="relative inline-flex"
-      @mouseenter="showTooltip"
-      @mouseleave="hideTooltip"
+      @mouseenter="handleMouseEnter"
+      @mouseleave="handleMouseLeave"
       @click="hideTooltip"
     >
       <slot>
       <div
-        class="btn btn-ghost btn-square rounded-box border-0 focus:outline-none shadow-none! flex flex-col text-base-content/70 hover:text-base-content"
+        class="relative btn btn-ghost btn-square rounded-box border-0 focus:outline-none shadow-none! flex flex-col text-base-content/70 hover:text-base-content"
         :class="[
           buttonClasses,
           {
@@ -55,6 +55,15 @@
         >
           {{ text }}
         </span>
+        <svg
+          v-if="hasDropdown && selected && !disabled"
+          class="pointer-events-none absolute right-0.5 bottom-0.5 size-1.5 text-primary/70 transition-opacity duration-200"
+          :class="showDropdownIndicator ? 'opacity-100' : 'opacity-0'"
+          viewBox="0 0 6 6"
+          aria-hidden="true"
+        >
+          <path d="M6 0v6H0z" fill="currentColor" />
+        </svg>
       </div>
       </slot>
     </div>
@@ -75,7 +84,7 @@
 
 <script setup lang="ts">
 import { TOOLTIP_GAP, TOOLTIP_PADDING, TOOLTIP_AUTO_HIDE_MS } from '@/common/constants';
-import { computed, ref, onBeforeUnmount, nextTick, type CSSProperties } from 'vue';
+import { computed, ref, watch, onBeforeUnmount, nextTick, type CSSProperties } from 'vue';
 import { config } from '@/common/config';
 import type { Component } from 'vue';
 
@@ -116,6 +125,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  hasDropdown: {
+    type: Boolean,
+    default: false
+  },
   tooltip: {
     type: String,
     default: ''
@@ -138,7 +151,10 @@ const tooltipText = computed(() => {
 });
 const hasTooltip = computed(() => Boolean(tooltipText.value && config.settings.showToolTip));
 
+const DROPDOWN_INDICATOR_DELAY_MS = 300;
 const isHovered = ref(false);
+const isPointerOver = ref(false);
+const showDropdownIndicator = ref(false);
 const triggerRef = ref<HTMLElement | null>(null);
 const tooltipRef = ref<HTMLElement | null>(null);
 const tooltipStyle = ref<CSSProperties>({
@@ -146,6 +162,7 @@ const tooltipStyle = ref<CSSProperties>({
   top: '0px',
 });
 let tooltipTimer: ReturnType<typeof setTimeout> | null = null;
+let dropdownIndicatorTimer: ReturnType<typeof setTimeout> | null = null;
 let removeTooltipPositionListeners: (() => void) | null = null;
 
 const clearTooltipTimer = () => {
@@ -154,6 +171,33 @@ const clearTooltipTimer = () => {
     tooltipTimer = null;
   }
 };
+
+const clearDropdownIndicatorTimer = () => {
+  if (dropdownIndicatorTimer) {
+    clearTimeout(dropdownIndicatorTimer);
+    dropdownIndicatorTimer = null;
+  }
+};
+
+const resetDropdownIndicator = () => {
+  clearDropdownIndicatorTimer();
+  showDropdownIndicator.value = false;
+};
+
+const scheduleDropdownIndicator = () => {
+  resetDropdownIndicator();
+  if (!props.hasDropdown || !props.selected || props.disabled || !isPointerOver.value) return;
+  dropdownIndicatorTimer = setTimeout(() => {
+    dropdownIndicatorTimer = null;
+    if (props.hasDropdown && props.selected && !props.disabled && isPointerOver.value) {
+      showDropdownIndicator.value = true;
+    }
+  }, DROPDOWN_INDICATOR_DELAY_MS);
+};
+
+watch(() => [props.selected, props.disabled, props.hasDropdown], () => {
+  scheduleDropdownIndicator();
+});
 
 const removePositionListeners = () => {
   if (removeTooltipPositionListeners) {
@@ -228,14 +272,28 @@ const hideTooltip = () => {
   removePositionListeners();
 };
 
+const handleMouseEnter = () => {
+  isPointerOver.value = true;
+  scheduleDropdownIndicator();
+  showTooltip();
+};
+
+const handleMouseLeave = () => {
+  isPointerOver.value = false;
+  resetDropdownIndicator();
+  hideTooltip();
+};
+
 const handleClick = (event: Event) => {
   if (props.disabled) return;
+  resetDropdownIndicator();
   hideTooltip();
   emit('click', event);
 };
 
 onBeforeUnmount(() => {
   clearTooltipTimer();
+  clearDropdownIndicatorTimer();
   removePositionListeners();
 });
 </script>

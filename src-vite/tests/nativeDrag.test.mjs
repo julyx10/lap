@@ -144,13 +144,13 @@ const handlers = ts.transpile(imageSource.slice(imageSource.indexOf('let dragOut
 const ref = value => ({ value });
 let queuedFrame;
 const emits = [];
-const deltaX = ref(0), triggered = ref(false);
+const deltaX = ref(0), triggered = ref(false), navDirection = ref('');
 const context = {
   document: {documentElement:{addEventListener(){},removeEventListener(){}},addEventListener(){},removeEventListener(){}},
   props: {filePath:'/photo.jpg',originalUnavailable:false,isSlideShow:false},
   isTouchActive:ref(false),updatePosition(){},createDragPreview(){return [];},isWindowDragEdge(){return false;},startNativeFileDrag:async()=>{},toast:{error(){}},t:key=>key,
   emit:(...args)=>emits.push(args),isDraggingImage:ref(false),lastMousePosition:ref({x:0,y:0}),mouseDragNavDeltaX:deltaX,mouseDragNavDeltaY:ref(0),mouseDragNavTriggered:triggered,
-  latestMouseEvent:ref(null),navDirection:ref(''),cancelAnimationFrame(){},requestAnimationFrame(fn){queuedFrame=fn;return 1;},MOUSE_DRAG_NAV_THRESHOLD:80,animationFrameId:0,
+  latestMouseEvent:ref(null),beginNavTransition(direction){navDirection.value=direction;},cancelAnimationFrame(){},requestAnimationFrame(fn){queuedFrame=fn;return 1;},MOUSE_DRAG_NAV_THRESHOLD:80,animationFrameId:0,
   mousePosition:ref({x:0,y:0}),containerSize:ref({width:1000,height:700}),activeImage:ref(0),scale:ref([1]),imageSizeRotated:ref([{width:600,height:400}]),isZoomFit:ref(true),position:ref([{x:0,y:0}]),clampPosition(){},
 };
 const api = new Function(...Object.keys(context), handlers + '; return { handleImageMouseDown, handleImageMouseMove, handleImageMouseUp };')(...Object.values(context));
@@ -159,6 +159,7 @@ api.handleImageMouseMove({buttons:1,clientX:450,clientY:350});
 api.handleImageMouseUp();
 queuedFrame();
 assert.equal(emits.length, 1);
+assert.equal(navDirection.value, 'prev');
 assert.equal(triggered.value, false);
 assert.equal(deltaX.value, 0);
 assert.equal(context.latestMouseEvent.value, null);

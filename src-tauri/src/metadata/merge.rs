@@ -232,7 +232,8 @@ pub(super) fn replace_from_sidecar_with_capture(
     let dirty = if date.is_some() { dirty | schema::CAPTURE_DATE_BIT } else { dirty };
     let dirty = if gps.is_some() { dirty | schema::GPS_BIT } else { dirty };
     conn.execute(
-        "UPDATE axmp_imports SET dirty=?2 | (dirty & ?3) WHERE file_id=?1",
+        "INSERT INTO axmp_imports(file_id, dirty) VALUES(?1, ?2)
+         ON CONFLICT(file_id) DO UPDATE SET dirty=?2 | (axmp_imports.dirty & ?3)",
         params![id, dirty | applied_location_mask, location_mask],
     ).map_err(|e| e.to_string())?;
     conn.execute("UPDATE axmp_sync_control SET paused=paused-1", []).map_err(|e| e.to_string())?;

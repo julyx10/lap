@@ -152,3 +152,23 @@ pub const MIN_BLUR_SCORE: f32 = 200.0; // Standard Laplacian variance threshold.
 // Clustering Constants
 pub const K_NEIGHBORS: usize = 80; // Prune edges to Top-K (K-NN)
 pub const MIN_SAMPLES: usize = 1; // Minimum samples per cluster
+
+// Incremental clustering
+pub const INCREMENTAL_ASSIGN_THRESHOLD: f32 = 0.36; // Stage A: max cosine distance to an existing Person centroid
+pub const CLUSTER_DISTANCE_THRESHOLD: f32 = 0.42; // Stage B: edge threshold for the unassigned pool
+pub const EXACT_KNN_MAX_FACES: usize = 5_000; // Unassigned pool size at which LSH takes over
+pub const CLUSTER_BATCH_COMMIT_SIZE: usize = 500; // Max face assignments per SQLite transaction
+
+// LSH approximate K-NN (fixed seed for reproducibility)
+pub const LSH_NUM_TABLES: usize = 12;
+pub const LSH_NUM_BITS: usize = 10; // 2^10 = 1024 buckets per table
+pub const LSH_MAX_BUCKET_SCAN: usize = 256; // Truncate oversized buckets to bound worst-case work
+pub const LSH_SEED: u64 = 0x4C41_505F_4641_4345; // "LAP_FACE"
+
+// Face quality score:
+// 0.4 * confidence + 0.3 * min(blur_score / 500.0, 1.0) + 0.3 * min(face_min_side / 200.0, 1.0)
+pub const QUALITY_CONFIDENCE_WEIGHT: f32 = 0.4;
+pub const QUALITY_SHARPNESS_WEIGHT: f32 = 0.3;
+pub const QUALITY_SIZE_WEIGHT: f32 = 0.3;
+pub const QUALITY_BLUR_SCORE_NORM: f32 = 500.0;
+pub const QUALITY_FACE_SIDE_NORM: f32 = 200.0;

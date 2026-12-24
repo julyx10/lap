@@ -30,12 +30,16 @@ const isMainWindow = getCurrentWebviewWindow().label === 'main';
 let unlistenMainCloseRequested = null;
 let isHandlingMainClose = false;
 
-// Auto-save library state when any config changes
-watch(() => libConfig.$state, () => {
-  if (libConfig._initialized) {
-    libConfig.save();
-  }
-}, { deep: true });
+// Auto-save library state when any config changes (main window only —
+// secondary windows hold a point-in-time snapshot and must not overwrite
+// newer state persisted by the main window).
+if (isMainWindow) {
+  watch(() => libConfig.$state, () => {
+    if (libConfig._initialized) {
+      libConfig.save();
+    }
+  }, { deep: true });
+}
 
 watch(
   () => Number(config.settings.scale || 1),

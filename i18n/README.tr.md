@@ -59,29 +59,29 @@ Daha önce `julyx10/lap` tap'i ile mi kurdunuz? [Geçiş talimatlarına](https:/
 - **Uygulamalar arasında çalışan meta veriler.** Gömülü EXIF/IPTC/XMP ve mevcut sidecar dosyalarını okur; düzenlenen meta verileri özgün dosyalara dokunmadan XMP sidecar dosyalarına kaydetme desteği sunar.
 - **Fotoğrafçılar için tasarlanmış eleme.** Boşluk tuşuyla anında önizleme, derecelendirme sonrası otomatik ilerleme, otomatik odak alanı katmanı, dört bölmeli karşılaştırma ve yinelenen saklama kuralları.
 - **100.000'den fazla fotoğraf ve video içeren kitaplıklar için üretildi.** Yerel bir Rust çekirdeği göz atma, arama ve taramayı güçlendirir.
-- **Ücretsiz ve açık kaynak.** Abonelik yok, hesap yok, zorunlu ekosistem yok. macOS, Windows ve Linux'ta 17 dil.
+- **Ücretsiz ve açık kaynak.** Abonelik yok, hesap yok, zorunlu ekosistem yok. macOS, Windows ve Linux'ta 19 dil.
 
 ## Özellikler
 
-- **Esnek kitaplık gezintisi**: tarih, klasör, konum, kamera, lens, etiketler, derecelendirmeler ve yüzlere göre; sıralama ve arama ile.
-- **Klasör öncelikli iş akışı**: birden fazla kitaplık, sürükle-bırak içe/dışa aktarma, kopyala-yapıştır içe/dışa aktarma, toplu yeniden adlandırma, dosya sistemi eşitleme ve güvenli taşı/kopyala/sil işlemleri.
+- **Esnek kitaplık gezintisi**: tarih, son eklenenler, klasör, konum, kamera, lens, etiketler, derecelendirmeler ve yüzlere göre; sıralama, filtreler ve arama ile.
+- **Klasör öncelikli iş akışı**: birden fazla kitaplık, isteğe bağlı klasör dizinleme, albümü yeniden bağlama, sürükle-bırak ve kopyala-yapıştır içe/dışa aktarma, toplu yeniden adlandırma, dosya sistemi eşitleme ve güvenli taşı/kopyala/sil işlemleri.
 - **Yerel yapay zeka araması**: metin istemleri, görsel benzerlik, konular, yüz kümeleme ve 50'den fazla dilde isteğe bağlı çok dilli arama.
-- **Meta veri içe aktarma ve XMP geri yazma**: gömülü EXIF/IPTC/XMP ve sidecar dosyalarını okuyun (derecelendirmeler, etiketler, favoriler, eleme işaretleri, GPS, tarihler ve daha fazlası), metin alanlarını düzenleyin ve organizasyonunuzu XMP sidecar dosyalarına geri yazın.
+- **Meta veri düzenleme ve XMP eşitleme**: gömülü EXIF/IPTC/XMP ve sidecar dosyalarını okuyun; metin alanlarını, çekim tarihlerini, GPS ve IPTC konumlarını düzenleyin ve **Meta Verileri XMP'ye Kaydet / XMP'den Oku** ya da isteğe bağlı otomatik XMP geri yazma ile eşitleyin.
 - **Akıllı Albümler**: özel gruplandırma, sıralama, klasör adı filtreleri ve aranabilir değer seçicilerle kural tabanlı görünümleri kaydeder.
 - **Tarihe göre düzenlenmiş içe aktarma**: gün, ay, yıl veya tek klasör düzenleri, özgün dosya adları ve yinelenen atlama ile.
 - **Koleksiyonlar ve hiyerarşik etiketler**: dosyaları toplu olarak düzenlemek için; sürükleyerek yeniden sıralanabilen etiket ağacı ve alt ağaç sayıları ile.
-- **Yinelenen temizliği**: saklama kuralları (tercih edilen klasörler, biçim, boyut, tarih), geri kazanılabilir alan özetleri ve toplu kaldırma ile.
-- **Eleme ve karşılaştırma araçları**: dört bölmeli karşılaştırma görüntüleyici ve otomatik ilerleme dahil.
+- **Yinelenen temizliği**: saklama kuralları (tercih edilen klasörler, biçim, boyut, tarih), isteğe bağlı JPEG meta verilerini yoksayarak eşleştirme, geri kazanılabilir alan özetleri ve toplu kaldırma ile.
+- **Eleme ve karşılaştırma araçları**: histogramlı dört bölmeli karşılaştırma görüntüleyici ve otomatik ilerleme dahil.
 - **Yerleşik düzenleme**: kırpma, istenen açıyla düzeltme, döndürme, çevirme, yeniden boyutlandırma ve temel fotoğraf ayarlamaları.
 - **Fotoğraf Kolajı**: seçili fotoğrafları ızgara, hizalı mozaik veya serbest yığın düzenlerinde bir araya getirin.
 - **Apple Live Photos ve Google Motion Photos**: hareketli oynatma ve birleşik Akıllı Albüm filtresi ile.
 - **RAW + JPEG/HEIC çiftleri**: tek öğe olarak görüntülenir ve dosya işlemleri sırasında bir arada tutulur; silme kapsamı seçeneği ile.
 - **Yapılandırılabilir RAW küçük resimleri ve önizlemeleri**: RAW işleme veya kameranın gömülü önizlemesi kullanılarak; ayarlanabilir parlaklık ve RAW+JPEG çift görünümü ile.
-- **Özelleştirilebilir Dosya Bilgisi**: seçilebilir alanlar, gerektiğinde yüklenen ayrıntılar ve görüntüleyicide otomatik odak alanı katmanı ile.
+- **Özelleştirilebilir Dosya Bilgisi**: seçilebilir alanlar, Kamera Ayarları MakerNotes, gerektiğinde yüklenen ayrıntılar ve görüntüleyicide otomatik odak alanı katmanı ile.
 - **İnteraktif Harita Görünümü**: coğrafi konum etiketli fotoğraf ve videoları, geçerli filtrelerinizi izleyen kümeler halinde keşfedin.
 - **Çevrimdışı albüm gezintisi**: bağlantısı kesilen veya ağ depolamasındaki albümleri önbelleğe alınmış küçük resimlerle görünür tutar.
 - **Yalnızca bulutta dosya gezintisi**: OneDrive İsteğe Bağlı Dosyalar ve macOS verisiz dosyaları için: indirmeden dizine eklenir ve gösterilir. Lap bunları asla otomatik olarak indirmez.
-- **Açık ve koyu temalar**: isteğe bağlı olarak sistem görünümünü izler.
+- **Özelleştirilebilir açık ve koyu temalar**: isteğe bağlı olarak sistem görünümünü izler.
 - **Geniş biçim desteği**: 60'tan fazla fotoğraf, RAW ve video biçimi, ayrıca Affinity belge önizlemeleri.
 
 ## Meta Veriler ve Veri Sahipliği
@@ -98,8 +98,8 @@ Lap; Lightroom, digiKam, darktable ve ACDSee'den uyumlu meta verileri içe aktar
 
 ### Desteklenen düzenlemeleri XMP'ye kaydetme
 
-- Başlık, manşet, açıklama, oluşturan ve telif hakkı Lap'te düzenlenebilir. Düzenlemeler yerel veritabanına kaydedilir.
-- **Meta Verileri XMP'ye Kaydet**; etiketleri (hiyerarşik anahtar kelimeler dahil), derecelendirmeleri, favorileri, eleme durumlarını, başlığı, manşeti, açıklamayı, oluşturanı ve telif hakkını sidecar dosyalarına yazar. İlgisiz XMP özelliklerini korur ve özgün dosyalara dokunmaz.
+- Başlık, manşet, açıklama, oluşturan, telif hakkı, çekim tarihi, GPS koordinatları ve IPTC konum alanları Lap'te düzenlenebilir. Düzenlemeler yerel veritabanına kaydedilir.
+- **Meta Verileri XMP'ye Kaydet** (veya **Ayarlar → Meta Veriler** altında isteğe bağlı otomatik XMP geri yazma); etiketleri, derecelendirmeleri, favorileri, eleme durumlarını, düzenlenebilir metin alanlarını, çekim tarihlerini, GPS ve IPTC konumlarını sidecar dosyalarına yazar, ilgisiz XMP özelliklerini korur ve özgün dosyalara dokunmaz. **Meta Verileri XMP'den Oku** desteklenen alanları gerektiğinde sidecar dosyalarından yeniden yükler.
 - Lap **içinde** dosyaları yeniden adlandırdığınızda, taşıdığınızda, kopyaladığınızda, sildiğinizde veya içe aktardığınızda, Lap yerel veritabanını günceller ve XMP sidecar dosyalarını ve desteklenen gruplanmış bileşenleri — Apple Live Photo parçaları, AAE sidecar dosyaları ve etkin RAW + JPEG/HEIC çiftleri — dosyalarla birlikte tutar. Bir RAW çiftini silerken dosyalardan birini veya ikisini birden silebilirsiniz. Birini saklarsanız ortak XMP sidecar dosyası kalan dosyayla kalır.
 - Yerleşik bir fotoğraf düzenlemesini kaydetmek, elde edilen fotoğrafı seçilen hedefe yazar.
 
@@ -109,15 +109,15 @@ Aşağıdakiler Lap kitaplık verileridir. Lap'in yerel veritabanında veya kita
 
 - Koleksiyonlar, Akıllı Albümler ve kuralları, gruplandırma, sıralama ve düzenleme
 - Yapay zeka arama verileri, yüz verileri, küçük resimler ve diğer dizin/önbellek verileri
-- Etiketler, derecelendirmeler, favoriler, eleme durumları (seçilenler ve reddedilenler) ve düzenlenebilir metin alanları yerel veritabanında saklanır ve yukarıda açıklandığı gibi XMP'ye yazılabilir.
+- Etiketler, derecelendirmeler, favoriler, eleme durumları (seçilenler ve reddedilenler) ve düzenlenebilir meta veri alanları yerel veritabanında saklanır ve yukarıda açıklandığı gibi XMP'ye yazılabilir.
 
-Desteklenen alanlar için **Meta Verileri XMP'ye Kaydet** seçeneğini seçene kadar düzenlemeler Lap'in veritabanında kalır. Koleksiyonlar, Akıllı Albümler, yapay zeka arama verileri ve yüz verileri Lap'e özel kalır ve XMP sidecar dosyalarına dahil edilmez. Bu organizasyonu korumak için veritabanınızı yedekleyin; yalnızca özgün dosyalarınızı kopyalamak onu korumaz.
+Desteklenen alanlar için **Meta Verileri XMP'ye Kaydet** seçeneğini seçene kadar (veya otomatik XMP geri yazmayı etkinleştirene kadar) düzenlemeler Lap'in veritabanında kalır. Koleksiyonlar, Akıllı Albümler, yapay zeka arama verileri ve yüz verileri Lap'e özel kalır ve XMP sidecar dosyalarına dahil edilmez. Bu organizasyonu korumak için veritabanınızı yedekleyin; yalnızca özgün dosyalarınızı kopyalamak onu korumaz.
 
 ### Lap dışında dosyalarla çalışma
 
 Lap klasörleri yeniden tarayabilir ve birçok dosya sistemi değişikliğini algılayabilir. Meta veri içe aktarma etkinken XMP sidecar dosyalarındaki değişiklikleri de kontrol eder. Ancak Lap dışında yapılan değişiklikler — dosyaları yeniden adlandırma, taşıma, değiştirme veya kopyalama gibi — yalnızca Lap'te saklanan organizasyonu bozabilir.
 
-Verilerini yerel veritabanında korumak için dosyaları Lap içinde yeniden adlandırın ve taşıyın; buna koleksiyon üyeliği de dahildir. Desteklenen meta verileri diğer uygulamalarla paylaşmak için **Meta Verileri XMP'ye Kaydet** seçeneğini kullanın ve sidecar dosyasını dosyayla birlikte tutun. Dosyaları Lap dışında da yönetiyorsanız, Lap'in veritabanını ve yapılandırmasını fotoğraflarınızla birlikte yedekleyin. Veritabanı konumunu yönetebilir ve **Ayarlar → Depolama** bölümünde yedek oluşturabilirsiniz.
+Verilerini yerel veritabanında korumak için dosyaları Lap içinde yeniden adlandırın ve taşıyın; buna koleksiyon üyeliği de dahildir. Harici bir klasör veya sürücü taşınırsa katalog verilerini korumak için albümü Lap içinde yeniden bağlayabilirsiniz. Desteklenen meta verileri diğer uygulamalarla paylaşmak için **Meta Verileri XMP'ye Kaydet** seçeneğini kullanın (veya otomatik XMP geri yazmayı etkinleştirin) ve sidecar dosyasını dosyayla birlikte tutun. Dosyaları Lap dışında da yönetiyorsanız, Lap'in veritabanını ve yapılandırmasını fotoğraflarınızla birlikte yedekleyin. Veritabanı konumunu yönetebilir ve **Ayarlar → Gelişmiş** bölümünde yedek oluşturabilirsiniz.
 
 Lap'in veritabanını veya yapılandırmasını silmek bu yerel organizasyon ve dizin verilerini kaldırır, ancak özgün medya dosyalarınızı silmez.
 

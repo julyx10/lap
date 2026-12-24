@@ -58,29 +58,29 @@ brew install --cask lap
 - **Metadatos compatibles entre aplicaciones.** Lee EXIF, IPTC y XMP integrados y archivos auxiliares (valoraciones, etiquetas, favoritos, estados de selección, GPS y fechas). Permite guardar los metadatos modificados en archivos XMP auxiliares, sin alterar los archivos originales.
 - **Selección fotográfica.** Vista previa con la barra espaciadora, avance tras puntuar, áreas de enfoque, comparación en cuatro paneles y reglas de conservación de duplicados.
 - **Para bibliotecas de más de 100.000 fotos y vídeos.** Un núcleo nativo en Rust se encarga de la navegación, la búsqueda y el escaneo.
-- **Gratis y de código abierto.** Sin suscripción ni cuenta, en 17 idiomas para macOS, Windows y Linux.
+- **Gratis y de código abierto.** Sin suscripción ni cuenta, en 19 idiomas para macOS, Windows y Linux.
 
 ## Características
 
-- **Exploración flexible de la biblioteca** por fecha, carpeta, ubicación, cámara, objetivo, etiquetas, valoraciones y rostros, con orden y búsqueda.
-- **Flujo basado en carpetas.** Varias bibliotecas, importación y exportación por arrastre o portapapeles, renombrado por lotes y sincronización, operaciones seguras de movimiento, copia y eliminación.
+- **Exploración flexible de la biblioteca** por fecha, añadidos recientemente, carpeta, ubicación, cámara, objetivo, etiquetas, valoraciones y rostros, con orden, filtros y búsqueda.
+- **Flujo basado en carpetas.** Varias bibliotecas, indexación de carpetas bajo demanda, revinculación de álbumes, importación/exportación mediante arrastrar y soltar o copiar y pegar, renombrado por lotes y sincronización, operaciones seguras de movimiento, copia y eliminación.
 - **Búsqueda con IA local** mediante texto, similitud visual, temas, agrupación de rostros y búsqueda opcional en más de 50 idiomas.
-- **Importación de metadatos y escritura en XMP** · Lee EXIF, IPTC y XMP integrados y archivos auxiliares (valoraciones, etiquetas, favoritos, estados de selección, GPS y fechas). Permite editar campos de texto y guardar los datos de organización en XMP.
+- **Edición de metadatos y sincronización XMP**: lee EXIF/IPTC/XMP integrados y archivos auxiliares, edita campos de texto, fechas de captura, GPS y ubicaciones IPTC, y sincroniza mediante **Guardar metadatos en XMP** / **Leer metadatos desde XMP** o el guardado automático opcional en XMP.
 - **Álbumes inteligentes.** Agrupación y orden personalizados, filtros por nombre de carpeta y selectores con búsqueda.
 - **Importación organizada por fecha** en carpetas diarias, mensuales, anuales o una sola carpeta, conservando los nombres originales y omitiendo duplicados.
 - **Colecciones y etiquetas** para organizar archivos seleccionados en bloque sin mover ni duplicar los originales. Árbol de etiquetas con arrastre y recuento por rama.
-- **Limpieza de duplicados.** Reglas por carpeta, formato, tamaño y fecha, espacio recuperable y eliminación masiva.
-- **Herramientas de selección y comparación.** Vista previa con la barra espaciadora, avance tras puntuar, áreas de enfoque, comparación en cuatro paneles y reglas de conservación de duplicados.
+- **Limpieza de duplicados.** Reglas por carpeta, formato, tamaño y fecha, coincidencia opcional ignorando los metadatos JPEG, espacio recuperable y eliminación masiva.
+- **Herramientas de selección y comparación.** Vista previa con la barra espaciadora, avance tras puntuar, áreas de enfoque, comparación en cuatro paneles con histogramas y reglas de conservación de duplicados.
 - **Edición integrada** para recortar, enderezar en cualquier ángulo, girar, voltear, redimensionar y realizar ajustes básicos.
 - **Collage de fotos** para componer collages en cuadrícula, mosaico justificado o pila de fotos con las fotos seleccionadas.
 - **Apple Live Photos y Google Motion Photos** con reproducción del movimiento y un filtro común en los álbumes inteligentes.
 - **Pares RAW + JPEG/HEIC** mostrados como un solo elemento, manteniendo juntos los archivos vinculados durante las operaciones. Puede eliminar uno o ambos archivos de un par RAW. Si conserva uno, también se mantiene su archivo XMP compartido.
 - **Miniaturas y vistas previas RAW configurables** mediante revelado RAW o la vista previa integrada de la cámara, con brillo ajustable y visualización de pares RAW+JPEG.
-- **Información de archivo personalizable.** Campos elegibles, detalles bajo demanda y áreas de enfoque en el visor.
+- **Información de archivo personalizable.** Campos elegibles, ajustes de cámara (MakerNotes), detalles bajo demanda y áreas de enfoque en el visor.
 - **Vista de mapa interactiva** para explorar fotos y vídeos geolocalizados en grupos que respetan los filtros actuales.
 - **Exploración de álbumes sin conexión** que mantiene visibles los álbumes en almacenamiento desconectado o de red con miniaturas en caché.
 - **Archivos solo en la nube.** Los archivos a petición de OneDrive y los archivos sin datos locales de macOS se indexan y muestran sin descarga automática.
-- **Temas claro y oscuro.** Pueden seguir la apariencia del sistema.
+- **Temas claro y oscuro personalizables**, con la opción de seguir la apariencia del sistema.
 - **Amplia compatibilidad** con más de 60 formatos de imágenes, RAW y vídeo. Documentos de Affinity (vista previa incrustada).
 
 ## Metadatos y control de sus datos
@@ -97,8 +97,8 @@ Lap lee metadatos compatibles de Lightroom, digiKam, darktable y ACDSee. Los cam
 
 ### Guardar los cambios compatibles en XMP
 
-- El título, titular, descripción, autor y copyright se pueden editar y se guardan en la base de datos local.
-- Guardar metadatos en XMP escribe estos campos, las etiquetas (incluidas las palabras clave jerárquicas), valoraciones, favoritos y estados de selección en archivos auxiliares, sin alterar las demás propiedades XMP ni los originales.
+- El título, titular, descripción, autor, copyright, fecha de captura, coordenadas GPS y campos de ubicación IPTC se pueden editar en Lap y se guardan en la base de datos local.
+- **Guardar metadatos en XMP** (o el guardado automático opcional en XMP en **Ajustes → Metadatos**) escribe etiquetas (incluidas las palabras clave jerárquicas), valoraciones, favoritos, estados de selección, campos de texto editables, fechas de captura, GPS y ubicaciones IPTC en archivos auxiliares, preservando las demás propiedades XMP y dejando intactos los archivos originales. **Leer metadatos desde XMP** vuelve a cargar los campos compatibles desde los archivos auxiliares bajo demanda.
 - Cuando renombra, mueve, copia, elimina o importa archivos **en Lap**, Lap actualiza al mismo tiempo su catálogo local. También mantiene juntos los recursos agrupados compatibles, como los componentes de Apple Live Photo, los archivos auxiliares XMP y AAE y los pares RAW + JPEG/HEIC activados. Puede eliminar uno o ambos archivos de un par RAW. Si conserva uno, también se mantiene su archivo XMP compartido.
 - Al guardar una edición de imagen integrada se escribe la imagen resultante en el destino elegido.
 
@@ -108,15 +108,15 @@ Lap almacena estos datos en la base de datos local o en la configuración de la 
 
 - Las colecciones, los álbumes inteligentes, sus reglas, la agrupación, el orden y la disposición
 - Los datos de búsqueda con IA, datos de rostros, miniaturas y otros datos de índice o caché
-- Las etiquetas, valoraciones, favoritos, estados de selección y campos de texto editables se guardan localmente y pueden escribirse en XMP.
+- Las etiquetas, valoraciones, favoritos, estados de selección y campos de metadatos editables se guardan localmente y pueden escribirse en XMP.
 
-Los cambios permanecen en la base de datos hasta que guarde explícitamente los campos compatibles en XMP. Las colecciones, álbumes inteligentes y datos de IA y rostros no se incluyen en XMP. Haga una copia de seguridad de la base de datos; copiar solo los originales no conserva esta organización.
+Los cambios permanecen en la base de datos hasta que elija **Guardar metadatos en XMP** (o active el guardado automático en XMP) para los campos compatibles. Las colecciones, álbumes inteligentes y datos de IA y rostros no se incluyen en XMP. Haga una copia de seguridad de la base de datos; copiar solo los originales no conserva esta organización.
 
 ### Trabajar con archivos fuera de Lap
 
 Lap puede volver a escanear carpetas y detectar muchos cambios del sistema de archivos. Con la importación de metadatos activada, Lap también comprueba los cambios en los archivos auxiliares XMP. Sin embargo, los cambios realizados fuera de Lap —como renombrar, mover, sustituir o copiar archivos— pueden afectar a la organización que solo se guarda en Lap.
 
-Renombre y mueva los archivos en Lap para conservar sus colecciones. Mantenga los archivos auxiliares XMP junto a los originales. Si también administra archivos fuera de Lap, haga una copia de seguridad de la base de datos y la configuración de Lap junto con sus fotos. Puede gestionar la ubicación de la base de datos y crear una copia de seguridad en **Ajustes → Almacenamiento**.
+Renombre y mueva los archivos en Lap para conservar sus colecciones. Si se mueve una carpeta externa o una unidad, puede volver a vincular el álbum en Lap para conservar los datos de su catálogo. Para compartir los metadatos compatibles con otras aplicaciones, use **Guardar metadatos en XMP** (o active el guardado automático en XMP) y mantenga los archivos auxiliares XMP junto a los originales. Si también administra archivos fuera de Lap, haga una copia de seguridad de la base de datos y la configuración de Lap junto con sus fotos. Puede gestionar la ubicación de la base de datos y crear una copia de seguridad en **Ajustes → Avanzado**.
 
 Eliminar la base de datos o la configuración de Lap elimina esta organización local y los datos de índice, pero no elimina sus archivos multimedia originales.
 

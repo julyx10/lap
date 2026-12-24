@@ -58,29 +58,29 @@ Instalou pelo tap `julyx10/lap`? Consulte as [instruções de migração](https:
 - **Metadados que funcionam entre aplicativos.** O Lap lê EXIF, IPTC e XMP incorporados e sidecars XMP existentes (avaliações, etiquetas, favoritos, estados de seleção, GPS e datas). Há suporte para salvar os metadatos modificados em sidecars XMP, mantendo os arquivos originais intactos.
 - **Seleção de fotos.** Prévia com a barra de espaço, avanço após avaliar, áreas de foco, comparação em quatro painéis e regras para manter duplicatas.
 - **Para bibliotecas com mais de 100.000 fotos e vídeos.** Um núcleo nativo em Rust cuida da navegação, busca e varredura.
-- **Gratuito e de código aberto.** Sem assinatura ou conta, em 17 idiomas no macOS, Windows e Linux.
+- **Gratuito e de código aberto.** Sem assinatura ou conta, em 19 idiomas no macOS, Windows e Linux.
 
 ## Recursos
 
-- **Navegação flexível** por data, pasta, local, câmera, lente, etiquetas, avaliações e rostos, com ordenação e busca.
-- **Fluxo baseado em pastas.** Várias bibliotecas, importação e exportação por arrastar ou pela área de transferência, renomeação em lote e sincronização, movimentação, cópia e exclusão seguras.
+- **Navegação flexível** por data, adicionados recentemente, pasta, local, câmera, lente, etiquetas, avaliações e rostos, com ordenação, filtros e busca.
+- **Fluxo baseado em pastas.** Várias bibliotecas, indexação de pastas sob demanda, revinculação de álbuns, importação/exportação por arrastar e soltar ou copiar e colar, renomeação em lote e sincronização, movimentação, cópia e exclusão seguras.
 - **Busca com IA local** por texto, similaridade visual, temas e agrupamento de rostos, com busca opcional em mais de 50 idiomas.
-- **Importação de metadados e gravação em XMP**: o Lap lê EXIF, IPTC e XMP incorporados e sidecars XMP existentes (avaliações, etiquetas, favoritos, estados de seleção, GPS e datas), permite editar campos de texto e gravar sua organização explicitamente em sidecars XMP, mantendo os arquivos originais intactos.
+- **Edição de metadados e sincronização XMP**: leia EXIF/IPTC/XMP incorporados e sidecars, edite campos de texto, datas de captura, GPS e locais IPTC e sincronize via **Salvar metadados em XMP** / **Ler metadados do XMP** ou gravação automática opcional em XMP.
 - **Álbuns inteligentes.** Agrupamento e ordenação personalizados, filtros por nome de pasta e seletores com busca.
 - **Importação organizada por data** em pastas por dia, mês, ano ou uma única pasta, preservando os nomes originais e ignorando duplicatas.
 - **Coleções e tags** para organizar arquivos selecionados em lote sem mover ou duplicar os originais. Árvore de etiquetas com arraste e contagem por ramo.
-- **Limpeza de duplicatas.** Regras por pasta, formato, tamanho e data, espaço recuperável e exclusão em lote.
-- **Ferramentas de seleção e comparação.** Prévia com a barra de espaço, avanço após avaliar, áreas de foco, comparação em quatro painéis e regras para manter duplicatas.
+- **Limpeza de duplicatas.** Regras por pasta, formato, tamanho e data, correspondência opcional ignorando metadados JPEG, espaço recuperável e exclusão em lote.
+- **Ferramentas de seleção e comparação.** Prévia com a barra de espaço, avanço após avaliar, áreas de foco, comparação em quatro painéis com histogramas e regras para manter duplicatas.
 - **Edição integrada** para cortar, endireitar em qualquer ângulo, girar, inverter, redimensionar e fazer ajustes básicos.
 - **Colagem de fotos** para compor colagens em grade, mosaico justificado ou pilha de fotos com as fotos selecionadas.
 - **Apple Live Photos e Google Motion Photos** com reprodução do movimento e um filtro comum nos álbuns inteligentes.
 - **Pares RAW + JPEG/HEIC** exibidos como um único item, mantendo os arquivos associados juntos durante as operações. Você pode excluir um ou ambos os arquivos de um par RAW. Se mantiver um, o sidecar XMP compartilhado permanece com o arquivo restante.
 - **Miniaturas e prévias RAW configuráveis** usando renderização RAW ou a prévia incorporada da câmera, com brilho ajustável e exibição de pares RAW+JPEG.
-- **Informações de arquivo personalizáveis.** Campos selecionáveis, detalhes sob demanda e áreas AF no visualizador.
+- **Informações de arquivo personalizáveis.** Campos selecionáveis, configurações da câmera (MakerNotes), detalhes sob demanda e áreas AF no visualizador.
 - **Mapa interativo** para explorar fotos e vídeos geolocalizados em grupos que seguem os filtros atuais.
 - **Navegação offline de álbuns** que mantém os álbuns em armazenamento desconectado ou de rede visíveis com miniaturas em cache.
 - **Arquivos disponíveis apenas na nuvem.** Arquivos sob demanda do OneDrive e arquivos sem dados locais do macOS são indexados e exibidos sem download automático.
-- **Temas claro e escuro.** Podem, opcionalmente, seguir a aparência do sistema.
+- **Temas claro e escuro personalizáveis**, podendo seguir opcionalmente a aparência do sistema.
 - **Amplo suporte a formatos** para mais de 60 formatos de imagens, RAW e vídeo. Documentos Affinity (prévia incorporada).
 
 ## Metadados e controle dos dados
@@ -97,8 +97,8 @@ O Lap lê metadados compatíveis do Lightroom, digiKam, darktable e ACDSee. Os c
 
 ### Salvar alterações compatíveis em XMP
 
-- Título, manchete, descrição, autor e direitos autorais podem ser editados e ficam no banco de dados local.
-- **Salvar metadados em XMP** grava em sidecars o título, a manchete, a descrição, o autor e os direitos autorais, além de etiquetas (incluindo palavras-chave hierárquicas), avaliações, favoritos e estados de seleção. Ele preserva outras propriedades XMP e mantém os arquivos originais intactos.
+- Título, manchete, descrição, autor, direitos autorais, data de captura, coordenadas GPS e campos de local IPTC podem ser editados no Lap e ficam no banco de dados local.
+- **Salvar metadados em XMP** (ou a gravação automática opcional em XMP em **Configurações → Metadados**) grava etiquetas (incluindo palavras-chave hierárquicas), avaliações, favoritos, estados de seleção, campos de texto editáveis, datas de captura, GPS e locais IPTC em sidecars, preservando outras propriedades XMP e mantendo os arquivos originais intactos. **Ler metadados do XMP** recarrega os campos compatíveis dos sidecars sob demanda.
 - Quando você renomeia, move, copia, exclui ou importa arquivos **no Lap**, ele atualiza simultaneamente seu banco de dados local. Ele também mantém juntos os recursos agrupados compatíveis, como componentes de Apple Live Photo, sidecars XMP e AAE e pares RAW + JPEG/HEIC ativados. Você pode excluir um ou ambos os arquivos de um par RAW. Se mantiver um, o sidecar XMP compartilhado permanece com o arquivo restante.
 - Salvar uma edição de imagem integrada grava a imagem resultante no destino escolhido.
 
@@ -108,15 +108,15 @@ O Lap armazena esses dados no banco local ou na configuração da biblioteca.
 
 - Coleções, álbuns inteligentes e suas regras, agrupamento, ordenação e ordem
 - Dados de pesquisa por IA, dados faciais, miniaturas e outros dados de índice ou cache
-- Etiquetas, avaliações, favoritos, estados de seleção e campos de texto editáveis são armazenados localmente e podem ser gravados em XMP.
+- Etiquetas, avaliações, favoritos, estados de seleção e campos de metadados editáveis são armazenados localmente e podem ser gravados em XMP.
 
-As alterações ficam no banco até você salvar explicitamente os campos compatíveis em XMP. Coleções, álbuns inteligentes, dados de IA e dados faciais permanecem locais no Lap e não são incluídos em sidecars XMP. Faça backup do banco para preservar essa organização; copiar apenas os originais não a preserva.
+As alterações ficam no banco até você escolher **Salvar metadados em XMP** (ou ativar a gravação automática em XMP) para os campos compatíveis. Coleções, álbuns inteligentes, dados de IA e dados faciais permanecem locais no Lap e não são incluídos em sidecars XMP. Faça backup do banco para preservar essa organização; copiar apenas os originais não a preserva.
 
 ### Trabalhar com arquivos fora do Lap
 
 O Lap pode reexaminar pastas e detectar muitas alterações no sistema de arquivos. No entanto, alterações feitas fora do Lap — como renomear, mover, substituir ou copiar arquivos — podem afetar a organização armazenada apenas no Lap.
 
-Com a importação de metadados ativada, o Lap também verifica alterações nos sidecars XMP. Renomeie e mova arquivos no Lap para preservar seus dados no banco local, incluindo a associação a coleções. Para compartilhar metadados compatíveis com outros aplicativos, use **Salvar metadados em XMP** e mantenha o sidecar junto do arquivo. Se também gerencia arquivos fora do Lap, mantenha um backup do banco de dados e da configuração do Lap junto com suas fotos. Você pode gerenciar o local do banco de dados e criar um backup em **Configurações → Armazenamento**.
+Com a importação de metadados ativada, o Lap também verifica alterações nos sidecars XMP. Renomeie e mova arquivos no Lap para preservar seus dados no banco local, incluindo a associação a coleções. Se uma pasta externa ou unidade for movida, você pode vincular novamente o álbum no Lap para preservar os dados do catálogo. Para compartilhar metadados compatíveis com outros aplicativos, use **Salvar metadados em XMP** (ou ative a gravação automática em XMP) e mantenha o sidecar junto do arquivo. Se também gerencia arquivos fora do Lap, mantenha um backup do banco de dados e da configuração do Lap junto com suas fotos. Você pode gerenciar o local do banco de dados e criar um backup em **Configurações → Avançado**.
 
 Excluir o banco de dados ou a configuração do Lap remove essa organização local e os dados de índice, mas não exclui seus arquivos de mídia originais.
 

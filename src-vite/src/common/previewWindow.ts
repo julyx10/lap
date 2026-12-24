@@ -1,7 +1,55 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { ref } from 'vue';
 
 export const PREVIEW_WINDOW_FOCUS_RESTORED = 'preview-window-focus-restored';
+export const previewWindowLayoutSuspended = ref(false);
+
+export async function setWindowsFullscreen(appWindow: ReturnType<typeof getCurrentWindow>, fullscreen: boolean) {
+  if (fullscreen) await appWindow.setShadow(false);
+  try {
+    await appWindow.setFullscreen(fullscreen);
+  } catch (error) {
+    if (fullscreen) await appWindow.setShadow(true).catch(console.error);
+    throw error;
+  }
+  if (!fullscreen) await appWindow.setShadow(true).catch(console.error);
+}
+
+export function capturePreviewViewport() {
+  const { innerWidth, innerHeight } = window;
+  return (previousWidth: number, previousHeight: number, allowOriginal = true) => {
+    const appWindow = getCurrentWindow();
+    return new Promise<boolean>(resolve => {
+      let finished = false;
+      let generation = 0;
+      const finish = (matched: boolean) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        window.removeEventListener('resize', check);
+        resolve(matched);
+      };
+      const check = async () => {
+        const id = ++generation;
+        const { innerWidth: width, innerHeight: height } = window;
+        if (allowOriginal && width === innerWidth && height === innerHeight) {
+          finish(true);
+          return;
+        }
+        if (width === previousWidth && height === previousHeight) return;
+        const size = await appWindow.innerSize().catch(() => undefined);
+        const scale = window.devicePixelRatio || 1;
+        if (id === generation && size && width === window.innerWidth && height === window.innerHeight
+          && Math.abs(width - size.width / scale) <= 1
+          && Math.abs(height - size.height / scale) <= 1) finish(true);
+      };
+      const timer = setTimeout(() => finish(false), 1000);
+      window.addEventListener('resize', check);
+      void check();
+    });
+  };
+}
 
 // Module state belongs to the main webview, not to an individual preview.
 let queue: Promise<unknown> = Promise.resolve();

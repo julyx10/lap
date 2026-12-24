@@ -49,6 +49,7 @@ export const useConfigStore = defineStore('configStore', {
 
     dedup: {
       keepRules: { preferFormat: 'raw', preferredDate: 'modifiedEarliest', preferredSize: 'largestDimensions' },
+      ignoreJpegMetadata: false,
       activeTab: 'duplicates',   // active dedup tab ('duplicates' | 'similar')
       duplicateSetsHeight: 50,   // duplicate sets section height as a percentage
     },
@@ -88,6 +89,7 @@ export const useConfigStore = defineStore('configStore', {
 
     mediaViewer: {
       showAfAreas: false,   // remember AF overlay visibility across viewer sessions
+      showFaces: false,     // remember People face-box overlay visibility
       isFullScreen: false,  // remember preview fullscreen independently of ImageViewer
       isZoomFit: true,      // true: zoom to fit container; false: original size(scale = 1)
       isPinned: true,       // pinned mode
@@ -111,15 +113,18 @@ export const useConfigStore = defineStore('configStore', {
         filter: '',
       },
       cropShape: 0,             // image editor crop shape (0: Custom, 1: 1:1, 2: 1:2, 3: 2:3, 4: 3:4, 5: 9:16) 
-      saveAs: 0,                // image editor save as (0: Overwrite existing file, 1: Save as new file)
+      saveAs: 0,                // image editor save as (0: Save edit version, 1: Save as new file)
       format: 0,                // image editor format (0: JPEG, 1: PNG, 2: WEBP)
       quality: 0,               // jpeg quality (0: High, 1: Medium, 2: Low), [90, 80, 60]
     },
 
     montage: {
       mode: 'grid',             // card | grid | mosaic | masonry | pile; default: grid
-      pageKey: 'a4',            // a4 | photo (10 × 15 cm) | screen | square; default: a4
-      landscape: true,          // true: landscape, false: portrait (ignored for square); default: true
+      pageKey: 'a4',            // preset or custom; default: a4
+      customWidth: 3508,
+      customHeight: 2480,
+      landscape: true,          // true: landscape, false: portrait (preset sizes only)
+      margin: 0,               // page margin in millimeters
       background: '#ffffff',   // background color in #RRGGBB; default: #ffffff (white)
       lastCustomBackground: '#7c2d12', // last custom swatch in #RRGGBB; default: #7c2d12
       spacing: 1,              // non-pile spacing: 0–5% of page width, step: 0.25%; default: 1%
@@ -129,7 +134,7 @@ export const useConfigStore = defineStore('configStore', {
       border: 1.5,             // border width: 0–4% of page width, step: 0.25%; default: 1.5%
       scaling: 1,              // card/grid: 0: Fit, 1: Crop to fill, 2: Stretch; default: 1
       captionField: 1,         // card caption: 0: None, 1: Name, 2: Size, 3: Dimension, 4: Time,
-                              // 5: Location, 6: Camera, 7: Lens, 8: Capture settings; default: 1
+                              // 5: Location, 6: Camera, 7: Lens, 8: Capture settings, 9: Tags, 10: People; default: 1
       maxRotation: 12,         // pile random rotation: ±0–30 degrees, step: 1; default: ±12 degrees
       shadow: true,            // shadow enabled: true | false; default: true
       format: 0,               // export format: 0: JPEG, 1: PNG, 2: WEBP; default: 0
@@ -204,9 +209,11 @@ export const useConfigStore = defineStore('configStore', {
       },
       
       // image view settings
+      imageFitMode: 'fit',
       mouseWheelMode: 1,         // 0: previous/next, 1: zoom in/out (default)
       slideShowInterval: 1,      // slide show interval in seconds [1, 3, 5, 10, 30, 60]
-      slideShowTransition: 0,    // 0: Slide, 1: Fade, 2: None
+      slideShowTransition: 0,    // 0: Slide, 1: Fade, 2: None, 3: Zoom, 4: Ken Burns
+      slideShowTransitionDuration: 600, // slide show transition duration in ms [300, 600, 1000, 1500, 2000]
       navigatorViewMode: 0,      // 0: Auto, 1: Always show, 2: Always hide
       navigatorViewSize: 240,    // navigator view size (160, 240, 320, 400)
       navigatorSharpnessGrid: false,
@@ -232,7 +239,6 @@ export const useConfigStore = defineStore('configStore', {
       
       // face recognition settings
       face: {
-        enabled: false, // enable face recognition in image search
         // Cluster threshold index: 0=Very High, 1=High, 2=Medium, 3=Low
         clusterThresholdIndex: 2, // Default: Medium
       },
@@ -426,6 +432,9 @@ export const useConfigStore = defineStore('configStore', {
     setSlideShowTransition(slideShowTransition) {
       this.settings.slideShowTransition = slideShowTransition;
     },
+    setSlideShowTransitionDuration(slideShowTransitionDuration) {
+      this.settings.slideShowTransitionDuration = slideShowTransitionDuration;
+    },
     setAutoPlayVideo(autoPlayVideo) {
       this.settings.autoPlayVideo = autoPlayVideo;
     },
@@ -456,17 +465,9 @@ export const useConfigStore = defineStore('configStore', {
       this.settings.similarPhotos.groupingThresholdIndex = index;
     },
 
-    // face recognition settings
-    setFaceEnabled(enabled) {
-      if (!this.settings.face) {
-        this.settings.face = { enabled, clusterThresholdIndex: 2 };
-      } else {
-        this.settings.face.enabled = enabled;
-      }
-    },
     setFaceClusterThresholdIndex(index) {
       if (!this.settings.face) {
-        this.settings.face = { enabled: true, clusterThresholdIndex: index };
+        this.settings.face = { clusterThresholdIndex: index };
       } else {
         this.settings.face.clusterThresholdIndex = index;
       }

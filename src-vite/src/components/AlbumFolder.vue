@@ -113,8 +113,7 @@
   <MessageBox
     v-if="showTrashFolderMsgbox"
     position-key="folder-delete"
-    :title="trashFolderDialogHeader.title"
-    :subtitle="trashFolderDialogHeader.subtitle"
+    :title="trashFolderDialogTitle"
     :message="trashFolderDialogMessage"
     :OkText="trashFolderDialogOkText"
     :cancelText="$t('msgbox.cancel')"
@@ -277,9 +276,7 @@ const shouldRenderChildren = (folder: Folder) => {
 
 const folderDeleteLabel = (permanent: boolean) =>
   t(permanent ? 'menu.album.delete_folder' : 'msgbox.move_to_trash.title');
-const trashFolderDialogHeader = computed(() =>
-  formatSelectionDialogHeader(folderDeleteLabel(deletePermanently.value), t, pendingFolderDelete.value ? 1 : 0, pendingFolderDelete.value?.name),
-);
+const trashFolderDialogTitle = computed(() => folderDeleteLabel(deletePermanently.value));
 const moveToDialogHeader = computed(() =>
   formatSelectionDialogHeader(t('menu.file.move_to'), t, selectedFolder.value ? 1 : 0, selectedFolder.value?.name),
 );
@@ -337,7 +334,7 @@ const folderContextMenus = ref<Record<string, any>>({});
 
 function handleFolderContextMenu(folder: Folder, event: MouseEvent) {
   clickFolder(props.albumId, folder);
-  folderContextMenus.value[folder.path]?.open?.(event.clientX, event.clientY);
+  folderContextMenus.value[folder.path]?.open?.(event.clientX, event.clientY, event);
 }
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';
 const fileConflictDialog = ref({
@@ -367,7 +364,7 @@ async function startRenameFolder(folder: Folder) {
   input?.select();
 }
 
-async function startDeleteFolder(folder: Folder) {
+async function startDeleteFolder(folder: Folder, permanently?: boolean) {
   if (isDeletingFolder.value || isRenamingFolder.value || isCreatingFolder.value || props.unavailable || folder.path === props.rootPath) return;
   if (!await isDirectoryAccessible(folder.path)) return;
   if (disposed) return;
@@ -383,7 +380,7 @@ async function startDeleteFolder(folder: Folder) {
   if (disposed || target.libraryId !== libConfig._libraryId || selection.folderPath.value !== target.path) return;
   pendingFolderDelete.value = target;
   folderTrashFailure.value = null;
-  deletePermanently.value = typeof config !== 'undefined' && config.settings.fileDeleteBehavior === 'permanent';
+  deletePermanently.value = permanently ?? (typeof config !== 'undefined' && config.settings.fileDeleteBehavior === 'permanent');
   showTrashFolderMsgbox.value = true;
 }
 
@@ -501,7 +498,11 @@ const getMenuItemsForFolder = async (folder: any) => {
       label: folderDeleteLabel(config.settings.fileDeleteBehavior === 'permanent'),
       icon: IconTrash,
       disabled: unavailable || isRoot,
-      action: () => { void startDeleteFolder(folder); }
+      action: () => { void startDeleteFolder(folder); },
+      alternate: config.settings.fileDeleteBehavior === 'permanent' ? undefined : {
+        label: folderDeleteLabel(true),
+        action: () => { void startDeleteFolder(folder, true); },
+      },
     },
   ];
 };

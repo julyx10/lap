@@ -58,29 +58,29 @@ brew install --cask lap
 - **Siêu dữ liệu dùng giữa các ứng dụng.** Lap đọc EXIF, IPTC và XMP nhúng cùng các tệp phụ (xếp hạng, thẻ, mục yêu thích, trạng thái chọn lọc, GPS và ngày chụp). Có thể lưu siêu dữ liệu đã sửa vào tệp phụ XMP mà không thay đổi tệp gốc.
 - **Chọn lọc ảnh.** Xem nhanh bằng phím cách, tự chuyển sau khi xếp hạng, hiển thị vùng lấy nét, so sánh bốn khung và quy tắc giữ bản trùng.
 - **Cho thư viện hơn 100.000 ảnh và video.** Lõi Rust gốc xử lý việc duyệt, tìm kiếm và quét.
-- **Miễn phí và mã nguồn mở.** Không cần đăng ký trả phí hay tài khoản, có 17 ngôn ngữ trên macOS, Windows và Linux.
+- **Miễn phí và mã nguồn mở.** Không cần đăng ký trả phí hay tài khoản, có 19 ngôn ngữ trên macOS, Windows và Linux.
 
 ## Tính năng
 
-- **Duyệt thư viện linh hoạt** theo ngày, thư mục, vị trí, máy ảnh, ống kính, thẻ, xếp hạng và khuôn mặt, kèm sắp xếp và tìm kiếm.
-- **Quy trình ưu tiên thư mục.** Nhiều thư viện, nhập và xuất qua kéo thả hoặc bảng nhớ tạm, đổi tên hàng loạt và đồng bộ, di chuyển, sao chép và xóa an toàn.
+- **Duyệt thư viện linh hoạt** theo ngày, đã thêm gần đây, thư mục, vị trí, máy ảnh, ống kính, thẻ, xếp hạng và khuôn mặt, kèm sắp xếp, bộ lọc và tìm kiếm.
+- **Quy trình ưu tiên thư mục.** Nhiều thư viện, lập chỉ mục thư mục theo yêu cầu, liên kết lại album, nhập/xuất kéo thả và sao chép-dán, đổi tên hàng loạt và đồng bộ, di chuyển, sao chép và xóa an toàn.
 - **Tìm kiếm AI cục bộ** theo câu lệnh văn bản, độ tương đồng hình ảnh, chủ thể, phân nhóm khuôn mặt và tìm kiếm đa ngôn ngữ tùy chọn trong hơn 50 ngôn ngữ.
-- **Nhập siêu dữ liệu và ghi vào XMP** · Lap đọc EXIF, IPTC và XMP nhúng cùng các tệp phụ (xếp hạng, thẻ, mục yêu thích, trạng thái chọn lọc, GPS và ngày chụp). Có thể sửa các trường văn bản và lưu dữ liệu tổ chức vào XMP.
+- **Chỉnh sửa siêu dữ liệu và đồng bộ XMP**: đọc EXIF/IPTC/XMP nhúng và tệp phụ, chỉnh sửa các trường văn bản, ngày chụp, GPS và vị trí IPTC, đồng thời đồng bộ qua **Lưu/Đọc siêu dữ liệu vào/từ XMP** hoặc tùy chọn tự động ghi lại XMP.
 - **Album thông minh.** Nhóm và sắp xếp tùy chỉnh, lọc theo tên thư mục và bộ chọn có tìm kiếm.
 - **Nhập ảnh theo ngày** với bố cục theo ngày, tháng, năm hoặc một thư mục, giữ nguyên tên tệp gốc và bỏ qua tệp trùng.
 - **Bộ sưu tập và thẻ phân cấp** để sắp xếp hàng loạt tệp đã chọn mà không di chuyển hay nhân bản bản gốc. Cây thẻ kéo để sắp xếp lại với số lượng theo nhánh.
-- **Dọn ảnh trùng lặp.** Quy tắc theo thư mục, định dạng, kích thước và ngày, dung lượng có thể thu hồi và xóa hàng loạt.
-- **Công cụ chọn và so sánh.** Xem nhanh bằng phím cách, tự chuyển sau khi xếp hạng, hiển thị vùng lấy nét, so sánh bốn khung và quy tắc giữ bản trùng.
+- **Dọn ảnh trùng lặp.** Quy tắc theo thư mục, định dạng, kích thước và ngày, tùy chọn so khớp bỏ qua siêu dữ liệu JPEG, dung lượng có thể thu hồi và xóa hàng loạt.
+- **Công cụ chọn và so sánh.** Xem nhanh bằng phím cách, tự chuyển sau khi xếp hạng, hiển thị vùng lấy nét, so sánh bốn khung kèm biểu đồ histogram và quy tắc giữ bản trùng.
 - **Chỉnh sửa tích hợp** cắt, làm thẳng góc tùy ý, xoay, lật, đổi kích thước và điều chỉnh ảnh cơ bản.
 - **Ảnh ghép** để kết hợp ảnh đã chọn thành bố cục lưới, mosaic căn đều hoặc chồng ảnh.
 - **Apple Live Photos và Google Motion Photos** với phát lại chuyển động và bộ lọc Album thông minh thống nhất.
 - **Cặp RAW + JPEG/HEIC** hiển thị như một mục, giữ các tệp liên kết bên nhau khi thao tác tệp. Có thể xóa một hoặc cả hai tệp trong cặp RAW. Nếu giữ một tệp, tệp phụ XMP dùng chung cũng được giữ lại.
 - **Ảnh thu nhỏ và bản xem trước RAW có thể cấu hình** bằng cách hiển thị RAW hoặc bản xem trước nhúng của máy ảnh, với độ sáng điều chỉnh được và hiển thị cặp RAW+JPEG.
-- **Thông tin tệp tùy chỉnh.** Chọn trường hiển thị, tải chi tiết theo yêu cầu và hiển thị vùng lấy nét trong trình xem.
+- **Thông tin tệp tùy chỉnh.** Chọn trường hiển thị, Cài đặt máy ảnh MakerNotes, tải chi tiết theo yêu cầu và hiển thị vùng lấy nét trong trình xem.
 - **Chế độ xem bản đồ tương tác** để khám phá ảnh và video có gắn thẻ địa lý theo cụm tuân theo bộ lọc hiện tại.
 - **Duyệt album ngoại tuyến** giữ album trên thiết bị lưu trữ bị ngắt kết nối hoặc mạng vẫn hiển thị với ảnh thu nhỏ được lưu đệm.
 - **Tệp chỉ có trên đám mây.** Tệp theo yêu cầu của OneDrive và tệp giữ chỗ macOS được lập chỉ mục và hiển thị mà không tự động tải xuống.
-- **Giao diện sáng và tối.** Có thể theo giao diện hệ thống.
+- **Giao diện sáng và tối tùy chỉnh.** Có thể theo giao diện hệ thống.
 - **Hỗ trợ nhiều định dạng** cho hơn 60 định dạng ảnh, RAW và video. Tài liệu Affinity (bản xem trước nhúng).
 
 ## Siêu dữ liệu và quyền kiểm soát dữ liệu
@@ -97,8 +97,8 @@ Lap đọc siêu dữ liệu tương thích từ Lightroom, digiKam, darktable v
 
 ### Lưu chỉnh sửa được hỗ trợ vào XMP
 
-- Có thể sửa tiêu đề, tiêu đề ngắn, mô tả, tác giả và bản quyền. Thay đổi được lưu trong cơ sở dữ liệu cục bộ.
-- Lưu vào XMP ghi các trường này cùng thẻ (bao gồm từ khóa phân cấp), xếp hạng, mục yêu thích và trạng thái chọn lọc vào tệp phụ, đồng thời giữ nguyên các thuộc tính XMP khác và tệp gốc.
+- Có thể sửa tiêu đề, tiêu đề ngắn, mô tả, tác giả, bản quyền, ngày chụp, tọa độ GPS và các trường vị trí IPTC trong Lap. Thay đổi được lưu trong cơ sở dữ liệu cục bộ.
+- **Lưu siêu dữ liệu vào XMP** (hoặc tùy chọn tự động ghi lại XMP trong **Cài đặt → Siêu dữ liệu**) ghi thẻ, xếp hạng, mục yêu thích, trạng thái chọn lọc, các trường văn bản có thể sửa, ngày chụp, GPS và vị trí IPTC vào tệp phụ, đồng thời giữ nguyên các thuộc tính XMP khác và không chạm vào tệp gốc. **Đọc siêu dữ liệu từ XMP** tải lại các trường được hỗ trợ từ tệp phụ theo yêu cầu.
 - Khi bạn đổi tên, di chuyển, sao chép, xóa hoặc nhập tệp **trong Lap**, Lap cập nhật danh mục cục bộ cùng lúc. Lap cũng giữ các thành phần được hỗ trợ đi cùng nhau, chẳng hạn như các thành phần Apple Live Photo, tệp phụ XMP và AAE và cặp RAW + JPEG/HEIC đã bật. Có thể xóa một hoặc cả hai tệp trong cặp RAW. Nếu giữ một tệp, tệp phụ XMP dùng chung cũng được giữ lại.
 - Lưu chỉnh sửa ảnh tích hợp sẽ ghi ảnh kết quả vào đích đã chọn.
 
@@ -108,15 +108,15 @@ Lap lưu các dữ liệu thư viện này trong cơ sở dữ liệu cục bộ
 
 - Bộ sưu tập, album thông minh cùng quy tắc, nhóm, sắp xếp và thứ tự của chúng
 - Dữ liệu tìm kiếm AI, dữ liệu khuôn mặt, ảnh thu nhỏ và dữ liệu chỉ mục/bộ nhớ đệm khác
-- Thẻ, xếp hạng, mục yêu thích, trạng thái chọn lọc và trường văn bản có thể sửa được lưu cục bộ và có thể ghi vào XMP.
+- Thẻ, xếp hạng, mục yêu thích, trạng thái chọn lọc và các trường siêu dữ liệu có thể sửa được lưu cục bộ và có thể ghi vào XMP.
 
-Chỉnh sửa nằm trong cơ sở dữ liệu cho đến khi bạn chủ động lưu các trường được hỗ trợ vào XMP. Bộ sưu tập, album thông minh, dữ liệu AI và khuôn mặt không nằm trong XMP. Hãy sao lưu cơ sở dữ liệu; chỉ sao chép tệp gốc không giữ được cách tổ chức này.
+Chỉnh sửa nằm trong cơ sở dữ liệu cho đến khi bạn chọn **Lưu siêu dữ liệu vào XMP** (hoặc bật tự động ghi lại XMP) cho các trường được hỗ trợ. Bộ sưu tập, album thông minh, dữ liệu AI và khuôn mặt không nằm trong XMP. Hãy sao lưu cơ sở dữ liệu; chỉ sao chép tệp gốc không giữ được cách tổ chức này.
 
 ### Làm việc với tệp ngoài Lap
 
 Lap có thể quét lại thư mục và phát hiện nhiều thay đổi hệ thống tệp. Tuy nhiên, các thay đổi thực hiện ngoài Lap—như đổi tên, di chuyển, thay thế hoặc sao chép tệp—có thể làm gián đoạn tổ chức chỉ được lưu trong Lap.
 
-Khi bật nhập siêu dữ liệu, Lap cũng kiểm tra thay đổi trong các tệp phụ XMP. Đổi tên và di chuyển tệp trong Lap để giữ nguyên bộ sưu tập. Dùng tính năng lưu siêu dữ liệu vào XMP và giữ tệp phụ cạnh tệp. Nếu bạn cũng quản lý tệp ngoài Lap, hãy sao lưu cơ sở dữ liệu và cấu hình của Lap cùng với ảnh. Bạn có thể quản lý vị trí cơ sở dữ liệu và tạo bản sao lưu trong **Cài đặt → Lưu trữ**.
+Khi bật nhập siêu dữ liệu, Lap cũng kiểm tra thay đổi trong các tệp phụ XMP. Đổi tên và di chuyển tệp trong Lap để giữ nguyên bộ sưu tập. Nếu thư mục hoặc ổ đĩa ngoài bị di chuyển, bạn có thể liên kết lại album trong Lap để giữ nguyên dữ liệu danh mục. Để chia sẻ siêu dữ liệu được hỗ trợ với ứng dụng khác, hãy dùng **Lưu siêu dữ liệu vào XMP** (hoặc bật tự động ghi lại XMP) và giữ tệp phụ cạnh tệp. Nếu bạn cũng quản lý tệp ngoài Lap, hãy sao lưu cơ sở dữ liệu và cấu hình của Lap cùng với ảnh. Bạn có thể quản lý vị trí cơ sở dữ liệu và tạo bản sao lưu trong **Cài đặt → Nâng cao**.
 
 Xóa cơ sở dữ liệu hoặc cấu hình của Lap sẽ xóa dữ liệu tổ chức và chỉ mục cục bộ này, nhưng không xóa tệp phương tiện gốc.
 
