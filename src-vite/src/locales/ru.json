@@ -203,7 +203,7 @@
         "camera": "Камера",
         "lens": "Объектив",
         "location": "Место",
-        "person_group": "Person group"
+        "person_group": "Группа людей"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-пара",
@@ -838,11 +838,12 @@
       "hide_hidden": "Скрыть скрытых людей",
       "merge": "Объединить людей",
       "merge_selected": "Объединить выбранных ({count})",
-      "pin": "Закрепить человека",
-      "unpin": "Открепить человека",
       "hide": "Скрыть человека",
       "update_failed": "Не удалось обновить человека",
-      "rename": "Переименовать"
+      "rename": "Переименовать",
+      "favorite": "В избранное",
+      "unfavorite": "Убрать из избранного",
+      "favorite_only": "Только избранные люди"
     },
     "tag": {
       "rename": "Переименовать",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Недопустимые символы: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Сброс индекса",
-      "content": "Сбросить все данные о лицах? Это действие необратимо.",
+      "title": "Сброс индекса лиц",
+      "content": "Вы уверены, что хотите сбросить ВСЕ данные о лицах в текущей библиотеке? Люди с именами и ручные изменения будут потеряны. Это действие необратимо.",
       "ok": "Сброс"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Скрыть гистограммы",
       "show_faces": "Показать рамки лиц",
       "hide_faces": "Скрыть рамки лиц",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Добавить лицо",
+      "cancel_add_face": "Хватит добавлять лица"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "Из EXIF, IPTC и XMP",
       "import_hint": "Импортировать избранное, оценки, отметки отбора, теги и описания при сканировании и обновлении, сохраняя локальные изменения",
       "section_xmp": "Файлы XMP",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Сопоставление групп людей с ключевыми словами XMP",
+      "group_mapping_hint": "Запишите принадлежность к группам в виде иерархических ключевых слов, например People{'|'}Семья{'|'}Alice, не заменяя существующие ключевые слова.",
+      "group_mapping_saved": "Сопоставление XMP группы лиц сохранено.",
+      "group_mapping_failed": "Не удалось обновить сопоставление XMP группы людей."
     },
     "browse": {
       "show_subfolder_files": "Показывать подпапки",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Объединить людей",
-    "description": "Выберите человека, которого хотите сохранить. Остальные будут объединены с ним; лица, отклонения и имена сохраняются. Имя и обложка сохранённого человека остаются.",
+    "description": "Выберите человека, которого хотите сохранить; остальные будут объединены с ним.",
     "photo_count": "Фото: {count}",
     "keep": "Сохранить",
     "result_hint": "Сохранённый человек: {name} · всего фото {count}",
@@ -2014,42 +2015,43 @@
     "save": "Сохранить",
     "failed": "Не удалось обновить лицо",
     "cover_updated": "Обложка человека обновлена",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Имя человека",
+    "add_face_failed": "Не удалось добавить лицо",
+    "menu": "Действия",
+    "enter_name": "Введите имя",
+    "create_name": "Создайте «{name}»",
+    "view_all_photos": "Посмотреть все фотографии {name}",
+    "rename_person": "Переименовать человека",
+    "not_person": "Не {name}",
+    "not_same_person": "Не тот же человек",
+    "ignore_this_face": "Игнорировать это лицо",
+    "undo": "Отменить",
+    "merge": "Объединить",
+    "merge_confirm": "Объединить {count} лиц с {name}? Это невозможно отменить.",
+    "action_failed": "Что-то пошло не так. Пожалуйста, попробуйте еще раз",
+    "removed_from_person": "Удалено из {name}",
+    "ignored_this_face": "Лицо проигнорировано",
+    "moved_to_person": "Перемещено в {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Все",
+    "add": "Новая группа",
+    "rename": "Переименовать группу",
+    "delete": "Удалить группу",
+    "delete_title": "Удалить группу",
+    "delete_message": "Удалить группу «{name}»? Люди не удаляются.",
+    "name_placeholder": "Название группы",
+    "name_required": "Пожалуйста, введите название группы",
+    "save_failed": "Не удалось сохранить группу",
+    "delete_failed": "Не удалось удалить группу",
+    "assign": "Группы...",
+    "assign_title": "Группы людей",
+    "assign_description": "Выберите группы для {count} выбранных лиц.",
+    "update_failed": "Не удалось обновить группы",
+    "load_failed": "Не удалось загрузить данные о членстве в группах.",
+    "empty": "Групп пока нет",
+    "saved": "Группы обновлены",
+    "view_photos_hint": "Показать все фотографии из этой группы и отфильтровать людей",
+    "remove": "Удалить группу"
   }
 }

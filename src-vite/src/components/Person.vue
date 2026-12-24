@@ -28,7 +28,24 @@
     </div>
 
     <div class="mx-1 mb-2 px-1 shrink-0" :class="{ 'mt-2': isIndexing }">
-      <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled" />
+      <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled">
+        <template #actions>
+          <button
+            type="button"
+            :title="$t('menu.person.favorite_only')"
+            :aria-pressed="favoritePersonsOnly"
+            class="cursor-pointer disabled:cursor-default"
+            :class="[
+              'rounded-box disabled:opacity-30',
+              favoritePersonsOnly ? 'text-primary!' : 'text-base-content/70 hover:text-base-content',
+            ]"
+            :disabled="personSearchDisabled"
+            @click="favoritePersonsOnly = !favoritePersonsOnly"
+          >
+            <component :is="favoritePersonsOnly ? IconHeartFilled : IconHeart" class="w-4 h-4 cursor-pointer" />
+          </button>
+        </template>
+      </SearchInput>
     </div>
 
     <div class="mx-1 mb-2 px-1 shrink-0 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
@@ -46,35 +63,21 @@
         class="shrink-0 flex items-center rounded-full border transition-colors"
         :class="selectedPersonGroupId === group.id ? 'border-primary bg-primary/10 text-primary' : 'border-base-content/10 hover:bg-base-200/60'"
       >
-        <button
-          type="button"
-          class="px-2 py-1 text-xs cursor-pointer"
-          :title="$t('person_group.view_photos_hint')"
-          @click="selectGroupFilter(group)"
-          @dblclick="openRenameGroup(group)"
-        >
-          {{ group.name }}
-        </button>
-        <template v-if="selectedPersonGroupId === group.id">
-          <button
-            type="button"
-            class="px-1 py-1"
-            :title="$t('person_group.rename')"
-            :aria-label="$t('person_group.rename')"
-            @click.stop="openRenameGroup(group)"
-          >
-            <IconRename class="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            class="pr-1.5 pl-1 py-1"
-            :title="$t('person_group.delete')"
-            :aria-label="$t('person_group.delete')"
-            @click.stop="askDeleteGroup(group)"
-          >
-            <IconRemove class="w-3 h-3" />
-          </button>
-        </template>
+        <ContextMenu :menuItems="getGroupMenuItems(group)">
+          <template #trigger="{ toggle }">
+            <button
+              type="button"
+              class="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
+              @click="handleGroupCellClick(group, $event, toggle)"
+            >
+              <span>{{ group.name }}</span>
+              <IconSelector
+                v-if="selectedPersonGroupId === group.id"
+                class="w-3 h-3 shrink-0 text-base-content/50"
+              />
+            </button>
+          </template>
+        </ContextMenu>
       </div>
       <button
         type="button"
@@ -164,7 +167,7 @@
                 {{ getPersonDisplayName(person) }}
               </span>
               <div class="ml-auto flex flex-row items-center gap-0.5 text-base-content/30">
-                <IconPin v-if="person.is_pinned" class="w-3 h-3 shrink-0 text-primary/60" />
+                <IconHeartFilled v-if="person.is_pinned" class="w-3.5 h-3.5 shrink-0 text-primary" />
                 <IconHide v-if="person.is_hidden" class="w-3 h-3 shrink-0" />
                 <span v-if="person.count" class="sidebar-item-count shrink-0">
                   {{ person.count.toLocaleString() }}
@@ -219,6 +222,18 @@
     :warningOk="true"
     @ok="clickDeletePerson"
     @cancel="showDeletePersonMsgbox = false"
+  />
+
+  <!-- Reset faces confirmation -->
+  <MessageBox
+    v-if="showResetFacesMsgbox"
+    :title="$t('msgbox.reset_faces.title')"
+    :message="$t('msgbox.reset_faces.content')"
+    :OkText="$t('msgbox.reset_faces.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    :warningOk="true"
+    @ok="confirmResetFaces"
+    @cancel="showResetFacesMsgbox = false"
   />
 
   <MergePersonDialog
@@ -287,6 +302,7 @@ import {
   setPersonPinned,
   searchPersonNames,
   reclusterUnnamedFaces,
+  resetFaces,
   getPersonGroups,
   createPersonGroup,
   renamePersonGroup,
@@ -297,17 +313,20 @@ import { SIDEBAR, PERSON_PAGE_SIZE } from '@/common/constants';
 import { useToast } from '@/common/toast';
 import {
   IconPerson,
+  IconPersonGroup,
   IconMore,
   IconRename,
   IconRemove,
   IconUpdate,
-  IconPin,
-  IconUnPin,
+  IconHeart,
+  IconHeartFilled,
   IconHide,
   IconUnhide,
   IconRestore,
   IconChecked,
   IconAdd,
+  IconSelector,
+  IconTrash,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -337,6 +356,7 @@ const allPersons = ref<any[]>([]);
 const selectedPerson = ref<any>(null);
 const selectedPersonIds = ref<Set<number>>(new Set());
 const showHiddenPersons = ref(false);
+const favoritePersonsOnly = ref(false);
 const isRenamingPerson = ref(false);
 const originalPersonName = ref('');
 const isIndexing = ref(false);
@@ -359,7 +379,7 @@ const hasMorePersons = ref(false);
 const allPersonCount = ref(0);
 const personSearch = ref('');
 const personSearchDisabled = computed(
-  () => !isLoadingPersons.value && allPersonCount.value === 0 && !personSearch.value,
+  () => !isLoadingPersons.value && allPersonCount.value === 0 && !personSearch.value && !favoritePersonsOnly.value,
 );
 
 const mergeDialogVisible = ref(false);
@@ -424,6 +444,31 @@ async function loadPersonGroups() {
     }
   }
   if (cleared) await loadPersons(true, true);
+}
+
+function getGroupMenuItems(group: any) {
+  return [
+    {
+      label: t('person_group.rename'),
+      icon: IconRename,
+      action: () => openRenameGroup(group),
+    },
+    { label: '-', action: null },
+    {
+      label: t('person_group.remove'),
+      icon: IconRemove,
+      action: () => askDeleteGroup(group),
+    },
+  ];
+}
+
+function handleGroupCellClick(group: any, event: MouseEvent, toggle: (event: MouseEvent) => void) {
+  if (selectedPersonGroupId.value !== null
+    && Number(selectedPersonGroupId.value) === Number(group.id)) {
+    toggle(event);
+    return;
+  }
+  void selectGroupFilter(group);
 }
 
 async function selectGroupFilter(group: any | null) {
@@ -563,10 +608,18 @@ const personPanelMenuItems = computed(() => [
     icon: showHiddenPersons.value ? IconHide : IconUnhide,
     action: () => toggleShowHiddenPersons(),
   },
+  { label: "-", action: null },
+  {
+    label: localeMsg.value.menu.person.reset_index,
+    icon: IconTrash,
+    action: () => clickResetFaces(),
+    disabled: isIndexing.value,
+  },
 ]);
 
 // message boxes
 const showDeletePersonMsgbox = ref(false);
+const showResetFacesMsgbox = ref(false);
 
 function handlePersonContextMenu(person: any, event: MouseEvent) {
   if (!selectedPersonIds.value.has(person.id)) {
@@ -602,7 +655,7 @@ function getMoreMenuItems(person: any) {
     },
     {
       label: t('person_group.assign'),
-      icon: IconPerson,
+      icon: IconPersonGroup,
       action: () => openGroupAssignment(
         batchSelected
           ? allPersons.value.filter((candidate: any) => selectedPersonIds.value.has(candidate.id))
@@ -620,9 +673,9 @@ function getMoreMenuItems(person: any) {
   items.push(
     { label: "-", action: null },
     {
-      label: person.is_pinned ? localeMsg.value.menu.person.unpin : localeMsg.value.menu.person.pin,
-      icon: person.is_pinned ? IconUnPin : IconPin,
-      action: () => togglePinned(person),
+      label: person.is_pinned ? localeMsg.value.menu.person.unfavorite : localeMsg.value.menu.person.favorite,
+      icon: person.is_pinned ? IconHeartFilled : IconHeart,
+      action: () => toggleFavorite(person),
     },
     {
       label: localeMsg.value.menu.person.hide,
@@ -735,7 +788,7 @@ async function toggleShowHiddenPersons() {
   await loadPersons(true, true);
 }
 
-async function togglePinned(person: any) {
+async function toggleFavorite(person: any) {
   const ok = await setPersonPinned(person.id, !person.is_pinned);
   if (!ok) {
     toast.error(t('menu.person.update_failed'));
@@ -809,6 +862,11 @@ watch(() => config.settings.personSort, () => {
   loadPersons();
 });
 
+watch(favoritePersonsOnly, () => {
+  clearPersonSelection();
+  void loadPersons(true, true);
+});
+
 watch(personSearch, () => {
   if (personSearchTimer) clearTimeout(personSearchTimer);
   personLoadRequest++;
@@ -854,6 +912,7 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
       limit: PERSON_PAGE_SIZE,
       search,
       includeHidden: showHiddenPersons.value,
+      onlyFavorite: favoritePersonsOnly.value,
       groupId: selectedPersonGroupId.value,
       refreshSummary: validateSelectedPerson
         ? { selectedPersonId: libConfig.person?.id ?? null }
@@ -1039,6 +1098,33 @@ async function clickReclusterUnnamed() {
 
 async function clickCancelIndex() {
   await cancelFaceIndex();
+}
+
+function clickResetFaces() {
+  if (isIndexing.value) return;
+  showResetFacesMsgbox.value = true;
+}
+
+async function confirmResetFaces() {
+  showResetFacesMsgbox.value = false;
+  const ok = await resetFaces();
+  if (ok) {
+    toast.success(t('settings.people.reset_index_success'));
+    selectedPerson.value = null;
+    selectedPersonIds.value = new Set();
+    selectedPersonGroupId.value = null;
+    if (libConfig.person) {
+      libConfig.person.id = null;
+      libConfig.person.name = null;
+      libConfig.person.groupId = null;
+      libConfig.person.groupName = null;
+    }
+    await loadPersons(true, true);
+    await loadPersonGroups();
+    await checkFaceStats();
+  } else {
+    toast.error(t('settings.people.reset_index_failed'));
+  }
 }
 
 async function checkFaceStats() {

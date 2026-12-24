@@ -838,11 +838,12 @@
       "hide_hidden": "Hide hidden people",
       "merge": "Merge people",
       "merge_selected": "Merge selected ({count})",
-      "pin": "Pin person",
-      "unpin": "Unpin person",
+      "favorite_only": "Favorite people only",
       "hide": "Hide person",
       "update_failed": "Could not update person",
-      "rename": "Rename"
+      "rename": "Rename",
+      "favorite": "Favorite",
+      "unfavorite": "Unfavorite"
     },
     "tag": {
       "rename": "Rename",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Name cannot contain the following characters: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Reset index",
-      "content": "Are you sure you want to reset ALL face data? This cannot be undone.",
+      "title": "Reset face index",
+      "content": "Are you sure you want to reset ALL face data in the current library? Named people and manual edits will be lost. This cannot be undone.",
       "ok": "Reset"
     },
     "clear_search_history": {
@@ -1552,7 +1553,7 @@
       "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits",
       "section_xmp": "XMP sidecars",
       "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People{'|'}Family{'|'}Alice without replacing existing keywords.",
       "group_mapping_saved": "Person group XMP mapping saved",
       "group_mapping_failed": "Could not update person group XMP mapping"
     },
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Merge people",
-    "description": "Choose the person to keep. The other people will be merged into it; faces, rejections and names are preserved. The kept person's name and cover are kept.",
+    "description": "Choose the person to keep; the others will be merged into it.",
     "photo_count": "{count} photos",
     "keep": "Keep",
     "result_hint": "Kept person: {name} · photo count total {count}",
@@ -2050,6 +2051,7 @@
     "load_failed": "Could not load group memberships",
     "empty": "No groups yet",
     "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "view_photos_hint": "Show all photos from this group and filter people",
+    "remove": "Remove group"
   }
 }

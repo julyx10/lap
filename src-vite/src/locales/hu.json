@@ -203,7 +203,7 @@
         "camera": "Kamera",
         "lens": "Objektív",
         "location": "Hely",
-        "person_group": "Person group"
+        "person_group": "Személycsoport"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-pár",
@@ -838,11 +838,12 @@
       "hide_hidden": "Rejtett személyek elrejtése",
       "merge": "Személyek egyesítése",
       "merge_selected": "Kijelöltek egyesítése ({count})",
-      "pin": "Személy rögzítése",
-      "unpin": "Rögzítés feloldása",
       "hide": "Személy elrejtése",
       "update_failed": "Nem sikerült frissíteni a személyt",
-      "rename": "Átnevezés"
+      "rename": "Átnevezés",
+      "favorite": "Kedvenc",
+      "unfavorite": "Kedvelés törlése",
+      "favorite_only": "Csak kedvenc személyek"
     },
     "tag": {
       "rename": "Átnevezés",
@@ -873,8 +874,8 @@
       "file_name_invalid": "A név nem tartalmazhatja a következő karaktereket: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Index alaphelyzetbe állítása",
-      "content": "Biztosan alaphelyzetbe állítja az összes arcadatot? Ez nem vonható vissza.",
+      "title": "Arcindex alaphelyzetbe állítása",
+      "content": "Biztosan alaphelyzetbe állítja az összes arcadatot az aktuális könyvtárban? A megnevezett személyek és a kézi módosítások elvesznek. Ez nem vonható vissza.",
       "ok": "Alaphelyzet"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Hisztogramok elrejtése",
       "show_faces": "Arckeretek megjelenítése",
       "hide_faces": "Arckeretek elrejtése",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Arc hozzáadása",
+      "cancel_add_face": "Állítsa le az arcok hozzáadását"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "EXIF-, IPTC- és XMP-adatokból",
       "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével",
       "section_xmp": "XMP kísérőfájlok",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Személycsoportok hozzárendelése XMP-kulcsszavakhoz",
+      "group_mapping_hint": "A csoporttagságokat hierarchikus kulcsszavakként írja be, például People{'|'}Család{'|'}Alice, a meglévő kulcsszavak lecserélése nélkül.",
+      "group_mapping_saved": "Személycsoport XMP-leképezés mentve",
+      "group_mapping_failed": "Nem sikerült frissíteni a személycsoport XMP-leképezését"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Személyek egyesítése",
-    "description": "Válassza ki a megtartandó személyt. A többiek bele lesznek egyesítve; az arcok, elutasítások és nevek megmaradnak. A megtartott személy neve és borítója változatlan marad.",
+    "description": "Válassza ki a megtartandó személyt; a többiek bele lesznek egyesítve.",
     "photo_count": "{count} fotó",
     "keep": "Megtartás",
     "result_hint": "Megtartott személy: {name} · fotók összesen {count}",
@@ -2014,42 +2015,43 @@
     "save": "Mentés",
     "failed": "Nem sikerült frissíteni az arcot",
     "cover_updated": "A személy borítója frissítve",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Személy neve",
+    "add_face_failed": "Nem sikerült hozzáadni az arcot",
+    "menu": "Műveletek",
+    "enter_name": "Adjon meg egy nevet",
+    "create_name": "„{name}” létrehozása",
+    "view_all_photos": "{name} összes fényképének megtekintése",
+    "rename_person": "Személy átnevezése",
+    "not_person": "Nem {name}",
+    "not_same_person": "Nem ugyanaz a személy",
+    "ignore_this_face": "Hagyja figyelmen kívül ezt az arcot",
+    "undo": "Visszavonás",
+    "merge": "Egyesítés",
+    "merge_confirm": "Egyesít {count} arcot a következővel: {name}? Ezt nem lehet visszavonni.",
+    "action_failed": "Valami elromlott. Kérjük, próbálja újra",
+    "removed_from_person": "Eltávolítva innen: {name}",
+    "ignored_this_face": "Az arc figyelmen kívül hagyva",
+    "moved_to_person": "Áthelyezve ide: {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Mind",
+    "add": "Új csoport",
+    "rename": "Csoport átnevezése",
+    "delete": "Csoport törlése",
+    "delete_title": "Csoport törlése",
+    "delete_message": "Törli a „{name}” csoportot? A személyek nem törlődnek.",
+    "name_placeholder": "Csoport neve",
+    "name_required": "Adjon meg egy csoportnevet",
+    "save_failed": "Nem sikerült menteni a csoportot",
+    "delete_failed": "Nem sikerült törölni a csoportot",
+    "assign": "Csoportok...",
+    "assign_title": "Személycsoportok",
+    "assign_description": "Válasszon csoportokat {count} kiválasztott személy számára.",
+    "update_failed": "Nem sikerült frissíteni a csoportokat",
+    "load_failed": "Nem sikerült betölteni a csoporttagságokat",
+    "empty": "Még nincsenek csoportok",
+    "saved": "Csoportok frissítve",
+    "view_photos_hint": "A csoport összes fényképének megjelenítése és a személyek szűrése",
+    "remove": "Csoport eltávolítása"
   }
 }

@@ -1,60 +1,73 @@
 <template>
-  <ModalDialog :title="$t('person_group.assign_title')" @cancel="$emit('cancel')">
-    <div class="w-96 max-w-full flex flex-col gap-3">
-      <p class="text-sm text-base-content/60">
-        {{ $t('person_group.assign_description', { count: persons.length }) }}
-      </p>
+  <ModalDialog
+    class="w-100"
+    :scrollable="false"
+    :title="$t('person_group.assign_title')"
+    :subtitle="$t('person_group.assign_description', { count: persons.length })"
+    @cancel="handleCancel"
+  >
+    <div class="min-h-0 flex-1 flex flex-col gap-3">
+      <div class="rounded-box p-2 bg-base-100/30 border border-base-content/10 min-h-0">
+        <div v-if="loading" class="py-6 text-center text-sm text-base-content/50">
+          {{ $t('tooltip.loading') }}
+        </div>
+        <div v-else-if="groups.length === 0" class="py-6 text-center text-sm text-base-content/50">
+          {{ $t('person_group.empty') }}
+        </div>
+        <div v-else class="max-h-72 overflow-y-auto flex flex-col gap-1">
+          <label
+            v-for="group in groups"
+            :key="group.id"
+            class="flex h-8 items-center gap-2 rounded-box px-2 py-1 text-sm cursor-pointer sidebar-item-hover"
+          >
+            <input
+              class="checkbox checkbox-xs shrink-0"
+              :class="{ 'checkbox-primary': membershipState(group.id) !== 'none' }"
+              type="checkbox"
+              :checked="membershipState(group.id) === 'all'"
+              :indeterminate="membershipState(group.id) === 'some'"
+              @change="toggleGroup(group.id)"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ group.name }}</span>
+            <span class="text-xs text-base-content/40 tabular-nums shrink-0">
+              {{ group.personCount ?? group.person_count ?? 0 }}
+            </span>
+          </label>
+        </div>
+      </div>
 
-      <div v-if="loading" class="py-6 text-center text-sm text-base-content/50">
-        {{ $t('tooltip.loading') }}
-      </div>
-      <div v-else-if="groups.length === 0" class="rounded-box border border-base-content/10 px-3 py-5 text-center text-sm text-base-content/50">
-        {{ $t('person_group.empty') }}
-      </div>
-      <div v-else class="max-h-72 overflow-y-auto flex flex-col gap-1 pr-1">
-        <label
-          v-for="group in groups"
-          :key="group.id"
-          class="flex items-center gap-2 rounded-box border border-base-content/5 px-2.5 py-1.5 cursor-pointer hover:bg-base-100/30"
-        >
-          <input
-            class="checkbox checkbox-primary checkbox-sm shrink-0"
-            type="checkbox"
-            :checked="membershipState(group.id) === 'all'"
-            :indeterminate="membershipState(group.id) === 'some'"
-            @change="toggleGroup(group.id)"
-          />
-          <span class="min-w-0 flex-1 truncate">{{ group.name }}</span>
-          <span class="text-xs text-base-content/40 shrink-0">
-            {{ group.personCount ?? group.person_count ?? 0 }}
-          </span>
-        </label>
-      </div>
+      <p v-if="error" class="px-1 text-xs text-error">{{ error }}</p>
+    </div>
 
-      <p v-if="error" class="text-xs text-error">{{ error }}</p>
-      <div class="flex justify-end gap-1.5 pt-1">
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="$emit('cancel')">
-          {{ $t('msgbox.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="loading || saving || groups.length === 0"
-          @click="save"
-        >
-          <span v-if="saving" class="loading loading-spinner loading-xs"></span>
-          {{ $t('msgbox.ok') }}
-        </button>
-      </div>
+    <!-- buttons -->
+    <div class="mt-3 flex shrink-0 justify-end gap-4">
+      <button
+        type="button"
+        class="t-button-default"
+        :disabled="saving"
+        @click="handleCancel"
+      >
+        {{ $t('msgbox.cancel') }}
+      </button>
+      <button
+        type="button"
+        class="t-button-primary"
+        :disabled="loading || saving || groups.length === 0"
+        @click="save"
+      >
+        <span v-if="saving" class="loading loading-spinner loading-xs mr-1"></span>
+        {{ $t('msgbox.ok') }}
+      </button>
     </div>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { getPersonGroupMemberships, setPersonGroups } from '@/common/api';
+import { useUIStore } from '@/stores/uiStore';
 
 const props = defineProps<{
   persons: any[];
@@ -67,6 +80,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const ui = useUIStore();
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
@@ -96,6 +110,11 @@ function toggleGroup(groupId: number) {
   memberships.value = next;
 }
 
+function handleCancel() {
+  if (saving.value) return;
+  emit('cancel');
+}
+
 async function save() {
   if (saving.value) return;
   saving.value = true;
@@ -121,7 +140,17 @@ async function save() {
   }
 }
 
+function onKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    handleCancel();
+  }
+}
+
 onMounted(async () => {
+  ui.pushInputHandler('PersonGroupAssignDialog');
+  window.addEventListener('keydown', onKeyDown, true);
   const result = await getPersonGroupMemberships(selectedPersonIds());
   const next = new Map<number, Set<number>>();
   for (const personId of selectedPersonIds()) next.set(personId, new Set());
@@ -134,5 +163,10 @@ onMounted(async () => {
   }
   memberships.value = next;
   loading.value = false;
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown, true);
+  ui.removeInputHandler('PersonGroupAssignDialog');
 });
 </script>

@@ -203,7 +203,7 @@
         "camera": "Камера",
         "lens": "Об'єктив",
         "location": "Місце",
-        "person_group": "Person group"
+        "person_group": "Група осіб"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-пара",
@@ -838,11 +838,12 @@
       "hide_hidden": "Приховати прихованих людей",
       "merge": "Об’єднати людей",
       "merge_selected": "Об’єднати вибраних ({count})",
-      "pin": "Закріпити людину",
-      "unpin": "Відкріпити людину",
       "hide": "Приховати людину",
       "update_failed": "Не вдалося оновити людину",
-      "rename": "Перейменувати"
+      "rename": "Перейменувати",
+      "favorite": "До улюблених",
+      "unfavorite": "Прибрати з улюблених",
+      "favorite_only": "Лише улюблені люди"
     },
     "tag": {
       "rename": "Перейменувати",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Назва не може містити такі символи: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Скинути індекс",
-      "content": "Ви впевнені, що хочете скинути ВСІ дані про обличчя? Це не можна скасувати.",
+      "title": "Скинути індекс облич",
+      "content": "Ви впевнені, що хочете скинути ВСІ дані про обличчя в поточній бібліотеці? Люди з іменами та ручні зміни будуть втрачені. Це не можна скасувати.",
       "ok": "Скинути"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Приховати гістограми",
       "show_faces": "Показати рамки облич",
       "hide_faces": "Приховати рамки облич",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Додайте обличчя",
+      "cancel_add_face": "Припиніть додавати обличчя"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "З EXIF, IPTC і XMP",
       "import_hint": "Імпортувати улюблене, оцінки, позначки відбору, теги й описи під час сканування та оновлення, зберігаючи локальні зміни",
       "section_xmp": "Файли XMP",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Зіставте групи осіб із ключовими словами XMP",
+      "group_mapping_hint": "Запишіть належність до груп як ієрархічні ключові слова, наприклад People{'|'}Сім’я{'|'}Alice, не замінюючи наявні ключові слова.",
+      "group_mapping_saved": "Зіставлення XMP групи осіб збережено",
+      "group_mapping_failed": "Не вдалося оновити зіставлення XMP групи осіб"
     },
     "browse": {
       "show_subfolder_files": "Показувати підпапки",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Об’єднати людей",
-    "description": "Виберіть людину, яку потрібно залишити. Інші будуть об’єднані з нею; обличчя, відхилення та імена зберігаються. Ім’я та обкладинка залишеної людини зберігаються.",
+    "description": "Виберіть людину, яку потрібно залишити; інші будуть об’єднані з нею.",
     "photo_count": "Фото: {count}",
     "keep": "Залишити",
     "result_hint": "Залишена людина: {name} · загалом фото {count}",
@@ -2014,42 +2015,43 @@
     "save": "Зберегти",
     "failed": "Не вдалося оновити обличчя",
     "cover_updated": "Обкладинку людини оновлено",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Ім'я особи",
+    "add_face_failed": "Не вдалося додати обличчя",
+    "menu": "Дії",
+    "enter_name": "Введіть ім’я",
+    "create_name": "Створити «{name}»",
+    "view_all_photos": "Переглянути всі фотографії {name}",
+    "rename_person": "Перейменувати особу",
+    "not_person": "Не {name}",
+    "not_same_person": "Не та сама людина",
+    "ignore_this_face": "Ігноруйте це обличчя",
+    "undo": "Скасувати",
+    "merge": "Об’єднати",
+    "merge_confirm": "Об’єднати {count} облич у {name}? Цю дію не можна скасувати.",
+    "action_failed": "Щось пішло не так. Спробуйте ще раз",
+    "removed_from_person": "Видалено з {name}",
+    "ignored_this_face": "Обличчя проігноровано",
+    "moved_to_person": "Переміщено до {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Усі",
+    "add": "Нова група",
+    "rename": "Перейменувати групу",
+    "delete": "Видалити групу",
+    "delete_title": "Видалити групу",
+    "delete_message": "Видалити групу “{name}”? Люди не видаляються.",
+    "name_placeholder": "Назва групи",
+    "name_required": "Будь ласка, введіть назву групи",
+    "save_failed": "Не вдалося зберегти групу",
+    "delete_failed": "Не вдалося видалити групу",
+    "assign": "Групи...",
+    "assign_title": "Групи осіб",
+    "assign_description": "Виберіть групи для {count} вибраних людей.",
+    "update_failed": "Не вдалося оновити групи",
+    "load_failed": "Не вдалося завантажити членство в групі",
+    "empty": "Груп ще немає",
+    "saved": "Групи оновлено",
+    "view_photos_hint": "Показати всі фотографії з цієї групи та відфільтрувати людей",
+    "remove": "Видалити групу"
   }
 }

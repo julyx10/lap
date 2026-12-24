@@ -7,12 +7,16 @@ const source = fs.readFileSync(new URL('../src/components/SmartAlbumEdit.vue', i
 const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
 const code = ts.transpile([
   section('function getOperatorOptions(', 'function resetRule('),
+  section('function normalizeRuleForEdit(', 'function getOperatorOptions('),
+  section('function cloneValue(', 'function normalizeRuleValueForEdit('),
+  section('function normalizeRuleValueForEdit(', 'function normalizeRuleFieldForEdit('),
+  section('function normalizeRuleFieldForEdit(', 'function isDateRuleField('),
   section('function isRuleValid(', 'async function addRule('),
   section('function isDateRuleField(', 'function normalizeDateValue('),
   section('function readNumberInput(', 'function scaleValue('),
   section('function dateToUnix(', 'async function loadOptions('),
 ].join('\n'), { target: ts.ScriptTarget.ES2022 });
-const { isRuleValid, getOperatorOptions, readNumberInput, dateInputToUnix, dateInputToUnixExclusiveEnd } = new Function('t', `${code};return {isRuleValid,getOperatorOptions,readNumberInput,dateInputToUnix,dateInputToUnixExclusiveEnd};`)(key => key);
+const { isRuleValid, getOperatorOptions, normalizeRuleForEdit, buildPersonOptions, readNumberInput, dateInputToUnix, dateInputToUnixExclusiveEnd } = new Function('t', `${code};return {isRuleValid,getOperatorOptions,normalizeRuleForEdit,buildPersonOptions,readNumberInput,dateInputToUnix,dateInputToUnixExclusiveEnd};`)(key => key);
 const valid = (field, operator, value) => isRuleValid({ field, operator, value });
 
 test('numeric validation rejects blank, non-finite, negative, fractional and reversed values', () => {
@@ -61,4 +65,37 @@ test('inclusive end dates advance by a local calendar day across DST', () => {
   for (const [day, next] of [['2024-03-10', '2024-03-11'], ['2024-11-03', '2024-11-04']]) {
     assert.equal(dateInputToUnixExclusiveEnd(day), dateInputToUnix(next));
   }
+});
+
+test('person and person group operators use equals/not equals and migrate saved has operators', () => {
+  for (const field of ['person', 'person_group']) {
+    assert.deepEqual(
+      getOperatorOptions(field).map(option => option.value),
+      ['is', 'is_not', 'empty', 'not_empty'],
+    );
+    assert.equal(normalizeRuleForEdit({ id: 'a', field, operator: 'has', value: 1 }).operator, 'is');
+    assert.equal(normalizeRuleForEdit({ id: 'b', field, operator: 'not_has', value: 1 }).operator, 'is_not');
+    assert.equal(normalizeRuleForEdit({ id: 'c', field, operator: 'is', value: 1 }).operator, 'is');
+  }
+  assert.deepEqual(
+    getOperatorOptions('tag').map(option => option.value),
+    ['has', 'not_has', 'empty', 'not_empty'],
+  );
+  assert.equal(normalizeRuleForEdit({ id: 'd', field: 'tag', operator: 'has', value: 1 }).operator, 'has');
+});
+
+test('person rule options only include named people', () => {
+  assert.deepEqual(
+    buildPersonOptions([
+      { id: 1, name: 'Alice', is_named: true },
+      { id: 2, name: 'Person 2', is_named: false },
+      { id: 3, name: null, is_named: true },
+      { id: 4, name: 'Unnamed', is_named: 0 },
+    ]),
+    [
+      { value: 1, label: 'Alice' },
+      { value: 3, label: 'Person 3' },
+    ],
+  );
+  assert.deepEqual(buildPersonOptions(null), []);
 });

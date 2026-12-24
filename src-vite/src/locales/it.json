@@ -203,7 +203,7 @@
         "camera": "Fotocamera",
         "lens": "Obiettivo",
         "location": "Luogo",
-        "person_group": "Person group"
+        "person_group": "Gruppo di persone"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "Coppia RAW",
@@ -257,7 +257,7 @@
     }
   },
   "offline": {
-    "badge": "Offline",
+    "badge": "Non in linea",
     "download_to_open": "Scarica questa foto nell’app del servizio di archiviazione cloud prima di aprirla.",
     "cloud_only": "Disponibile solo online",
     "cloud_only_pending": "Disponibile solo online — informazioni incomplete",
@@ -838,11 +838,12 @@
       "hide_hidden": "Nascondi persone nascoste",
       "merge": "Unisci persone",
       "merge_selected": "Unisci selezionati ({count})",
-      "pin": "Fissa persona",
-      "unpin": "Rimuovi fissaggio",
       "hide": "Nascondi persona",
       "update_failed": "Impossibile aggiornare la persona",
-      "rename": "Rinomina"
+      "rename": "Rinomina",
+      "favorite": "Preferito",
+      "unfavorite": "Rimuovi preferito",
+      "favorite_only": "Solo persone preferite"
     },
     "tag": {
       "rename": "Rinomina",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Il nome non può contenere i seguenti caratteri: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Reimposta indice",
-      "content": "Vuoi davvero reimpostare TUTTI i dati dei volti? L'operazione non può essere annullata.",
+      "title": "Reimposta indice volti",
+      "content": "Vuoi davvero reimpostare TUTTI i dati dei volti nella libreria corrente? Le persone nominate e le modifiche manuali andranno perse. L'operazione non può essere annullata.",
       "ok": "Reimposta"
     },
     "clear_search_history": {
@@ -1129,7 +1130,7 @@
       "original": "Originale",
       "adjusted": "Regolata",
       "compare_view": "Vista di confronto",
-      "output": "Output",
+      "output": "Uscita",
       "resize": "Ridimensiona",
       "keep_aspect_ratio": "Mantieni la proporzione",
       "width": "Larghezza",
@@ -1257,7 +1258,7 @@
       "title": "Titolo",
       "headline": "Titolo descrittivo",
       "creator": "Autore",
-      "copyright": "Copyright",
+      "copyright": "Diritto d'autore",
       "credit": "Credito",
       "source": "Fonte",
       "usageTerms": "Condizioni d’uso",
@@ -1352,7 +1353,7 @@
     "zoom_in": "Ingrandisci",
     "zoom_out": "Riduci",
     "zoom_center": "Centra",
-    "standard": "Standard",
+    "standard": "Norma",
     "satellite": "Satellite",
     "photo_count": "{count} foto",
     "no_photos_in_view": "Nessuna foto",
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Nascondi istogrammi",
       "show_faces": "Mostra riquadri dei volti",
       "hide_faces": "Nascondi riquadri dei volti",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Aggiungi volto",
+      "cancel_add_face": "Smetti di aggiungere volti"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "Da EXIF, IPTC e XMP",
       "import_hint": "Importa preferiti, valutazioni, contrassegni di selezione, tag e descrizioni durante scansioni e aggiornamenti, mantenendo le modifiche locali",
       "section_xmp": "File XMP",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Mappa gruppi di persone su parole chiave XMP",
+      "group_mapping_hint": "Scrivi le appartenenze ai gruppi come parole chiave gerarchiche, ad esempio People{'|'}Famiglia{'|'}Alice, senza sostituire le parole chiave esistenti.",
+      "group_mapping_saved": "Mappatura XMP del gruppo di persone salvata",
+      "group_mapping_failed": "Impossibile aggiornare la mappatura XMP del gruppo di persone"
     },
     "browse": {
       "show_subfolder_files": "Mostra sottocartelle",
@@ -1578,7 +1579,7 @@
       ]
     },
     "grid": {
-      "title": "Browser",
+      "title": "Navigatore",
       "section_grid": "Miniature",
       "style": "Stile",
       "style_options": [
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Unisci persone",
-    "description": "Scegli la persona da mantenere. Le altre verranno unite a essa; volti, rifiuti e nomi vengono conservati. Nome e copertina della persona mantenuta restano invariati.",
+    "description": "Scegli la persona da mantenere; le altre verranno unite a essa.",
     "photo_count": "{count} foto",
     "keep": "Mantieni",
     "result_hint": "Persona mantenuta: {name} · totale foto {count}",
@@ -2014,42 +2015,43 @@
     "save": "Salva",
     "failed": "Impossibile aggiornare il volto",
     "cover_updated": "Copertina della persona aggiornata",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Nome della persona",
+    "add_face_failed": "Impossibile aggiungere il volto",
+    "menu": "Azioni",
+    "enter_name": "Inserisci un nome",
+    "create_name": "Crea \"{name}\"",
+    "view_all_photos": "Guarda tutte le foto di {name}",
+    "rename_person": "Rinomina la persona",
+    "not_person": "Non {name}",
+    "not_same_person": "Non la stessa persona",
+    "ignore_this_face": "Ignora questo volto",
+    "undo": "Annulla",
+    "merge": "Unisci",
+    "merge_confirm": "Unire {count} volti in {name}? Questa operazione non può essere annullata.",
+    "action_failed": "Qualcosa è andato storto. Per favore riprova",
+    "removed_from_person": "Rimosso da {name}",
+    "ignored_this_face": "Volto ignorato",
+    "moved_to_person": "Spostato in {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Tutti",
+    "add": "Nuovo gruppo",
+    "rename": "Rinomina il gruppo",
+    "delete": "Elimina gruppo",
+    "delete_title": "Elimina gruppo",
+    "delete_message": "Eliminare il gruppo “{name}”? Le persone non vengono eliminate.",
+    "name_placeholder": "Nome del gruppo",
+    "name_required": "Inserisci il nome del gruppo",
+    "save_failed": "Impossibile salvare il gruppo",
+    "delete_failed": "Impossibile eliminare il gruppo",
+    "assign": "Gruppi...",
+    "assign_title": "Gruppi di persone",
+    "assign_description": "Scegli i gruppi per {count} persone selezionate.",
+    "update_failed": "Impossibile aggiornare i gruppi",
+    "load_failed": "Impossibile caricare le appartenenze ai gruppi",
+    "empty": "Nessun gruppo ancora",
+    "saved": "Gruppi aggiornati",
+    "view_photos_hint": "Mostra tutte le foto di questo gruppo e filtra le persone",
+    "remove": "Rimuovi gruppo"
   }
 }

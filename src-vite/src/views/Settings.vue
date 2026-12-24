@@ -520,10 +520,7 @@
             </div>
           </div>
 
-        </div>
-
-        <!-- People Tab -->
-        <div v-else-if="config.settings.tabIndex === SETTINGS_TAB.PEOPLE" class="flex flex-col space-y-2">
+          <!-- face recognition -->
           <div class="ui-section">
             <div class="ui-section-header">
               <span>{{ $t('settings.face_recognition.title') }}</span>
@@ -539,20 +536,6 @@
             </div>
           </div>
 
-          <div class="ui-section">
-            <div class="ui-section-header">
-              <span>{{ $t('settings.people.maintenance') }}</span>
-            </div>
-            <div class="ui-section-row gap-4">
-              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.people.reset_index') }}</div>
-                <div class="ui-section-label-desp">{{ $t('settings.people.reset_index_hint') }}</div>
-              </div>
-              <button type="button" class="btn btn-error btn-sm shrink-0" @click="clickResetFaceIndex">
-                {{ $t('settings.people.reset_index_action') }}
-              </button>
-            </div>
-          </div>
         </div>
 
         <!-- Advanced Tab -->
@@ -879,17 +862,6 @@
       @cancel="showResetDbStorageDialog = false"
     />
 
-    <MessageBox
-      v-if="showResetFacesMsgbox"
-      :title="$t('msgbox.reset_faces.title')"
-      :message="$t('msgbox.reset_faces.content')"
-      :OkText="$t('msgbox.reset_faces.ok')"
-      :cancelText="$t('msgbox.cancel')"
-      :warningOk="true"
-      @ok="confirmResetFaces"
-      @cancel="showResetFacesMsgbox = false"
-    />
-
     <BackupDialog
       v-if="showBackupDialog"
       @done="showBackupDialog = false"
@@ -931,7 +903,6 @@ import {
   changeDbStorageDir,
   resetDbStorageDir,
   isFaceIndexing,
-  resetFaces,
   isUsingCustomDbStorage,
   getImageSearchModelStatus,
   setImageSearchModel,
@@ -967,7 +938,6 @@ const settingsTabs = [
   { id: SETTINGS_TAB.GRID, label: 'settings.grid.title' },
   { id: SETTINGS_TAB.IMAGE_VIEW, label: 'settings.image_view.title' },
   { id: SETTINGS_TAB.IMAGE_SEARCH, label: 'settings.image_search.title' },
-  { id: SETTINGS_TAB.PEOPLE, label: 'settings.people.title' },
   { id: SETTINGS_TAB.RAW, label: 'settings.raw.title' },
   { id: SETTINGS_TAB.METADATA, label: 'settings.metadata.title' },
   { id: SETTINGS_TAB.ADVANCED, label: 'settings.advanced.title' },
@@ -1204,7 +1174,6 @@ const hasCustomDbStorage = ref(false);
 const showChangeDbStorageDialog = ref(false);
 const pendingDbStorageDir = ref('');
 const showResetDbStorageDialog = ref(false);
-const showResetFacesMsgbox = ref(false);
 const showBackupDialog = ref(false);
 const showStatusBarFieldsDialog = ref(false);
 const showRestoreDialog = ref(false);
@@ -2116,7 +2085,6 @@ function handleKeyDown(event: KeyboardEvent) {
       if (showRestoreDialog.value) { showRestoreDialog.value = false; return; }
       if (showChangeDbStorageDialog.value) { if (!isChangingDbStorage.value) showChangeDbStorageDialog.value = false; return; }
       if (showResetDbStorageDialog.value) { showResetDbStorageDialog.value = false; return; }
-      if (showResetFacesMsgbox.value) { showResetFacesMsgbox.value = false; return; }
       appWindow.close(); // Close the window
       break;
   }
@@ -2276,22 +2244,6 @@ async function restoreDefaultDbStorageDir() {
   }
 
   showResetDbStorageDialog.value = true;
-}
-
-async function clickResetFaceIndex() {
-  const faceIndexState = await isFaceIndexing();
-  if (Array.isArray(faceIndexState) && faceIndexState[0] === true) {
-    toast.error(localeMsg.value.settings?.database?.busy_face_indexing || 'Cannot reset while face indexing is running.');
-    return;
-  }
-  showResetFacesMsgbox.value = true;
-}
-
-async function confirmResetFaces() {
-  showResetFacesMsgbox.value = false;
-  const ok = await resetFaces();
-  if (ok) toast.success(t('settings.people.reset_index_success'));
-  else toast.error(t('settings.people.reset_index_failed'));
 }
 
 async function confirmResetDbStorageDir() {

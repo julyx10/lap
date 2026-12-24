@@ -10309,6 +10309,8 @@ pub struct PersonPageRequest {
     #[serde(default)]
     pub include_hidden: bool,
     #[serde(default)]
+    pub only_favorite: bool,
+    #[serde(default)]
     pub group_id: Option<i64>,
     pub refresh_summary: Option<PersonPageRefreshSummary>,
 }
@@ -11225,6 +11227,11 @@ impl Person {
         } else {
             "p.is_hidden = 0"
         };
+        let favorite_condition = if request.only_favorite {
+            "p.is_pinned = 1"
+        } else {
+            "1 = 1"
+        };
         let group_condition = request
             .group_id
             .filter(|group_id| *group_id > 0)
@@ -11235,7 +11242,7 @@ impl Person {
             })
             .unwrap_or_else(|| "1 = 1".to_string());
         let visible_person_condition = format!(
-            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) AND {hidden_condition}",
+            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) AND {hidden_condition} AND {favorite_condition}",
             visible_file_conditions,
         );
         let total: i64 = conn
@@ -11285,7 +11292,7 @@ impl Person {
             3 => "count DESC, p.name ASC, p.id ASC",
             _ => name_asc,
         };
-        let order_clause = format!("p.is_pinned DESC, {sort_clause}");
+        let order_clause = sort_clause;
         let query = format!(
             "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
                     p.is_named, p.is_hidden, p.is_pinned
@@ -11293,7 +11300,7 @@ impl Person {
              JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
              JOIN afiles a ON a.id = f.file_id
              JOIN afolders b ON b.id = a.folder_id
-             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {hidden_condition}{} AND {group_condition}
+             WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {hidden_condition} AND {favorite_condition}{} AND {group_condition}
              GROUP BY p.id
              ORDER BY {order_clause}
              LIMIT ?3 OFFSET ?4",
@@ -16249,6 +16256,7 @@ mod people_management_tests {
             limit: 10,
             search: String::new(),
             include_hidden,
+            only_favorite: false,
             group_id: None,
             refresh_summary: None,
         }
@@ -16622,7 +16630,7 @@ mod people_management_tests {
     }
 
     #[test]
-    fn get_page_excludes_hidden_empty_and_ignored_people_and_pins_first() {
+    fn get_page_excludes_hidden_empty_and_ignored_people_and_filters_favorites() {
         let (_catalog, folder_id, _path) = fixture();
         let conn = open_conn().unwrap();
         let v1 = vec![1.0f32, 0.0, 0.0, 0.0];
@@ -16650,12 +16658,18 @@ mod people_management_tests {
         });
         let page = Person::get_page(&request).unwrap();
         let ids: Vec<i64> = page.persons.iter().map(|person| person.id).collect();
-        assert_eq!(ids, vec![zed, alpha]);
+        assert_eq!(ids, vec![alpha, zed]);
         assert_eq!(page.total, 2);
         assert_eq!(page.visible_total, Some(2));
         assert_eq!(page.selected_person_visible, Some(false));
-        assert!(page.persons[0].is_pinned);
-        assert!(!page.persons[1].is_pinned);
+        assert!(!page.persons[0].is_pinned);
+        assert!(page.persons[1].is_pinned);
+
+        let mut fav_request = page_request(false);
+        fav_request.only_favorite = true;
+        let fav_page = Person::get_page(&fav_request).unwrap();
+        let fav_ids: Vec<i64> = fav_page.persons.iter().map(|person| person.id).collect();
+        assert_eq!(fav_ids, vec![zed]);
 
         let mut request = page_request(true);
         request.refresh_summary = Some(PersonPageRefreshSummary {
@@ -16663,10 +16677,10 @@ mod people_management_tests {
         });
         let page = Person::get_page(&request).unwrap();
         let ids: Vec<i64> = page.persons.iter().map(|person| person.id).collect();
-        assert_eq!(ids, vec![hidden, zed, alpha]);
+        assert_eq!(ids, vec![alpha, hidden, zed]);
         assert_eq!(page.total, 3);
         assert_eq!(page.selected_person_visible, Some(true));
-        assert!(page.persons[0].is_hidden);
+        assert!(page.persons[1].is_hidden);
     }
 
     #[test]
@@ -17063,6 +17077,7 @@ mod people_management_tests {
             limit: 10,
             search: String::new(),
             include_hidden: false,
+            only_favorite: false,
             group_id: Some(family.id),
             refresh_summary: Some(PersonPageRefreshSummary {
                 selected_person_id: Some(alice),
@@ -17086,6 +17101,7 @@ mod people_management_tests {
                 limit: 10,
                 search: String::new(),
                 include_hidden: false,
+                only_favorite: false,
                 group_id: None,
                 refresh_summary: None,
             }

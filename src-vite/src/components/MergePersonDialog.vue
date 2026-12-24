@@ -1,31 +1,37 @@
 <template>
-  <ModalDialog :title="$t('merge_person.title')" @cancel="$emit('cancel')">
-    <div class="w-[30rem] max-w-full flex flex-col gap-3">
-      <p class="text-sm text-base-content/60">{{ $t('merge_person.description') }}</p>
-
-      <div class="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1">
-        <label
-          v-for="person in candidates"
-          :key="person.id"
-          class="flex items-center gap-2 rounded-box border px-2 py-1.5 cursor-pointer"
-          :class="targetId === person.id ? 'border-primary bg-primary/5' : 'border-base-content/5 hover:bg-base-100/30'"
-        >
-          <input v-model="targetId" class="radio radio-primary radio-sm shrink-0" type="radio" :value="person.id" />
-          <span class="w-9 h-9 rounded-full overflow-hidden bg-base-300/70 shrink-0 flex items-center justify-center">
-            <img v-if="person.thumbnail" :src="'data:image/jpeg;base64,' + person.thumbnail" class="w-full h-full object-cover" />
-            <IconPerson v-else class="w-5 h-5 text-base-content/30" />
-          </span>
-          <span class="min-w-0 flex-1 flex flex-col">
-            <span class="truncate">{{ person.name || $t('menu.person.unnamed') }}</span>
-            <span class="text-xs text-base-content/45">
-              {{ $t('merge_person.photo_count', { count: Number(person.count || 0).toLocaleString() }) }}
+  <ModalDialog
+    class="w-120"
+    :scrollable="false"
+    :title="$t('merge_person.title')"
+    :subtitle="$t('merge_person.description')"
+    @cancel="handleCancel"
+  >
+    <div class="min-h-0 flex-1 flex flex-col gap-3">
+      <div class="rounded-box p-2 bg-base-100/30 border border-base-content/10 min-h-0">
+        <div class="flex flex-col gap-1 max-h-72 overflow-y-auto">
+          <label
+            v-for="person in candidates"
+            :key="person.id"
+            class="flex items-center gap-2 rounded-box px-2 py-1.5 cursor-pointer transition-colors"
+            :class="targetId === person.id ? 'sidebar-item-selected' : 'sidebar-item-hover'"
+          >
+            <input v-model="targetId" class="radio radio-primary radio-xs shrink-0" type="radio" :value="person.id" />
+            <span class="w-8 h-8 rounded-full overflow-hidden bg-base-300/70 shrink-0 flex items-center justify-center">
+              <img v-if="person.thumbnail" :src="'data:image/jpeg;base64,' + person.thumbnail" class="w-full h-full object-cover" />
+              <IconPerson v-else class="w-4 h-4 text-base-content/30" />
             </span>
-          </span>
-          <span v-if="targetId === person.id" class="text-xs text-primary shrink-0">{{ $t('merge_person.keep') }}</span>
-        </label>
+            <span class="min-w-0 flex-1 flex flex-col">
+              <span class="truncate text-sm">{{ person.name || $t('menu.person.unnamed') }}</span>
+              <span class="text-xs text-base-content/50">
+                {{ $t('merge_person.photo_count', { count: Number(person.count || 0).toLocaleString() }) }}
+              </span>
+            </span>
+            <span v-if="targetId === person.id" class="text-xs text-primary shrink-0">{{ $t('merge_person.keep') }}</span>
+          </label>
+        </div>
       </div>
 
-      <div v-if="selectedTarget" class="rounded-box bg-base-200/60 px-2.5 py-2 text-xs text-base-content/60">
+      <div v-if="selectedTarget" class="px-1 text-xs text-base-content/60">
         {{ $t('merge_person.result_hint', {
           name: selectedTarget.name || $t('menu.person.unnamed'),
           count: totalCount.toLocaleString(),
@@ -34,28 +40,35 @@
       <div class="rounded-box border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-warning">
         {{ $t('merge_person.warning') }}
       </div>
+    </div>
 
-      <div class="flex justify-end gap-1.5 pt-1">
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="$emit('cancel')">
-          {{ $t('msgbox.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="busy || !targetId || sourceIds.length === 0"
-          @click="confirm"
-        >
-          {{ busy ? $t('merge_person.merging') : $t('merge_person.confirm') }}
-        </button>
-      </div>
+    <!-- buttons -->
+    <div class="mt-3 flex shrink-0 justify-end gap-4">
+      <button
+        type="button"
+        class="t-button-default"
+        :disabled="busy"
+        @click="handleCancel"
+      >
+        {{ $t('msgbox.cancel') }}
+      </button>
+      <button
+        type="button"
+        class="t-button-primary"
+        :disabled="busy || !targetId || sourceIds.length === 0"
+        @click="confirm"
+      >
+        {{ busy ? $t('merge_person.merging') : $t('merge_person.confirm') }}
+      </button>
     </div>
   </ModalDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { IconPerson } from '@/common/icons';
+import { useUIStore } from '@/stores/uiStore';
 
 const props = withDefaults(defineProps<{
   persons: any[];
@@ -71,6 +84,7 @@ const emit = defineEmits<{
   (event: 'confirm', value: { targetId: number; sourceIds: number[] }): void;
 }>();
 
+const ui = useUIStore();
 const targetId = ref<number | null>(null);
 
 const candidates = computed(() => {
@@ -114,8 +128,31 @@ function chooseDefaultTarget() {
 watch(() => props.persons, chooseDefaultTarget, { immediate: true });
 watch(() => props.suggestedTargetId, chooseDefaultTarget);
 
+function handleCancel() {
+  if (props.busy) return;
+  emit('cancel');
+}
+
 function confirm() {
-  if (!targetId.value || sourceIds.value.length === 0) return;
+  if (props.busy || !targetId.value || sourceIds.value.length === 0) return;
   emit('confirm', { targetId: Number(targetId.value), sourceIds: sourceIds.value });
 }
+
+function onKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    handleCancel();
+  }
+}
+
+onMounted(() => {
+  ui.pushInputHandler('MergePersonDialog');
+  window.addEventListener('keydown', onKeyDown, true);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown, true);
+  ui.removeInputHandler('MergePersonDialog');
+});
 </script>

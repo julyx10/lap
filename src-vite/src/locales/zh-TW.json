@@ -203,7 +203,7 @@
         "camera": "相機",
         "lens": "鏡頭",
         "location": "地點",
-        "person_group": "Person group"
+        "person_group": "人物分組"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 配對",
@@ -838,11 +838,12 @@
       "hide_hidden": "不再顯示已隱藏人物",
       "merge": "合併人物",
       "merge_selected": "合併所選人物（{count}）",
-      "pin": "置頂人物",
-      "unpin": "取消置頂",
       "hide": "隱藏人物",
       "update_failed": "無法更新人物",
-      "rename": "重新命名"
+      "rename": "重新命名",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "favorite_only": "僅收藏人物"
     },
     "tag": {
       "rename": "重新命名",
@@ -873,8 +874,8 @@
       "file_name_invalid": "名稱不可包含下列字元：\\ / : * ? \" < > |。"
     },
     "reset_faces": {
-      "title": "重設索引",
-      "content": "確定要重設所有人臉資料嗎？此操作無法復原。",
+      "title": "重設人臉索引",
+      "content": "確定要重設目前媒體庫中的所有人臉資料嗎？已命名人物與手動編輯都會遺失，此操作無法復原。",
       "ok": "重設"
     },
     "clear_search_history": {
@@ -1091,7 +1092,7 @@
         "toyo": "Toyo",
         "cinematic": "電影感",
         "dramatic": "戲劇化",
-        "cyberpunk": "Cyberpunk",
+        "cyberpunk": "賽博龐克",
         "invert": "負片"
       },
       "filters": "濾鏡",
@@ -1402,8 +1403,8 @@
       "hide_histograms": "隱藏直方圖",
       "show_faces": "顯示人臉框",
       "hide_faces": "隱藏人臉框",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "新增人臉",
+      "cancel_add_face": "停止新增人臉"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "從 EXIF、IPTC 和 XMP 匯入",
       "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯",
       "section_xmp": "XMP 附屬檔案",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "將人物分組對應到 XMP 關鍵字",
+      "group_mapping_hint": "將分組歸屬寫為層級關鍵字，例如 People{'|'}家庭{'|'}Alice，而不覆蓋現有關鍵字。",
+      "group_mapping_saved": "人物分組 XMP 對應已儲存",
+      "group_mapping_failed": "無法更新人物分組 XMP 對應"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "合併人物",
-    "description": "請選擇要保留的人物。其他人物將合併到其中，人臉、排除記錄與名稱都會保留；保留人物的姓名和封面將保持不變。",
+    "description": "選擇要保留的人物，其餘人物將合併到其中。",
     "photo_count": "{count} 張照片",
     "keep": "保留",
     "result_hint": "保留人物：{name} · 照片數合計 {count}",
@@ -2014,42 +2015,43 @@
     "save": "儲存",
     "failed": "無法更新人臉",
     "cover_updated": "已更新人物封面",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "人物姓名",
+    "add_face_failed": "新增人臉失敗",
+    "menu": "操作",
+    "enter_name": "輸入姓名",
+    "create_name": "新增 “{name}”",
+    "view_all_photos": "查看 {name} 的所有照片",
+    "rename_person": "重新命名人物",
+    "not_person": "不是 {name}",
+    "not_same_person": "不是同一人",
+    "ignore_this_face": "忽略此人臉",
+    "undo": "復原",
+    "merge": "合併",
+    "merge_confirm": "將 {count} 張人臉合併到 {name}？此操作無法復原。",
+    "action_failed": "操作失敗，請重試",
+    "removed_from_person": "已從 {name} 移出",
+    "ignored_this_face": "已忽略此人臉",
+    "moved_to_person": "已移動到 {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "全部",
+    "add": "新增分組",
+    "rename": "重新命名分組",
+    "delete": "刪除分組",
+    "delete_title": "刪除分組",
+    "delete_message": "確定要刪除分組「{name}」嗎？人物不會被刪除。",
+    "name_placeholder": "分組名稱",
+    "name_required": "請輸入分組名稱",
+    "save_failed": "儲存分組失敗",
+    "delete_failed": "刪除分組失敗",
+    "assign": "加入/移出分組...",
+    "assign_title": "人物分組",
+    "assign_description": "為所選的 {count} 位人物選擇分組。",
+    "update_failed": "更新分組失敗",
+    "load_failed": "載入人物分組失敗",
+    "empty": "還沒有分組",
+    "saved": "分組已更新",
+    "view_photos_hint": "查看該分組全部人物的相片並篩選人物",
+    "remove": "移除分組"
   }
 }

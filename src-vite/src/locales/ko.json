@@ -203,7 +203,7 @@
         "camera": "카메라",
         "lens": "렌즈",
         "location": "위치",
-        "person_group": "Person group"
+        "person_group": "인물 그룹"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW 쌍",
@@ -838,11 +838,12 @@
       "hide_hidden": "숨긴 인물 숨기기",
       "merge": "인물 병합",
       "merge_selected": "선택 병합 ({count})",
-      "pin": "인물 고정",
-      "unpin": "고정 해제",
       "hide": "인물 숨기기",
       "update_failed": "인물을 업데이트할 수 없습니다",
-      "rename": "이름 변경"
+      "rename": "이름 변경",
+      "favorite": "즐겨찾기",
+      "unfavorite": "즐겨찾기 해제",
+      "favorite_only": "즐겨찾는 인물만"
     },
     "tag": {
       "rename": "이름 변경",
@@ -873,8 +874,8 @@
       "file_name_invalid": "사용할 수 없는 문자가 포함되어 있습니다: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "인덱스 초기화",
-      "content": "모든 얼굴 데이터를 초기화하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "title": "얼굴 인덱스 초기화",
+      "content": "현재 라이브러리의 모든 얼굴 데이터를 초기화하시겠습니까? 이름이 지정된 인물과 수동 편집 내용이 손실됩니다. 이 작업은 되돌릴 수 없습니다.",
       "ok": "초기화"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "히스토그램 숨기기",
       "show_faces": "얼굴 상자 표시",
       "hide_faces": "얼굴 상자 숨기기",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "얼굴 추가",
+      "cancel_add_face": "얼굴 추가 중지"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "EXIF, IPTC 및 XMP에서 가져오기",
       "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다",
       "section_xmp": "XMP 사이드카",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "인물 그룹을 XMP 키워드에 매핑",
+      "group_mapping_hint": "그룹 소속을 People{'|'}가족{'|'}Alice 같은 계층 키워드로 기록하며 기존 키워드는 대체하지 않습니다.",
+      "group_mapping_saved": "인물 그룹 XMP 매핑이 저장되었습니다.",
+      "group_mapping_failed": "인물 그룹 XMP 매핑을 업데이트할 수 없습니다."
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "인물 병합",
-    "description": "유지할 인물을 선택하세요. 다른 인물은 이 인물로 병합되며 얼굴, 제외 기록 및 이름은 보존됩니다. 유지할 인물의 이름과 커버는 그대로 유지됩니다.",
+    "description": "유지할 인물을 선택하세요. 나머지는 해당 인물로 병합됩니다.",
     "photo_count": "사진 {count}장",
     "keep": "유지",
     "result_hint": "유지할 인물: {name} · 사진 수 합계 {count}",
@@ -2014,42 +2015,43 @@
     "save": "저장",
     "failed": "얼굴을 업데이트할 수 없습니다",
     "cover_updated": "인물 커버가 업데이트되었습니다",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "인물 이름",
+    "add_face_failed": "얼굴을 추가할 수 없습니다.",
+    "menu": "작업",
+    "enter_name": "이름을 입력하세요",
+    "create_name": "'{name}' 만들기",
+    "view_all_photos": "{name}의 모든 사진 보기",
+    "rename_person": "인물 이름 변경",
+    "not_person": "{name} 아님",
+    "not_same_person": "같은 인물이 아닙니다",
+    "ignore_this_face": "이 얼굴 무시",
+    "undo": "실행 취소",
+    "merge": "병합",
+    "merge_confirm": "{count}개의 얼굴을 {name}에 병합하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    "action_failed": "문제가 발생했습니다. 다시 시도해 주세요",
+    "removed_from_person": "{name}에서 제거됨",
+    "ignored_this_face": "얼굴 무시됨",
+    "moved_to_person": "{name}으로 이동됨"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "모두",
+    "add": "새 그룹",
+    "rename": "그룹 이름 바꾸기",
+    "delete": "그룹 삭제",
+    "delete_title": "그룹 삭제",
+    "delete_message": "‘{name}’ 그룹을 삭제하시겠습니까? 인물은 삭제되지 않습니다.",
+    "name_placeholder": "그룹 이름",
+    "name_required": "그룹 이름을 입력하세요.",
+    "save_failed": "그룹을 저장할 수 없습니다.",
+    "delete_failed": "그룹을 삭제할 수 없습니다.",
+    "assign": "그룹...",
+    "assign_title": "인물 그룹",
+    "assign_description": "선택한 {count}명에 대한 그룹을 선택하세요.",
+    "update_failed": "그룹을 업데이트할 수 없습니다.",
+    "load_failed": "그룹 멤버십을 로드할 수 없습니다.",
+    "empty": "아직 그룹이 없습니다.",
+    "saved": "그룹이 업데이트되었습니다.",
+    "view_photos_hint": "이 그룹의 모든 사진을 표시하고 인물을 필터링합니다.",
+    "remove": "그룹 제거"
   }
 }

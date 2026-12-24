@@ -203,7 +203,7 @@
         "camera": "Camera",
         "lens": "Objectief",
         "location": "Locatie",
-        "person_group": "Person group"
+        "person_group": "Persoonsgroep"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW-paar",
@@ -506,7 +506,7 @@
       "counting": "Tellen…",
       "results": "{count} van {total} items",
       "total_items": "{total} items",
-      "tooltip": "Filter",
+      "tooltip": "Filteren",
       "disabled": "Filter uitgeschakeld"
     },
     "search": {
@@ -838,11 +838,12 @@
       "hide_hidden": "Verborgen personen verbergen",
       "merge": "Personen samenvoegen",
       "merge_selected": "Geselecteerde samenvoegen ({count})",
-      "pin": "Persoon vastzetten",
-      "unpin": "Losmaken",
       "hide": "Persoon verbergen",
       "update_failed": "Persoon kon niet worden bijgewerkt",
-      "rename": "Naam wijzigen"
+      "rename": "Naam wijzigen",
+      "favorite": "Favoriet",
+      "unfavorite": "Geen favoriet",
+      "favorite_only": "Alleen favoriete personen"
     },
     "tag": {
       "rename": "Wijzig naam",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Een naam mag de volgende tekens niet bevatten: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Index resetten",
-      "content": "Weet je zeker dat je ALLE gezichtsgegevens wilt resetten? Dit kan niet ongedaan worden gemaakt.",
+      "title": "Gezichtsindex resetten",
+      "content": "Weet je zeker dat je ALLE gezichtsgegevens in de huidige bibliotheek wilt resetten? Benoemde personen en handmatige bewerkingen gaan verloren. Dit kan niet ongedaan worden gemaakt.",
       "ok": "Resetten"
     },
     "clear_search_history": {
@@ -1116,7 +1117,7 @@
       "crop_shape_portrait": "Staand",
       "crop_hint": "Start de bijsnijmodus om een beeldverhouding te kiezen en de foto te kaderen.",
       "crop_applied_hint": "Bijsnijden toegepast. Klik op Herstellen om het te bekijken of aan te passen.",
-      "zoom": "Zoom",
+      "zoom": "Zoomen",
       "aspect_ratio": "Beeldverhouding",
       "zoom_in": "Inzoomen",
       "zoom_out": "Uitzoomen",
@@ -1229,7 +1230,7 @@
     "change_thumbnail": "Miniatuur wijzigen",
     "histogram": "Histogram",
     "general": "Algemeen",
-    "metadata": "Metadata",
+    "metadata": "Metagegevens",
     "map": "Kaart",
     "open_apple_maps": "Openen in Apple Kaarten",
     "empty_title": "Geen bestand geselecteerd",
@@ -1257,7 +1258,7 @@
       "title": "Titel",
       "headline": "Koptekst",
       "creator": "Maker",
-      "copyright": "Copyright",
+      "copyright": "Auteursrecht",
       "credit": "Naamsvermelding",
       "source": "Bron",
       "usageTerms": "Gebruiksvoorwaarden",
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Histogrammen verbergen",
       "show_faces": "Gezichtsroosters tonen",
       "hide_faces": "Gezichtsroosters verbergen",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Gezicht toevoegen",
+      "cancel_add_face": "Stop met het toevoegen van gezichten"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "Uit EXIF, IPTC en XMP",
       "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen",
       "section_xmp": "XMP-sidecars",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Wijs persoonsgroepen toe aan XMP-trefwoorden",
+      "group_mapping_hint": "Schrijf groepslidmaatschappen als hiërarchische trefwoorden, zoals People{'|'}Familie{'|'}Alice, zonder bestaande trefwoorden te vervangen.",
+      "group_mapping_saved": "XMP-toewijzing van persoonsgroepen opgeslagen",
+      "group_mapping_failed": "Kan de XMP-toewijzing van de persoonsgroep niet bijwerken"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",
@@ -1632,7 +1633,7 @@
         "Belichting"
       ],
       "filmstrip_view": {
-        "title": "Filmstrip",
+        "title": "Filmstrook",
         "preview_position": "Positie filmstrip",
         "preview_position_options": [
           "Boven",
@@ -1743,7 +1744,7 @@
         "viewing": "Bekijken",
         "file_actions": "Bestandsacties",
         "selection": "Selectie",
-        "metadata": "Metadata"
+        "metadata": "Metagegevens"
       },
       "actions": {
         "toggle_sidebar": "Zijbalk tonen/verbergen",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Personen samenvoegen",
-    "description": "Kies de persoon om te behouden. De andere personen worden daarin samengevoegd; gezichten, afwijzingen en namen blijven behouden. Naam en omslag van de behouden persoon blijven behouden.",
+    "description": "Kies de persoon om te behouden; de anderen worden erin samengevoegd.",
     "photo_count": "{count} foto's",
     "keep": "Behouden",
     "result_hint": "Behouden persoon: {name} · totaal foto's {count}",
@@ -2014,42 +2015,43 @@
     "save": "Opslaan",
     "failed": "Gezicht kon niet worden bijgewerkt",
     "cover_updated": "Omslag van persoon bijgewerkt",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Naam van persoon",
+    "add_face_failed": "Kan gezicht niet toevoegen",
+    "menu": "Acties",
+    "enter_name": "Voer een naam in",
+    "create_name": "Maak “{name}” aan",
+    "view_all_photos": "Bekijk alle foto's van {name}",
+    "rename_person": "Naam persoon wijzigen",
+    "not_person": "Niet {name}",
+    "not_same_person": "Niet dezelfde persoon",
+    "ignore_this_face": "Negeer dit gezicht",
+    "undo": "Ongedaan maken",
+    "merge": "Samenvoegen",
+    "merge_confirm": "{count} gezichten samenvoegen in {name}? Dit kan niet ongedaan worden gemaakt.",
+    "action_failed": "Er is iets misgegaan. Probeer het opnieuw",
+    "removed_from_person": "Verwijderd uit {name}",
+    "ignored_this_face": "Gezicht genegeerd",
+    "moved_to_person": "Verplaatst naar {name}"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Allemaal",
+    "add": "Nieuwe groep",
+    "rename": "Groep hernoemen",
+    "delete": "Groep verwijderen",
+    "delete_title": "Groep verwijderen",
+    "delete_message": "De groep “{name}” verwijderen? Mensen worden niet verwijderd.",
+    "name_placeholder": "Groepsnaam",
+    "name_required": "Voer een groepsnaam in",
+    "save_failed": "Kan de groep niet opslaan",
+    "delete_failed": "Kan de groep niet verwijderen",
+    "assign": "Groepen...",
+    "assign_title": "Persoonsgroepen",
+    "assign_description": "Kies groepen voor {count} geselecteerde personen.",
+    "update_failed": "Kan groepen niet updaten",
+    "load_failed": "Kan groepslidmaatschappen niet laden",
+    "empty": "Nog geen groepen",
+    "saved": "Groepen bijgewerkt",
+    "view_photos_hint": "Toon alle foto's uit deze groep en filter mensen",
+    "remove": "Groep verwijderen"
   }
 }

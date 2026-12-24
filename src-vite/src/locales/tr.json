@@ -203,7 +203,7 @@
         "camera": "Kamera",
         "lens": "Lens",
         "location": "Konum",
-        "person_group": "Person group"
+        "person_group": "Kişi grubu"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAW çifti",
@@ -838,11 +838,12 @@
       "hide_hidden": "Gizli kişileri gizle",
       "merge": "Kişileri birleştir",
       "merge_selected": "Seçilenleri birleştir ({count})",
-      "pin": "Kişiyi sabitle",
-      "unpin": "Kişinin sabitlemesini kaldır",
       "hide": "Kişiyi gizle",
       "update_failed": "Kişi güncellenemedi",
-      "rename": "Yeniden adlandır"
+      "rename": "Yeniden adlandır",
+      "favorite": "Favorilere ekle",
+      "unfavorite": "Favorilerden çıkar",
+      "favorite_only": "Yalnızca favori kişiler"
     },
     "tag": {
       "rename": "Yeniden adlandır",
@@ -873,8 +874,8 @@
       "file_name_invalid": "Ad şu karakterleri içeremez: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "Dizini sıfırla",
-      "content": "TÜM yüz verilerini sıfırlamak istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+      "title": "Yüz dizinini sıfırla",
+      "content": "Geçerli kitaplıktaki TÜM yüz verilerini sıfırlamak istediğinizden emin misiniz? Adlandırılmış kişiler ve el ile yapılan düzenlemeler kaybolur. Bu işlem geri alınamaz.",
       "ok": "Sıfırla"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "Histogramları gizle",
       "show_faces": "Yüz kutularını göster",
       "hide_faces": "Yüz kutularını gizle",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "Yüz ekle",
+      "cancel_add_face": "Yüz eklemeyi durdur"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "EXIF, IPTC ve XMP'den",
       "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur",
       "section_xmp": "XMP yan dosyaları",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "Kişi gruplarını XMP anahtar kelimeleriyle eşleyin",
+      "group_mapping_hint": "Grup üyeliklerini, mevcut anahtar kelimeleri değiştirmeden People{'|'}Aile{'|'}Alice gibi hiyerarşik anahtar kelimeler olarak yazın.",
+      "group_mapping_saved": "Kişi grubu XMP eşlemesi kaydedildi",
+      "group_mapping_failed": "Kişi grubu XMP eşlemesi güncellenemedi"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "Kişileri birleştir",
-    "description": "Tutulacak kişiyi seçin. Diğer kişiler onunla birleştirilir; yüzler, retler ve adlar korunur. Tutulan kişinin adı ve kapağı korunur.",
+    "description": "Tutulacak kişiyi seçin; diğerleri bu kişide birleştirilir.",
     "photo_count": "{count} fotoğraf",
     "keep": "Tut",
     "result_hint": "Tutulan kişi: {name} · toplam fotoğraf {count}",
@@ -2014,42 +2015,43 @@
     "save": "Kaydet",
     "failed": "Yüz güncellenemedi",
     "cover_updated": "Kişi kapağı güncellendi",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "Kişi adı",
+    "add_face_failed": "Yüz eklenemedi",
+    "menu": "Eylemler",
+    "enter_name": "Bir ad girin",
+    "create_name": "“{name}” oluştur",
+    "view_all_photos": "{name} adlı kişinin tüm fotoğraflarını görüntüle",
+    "rename_person": "Kişiyi yeniden adlandır",
+    "not_person": "{name} değil",
+    "not_same_person": "Aynı kişi değil",
+    "ignore_this_face": "Bu yüzü yok say",
+    "undo": "Geri al",
+    "merge": "Birleştir",
+    "merge_confirm": "{count} yüzü {name} ile birleştirilsin mi? Bu işlem geri alınamaz.",
+    "action_failed": "Bir şeyler ters gitti. Lütfen tekrar deneyin",
+    "removed_from_person": "{name} adlı kişiden kaldırıldı",
+    "ignored_this_face": "Yüz yok sayıldı",
+    "moved_to_person": "{name} adlı kişiye taşındı"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "Hepsi",
+    "add": "Yeni grup",
+    "rename": "Grubu yeniden adlandır",
+    "delete": "Grubu sil",
+    "delete_title": "Grubu sil",
+    "delete_message": "“{name}” grubu silinsin mi? Kişiler silinmiyor.",
+    "name_placeholder": "Grup adı",
+    "name_required": "Lütfen bir grup adı girin",
+    "save_failed": "Grup kaydedilemedi",
+    "delete_failed": "Grup silinemedi",
+    "assign": "Gruplar...",
+    "assign_title": "Kişi grupları",
+    "assign_description": "Seçilen {count} kişi için grupları seçin.",
+    "update_failed": "Gruplar güncellenemedi",
+    "load_failed": "Grup üyelikleri yüklenemedi",
+    "empty": "Henüz grup yok",
+    "saved": "Gruplar güncellendi",
+    "view_photos_hint": "Bu gruptaki tüm fotoğrafları göster ve kişileri filtrele",
+    "remove": "Grubu kaldır"
   }
 }

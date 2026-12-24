@@ -203,7 +203,7 @@
         "camera": "カメラ",
         "lens": "レンズ",
         "location": "場所",
-        "person_group": "Person group"
+        "person_group": "人物グループ"
       },
       "media_subtypes": {
         "raw_jpeg_pair": "RAWペア",
@@ -838,11 +838,12 @@
       "hide_hidden": "非表示の人物を隠す",
       "merge": "人物を統合",
       "merge_selected": "選択項目を統合（{count}）",
-      "pin": "人物をピン留め",
-      "unpin": "ピン留めを解除",
       "hide": "人物を非表示",
       "update_failed": "人物を更新できませんでした",
-      "rename": "名前を変更"
+      "rename": "名前を変更",
+      "favorite": "お気に入り",
+      "unfavorite": "お気に入り解除",
+      "favorite_only": "お気に入りの人物のみ"
     },
     "tag": {
       "rename": "名前を変更",
@@ -873,8 +874,8 @@
       "file_name_invalid": "名前に次の文字は使えません: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "インデックスをリセット",
-      "content": "すべての顔データをリセットしますか？この操作は取り消せません。",
+      "title": "顔インデックスをリセット",
+      "content": "現在のライブラリ内のすべての顔データをリセットしますか？名前付きの人物と手動での編集は失われます。この操作は取り消せません。",
       "ok": "リセット"
     },
     "clear_search_history": {
@@ -1402,8 +1403,8 @@
       "hide_histograms": "ヒストグラムを非表示",
       "show_faces": "顔枠を表示",
       "hide_faces": "顔枠を隠す",
-      "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "add_face": "顔を追加",
+      "cancel_add_face": "顔の追加をやめる"
     }
   },
   "video": {
@@ -1551,10 +1552,10 @@
       "import": "EXIF・IPTC・XMP から取り込む",
       "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します",
       "section_xmp": "XMP サイドカー",
-      "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People|Family|Alice without replacing existing keywords.",
-      "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping": "人物グループを XMP キーワードにマッピングする",
+      "group_mapping_hint": "グループへの所属を People{'|'}家族{'|'}Alice のような階層キーワードとして書き込みます。既存のキーワードは置き換えません。",
+      "group_mapping_saved": "人物グループの XMP マッピングが保存されました",
+      "group_mapping_failed": "人物グループの XMP マッピングを更新できませんでした"
     },
     "browse": {
       "show_subfolder_files": "サブフォルダーを表示",
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "人物を統合",
-    "description": "残す人物を選択してください。他の人物はその人物に統合され、顔・除外記録・名前は保持されます。残す人物の名前とカバーは維持されます。",
+    "description": "残す人物を選択してください。他の人物はその人物に統合されます。",
     "photo_count": "{count} 枚の写真",
     "keep": "残す",
     "result_hint": "残す人物：{name} · 写真数合計 {count}",
@@ -2014,42 +2015,43 @@
     "save": "保存",
     "failed": "顔を更新できませんでした",
     "cover_updated": "人物のカバーを更新しました",
-    "manual_face_placeholder": "Person name",
-    "add_face_failed": "Could not add face",
-    "menu": "Actions",
-    "enter_name": "Enter a name",
-    "create_name": "Create “{name}”",
-    "view_all_photos": "View all photos of {name}",
-    "rename_person": "Rename person",
-    "not_person": "Not {name}",
-    "not_same_person": "Not the same person",
-    "ignore_this_face": "Ignore this face",
-    "undo": "Undo",
-    "merge": "Merge",
-    "merge_confirm": "Merge {count} faces into {name}? This can’t be undone.",
-    "action_failed": "Something went wrong. Please try again",
-    "removed_from_person": "Removed from {name}",
-    "ignored_this_face": "Face ignored",
-    "moved_to_person": "Moved to {name}"
+    "manual_face_placeholder": "人物名",
+    "add_face_failed": "顔を追加できませんでした",
+    "menu": "操作",
+    "enter_name": "名前を入力してください",
+    "create_name": "「{name}」を作成",
+    "view_all_photos": "{name} の写真をすべて表示",
+    "rename_person": "人物の名前を変更",
+    "not_person": "{name} ではありません",
+    "not_same_person": "同一人物ではありません",
+    "ignore_this_face": "この顔を無視",
+    "undo": "元に戻す",
+    "merge": "統合",
+    "merge_confirm": "{count} 個の顔を {name} に統合しますか？この操作は取り消せません。",
+    "action_failed": "何か問題が発生しました。もう一度試してください",
+    "removed_from_person": "{name} から削除されました",
+    "ignored_this_face": "顔を無視しました",
+    "moved_to_person": "{name} に移動しました"
   },
   "person_group": {
-    "all": "All",
-    "add": "New group",
-    "rename": "Rename group",
-    "delete": "Delete group",
-    "delete_title": "Delete group",
-    "delete_message": "Delete the group “{name}”? People are not deleted.",
-    "name_placeholder": "Group name",
-    "name_required": "Please enter a group name",
-    "save_failed": "Could not save the group",
-    "delete_failed": "Could not delete the group",
-    "assign": "Groups...",
-    "assign_title": "Person groups",
-    "assign_description": "Choose the groups for {count} selected person(s).",
-    "update_failed": "Could not update groups",
-    "load_failed": "Could not load group memberships",
-    "empty": "No groups yet",
-    "saved": "Groups updated",
-    "view_photos_hint": "Show all photos from this group and filter people"
+    "all": "すべて",
+    "add": "新しいグループ",
+    "rename": "グループ名の変更",
+    "delete": "グループの削除",
+    "delete_title": "グループの削除",
+    "delete_message": "グループ「{name}」を削除しますか？人物は削除されません。",
+    "name_placeholder": "グループ名",
+    "name_required": "グループ名を入力してください",
+    "save_failed": "グループを保存できませんでした",
+    "delete_failed": "グループを削除できませんでした",
+    "assign": "グループ...",
+    "assign_title": "人物グループ",
+    "assign_description": "選択した {count} 人のグループを選択してください。",
+    "update_failed": "グループを更新できませんでした",
+    "load_failed": "グループメンバーシップを読み込めませんでした",
+    "empty": "まだグループがありません",
+    "saved": "グループが更新されました",
+    "view_photos_hint": "このグループのすべての写真を表示し、人物をフィルターします",
+    "remove": "グループを削除"
   }
 }

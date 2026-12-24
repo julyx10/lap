@@ -838,11 +838,12 @@
       "hide_hidden": "不再显示已隐藏人物",
       "merge": "合并人物",
       "merge_selected": "合并所选人物（{count}）",
-      "pin": "置顶人物",
-      "unpin": "取消置顶",
+      "favorite_only": "仅收藏人物",
       "hide": "隐藏人物",
       "update_failed": "无法更新人物",
-      "rename": "重命名"
+      "rename": "重命名",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏"
     },
     "tag": {
       "rename": "重命名",
@@ -873,8 +874,8 @@
       "file_name_invalid": "名称不能包含以下字符: \\ / : * ? \" < > |."
     },
     "reset_faces": {
-      "title": "重置索引",
-      "content": "确定要重置所有人脸数据吗？此操作无法撤销。",
+      "title": "重置人脸索引",
+      "content": "确定要重置当前图库中的所有人脸数据吗？已命名人物与手动编辑都会丢失，此操作无法撤销。",
       "ok": "重置"
     },
     "clear_search_history": {
@@ -1552,7 +1553,7 @@
       "import_hint": "扫描和刷新时导入收藏、评分、选片标记、标签和描述，保留本地编辑",
       "section_xmp": "XMP 附属文件",
       "group_mapping": "将人物分组映射为 XMP 关键词",
-      "group_mapping_hint": "将分组归属写为层级关键词，如 People|家庭|张三，不覆盖已有第三方关键词。",
+      "group_mapping_hint": "将分组归属写为层级关键词，如 People{'|'}家庭{'|'}张三，不覆盖已有第三方关键词。",
       "group_mapping_saved": "人物分组 XMP 映射已保存",
       "group_mapping_failed": "更新人物分组 XMP 映射失败"
     },
@@ -1993,7 +1994,7 @@
   },
   "merge_person": {
     "title": "合并人物",
-    "description": "请选择要保留的人物。其他人物将合并到其中，人脸、排斥记录与名称都会保留；保留人物的姓名和封面将保持不变。",
+    "description": "选择要保留的人物，其余人物将合并到其中。",
     "photo_count": "{count} 张照片",
     "keep": "保留",
     "result_hint": "保留人物：{name} · 照片数合计 {count}",
@@ -2050,6 +2051,7 @@
     "load_failed": "加载人物分组失败",
     "empty": "还没有分组",
     "saved": "分组已更新",
-    "view_photos_hint": "查看该分组全部人物的照片并筛选人物"
+    "view_photos_hint": "查看该分组全部人物的照片并筛选人物",
+    "remove": "移除分组"
   }
 }

@@ -248,10 +248,10 @@ import {
   IconHide,
   IconMore,
   IconPerson,
+  IconPersonCover,
   IconPersonSearch,
   IconRemove,
   IconRename,
-  IconStar,
 } from '@/common/icons';
 
 type ImageBox = { x: number; y: number; width: number; height: number };
@@ -532,7 +532,7 @@ const menuItems = computed(() => {
     items.push({
       key: 'cover',
       label: t('face_overlay.set_cover'),
-      icon: IconStar,
+      icon: IconPersonCover,
       action: () => void setCover(face),
     });
   }

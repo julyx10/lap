@@ -238,10 +238,14 @@ function cloneRules(source: any[] | undefined) {
 function normalizeRuleForEdit(rule: any) {
   const sourceField = rule.field || 'file_type';
   const field = normalizeRuleFieldForEdit(rule);
+  const rawOperator = rule.operator || getOperatorOptions(field)[0]?.value || 'is';
+  const operator = ['person', 'person_group'].includes(field)
+    ? (rawOperator === 'has' ? 'is' : rawOperator === 'not_has' ? 'is_not' : rawOperator)
+    : rawOperator;
   return {
     id: rule.id || crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
     field,
-    operator: rule.operator || getOperatorOptions(field)[0]?.value || 'is',
+    operator,
     value: normalizeRuleValueForEdit(sourceField, cloneValue(rule.value)),
   };
 }
@@ -250,14 +254,14 @@ function getOperatorOptions(field: string) {
   const op = (key: string) => ({ value: key, label: t(`album.smart_edit.operators.${key}`) });
   if (['folder_name', 'name'].includes(field)) return [op('contains'), op('not_contains')];
   if (['file_type', 'media_subtype', 'extension', 'album'].includes(field)) return [op('is'), op('is_not')];
-  if (['collection', 'camera', 'lens', 'location'].includes(field)) return [op('is'), op('is_not'), op('empty'), op('not_empty')];
+  if (['collection', 'camera', 'lens', 'location', 'person', 'person_group'].includes(field)) return [op('is'), op('is_not'), op('empty'), op('not_empty')];
   if (field === 'favorite' || field === 'has_gps') return [op('is')];
   if (field === 'culling') return [op('is'), op('is_not')];
   if (field === 'orientation') return [op('is')];
   if (field === 'rating') return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
   if (isDateRuleField(field)) return [{ value: 'is', label: t('album.smart_edit.operators.in_period') }, op('on'), op('before'), op('after'), op('between'), op('in_last'), op('older_than')];
   if (['size', 'width', 'height', 'duration'].includes(field)) return [op('is'), op('is_not'), op('gt'), op('gte'), op('lt'), op('lte'), op('between'), op('empty'), op('not_empty')];
-  if (field === 'tag' || field === 'person' || field === 'person_group') return [op('has'), op('not_has'), op('empty'), op('not_empty')];
+  if (field === 'tag') return [op('has'), op('not_has'), op('empty'), op('not_empty')];
   return [op('is')];
 }
 
@@ -521,6 +525,12 @@ function dateInputToUnixExclusiveEnd(value: string) {
   return timestamp === null ? null : dateToUnix(addDays(new Date(timestamp * 1000), 1));
 }
 
+function buildPersonOptions(persons: any[]) {
+  return (persons || [])
+    .filter((person: any) => Boolean(person.is_named))
+    .map((person: any) => ({ value: person.id, label: person.name || `Person ${person.id}` }));
+}
+
 async function loadOptions() {
   const [tags, persons, groups, albums, collections, cameras, lenses, locations] = await Promise.all([
     getAllTags(),
@@ -533,7 +543,7 @@ async function loadOptions() {
     getLocationInfo(),
   ]);
   tagOptions.value = (tags || []).map((tag: any) => ({ value: tag.id, label: tag.path || tag.name }));
-  personOptions.value = (persons || []).map((person: any) => ({ value: person.id, label: person.name || `Person ${person.id}` }));
+  personOptions.value = buildPersonOptions(persons || []);
   personGroupOptions.value = (groups || []).map((group: any) => ({ value: group.id, label: group.name }));
   albumOptions.value = (albums || []).map((album: any) => ({ value: album.id, label: album.name }));
   collectionOptions.value = (collections || []).map((collection: any) => ({ value: collection.id, label: collection.name }));
