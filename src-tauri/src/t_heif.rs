@@ -53,8 +53,11 @@ pub fn get_heif_thumbnail(
     _orientation: i32,
     thumbnail_size: u32,
 ) -> Result<Option<Vec<u8>>, String> {
+    // Embedded thumbnails are often small (320x240 on iPhones): use one only if it needs no upscaling.
     if let Ok(Some(dyn_img)) = decode_thumbnail_rgb(file_path) {
-        return resize_dynamic_image_to_jpeg(dyn_img, 1, thumbnail_size).map(Some);
+        if dyn_img.width().max(dyn_img.height()) >= thumbnail_size {
+            return resize_dynamic_image_to_jpeg(dyn_img, 1, thumbnail_size).map(Some);
+        }
     }
     match decode_primary_rgb(file_path) {
         Ok(dyn_img) => {
@@ -206,6 +209,44 @@ mod tests {
             .expect("get_heif_preview")
             .expect("preview bytes");
         assert!(!preview.is_empty());
+
+        let _ = std::fs::remove_file(&test_path);
+    }
+
+    // 64x48 HEIC with a 32x24 embedded thumbnail.
+    const HEIC_WITH_THUMBNAIL: &str = "\
+        AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAmNtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAA\
+        AAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQAAAAAChwABAAAAAAAAABkAAgAAAAACoAABAAAAAAAAACcAAAA4aWlu\
+        ZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAAACAABodmMxAAAAAA5waXRtAAAAAAABAAAB\
+        omlwcnAAAAF6aXBjbwAAAHZodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMA\
+        AAMAHroCQGEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uAhoMCAAAAMDIAAAAwAhYgABAAZEAcFzwIkA\
+        AAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAQAAAAEAAAAAoY2xhcAAAAEAAAAABAAAAMAAAAAEAAAAA\
+        AAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAAHVodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEAB\
+        DAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQApQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbqrprm4CGgwIAAAAyAAAAD\
+        AIRiAAEABkQBwXPBiQAAAChjbGFwAAAAIAAAAAEAAAAYAAAAAf///+AAAAAC////2AAAAAIAAAAgaXBtYQAAAAAA\
+        AAACAAEFgQIDBYQAAgWGAgMFhwAAABppcmVmAAAAAAAAAA50aG1iAAIAAQABAAAASG1kYXQAAAAVKAGvGYDvSaW+\
+        z8QR4OG/u61pj5uAAAAAIygBrxkhNRLvXaW9h6I3vt+3W3ymSqaXBNeImQsDgYCNkZ04\
+        ";
+
+    #[test]
+    fn test_small_embedded_thumbnail_is_not_used_for_larger_sizes() {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+        let test_path = std::env::temp_dir().join("lap_test_embedded_thumbnail.heic");
+        std::fs::write(&test_path, STANDARD.decode(HEIC_WITH_THUMBNAIL).unwrap()).unwrap();
+        let path_str = test_path.to_str().unwrap();
+        let embedded = decode_thumbnail_rgb(path_str)
+            .unwrap()
+            .expect("embedded thumbnail");
+        assert_eq!((embedded.width(), embedded.height()), (32, 24));
+
+        for (size, expected) in [(32, (32, 24)), (64, (64, 48))] {
+            let jpeg = get_heif_thumbnail(path_str, 1, size)
+                .unwrap()
+                .expect("thumbnail bytes");
+            let img = image::load_from_memory(&jpeg).unwrap();
+            assert_eq!((img.width(), img.height()), expected, "size {size}");
+        }
 
         let _ = std::fs::remove_file(&test_path);
     }
