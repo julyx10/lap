@@ -158,7 +158,12 @@ async fn main() {
             t_startup::mark(&_app.handle(), "database-started");
             // Create the database on startup
             match t_sqlite::create_db() {
-                Ok(()) => t_startup::mark(&_app.handle(), "database-ready"),
+                Ok(()) => {
+                    t_startup::mark(&_app.handle(), "database-ready");
+                    if let Ok(library_id) = t_config::current_library_id() {
+                        t_utils::spawn_background_embedding_worker(_app.handle().clone(), library_id);
+                    }
+                }
                 Err(error) => {
                     t_startup::mark(&_app.handle(), "database-failed");
                     t_log::error("startup", &format!("Failed to initialize database: {error}"));

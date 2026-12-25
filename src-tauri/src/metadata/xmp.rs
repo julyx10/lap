@@ -296,7 +296,20 @@ pub(super) type Gps = (f64, f64, Option<f64>);
 const GPS_FINGERPRINT_MARKER: &str = "sidecar-gps:";
 const DATE_FINGERPRINT_MARKER: &str = "sidecar-date:";
 
+static TABLE_COLUMNS_CACHE: std::sync::LazyLock<Mutex<std::collections::HashSet<(String, String, String)>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+
 pub(crate) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]) -> Result<bool, String> {
+    let db_path = conn.path().filter(|path| !path.is_empty()).map(str::to_owned);
+    if let Some(ref path) = db_path {
+        if let Ok(cache) = TABLE_COLUMNS_CACHE.lock() {
+            if columns.iter().all(|column| {
+                cache.contains(&(path.clone(), table.to_owned(), (*column).to_owned()))
+            }) {
+                return Ok(true);
+            }
+        }
+    }
     let mut stmt = conn
         .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
         .map_err(|e| e.to_string())?;
@@ -305,6 +318,13 @@ pub(crate) fn table_has_columns(conn: &Connection, table: &str, columns: &[&str]
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
+    if let Some(path) = db_path {
+        if let Ok(mut cache) = TABLE_COLUMNS_CACHE.lock() {
+            for column in &present {
+                cache.insert((path.clone(), table.to_owned(), column.clone()));
+            }
+        }
+    }
     Ok(columns.iter().all(|column| present.contains(*column)))
 }
 
@@ -1607,6 +1627,29 @@ fn import_sources(
     }
     if source.software.as_ref().is_some_and(|value| value.trim().is_empty()) {
         source.software = None;
+    }
+    // Fast path: initial-scan files with no sidecar and no embedded/system organization
+    // metadata (rating/favorite/culling/tags/description) need no separate XMP write
+    // transaction; source text fields were already written by AFile::insert.
+    let meta_empty = meta.favorite.is_none()
+        && meta.rating.is_none()
+        && meta.culling_flag.is_none()
+        && meta.tags.is_none()
+        && meta.hierarchical_tags.is_none()
+        && meta.description.is_none();
+    if mode == XmpImportMode::InitialScan
+        && sidecar_path.is_none()
+        && previous.is_none()
+        && !embedded_failed
+        && !probe_failed
+        && !restore_gps
+        && !restore_date
+        && gps.is_none()
+        && date.is_none()
+        && sidecar_face_regions.is_empty()
+        && meta_empty
+    {
+        return Ok(false);
     }
     // Leave the fingerprint invalid so the next scan can retry a partial read.
     let retry_gps = restore_gps && gps.is_none();

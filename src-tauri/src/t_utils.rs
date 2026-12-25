@@ -4886,11 +4886,24 @@ struct FileIndexOutcome {
     search_ready_immediately: bool,
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn set_background_thread_qos() {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+    }
+    const QOS_CLASS_UTILITY: u32 = 0x11;
+    unsafe {
+        let _ = pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn set_background_thread_qos() {}
+
 #[derive(Clone)]
 struct ProcessingBudget {
     normal_thumb: Arc<Semaphore>,
     heavy_thumb: Arc<Semaphore>,
-    embedding: Arc<Semaphore>,
 }
 
 impl ProcessingBudget {
@@ -4898,13 +4911,12 @@ impl ProcessingBudget {
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let total_budget = ((logical_cores as f64) * 0.7).floor().max(1.0) as usize;
+        let total_budget = ((logical_cores as f64) * 0.5).floor().clamp(1.0, 6.0) as usize;
         let heavy_budget = if logical_cores <= 8 { 1 } else { 2 }.min(total_budget);
         let normal_budget = total_budget.saturating_sub(heavy_budget).max(1);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),
-            embedding: Arc::new(Semaphore::new(1)),
         }
     }
 }
@@ -4931,8 +4943,6 @@ impl ProgressSnapshot {
             "discovering"
         } else if self.processed < self.total {
             "preparing_previews"
-        } else if self.search_ready < self.search_total {
-            "preparing_search"
         } else {
             "complete"
         }
@@ -5076,6 +5086,263 @@ fn should_use_heavy_lane(
     pixel_count >= 40_000_000 || width >= 8000 || height >= 8000
 }
 
+const PHASE1_BATCH_SIZE: usize = 64;
+
+fn phase1_worker_count() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| (n.get() / 3).clamp(2, 4))
+        .unwrap_or(2)
+}
+
+struct PendingScanItem {
+    folder_id: i64,
+    path_str: String,
+    parent_path: String,
+    ftype: i64,
+}
+
+fn build_file_index_outcome(
+    file: &crate::t_sqlite::AFile,
+    path_str: &str,
+    ftype: i64,
+    thumbnail_size: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    small_image_filter: i64,
+) -> Option<FileIndexOutcome> {
+    if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
+        return Some(FileIndexOutcome {
+            excluded: true,
+            task: None,
+            processed_immediately: false,
+            search_ready_immediately: false,
+        });
+    }
+    if let Some(file_id) = file.id {
+        let has_thumbnail = file.has_thumbnail.unwrap_or(false);
+        let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
+            file, thumbnail_size, prefer_embedded_raw_thumbnail,
+        ).unwrap_or(true);
+        let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
+        let has_embedding = file.has_embedding.unwrap_or(false);
+        let processed_immediately = thumbnail_ready;
+        let search_ready_immediately = match ftype {
+            1 | 3 => thumbnail_ready && has_embedding,
+            _ => false,
+        };
+        let fully_indexed = match ftype {
+            1 | 3 => search_ready_immediately,
+            2 => processed_immediately,
+            _ => false,
+        };
+
+        let task = if fully_indexed || file.cloud_only {
+            None
+        } else {
+            Some(ThumbnailTask {
+                library_id: crate::t_config::current_library_id().unwrap_or_default(),
+                file_id,
+                file_path: path_str.to_string(),
+                file_type: ftype,
+                thumbnail_size,
+                prefer_embedded_raw_thumbnail,
+                file_size: file.size.max(0) as u64,
+                is_heavy: should_use_heavy_lane(
+                    ftype,
+                    path_str,
+                    file.size.max(0) as u64,
+                    file.width.unwrap_or(0),
+                    file.height.unwrap_or(0),
+                ),
+                processed_already_ready: thumbnail_ready,
+                force_regenerate: needs_thumbnail_regeneration,
+            })
+        };
+
+        Some(FileIndexOutcome {
+            excluded: false,
+            task,
+            processed_immediately,
+            search_ready_immediately,
+        })
+    } else {
+        eprintln!(
+            "Indexed file has no id, skipping follow-up tasks: {}",
+            path_str
+        );
+        None
+    }
+}
+
+async fn process_phase1_batch(
+    batch: Vec<PendingScanItem>,
+    scan_library_id: &str,
+    album_path: &str,
+    album_id: i64,
+    thumbnail_size: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    current_scan_time: i64,
+    small_image_filter: i64,
+    folder_id_cache: &mut HashMap<String, i64>,
+) -> Result<Vec<(PendingScanItem, Option<FileIndexOutcome>)>, String> {
+    if batch.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Partition into brand-new files (parallel extract + batch tx) and existing files (incremental rescan).
+    let mut new_items = Vec::new();
+    let mut existing_items = Vec::new();
+    crate::t_cmds::with_current_library(scan_library_id, || {
+        for item in batch {
+            if crate::t_sqlite::AFile::is_file_in_db(item.folder_id, &item.path_str).unwrap_or(true) {
+                existing_items.push(item);
+            } else {
+                new_items.push(item);
+            }
+        }
+        Ok(())
+    })?;
+
+    let mut results: Vec<(PendingScanItem, Option<FileIndexOutcome>)> =
+        Vec::with_capacity(new_items.len() + existing_items.len());
+
+    // 1. Parallel low-priority extraction + single SQLite batch transaction for new files.
+    if !new_items.is_empty() {
+        let worker_library_id = scan_library_id.to_string();
+        let rt_handle = tokio::runtime::Handle::current();
+        let extracted_batch = tauri::async_runtime::spawn_blocking(move || {
+            let workers = phase1_worker_count().min(new_items.len());
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let slots: Vec<Mutex<Option<Result<crate::t_sqlite::ExtractedNewFile, String>>>> =
+                (0..new_items.len()).map(|_| Mutex::new(None)).collect();
+
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    scope.spawn(|| {
+                        let _rt_guard = rt_handle.enter();
+                        set_background_thread_qos();
+                        let _ = crate::t_cmds::with_current_library(&worker_library_id, || {
+                            loop {
+                                let idx = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                if idx >= new_items.len() {
+                                    break;
+                                }
+                                let item = &new_items[idx];
+                                let extracted = panic::catch_unwind(AssertUnwindSafe(|| {
+                                    crate::t_sqlite::AFile::extract_new_file_for_scan(
+                                        item.folder_id,
+                                        &item.path_str,
+                                        item.ftype,
+                                        current_scan_time,
+                                    )
+                                }))
+                                .unwrap_or_else(|_| {
+                                    eprintln!("Panic while extracting file, skipping: {}", item.path_str);
+                                    Err("Panic during extraction".to_string())
+                                });
+                                *slots[idx].lock().unwrap() = Some(extracted);
+                            }
+                            Ok(())
+                        });
+                    });
+                }
+            });
+
+            new_items
+                .into_iter()
+                .zip(slots.into_iter())
+                .map(|(item, slot)| {
+                    let res = slot
+                        .into_inner()
+                        .unwrap()
+                        .unwrap_or_else(|| Err("Missing extraction result".to_string()));
+                    (item, res)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|e| format!("Phase 1 extraction batch failed: {e}"))?;
+
+        crate::t_cmds::with_current_library(scan_library_id, || {
+            let _xmp_scan = crate::metadata::xmp::sidecar_scan(current_scan_time);
+            let conn = crate::t_sqlite::open_conn()?;
+            // 1a. Batch-insert all extracted rows in a single SQLite transaction.
+            let mut inserted_batch = Vec::with_capacity(extracted_batch.len());
+            conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
+            for (item, extracted_res) in extracted_batch {
+                let inserted_res = match extracted_res {
+                    Ok(mut extracted) => {
+                        match crate::t_sqlite::AFile::insert_extracted_new_file_in_tx(&conn, &mut extracted) {
+                            Ok(was_inserted) => Ok((extracted, was_inserted)),
+                            Err(error) => {
+                                eprintln!("Failed to insert indexed file {}: {error}", item.path_str);
+                                Err(error)
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("Phase 1 extraction failed for {}: {error}", item.path_str);
+                        Err(error)
+                    }
+                };
+                inserted_batch.push((item, inserted_res));
+            }
+            if let Err(error) = conn.execute_batch("COMMIT") {
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(error.to_string());
+            }
+
+            // 1b. Run post-insert XMP import outside the batch transaction so
+            // XMP merge/writeback can manage its own SQLite transactions cleanly.
+            for (item, inserted_res) in inserted_batch {
+                let outcome = match inserted_res {
+                    Ok((extracted, was_inserted)) => {
+                        match crate::t_sqlite::AFile::finish_extracted_new_file_xmp(&conn, extracted, was_inserted) {
+                            Ok((file, _)) => build_file_index_outcome(
+                                &file,
+                                &item.path_str,
+                                item.ftype,
+                                thumbnail_size,
+                                prefer_embedded_raw_thumbnail,
+                                small_image_filter,
+                            ),
+                            Err(error) => {
+                                eprintln!("Failed to finalize indexed file {}: {error}", item.path_str);
+                                None
+                            }
+                        }
+                    }
+                    Err(_) => None,
+                };
+                results.push((item, outcome));
+            }
+            Ok(())
+        })?;
+    }
+
+    // 2. Existing files use the incremental rescan path.
+    if !existing_items.is_empty() {
+        crate::t_cmds::with_current_library(scan_library_id, || {
+            for item in existing_items {
+                let outcome = index_single_file(
+                    album_path,
+                    album_id,
+                    &item.path_str,
+                    item.ftype,
+                    thumbnail_size,
+                    prefer_embedded_raw_thumbnail,
+                    current_scan_time,
+                    small_image_filter,
+                    folder_id_cache,
+                );
+                results.push((item, outcome));
+            }
+            Ok(())
+        })?;
+    }
+
+    Ok(results)
+}
+
 fn index_single_file(
     album_path: &str,
     album_id: i64,
@@ -5085,6 +5352,7 @@ fn index_single_file(
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
     last_scan_time: i64,
     small_image_filter: i64,
+    folder_id_cache: &mut HashMap<String, i64>,
 ) -> Option<FileIndexOutcome> {
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         let parent_path = Path::new(path_str)
@@ -5093,71 +5361,81 @@ fn index_single_file(
             .to_string_lossy()
             .to_string();
 
-        if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
-            if let Some(folder_id) = folder.id {
-                if let Ok((file, _)) =
-                    crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
-                {
-                    if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
-                        return Some(FileIndexOutcome { excluded: true, task: None,
-                            processed_immediately: false, search_ready_immediately: false });
-                    }
-                    if let Some(file_id) = file.id {
-                        let has_thumbnail = file.has_thumbnail.unwrap_or(false);
-                        let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
-                            &file, thumbnail_size, prefer_embedded_raw_thumbnail,
-                        ).unwrap_or(true);
-                        let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
-                        let has_embedding = file.has_embedding.unwrap_or(false);
-                        let processed_immediately = thumbnail_ready;
-                        let search_ready_immediately = match ftype {
-                            1 | 3 => thumbnail_ready && has_embedding,
-                            _ => false,
-                        };
-                        let fully_indexed = match ftype {
-                            1 | 3 => search_ready_immediately,
-                            2 => processed_immediately,
-                            _ => false,
-                        };
-
-                        let task = if fully_indexed || file.cloud_only {
-                            None
-                        } else {
-                            Some(ThumbnailTask {
-                                library_id: crate::t_config::current_library_id().unwrap_or_default(),
-                                file_id,
-                                file_path: path_str.to_string(),
-                                file_type: ftype,
-                                thumbnail_size,
-                                prefer_embedded_raw_thumbnail,
-                                file_size: file.size.max(0) as u64,
-                                is_heavy: should_use_heavy_lane(
-                                    ftype,
-                                    path_str,
-                                    file.size.max(0) as u64,
-                                    file.width.unwrap_or(0),
-                                    file.height.unwrap_or(0),
-                                ),
-                                processed_already_ready: thumbnail_ready,
-                                force_regenerate: needs_thumbnail_regeneration,
-                            })
-                        };
-
-                        return Some(FileIndexOutcome {
-                            excluded: false,
-                            task,
-                            processed_immediately,
-                            search_ready_immediately,
-                        });
-                    } else {
-                        eprintln!(
-                            "Indexed file has no id, skipping follow-up tasks: {}",
-                            path_str
-                        );
-                    }
-                }
+        let folder_id = if let Some(&cached_id) = folder_id_cache.get(&parent_path) {
+            Some(cached_id)
+        } else if let Ok(folder) = crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path) {
+            if let Some(id) = folder.id {
+                folder_id_cache.insert(parent_path.clone(), id);
+                Some(id)
             } else {
                 eprintln!("Indexed folder has no id, skipping file: {}", parent_path);
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some(folder_id) = folder_id {
+            if let Ok((file, _)) =
+                crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
+            {
+                if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
+                    return Some(FileIndexOutcome { excluded: true, task: None,
+                        processed_immediately: false, search_ready_immediately: false });
+                }
+                if let Some(file_id) = file.id {
+                    let has_thumbnail = file.has_thumbnail.unwrap_or(false);
+                    let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
+                        &file, thumbnail_size, prefer_embedded_raw_thumbnail,
+                    ).unwrap_or(true);
+                    let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
+                    let has_embedding = file.has_embedding.unwrap_or(false);
+                    let processed_immediately = thumbnail_ready;
+                    let search_ready_immediately = match ftype {
+                        1 | 3 => thumbnail_ready && has_embedding,
+                        _ => false,
+                    };
+                    let fully_indexed = match ftype {
+                        1 | 3 => search_ready_immediately,
+                        2 => processed_immediately,
+                        _ => false,
+                    };
+
+                    let task = if fully_indexed || file.cloud_only {
+                        None
+                    } else {
+                        Some(ThumbnailTask {
+                            library_id: crate::t_config::current_library_id().unwrap_or_default(),
+                            file_id,
+                            file_path: path_str.to_string(),
+                            file_type: ftype,
+                            thumbnail_size,
+                            prefer_embedded_raw_thumbnail,
+                            file_size: file.size.max(0) as u64,
+                            is_heavy: should_use_heavy_lane(
+                                ftype,
+                                path_str,
+                                file.size.max(0) as u64,
+                                file.width.unwrap_or(0),
+                                file.height.unwrap_or(0),
+                            ),
+                            processed_already_ready: thumbnail_ready,
+                            force_regenerate: needs_thumbnail_regeneration,
+                        })
+                    };
+
+                    return Some(FileIndexOutcome {
+                        excluded: false,
+                        task,
+                        processed_immediately,
+                        search_ready_immediately,
+                    });
+                } else {
+                    eprintln!(
+                        "Indexed file has no id, skipping follow-up tasks: {}",
+                        path_str
+                    );
+                }
             }
         }
         None
@@ -5189,16 +5467,17 @@ async fn process_thumbnail_task(
         .await
         .map_err(|e| format!("Failed to acquire thumbnail permit: {}", e))?;
 
-    let _global_thumb_permit = crate::t_sqlite::thumb_background_generation_permits().acquire_owned().await
-        .map_err(|e| e.to_string())?;
     let task_for_thumb = task.clone();
     let thumb_ok = tauri::async_runtime::spawn_blocking(move || {
         let generated = crate::t_cmds::with_current_library(&task_for_thumb.library_id, || {
-            crate::t_sqlite::AThumb::refresh_file_and_thumbnail(task_for_thumb.file_id,
-                task_for_thumb.thumbnail_size, task_for_thumb.prefer_embedded_raw_thumbnail, false)
+            crate::t_sqlite::AThumb::generate_thumbnail_for_scanned_file(
+                task_for_thumb.file_id,
+                task_for_thumb.thumbnail_size,
+                task_for_thumb.prefer_embedded_raw_thumbnail,
+            )
         });
         match generated {
-            Ok((refresh, None)) => !refresh.skipped,
+            Ok((skipped, None)) => !skipped,
             Ok((_, Some(error))) | Err(error) => {
                 eprintln!("Failed to generate thumb for {}: {error}", task_for_thumb.file_path);
                 false
@@ -5208,11 +5487,23 @@ async fn process_thumbnail_task(
     .await
     .map_err(|e| format!("Thumbnail task failed: {}", e))?;
 
-    drop(_global_thumb_permit);
     drop(_thumb_permit);
     if !thumb_ok {
         // The file record was created successfully. A preview failure must not
         // be counted as a scan failure, otherwise it overlaps with Indexed.
+        // Still advance preview progress (and drop from search_total) so the UI
+        // doesn't stay stuck on the last preview item while embeddings finish.
+        with_progress_tracker(&tracker, |tracker| {
+            tracker.modify(|snapshot| {
+                if !task.processed_already_ready {
+                    snapshot.processed += 1;
+                }
+                if matches!(task.file_type, 1 | 3) {
+                    snapshot.search_total = snapshot.search_total.saturating_sub(1);
+                }
+            });
+            tracker.maybe_emit();
+        });
         return Ok(false);
     }
 
@@ -5235,51 +5526,148 @@ async fn process_thumbnail_task(
         });
     }
 
-    if !matches!(task.file_type, 1 | 3) {
-        return Ok(true);
+    Ok(true)
+}
+
+#[derive(Clone, Serialize)]
+struct EmbeddingProgressPayload {
+    library_id: String,
+    done: u64,
+    total: u64,
+    active: bool,
+}
+
+static EMBEDDING_WORKER_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static EMBEDDING_WAKE_REQUESTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Runs AI embedding generation in a single low-priority background worker
+/// without blocking album scan completion or user interaction.
+/// Resumes automatically from `afiles.embeds IS NULL` on restart.
+pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_id: String) {
+    use std::sync::atomic::Ordering;
+    EMBEDDING_WAKE_REQUESTED.store(true, Ordering::Release);
+    if EMBEDDING_WORKER_ACTIVE
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
     }
 
-    let _embedding_permit = budget
-        .embedding
-        .acquire()
-        .await
-        .map_err(|e| format!("Failed to acquire embedding permit: {}", e))?;
+    tauri::async_runtime::spawn(async move {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            set_background_thread_qos();
+            loop {
+                EMBEDDING_WAKE_REQUESTED.store(false, Ordering::Release);
 
-    let app_handle_for_embedding = app_handle.clone();
-    let embedding_library_id = task.library_id.clone();
-    let file_id = task.file_id;
-    let file_path = task.file_path.clone();
-    let embedding_ok = tauri::async_runtime::spawn_blocking(move || {
-        if let Err(error) = crate::t_startup::ensure_ai(&app_handle_for_embedding, None) {
-            eprintln!("Failed to initialize AI for embedding: {}", error);
-            return false;
-        }
-        let ai_state: State<crate::t_ai::AiState> = app_handle_for_embedding.state();
-        match crate::t_cmds::with_current_library(&embedding_library_id, || {
-            crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id)
-        }) {
-            Ok(_) => true,
-            Err(e) => {
-                eprintln!("Failed to generate embedding for {}: {}", file_path, e);
-                false
+                let total = match crate::t_cmds::with_current_library(&library_id, || {
+                    crate::t_sqlite::AFile::count_pending_embeddings()
+                }) {
+                    Ok(count) => count,
+                    Err(error) => {
+                        eprintln!("Failed to count pending embeddings: {error}");
+                        break;
+                    }
+                };
+
+                if total == 0 {
+                    let _ = app_handle.emit(
+                        "embedding_progress",
+                        EmbeddingProgressPayload {
+                            library_id: library_id.clone(),
+                            done: 0,
+                            total: 0,
+                            active: false,
+                        },
+                    );
+                    if !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
+                        break;
+                    }
+                    continue;
+                }
+
+                if let Err(error) = crate::t_startup::ensure_ai(&app_handle, None) {
+                    eprintln!("Failed to initialize AI for background embedding: {error}");
+                    let _ = app_handle.emit(
+                        "embedding_progress",
+                        EmbeddingProgressPayload {
+                            library_id: library_id.clone(),
+                            done: 0,
+                            total,
+                            active: false,
+                        },
+                    );
+                    break;
+                }
+
+                let ai_state: State<crate::t_ai::AiState> = app_handle.state();
+                let mut done: u64 = 0;
+                let mut last_id: i64 = 0;
+                let mut last_emit = Instant::now();
+                let _ = app_handle.emit(
+                    "embedding_progress",
+                    EmbeddingProgressPayload {
+                        library_id: library_id.clone(),
+                        done: 0,
+                        total,
+                        active: true,
+                    },
+                );
+
+                loop {
+                    let batch = match crate::t_cmds::with_current_library(&library_id, || {
+                        crate::t_sqlite::AFile::fetch_pending_embedding_ids(last_id, 100)
+                    }) {
+                        Ok(ids) if !ids.is_empty() => ids,
+                        Ok(_) => break,
+                        Err(error) => {
+                            eprintln!("Failed to fetch pending embedding ids: {error}");
+                            break;
+                        }
+                    };
+
+                    for file_id in batch {
+                        last_id = file_id;
+                        if let Err(error) = crate::t_cmds::with_current_library(&library_id, || {
+                            crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id)
+                        }) {
+                            eprintln!("Failed to generate background embedding for file {file_id}: {error}");
+                        }
+                        done = (done + 1).min(total);
+                        if last_emit.elapsed() >= Duration::from_millis(300) {
+                            let _ = app_handle.emit(
+                                "embedding_progress",
+                                EmbeddingProgressPayload {
+                                    library_id: library_id.clone(),
+                                    done,
+                                    total,
+                                    active: true,
+                                },
+                            );
+                            last_emit = Instant::now();
+                        }
+                    }
+                }
+
+                let _ = app_handle.emit(
+                    "embedding_progress",
+                    EmbeddingProgressPayload {
+                        library_id: library_id.clone(),
+                        done: total,
+                        total,
+                        active: false,
+                    },
+                );
+
+                if !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
+                    break;
+                }
             }
-        }
-    })
-    .await
-    .map_err(|e| format!("Embedding task failed: {}", e))?;
-
-    if embedding_ok {
-        with_progress_tracker(&tracker, |tracker| {
-            tracker.modify(|snapshot| {
-                snapshot.search_ready += 1;
-            });
-            tracker.maybe_emit();
-        });
-        Ok(true)
-    } else {
-        // Embedding is supplementary; the file remains indexed and visible.
-        Ok(false)
-    }
+            EMBEDDING_WORKER_ACTIVE.store(false, Ordering::Release);
+        })
+        .await;
+    });
 }
 
 pub async fn index_album_worker(
@@ -5390,7 +5778,13 @@ pub async fn index_album_worker(
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
+    let mut folder_id_cache = HashMap::<String, i64>::new();
+    let mut pending_batch: Vec<PendingScanItem> = Vec::with_capacity(PHASE1_BATCH_SIZE);
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
+    let mut image_indexed: u64 = 0;
+    let mut raw_indexed: u64 = 0;
+    let mut video_indexed: u64 = 0;
+    let phase1_start = std::time::Instant::now();
     for entry in WalkDir::new(&album.path)
         .into_iter()
         .filter_entry(|entry| is_visible_or_root(entry) && !album.excludes_path(entry.path()))
@@ -5485,32 +5879,178 @@ pub async fn index_album_worker(
                 if let Some(marker) = &index_marker {
                     marker.record_file(&path_str);
                 }
-                let index_outcome = crate::t_cmds::with_current_library(&scan_library_id, || {
-                    Ok(index_single_file(
+                let folder_id_opt = if let Some(&cached_id) = folder_id_cache.get(&parent_path) {
+                    Some(cached_id)
+                } else {
+                    crate::t_cmds::with_current_library(&scan_library_id, || {
+                        Ok(crate::t_sqlite::AFolder::add_to_db(album_id, &parent_path)
+                            .ok()
+                            .and_then(|f| f.id))
+                    })
+                    .ok()
+                    .flatten()
+                    .inspect(|&id| {
+                        folder_id_cache.insert(parent_path.clone(), id);
+                    })
+                };
+                if let Some(folder_id) = folder_id_opt {
+                    pending_batch.push(PendingScanItem {
+                        folder_id,
+                        path_str,
+                        parent_path,
+                        ftype,
+                    });
+                } else {
+                    let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
+                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    counts.failed_count += 1;
+                    counts.failed_size += file_size;
+                    with_progress_tracker(&tracker, |tracker| {
+                        tracker.modify(|snapshot| {
+                            snapshot.discovered += 1;
+                            snapshot.failed += 1;
+                            snapshot.failed_size += file_size;
+                            snapshot.current_size += file_size;
+                        });
+                        tracker.maybe_emit();
+                    });
+                }
+
+                if pending_batch.len() >= PHASE1_BATCH_SIZE {
+                    let batch = std::mem::replace(&mut pending_batch, Vec::with_capacity(PHASE1_BATCH_SIZE));
+                    let Ok(batch_outcomes) = process_phase1_batch(
+                        batch,
+                        &scan_library_id,
                         &album.path,
                         album_id,
-                        &path_str,
-                        ftype,
                         thumbnail_size,
                         prefer_embedded_raw_thumbnail,
                         current_scan_time,
                         album.small_image_filter,
-                    ))
+                        &mut folder_id_cache,
+                    )
+                    .await
+                    else {
+                        break;
+                    };
+                    for (item, outcome_opt) in batch_outcomes {
+                        if let Some(outcome) = outcome_opt {
+                            if !outcome.excluded {
+                                match item.ftype {
+                                    1 => image_indexed += 1,
+                                    2 => video_indexed += 1,
+                                    3 => raw_indexed += 1,
+                                    _ => {}
+                                }
+                            }
+                            let file_size = outcome
+                                .task
+                                .as_ref()
+                                .map(|task| task.file_size)
+                                .unwrap_or_else(|| {
+                                    std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0)
+                                });
+                            if outcome.excluded {
+                                with_progress_tracker(&tracker, |tracker| {
+                                    tracker.modify(|snapshot| {
+                                        snapshot.total = snapshot.total.saturating_sub(1);
+                                        snapshot.search_total = snapshot.search_total.saturating_sub(1);
+                                        snapshot.scan_total = snapshot.scan_total.saturating_sub(1);
+                                        snapshot.scan_total_size = snapshot.scan_total_size.saturating_sub(file_size);
+                                    });
+                                    tracker.maybe_emit();
+                                });
+                                continue;
+                            }
+                            if let Some(task) = outcome.task {
+                                thumbnail_join_set.spawn(process_thumbnail_task(
+                                    app_handle.clone(),
+                                    task,
+                                    processing_budget.clone(),
+                                    tracker.clone(),
+                                ));
+                            }
+                            with_progress_tracker(&tracker, |tracker| {
+                                tracker.modify(|snapshot| {
+                                    snapshot.discovered += 1;
+                                    snapshot.current_size += file_size;
+                                    if outcome.processed_immediately {
+                                        snapshot.processed += 1;
+                                    }
+                                    if outcome.search_ready_immediately {
+                                        snapshot.search_ready += 1;
+                                    }
+                                });
+                                tracker.maybe_emit();
+                            });
+                        } else {
+                            let file_size = std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0);
+                            let counts = directory_counts.entry(item.parent_path).or_default();
+                            counts.failed_count += 1;
+                            counts.failed_size += file_size;
+                            with_progress_tracker(&tracker, |tracker| {
+                                tracker.modify(|snapshot| {
+                                    snapshot.discovered += 1;
+                                    snapshot.failed += 1;
+                                    snapshot.failed_size += file_size;
+                                    snapshot.current_size += file_size;
+                                });
+                                tracker.maybe_emit();
+                            });
+                        }
+                    }
+                }
+
+            } else if !is_ignored_scan_sidecar(entry.path()) {
+                let file_size = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+                let counts = directory_counts.entry(parent_path).or_default();
+                counts.skipped_count += 1;
+                counts.skipped_size += file_size;
+                with_progress_tracker(&tracker, |tracker| {
+                    tracker.modify(|snapshot| {
+                        snapshot.skipped += 1;
+                        snapshot.skipped_size += file_size;
+                        snapshot.current_size += file_size;
+                    });
+                    tracker.maybe_emit();
                 });
-                let Ok(outcome_opt) = index_outcome else {
-                    break;
-                };
+            }
+        }
+    }
+
+    if !is_cancelled && !traversal_failed && !pending_batch.is_empty() {
+        let batch = std::mem::take(&mut pending_batch);
+        if let Ok(batch_outcomes) = process_phase1_batch(
+            batch,
+            &scan_library_id,
+            &album.path,
+            album_id,
+            thumbnail_size,
+            prefer_embedded_raw_thumbnail,
+            current_scan_time,
+            album.small_image_filter,
+            &mut folder_id_cache,
+        )
+        .await
+        {
+            for (item, outcome_opt) in batch_outcomes {
                 if let Some(outcome) = outcome_opt {
+                    if !outcome.excluded {
+                        match item.ftype {
+                            1 => image_indexed += 1,
+                            2 => video_indexed += 1,
+                            3 => raw_indexed += 1,
+                            _ => {}
+                        }
+                    }
                     let file_size = outcome
                         .task
                         .as_ref()
                         .map(|task| task.file_size)
                         .unwrap_or_else(|| {
-                            std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0)
+                            std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0)
                         });
                     if outcome.excluded {
-                        // Some formats reveal dimensions only during metadata reading.
-                        // Remove those candidates from all progress totals consistently.
                         with_progress_tracker(&tracker, |tracker| {
                             tracker.modify(|snapshot| {
                                 snapshot.total = snapshot.total.saturating_sub(1);
@@ -5544,8 +6084,8 @@ pub async fn index_album_worker(
                         tracker.maybe_emit();
                     });
                 } else {
-                    let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
-                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    let file_size = std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0);
+                    let counts = directory_counts.entry(item.parent_path).or_default();
                     counts.failed_count += 1;
                     counts.failed_size += file_size;
                     with_progress_tracker(&tracker, |tracker| {
@@ -5558,23 +6098,12 @@ pub async fn index_album_worker(
                         tracker.maybe_emit();
                     });
                 }
-
-            } else if !is_ignored_scan_sidecar(entry.path()) {
-                let file_size = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
-                let counts = directory_counts.entry(parent_path).or_default();
-                counts.skipped_count += 1;
-                counts.skipped_size += file_size;
-                with_progress_tracker(&tracker, |tracker| {
-                    tracker.modify(|snapshot| {
-                        snapshot.skipped += 1;
-                        snapshot.skipped_size += file_size;
-                        snapshot.current_size += file_size;
-                    });
-                    tracker.maybe_emit();
-                });
             }
         }
     }
+
+    let phase1_elapsed = phase1_start.elapsed().as_secs_f64();
+    let phase2_start = std::time::Instant::now();
 
     while let Some(result) = thumbnail_join_set.join_next().await {
         match result {
@@ -5589,6 +6118,7 @@ pub async fn index_album_worker(
             }
         }
     }
+    let phase2_elapsed = phase2_start.elapsed().as_secs_f64();
 
     with_progress_tracker(&tracker, |tracker| tracker.emit_now());
     let mut final_snapshot = with_progress_tracker(&tracker, |tracker| tracker.snapshot());
@@ -5701,17 +6231,23 @@ pub async fn index_album_worker(
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();
     println!(
-        "[scan] album={} folder='{}' files={} skipped={} merged={} failed={} time={:.1}s",
+        "[scan] album={} folder='{}' files={} (img={} raw={} vid={}) skipped={} merged={} failed={} phase1={:.1}s phase2={:.1}s total={:.1}s",
         album_id,
         album.path,
         final_snapshot.processed,
+        image_indexed,
+        raw_indexed,
+        video_indexed,
         final_snapshot.skipped,
         merged_count,
         final_snapshot.failed,
+        phase1_elapsed,
+        phase2_elapsed,
         elapsed
     );
 
     // 6. Emit finished
+    let embedding_library_id = scan_library_id.clone();
     app_handle
         .emit(
             "index_finished",
@@ -5746,6 +6282,11 @@ pub async fn index_album_worker(
             },
         )
         .map_err(|e| e.to_string())?;
+
+    // 7. Kick off low-priority background AI embedding worker (non-blocking)
+    if scan_complete {
+        spawn_background_embedding_worker(app_handle.clone(), embedding_library_id);
+    }
 
     Ok(())
 }

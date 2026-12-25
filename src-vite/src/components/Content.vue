@@ -792,7 +792,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenEmbeddingProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
@@ -4762,6 +4762,8 @@ let unlistenImageViewer: () => void;
 let unlistenImageEditor: (() => void) | null = null;
 let unlistenMontage: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
+let unlistenEmbeddingProgress: (() => void) | null = null;
+const bgEmbedding = ref({ active: false, done: 0, total: 0 });
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
 let unlistenImportFilesAdded: (() => void) | null = null;
 let unlistenImportFilesToFolder: (() => void) | null = null;
@@ -6317,26 +6319,28 @@ const showBackgroundScanningIcon = computed(() =>
   Number(libConfig.index.status || 0) !== 2
 );
 
-const statusBarScanMode = computed<'none' | 'current' | 'waiting' | 'background' | 'paused'>(() => {
+const statusBarScanMode = computed<'none' | 'current' | 'waiting' | 'background' | 'paused' | 'embedding'>(() => {
   if (config.main.sidebarIndex === SIDEBAR.ALBUM) {
     if (selectedAlbumScanState.value === 'scanning') return 'current';
     if (selectedAlbumScanState.value === 'queued') return 'waiting';
     if (selectedAlbumScanState.value === 'paused') return 'paused';
     if (showBackgroundScanningIcon.value) return 'background';
+    if (bgEmbedding.value.active) return 'embedding';
     return 'none';
   }
   if (isOtherTabScanning.value) return 'background';
+  if (bgEmbedding.value.active) return 'embedding';
   return 'none';
 });
 
 const statusBarShowUpdateIcon = computed(() =>
-  selectedAlbumScanIcon.value !== 'none' || statusBarScanMode.value === 'background'
+  selectedAlbumScanIcon.value !== 'none' || statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding'
 );
 const statusBarUpdateIcon = computed<'update' | 'dot'>(() =>
-  statusBarScanMode.value === 'background' ? 'update' : selectedAlbumScanIcon.value === 'dot' ? 'dot' : 'update'
+  (statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding') ? 'update' : selectedAlbumScanIcon.value === 'dot' ? 'dot' : 'update'
 );
 const statusBarIsUpdateAnimating = computed(() =>
-  statusBarScanMode.value === 'background' || selectedAlbumScanAnimating.value
+  statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || selectedAlbumScanAnimating.value
 );
 
 const statusBarScanText = computed(() => {
@@ -6347,6 +6351,11 @@ const statusBarScanText = computed(() => {
   const searchTotal = Number(libConfig.index.searchTotal || 0).toLocaleString();
   const phase = String(libConfig.index.phase || 'discovering');
 
+  if (statusBarScanMode.value === 'embedding') {
+    return (localeMsg.value.search.index.preparing_search || 'Preparing search... {count} / {total}')
+      .replace('{count}', Number(bgEmbedding.value.done || 0).toLocaleString())
+      .replace('{total}', Number(bgEmbedding.value.total || 0).toLocaleString());
+  }
   if (statusBarScanMode.value === 'waiting') {
     return localeMsg.value.search.index.wait_index || 'Wait for scan...';
   }
@@ -6383,19 +6392,14 @@ const topProgressPercent = computed(() => {
   const total = Number(libConfig.index.total || 0);
   const discovered = Number(libConfig.index.discovered || 0);
   const processed = Number(libConfig.index.processed || 0);
-  const searchReady = Number(libConfig.index.searchReady || 0);
-  const searchTotal = Number(libConfig.index.searchTotal || 0);
   const ratio = (current: number, max: number) => max > 0
     ? Math.min(1, Math.max(0, current / max))
     : 0;
 
   if (phase === 'preparing_previews') {
-    return 46 + Math.round(ratio(processed, total) * 44);
+    return 51 + Math.round(ratio(processed, total) * 48);
   }
-  if (phase === 'preparing_search') {
-    return 91 + Math.round(ratio(searchReady, searchTotal) * 8);
-  }
-  return Math.max(1, Math.round(ratio(discovered, total) * 45));
+  return Math.max(1, Math.round(ratio(discovered, total) * 50));
 });
 
 const showTopProgressBar = computed(() =>
@@ -7458,6 +7462,17 @@ onMounted( async() => {
       selectedItemIndex.value = -1;
     }
   });
+
+  // Background AI Embedding progress listener
+  unlistenEmbeddingProgress = await listenEmbeddingProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    bgEmbedding.value = {
+      active: Boolean(payload.active),
+      done: Number(payload.done || 0),
+      total: Number(payload.total || 0),
+    };
+  });
 });
 
 function restoreInitialSelectionIfNeeded() {
@@ -7507,6 +7522,7 @@ onBeforeUnmount(() => {
   if (unlistenFilesDeleted) unlistenFilesDeleted();
   if (unlistenAlbumUpdated) unlistenAlbumUpdated();
   if (unlistenFaceIndexProgress) unlistenFaceIndexProgress();
+  if (unlistenEmbeddingProgress) unlistenEmbeddingProgress();
   if (unlistenImportFilesToFolder) unlistenImportFilesToFolder();
   if (unlistenPasteClipboard) unlistenPasteClipboard();
   if (domDragEnter) document.removeEventListener('dragenter', domDragEnter);

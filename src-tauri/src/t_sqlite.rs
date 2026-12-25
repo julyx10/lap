@@ -2839,6 +2839,16 @@ pub(crate) struct MetadataRefresh {
     pub warning: Option<String>,
 }
 
+pub(crate) struct ExtractedNewFile {
+    pub(crate) folder_id: i64,
+    pub(crate) file_path: String,
+    pub(crate) file_type: i64,
+    pub(crate) last_scan_time: i64,
+    pub(crate) file: AFile,
+    pub(crate) embedded_text: Option<[Option<String>; 10]>,
+    pub(crate) is_cloud_stub: bool,
+}
+
 impl AFile {
     pub fn get_library_visible_counts(id: Option<&str>) -> Result<LibraryVisibleCounts, String> {
         if let Some(id) = id {
@@ -3779,6 +3789,10 @@ impl AFile {
     /// insert a file into db
     fn insert(&self) -> Result<usize, String> {
         let conn = open_conn()?;
+        self.insert_with_conn(&conn)
+    }
+
+    fn insert_with_conn(&self, conn: &Connection) -> Result<usize, String> {
         let result = conn.execute(
             "INSERT INTO afiles (
                 folder_id,
@@ -3792,9 +3806,9 @@ impl AFile {
                 gps_latitude, gps_longitude, gps_altitude,
                 geo_name, geo_admin1, geo_admin2, geo_cc,
                 e_sublocation, e_city, e_state, e_country, e_country_code,
-                last_scan_time, content_identifier, media_subtype, motion_photo_offset, cloud_only, metadata_pending
+                last_scan_time, content_identifier, media_subtype, motion_photo_offset, cloud_only, metadata_pending, added_at
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46, ?47, ?48, ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56, ?57)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46, ?47, ?48, ?49, ?50, ?51, ?52, ?53, ?54, ?55, ?56, ?57, ?58)
             ON CONFLICT(folder_id, name) DO NOTHING",
             params![
                 self.folder_id,
@@ -3865,6 +3879,7 @@ impl AFile {
                 self.motion_photo_offset,
                 self.cloud_only,
                 self.metadata_pending,
+                chrono::Utc::now().timestamp(),
             ]
         ).map_err(|e| e.to_string())?;
         Ok(result)
@@ -4758,6 +4773,149 @@ impl AFile {
         Self::add_to_db_with_raw_info(folder_id, file_path, file_type, last_scan_time, None)
     }
 
+    pub(crate) fn count_pending_embeddings() -> Result<u64, String> {
+        let conn = open_conn()?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM afiles WHERE file_type IN (1, 3) AND embeds IS NULL AND cloud_only = 0",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(count.max(0) as u64)
+    }
+
+    pub(crate) fn fetch_pending_embedding_ids(after_id: i64, limit: i64) -> Result<Vec<i64>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id FROM afiles WHERE file_type IN (1, 3) AND embeds IS NULL AND cloud_only = 0 AND id > ?1 ORDER BY id ASC LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![after_id, limit], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn is_file_in_db(folder_id: i64, file_path: &str) -> Result<bool, String> {
+        Ok(Self::fetch_id(folder_id, file_path)?.is_some())
+    }
+
+    /// Pure read-only metadata extraction for a brand-new file during Phase 1 scan.
+    /// Safe to run on parallel background worker threads without holding any DB lock.
+    pub(crate) fn extract_new_file_for_scan(
+        folder_id: i64,
+        file_path: &str,
+        file_type: i64,
+        last_scan_time: i64,
+    ) -> Result<ExtractedNewFile, String> {
+        let metadata = std::fs::metadata(file_path).map_err(|e| e.to_string())?;
+        if t_utils::is_cloud_only(&metadata) {
+            return Ok(ExtractedNewFile {
+                folder_id,
+                file_path: file_path.to_string(),
+                file_type,
+                last_scan_time,
+                file: Self::cloud_stub(folder_id, file_path, file_type, last_scan_time)?,
+                embedded_text: None,
+                is_cloud_stub: true,
+            });
+        }
+        let mut new_file_struct = Self::new_with_raw_info(folder_id, file_path, file_type, None)?;
+        new_file_struct.last_scan_time = Some(last_scan_time);
+        // Keep source text fields on `new_file_struct` so the batch INSERT writes
+        // them directly into `afiles`, allowing InitialScan to skip per-file XMP
+        // write transactions when there is no sidecar or organization metadata.
+        let embedded_text = crate::metadata::xmp::is_xmp_import_enabled().then(|| [
+            None,
+            None,
+            None,
+            None,
+            new_file_struct.comments.clone(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]);
+        Ok(ExtractedNewFile {
+            folder_id,
+            file_path: file_path.to_string(),
+            file_type,
+            last_scan_time,
+            file: new_file_struct,
+            embedded_text,
+            is_cloud_stub: false,
+        })
+    }
+
+    /// Insert a pre-extracted new file inside an active batch transaction.
+    /// Does not run XMP import (which manages its own transaction).
+    pub(crate) fn insert_extracted_new_file_in_tx(
+        conn: &Connection,
+        extracted: &mut ExtractedNewFile,
+    ) -> Result<bool, String> {
+        let inserted = extracted.file.insert_with_conn(conn)?;
+        if inserted == 0 {
+            return Ok(false);
+        }
+        let file_id = conn.last_insert_rowid();
+        extracted.file.id = Some(file_id);
+        extracted.file.file_path = Some(extracted.file_path.clone());
+        extracted.file.has_thumbnail = Some(false);
+        extracted.file.has_embedding = Some(false);
+        Ok(true)
+    }
+
+    /// Finish post-insert XMP import outside the batch transaction so XMP
+    /// writeback/merge can open its own SQLite transaction cleanly.
+    pub(crate) fn finish_extracted_new_file_xmp(
+        conn: &Connection,
+        extracted: ExtractedNewFile,
+        was_inserted: bool,
+    ) -> Result<(Self, i32), String> {
+        if !was_inserted {
+            return Self::add_to_db(
+                extracted.folder_id,
+                &extracted.file_path,
+                extracted.file_type,
+                extracted.last_scan_time,
+            );
+        }
+        let file_id = extracted.file.id.ok_or("Inserted file missing id")?;
+        if !extracted.is_cloud_stub {
+            let xmp_changed = Self::import_scanned_xmp_with_conn(
+                conn,
+                file_id,
+                &extracted.file_path,
+                crate::metadata::xmp::XmpImportMode::InitialScan,
+                Some(extracted.file.e_software.as_deref()),
+                extracted.embedded_text.as_ref(),
+            )?;
+            if xmp_changed {
+                if let Some(refreshed) =
+                    Self::fetch_with_conn(conn, extracted.folder_id, &extracted.file_path)?
+                {
+                    return Ok((refreshed, 1));
+                }
+            }
+        }
+        Ok((extracted.file, 1))
+    }
+
+    fn fetch_id(folder_id: i64, file_path: &str) -> Result<Option<i64>, String> {
+        let conn = open_conn()?;
+        let name = t_utils::get_file_name(file_path);
+        conn.query_row(
+            "SELECT id FROM afiles WHERE folder_id = ?1 AND name = ?2",
+            params![folder_id, name],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())
+    }
+
     pub fn add_to_db_with_raw_info(
         folder_id: i64,
         file_path: &str,
@@ -4765,7 +4923,7 @@ impl AFile {
         last_scan_time: i64,
         raw_info: Option<t_libraw::RawInfo>,
     ) -> Result<(Self, i32), String> {
-        let id = Self::fetch(folder_id, file_path)?.and_then(|file| file.id);
+        let id = Self::fetch_id(folder_id, file_path)?;
         if let Some(id) = id {
             AThumb::with_generation_guard(id, 0, || {
                 Self::add_to_db_with_raw_info_locked(
@@ -5123,7 +5281,18 @@ impl AFile {
         embedded_text: Option<&[Option<String>; 10]>,
     ) -> Result<bool, String> {
         let conn = open_conn()?;
-        let edits_changed = match crate::t_image_edits::refresh(file_id, file_path, &conn) {
+        Self::import_scanned_xmp_with_conn(&conn, file_id, file_path, mode, extracted_software, embedded_text)
+    }
+
+    fn import_scanned_xmp_with_conn(
+        conn: &Connection,
+        file_id: i64,
+        file_path: &str,
+        mode: crate::metadata::xmp::XmpImportMode,
+        extracted_software: Option<Option<&str>>,
+        embedded_text: Option<&[Option<String>; 10]>,
+    ) -> Result<bool, String> {
+        let edits_changed = match crate::t_image_edits::refresh(file_id, file_path, conn) {
             Ok(changed) => changed,
             Err(error) => {
                 eprintln!("Edit version import failed for {file_path}: {error}");
@@ -5132,14 +5301,14 @@ impl AFile {
         };
         if !crate::metadata::xmp::is_xmp_import_enabled() { return Ok(edits_changed); }
         let result = if let Some(text) = embedded_text {
-            crate::metadata::xmp::import_initial_scan(file_id, file_path, &conn, extracted_software, text[4].as_deref())
+            crate::metadata::xmp::import_initial_scan(file_id, file_path, conn, extracted_software, text[4].as_deref())
         } else {
-            crate::metadata::xmp::import_with_system(file_id, file_path, &conn, mode, None, extracted_software, None)
+            crate::metadata::xmp::import_with_system(file_id, file_path, conn, mode, None, extracted_software, None)
         };
         match result {
             Ok(changed) => Ok(changed || edits_changed),
             Err(error) => {
-                Self::mark_metadata_import_failed(&conn, file_id, embedded_text.cloned().unwrap_or_default())?;
+                Self::mark_metadata_import_failed(conn, file_id, embedded_text.cloned().unwrap_or_default())?;
                 remember_refresh_failure(refresh_failure_key("metadata", file_id), metadata_failure_version(file_path),
                     format!("XMP import failed: {error}"), true);
                 eprintln!("XMP import failed for {file_path}: {error}");
@@ -5168,7 +5337,18 @@ impl AFile {
         let info = fs::metadata(path).map_err(|e| e.to_string())?;
         let skipped = t_utils::is_cloud_only(&info);
         let checked = chrono::Utc::now().timestamp_millis();
-        let _scan = crate::metadata::xmp::sidecar_scan(checked);
+        let sidecar_key = if force_metadata {
+            checked
+        } else {
+            Path::new(path)
+                .parent()
+                .and_then(|dir| fs::metadata(dir).ok())
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|mtime| mtime.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|dur| dur.as_nanos() as i64)
+                .unwrap_or(checked)
+        };
+        let _scan = crate::metadata::xmp::sidecar_scan(sidecar_key);
         let version = metadata_failure_version(path);
         let failure_key = refresh_failure_key("metadata", file_id);
         if !force_metadata && old.metadata_pending {
@@ -9669,6 +9849,46 @@ impl AThumb {
         });
     }
 
+    /// Generate thumbnail for a file that was just indexed in Phase 1, skipping
+    /// redundant metadata refresh and sidecar directory rescans.
+    pub(crate) fn generate_thumbnail_for_scanned_file(
+        file_id: i64,
+        size: u32,
+        options: RawDisplayOptions,
+    ) -> Result<(bool, Option<String>), String> {
+        Self::with_generation_guard(file_id, size, || {
+            let file = AFile::get_file_info(file_id)?.ok_or("File not found")?;
+            if !file.album_accessible || file.cloud_only {
+                return Ok((true, None));
+            }
+            let needed = match Self::needs_refresh(&file, size, options) {
+                Ok(needed) => needed,
+                Err(error) => return Ok((false, Some(error))),
+            };
+            let error = if needed {
+                match Self::get_or_create_thumb_locked(
+                    file_id,
+                    file.file_path.as_deref().unwrap_or_default(),
+                    file.file_type.unwrap_or(0),
+                    file.e_orientation.unwrap_or(1) as i32,
+                    size,
+                    options,
+                    true,
+                    file.duration.map(|d| d as u64),
+                    None,
+                    false,
+                ) {
+                    Ok(Some(thumb)) if thumb.error_code != 1 => None,
+                    Ok(_) => Some("Thumbnail generation failed".into()),
+                    Err(error) => Some(error),
+                }
+            } else {
+                None
+            };
+            Ok((false, error))
+        })
+    }
+
     /// get or create a thumbnail
     pub(crate) fn refresh_file_and_thumbnail(
         file_id: i64,
@@ -13386,6 +13606,7 @@ fn create_db_internal() -> Result<(), String> {
             motion_photo_offset INTEGER,
             cloud_only INTEGER NOT NULL DEFAULT 0,
             metadata_pending INTEGER NOT NULL DEFAULT 0,
+            added_at INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY (folder_id) REFERENCES afolders(id) ON DELETE CASCADE
         )",
         [],

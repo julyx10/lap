@@ -2249,6 +2249,10 @@ export async function listenFaceIndexProgress(callback) {
   return await listen('face_index_progress', callback);
 }
 
+export async function listenEmbeddingProgress(callback) {
+  return await listen('embedding_progress', callback);
+}
+
 // listen face index finished
 export async function listenFaceIndexFinished(callback) {
   return await listen('face_index_finished', callback);

@@ -73,15 +73,91 @@ pub(crate) fn try_read(path: &Path) -> std::io::Result<Metadata> {
     })
 }
 
+/// Fast JPEG marker walker: returns true if an APP13 (0xFFED, legacy binary IPTC/Photoshop)
+/// segment appears before SOS (0xFFDA). Runs in microseconds with zero allocations.
+fn jpeg_has_app13(bytes: &[u8]) -> bool {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return false;
+    }
+    let mut pos = 2usize;
+    while pos + 1 < bytes.len() {
+        if bytes[pos] != 0xFF {
+            return false;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            return false;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        if marker == 0xDA || marker == 0xD9 {
+            // SOS or EOI: metadata segments precede image data.
+            return false;
+        }
+        if marker == 0xED {
+            return true;
+        }
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        if pos + 2 > bytes.len() {
+            return false;
+        }
+        let len = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        if len < 2 || pos + len > bytes.len() {
+            return false;
+        }
+        pos += len;
+    }
+    false
+}
+
 // The path API avoids the full-file copy performed by the backend's bytes API.
 // Map separately for bounded, namespace-aware XMP extraction.
 fn read_uncached(path: &Path) -> std::io::Result<Metadata> {
-    let file = std::fs::File::open(path)?;
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
     if file.metadata()?.len() == 0 {
         return Ok(Metadata::default());
     }
+    let mut header = [0u8; 12];
+    let n = file.read(&mut header)?;
+    // Pure-Rust fast path for standard JPEGs without legacy APP13 (binary IPTC):
+    // EXIF is already parsed by kamadak-exif, and XMP packets are parsed directly
+    // by `from_embedded` without invoking the exiftool-rs interpreter.
+    if header[..n].starts_with(&[0xFF, 0xD8]) {
+        let map_or_buf = unsafe { memmap2::Mmap::map(&file) };
+        match map_or_buf {
+            Ok(bytes) => {
+                if !jpeg_has_app13(&bytes) {
+                    return Ok(from_embedded(&bytes, &[]));
+                }
+                let tags = READER
+                    .with(|reader| reader.extract_info(path))
+                    .map_err(std::io::Error::other)?;
+                return Ok(from_embedded(&bytes, &tags));
+            }
+            Err(_) => {
+                let bytes = std::fs::read(path)?;
+                if !jpeg_has_app13(&bytes) {
+                    return Ok(from_embedded(&bytes, &[]));
+                }
+                let tags = READER
+                    .with(|reader| reader.extract_info(path))
+                    .map_err(std::io::Error::other)?;
+                return Ok(from_embedded(&bytes, &tags));
+            }
+        }
+    }
     let tags = READER.with(|reader| reader.extract_info(path))
         .map_err(std::io::Error::other)?;
+    // ISO BMFF (MP4/MOV/HEIC/AVIF/CR3) and PSD XMP packets are already returned
+    // by exiftool-rs via the "XMP" tag; avoid mapping the full file.
+    if header[..n].starts_with(b"8BPS") || header[..n].get(4..8) == Some(b"ftyp") {
+        return Ok(from_embedded(&header[..n], &tags));
+    }
     // SAFETY: this is a read-only mapping, used synchronously and dropped before
     // returning. The source must not be truncated by another process while parsing.
     match unsafe { memmap2::Mmap::map(&file) } {
