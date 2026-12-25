@@ -203,8 +203,6 @@ cd src-vite && pnpm install && cd ..
 cargo tauri dev
 ```
 
-Distribution packages can link against the system libheif (1.17 or newer) instead of the bundled libheif and libde265. Set `LAP_SYSTEM_LIBHEIF=1` for the build. The submodules `third_party/libheif` and `third_party/libde265` are then not needed. HEVC decoding depends on the codec plugins of the system libheif.
-
 ### Arch Linux (x86_64)
 
 An experimental source-built Arch recipe is in [`contrib/aur`](contrib/aur/README.md). It has not been published to the AUR, so `yay -S lap` is not available yet. To build and install it locally on Arch Linux:
@@ -247,7 +245,7 @@ sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-good
 | Library | Purpose |
 | :-- | :-- |
 | [LibRaw](https://github.com/LibRaw/LibRaw) | RAW image decoding and thumbnail extraction |
-| [libheif](https://github.com/strukturag/libheif) | HEIC/HEIF/HIF image decoding and preview generation |
+| [heifer](https://github.com/HarpeLm/Heifer) | Pure-Rust HEIC/HEIF/HIF image decoding and preview generation |
 | [libjpeg-turbo](https://libjpeg-turbo.org/) | Fast JPEG decoding and thumbnail generation |
 | [FFmpeg](https://ffmpeg.org/) | Video processing and thumbnail generation |
 | [exiftool-rs](https://github.com/Le-Syl21/exiftool-rs) | Rust port of ExifTool |
