@@ -204,6 +204,66 @@ impl AiEngine {
     }
 
     fn load_session(path: &Path, model_name: &str) -> Result<Session, String> {
+        if model_name == "vision" {
+            #[cfg(target_os = "macos")]
+            {
+                let hw_result = Session::builder()
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    .and_then(|b| b.with_intra_threads(AI_INTRA_THREADS))
+                    .and_then(|b| {
+                        b.with_execution_providers([
+                            ort::execution_providers::CoreMLExecutionProvider::default()
+                                .with_model_format(
+                                    ort::execution_providers::coreml::CoreMLModelFormat::MLProgram,
+                                )
+                                .with_compute_units(
+                                    ort::execution_providers::coreml::CoreMLComputeUnits::All,
+                                )
+                                .build(),
+                        ])
+                    })
+                    .and_then(|b| b.commit_from_file(path));
+                match hw_result {
+                    Ok(session) => {
+                        println!("AI vision model loaded with CoreML acceleration");
+                        return Ok(session);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "CoreML vision model load failed, falling back to CPU: {}",
+                            error
+                        );
+                    }
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let hw_result = Session::builder()
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    .and_then(|b| b.with_intra_threads(AI_INTRA_THREADS))
+                    .and_then(|b| b.with_memory_pattern(false))
+                    .and_then(|b| {
+                        b.with_execution_providers([
+                            ort::execution_providers::DirectMLExecutionProvider::default().build(),
+                        ])
+                    })
+                    .and_then(|b| b.commit_from_file(path));
+                match hw_result {
+                    Ok(session) => {
+                        println!("AI vision model loaded with DirectML acceleration");
+                        return Ok(session);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "DirectML vision model load failed, falling back to CPU: {}",
+                            error
+                        );
+                    }
+                }
+            }
+        }
+
         Session::builder()
             .map_err(|e| e.to_string())?
             .with_optimization_level(GraphOptimizationLevel::Level3)
@@ -452,6 +512,63 @@ impl AiEngine {
         self.run_vision_model(image_input)
     }
 
+    pub fn encode_images_from_bytes_batch(
+        &mut self,
+        images: &[&[u8]],
+    ) -> Result<Vec<Vec<f32>>, String> {
+        if !self.is_loaded() {
+            return Err("AI models not loaded".to_string());
+        }
+        if images.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let batch_size = images.len();
+        let mut batch_input = Array::zeros((batch_size, 3, 224, 224));
+        for (idx, image_bytes) in images.iter().enumerate() {
+            let img = image::load_from_memory(image_bytes)
+                .map_err(|e| format!("Failed to load image {} from memory: {}", idx, e))?;
+            self.preprocess_dynamic_image_into(img, &mut batch_input, idx);
+        }
+
+        let image_input_value = Value::from_array(batch_input).map_err(|e| e.to_string())?;
+        let outputs = self
+            .vision_model
+            .as_mut()
+            .unwrap()
+            .run(inputs![
+                "pixel_values" => image_input_value,
+            ])
+            .map_err(|e| format!("Batch inference error: {}", e))?;
+
+        let embedding = if let Some(vals) = outputs.get("pooler_output") {
+            vals
+        } else if let Some(vals) = outputs.get("image_embeds") {
+            vals
+        } else if outputs.len() > 0 {
+            &outputs[0]
+        } else {
+            return Err("Vision ONNX model returned no outputs".to_string());
+        };
+
+        let (_, embedding_data) = embedding
+            .try_extract_tensor::<f32>()
+            .map_err(|e| format!("Failed to extract batch tensor: {}", e))?;
+
+        if embedding_data.len() % batch_size != 0 || embedding_data.is_empty() {
+            return Err(format!(
+                "Unexpected batch embedding length {} for batch_size {}",
+                embedding_data.len(),
+                batch_size
+            ));
+        }
+        let dim = embedding_data.len() / batch_size;
+        Ok(embedding_data
+            .chunks_exact(dim)
+            .map(|chunk| chunk.to_vec())
+            .collect())
+    }
+
     fn run_vision_model(&mut self, image_input: Array4<f32>) -> Result<Vec<f32>, String> {
         let image_input_value = Value::from_array(image_input).map_err(|e| e.to_string())?;
 
@@ -487,6 +604,17 @@ impl AiEngine {
     }
 
     fn preprocess_dynamic_image(&self, img: DynamicImage) -> Result<Array4<f32>, String> {
+        let mut array = Array::zeros((1, 3, 224, 224));
+        self.preprocess_dynamic_image_into(img, &mut array, 0);
+        Ok(array)
+    }
+
+    fn preprocess_dynamic_image_into(
+        &self,
+        img: DynamicImage,
+        array: &mut Array4<f32>,
+        batch_idx: usize,
+    ) {
         // resize to 224x224
         let img = img.resize_exact(224, 224, image::imageops::FilterType::Triangle);
         let rgb_img = img.to_rgb8();
@@ -495,19 +623,15 @@ impl AiEngine {
         let mean = [0.48145466, 0.4578275, 0.40821073];
         let std = [0.26862954, 0.26130258, 0.27577711];
 
-        let mut array = Array::zeros((1, 3, 224, 224));
-
         for (x, y, pixel) in rgb_img.enumerate_pixels() {
             let r = (pixel[0] as f32 / 255.0 - mean[0]) / std[0];
             let g = (pixel[1] as f32 / 255.0 - mean[1]) / std[1];
             let b = (pixel[2] as f32 / 255.0 - mean[2]) / std[2];
 
-            array[[0, 0, y as usize, x as usize]] = r;
-            array[[0, 1, y as usize, x as usize]] = g;
-            array[[0, 2, y as usize, x as usize]] = b;
+            array[[batch_idx, 0, y as usize, x as usize]] = r;
+            array[[batch_idx, 1, y as usize, x as usize]] = g;
+            array[[batch_idx, 2, y as usize, x as usize]] = b;
         }
-
-        Ok(array)
     }
 }
 

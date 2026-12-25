@@ -8601,6 +8601,104 @@ impl AFile {
         Ok(result)
     }
 
+    pub(crate) fn update_embeddings_batch(entries: &[(i64, Vec<f32>)]) -> Result<usize, String> {
+        if entries.is_empty() {
+            return Ok(0);
+        }
+        let conn = open_conn()?;
+        conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
+        let mut updated = 0usize;
+        {
+            let mut stmt = conn
+                .prepare("UPDATE afiles SET embeds = ?1 WHERE id = ?2")
+                .map_err(|e| e.to_string())?;
+            for (file_id, embedding) in entries {
+                let mut bytes = Vec::with_capacity(embedding.len() * 4);
+                for val in embedding {
+                    bytes.extend_from_slice(&val.to_le_bytes());
+                }
+                updated += stmt
+                    .execute(params![bytes, file_id])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        if let Err(error) = conn.execute_batch("COMMIT") {
+            let _ = conn.execute_batch("ROLLBACK");
+            return Err(error.to_string());
+        }
+        Ok(updated)
+    }
+
+    /// Generate and persist embeddings for a batch of file IDs using batched ONNX
+    /// vision inference (with automatic single-item fallback) and a single SQLite
+    /// transaction.
+    pub(crate) fn generate_embeddings_batch(
+        state: &State<t_ai::AiState>,
+        file_ids: &[i64],
+    ) -> Result<usize, String> {
+        const OPTIMAL_BATCH: usize = 16;
+        let mut ready: Vec<(i64, Vec<u8>)> = Vec::with_capacity(file_ids.len());
+        let mut fallback_ids: Vec<i64> = Vec::new();
+
+        for &file_id in file_ids {
+            match AThumb::fetch(file_id) {
+                Ok(Some(thumb)) if thumb.thumb_data.is_some() => {
+                    ready.push((file_id, thumb.thumb_data.unwrap()));
+                }
+                _ => fallback_ids.push(file_id),
+            }
+        }
+
+        let mut to_save: Vec<(i64, Vec<f32>)> = Vec::with_capacity(ready.len());
+
+        if !ready.is_empty() {
+            let mut engine = state.0.lock().map_err(|e| e.to_string())?;
+            let batch_result = if ready.len() == OPTIMAL_BATCH {
+                let slices: Vec<&[u8]> = ready.iter().map(|(_, b)| b.as_slice()).collect();
+                match panic::catch_unwind(AssertUnwindSafe(|| {
+                    engine.encode_images_from_bytes_batch(&slices)
+                })) {
+                    Ok(Ok(embeddings)) if embeddings.len() == ready.len() => Some(embeddings),
+                    Ok(Err(error)) => {
+                        eprintln!("Batch embedding fallback to single-item: {error}");
+                        None
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+
+            if let Some(embeddings) = batch_result {
+                for ((file_id, _), embedding) in ready.into_iter().zip(embeddings.into_iter()) {
+                    to_save.push((file_id, embedding));
+                }
+            } else {
+                for (file_id, thumb_bytes) in ready {
+                    match panic::catch_unwind(AssertUnwindSafe(|| {
+                        engine.encode_image_from_bytes(&thumb_bytes)
+                    })) {
+                        Ok(Ok(embedding)) => to_save.push((file_id, embedding)),
+                        _ => fallback_ids.push(file_id),
+                    }
+                }
+            }
+        }
+
+        let mut saved = 0usize;
+        if !to_save.is_empty() {
+            saved += Self::update_embeddings_batch(&to_save)?;
+        }
+
+        for file_id in fallback_ids {
+            if Self::generate_embedding(state, file_id).is_ok() {
+                saved += 1;
+            }
+        }
+
+        Ok(saved)
+    }
+
     pub fn get_embedding_by_id(file_id: i64) -> Result<Vec<f32>, String> {
         let conn = open_conn()?;
         let embeds_blob: Vec<u8> = conn

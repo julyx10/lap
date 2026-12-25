@@ -5602,6 +5602,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                 }
 
                 let ai_state: State<crate::t_ai::AiState> = app_handle.state();
+                let embedding_start = Instant::now();
                 let mut done: u64 = 0;
                 let mut last_id: i64 = 0;
                 let mut last_emit = Instant::now();
@@ -5627,14 +5628,25 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                         }
                     };
 
-                    for file_id in batch {
-                        last_id = file_id;
-                        if let Err(error) = crate::t_cmds::with_current_library(&library_id, || {
-                            crate::t_sqlite::AFile::generate_embedding(&ai_state, file_id)
-                        }) {
-                            eprintln!("Failed to generate background embedding for file {file_id}: {error}");
+                    for chunk in batch.chunks(16) {
+                        if let Some(&id) = chunk.last() {
+                            last_id = id;
                         }
-                        done = (done + 1).min(total);
+                        if let Err(error) = crate::t_cmds::with_current_library(&library_id, || {
+                            crate::t_sqlite::AFile::generate_embeddings_batch(&ai_state, chunk)
+                        }) {
+                            eprintln!("Failed to generate background embedding batch: {error}");
+                        }
+                        let prev_hundred = done / 100;
+                        done = (done + chunk.len() as u64).min(total);
+                        if done / 100 > prev_hundred {
+                            let elapsed = embedding_start.elapsed().as_secs_f64();
+                            let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
+                            println!(
+                                "[embedding] progress={}/{} elapsed={:.1}s ({:.1} img/s)",
+                                done, total, elapsed, rate
+                            );
+                        }
                         if last_emit.elapsed() >= Duration::from_millis(300) {
                             let _ = app_handle.emit(
                                 "embedding_progress",
@@ -5649,6 +5661,13 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                         }
                     }
                 }
+
+                let elapsed = embedding_start.elapsed().as_secs_f64();
+                let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
+                println!(
+                    "[embedding] done={}/{} time={:.1}s ({:.1} img/s)",
+                    done, total, elapsed, rate
+                );
 
                 let _ = app_handle.emit(
                     "embedding_progress",
