@@ -712,6 +712,20 @@ export async function invoke(command, args = {}) {
     return db.autoWriteXmp;
   }
   if (command === "get_xmp_import_settings") return { enabled: true };
+  if (command === "get_xmp_person_group_mapping")
+    return Boolean(db.xmpPersonGroupMapping);
+  if (command === "set_xmp_person_group_mapping") {
+    db.xmpPersonGroupMapping = Boolean(args.enabled);
+    save();
+    return true;
+  }
+  if (command === "get_xmp_sidecar_naming")
+    return db.xmpSidecarNaming === "basename" ? "basename" : "extension";
+  if (command === "set_xmp_sidecar_naming") {
+    db.xmpSidecarNaming = args.naming === "basename" ? "basename" : "extension";
+    save();
+    return true;
+  }
   if (
     command === "get_current_library_state" ||
     command === "get_library_state"
