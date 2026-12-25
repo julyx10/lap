@@ -1555,7 +1555,11 @@
       "group_mapping": "قم بتعيين مجموعات الأشخاص إلى كلمات XMP المفتاحية",
       "group_mapping_hint": "اكتب عضويات المجموعات ككلمات مفتاحية هرمية مثل People{'|'}العائلة{'|'}Alice دون استبدال الكلمات المفتاحية الموجودة.",
       "group_mapping_saved": "تم حفظ تعيين XMP لمجموعة الأشخاص",
-      "group_mapping_failed": "تعذر تحديث تعيين XMP لمجموعة الأشخاص"
+      "group_mapping_failed": "تعذر تحديث تعيين XMP لمجموعة الأشخاص",
+      "sidecar_naming": "تسمية ملفات XMP الجانبية الجديدة",
+      "sidecar_naming_hint": "تُستخدم لملفات XMP الجديدة فقط؛ تحتفظ الملفات الحالية بأسمائها.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "إظهار المجلدات الفرعية",

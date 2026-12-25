@@ -1555,7 +1555,11 @@
       "group_mapping": "人物グループを XMP キーワードにマッピングする",
       "group_mapping_hint": "グループへの所属を People{'|'}家族{'|'}Alice のような階層キーワードとして書き込みます。既存のキーワードは置き換えません。",
       "group_mapping_saved": "人物グループの XMP マッピングが保存されました",
-      "group_mapping_failed": "人物グループの XMP マッピングを更新できませんでした"
+      "group_mapping_failed": "人物グループの XMP マッピングを更新できませんでした",
+      "sidecar_naming": "新規 XMP サイドカーの命名",
+      "sidecar_naming_hint": "新規 XMP ファイルにのみ適用されます。既存のファイルは現在の名前を維持します。",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "サブフォルダーを表示",

@@ -160,6 +160,11 @@ async fn main() {
             match t_sqlite::create_db() {
                 Ok(()) => {
                     t_startup::mark(&_app.handle(), "database-ready");
+                    if let Ok(cfg) = t_config::load_app_config() {
+                        metadata::xmp::set_xmp_sidecar_use_basename(
+                            cfg.xmp_sidecar_naming == "basename",
+                        );
+                    }
                     if let Ok(library_id) = t_config::current_library_id() {
                         t_utils::spawn_background_embedding_worker(_app.handle().clone(), library_id);
                     }
@@ -421,6 +426,8 @@ async fn main() {
             t_cmds::set_xmp_import_settings,
             t_cmds::get_xmp_person_group_mapping,
             t_cmds::set_xmp_person_group_mapping,
+            t_cmds::get_xmp_sidecar_naming,
+            t_cmds::set_xmp_sidecar_naming,
             t_cmds::save_xmp_metadata,
             t_cmds::has_xmp_sidecar,
             t_cmds::read_xmp_metadata,

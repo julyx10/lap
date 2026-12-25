@@ -1555,7 +1555,11 @@
       "group_mapping": "Wijs persoonsgroepen toe aan XMP-trefwoorden",
       "group_mapping_hint": "Schrijf groepslidmaatschappen als hiërarchische trefwoorden, zoals People{'|'}Familie{'|'}Alice, zonder bestaande trefwoorden te vervangen.",
       "group_mapping_saved": "XMP-toewijzing van persoonsgroepen opgeslagen",
-      "group_mapping_failed": "Kan de XMP-toewijzing van de persoonsgroep niet bijwerken"
+      "group_mapping_failed": "Kan de XMP-toewijzing van de persoonsgroep niet bijwerken",
+      "sidecar_naming": "Naamgeving nieuwe XMP-sidecars",
+      "sidecar_naming_hint": "Alleen voor nieuwe XMP-bestanden; bestaande bestanden behouden hun naam.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",

@@ -5901,6 +5901,29 @@ pub fn set_xmp_person_group_mapping(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn get_xmp_sidecar_naming() -> Result<String, String> {
+    let naming = t_config::load_app_config()?.xmp_sidecar_naming;
+    let normalized = if naming == "basename" { "basename" } else { "extension" };
+    crate::metadata::xmp::set_xmp_sidecar_use_basename(normalized == "basename");
+    Ok(normalized.to_string())
+}
+
+#[tauri::command]
+pub fn set_xmp_sidecar_naming(naming: String) -> Result<(), String> {
+    let normalized = match naming.as_str() {
+        "basename" => "basename",
+        "extension" => "extension",
+        _ => return Err(format!("Invalid XMP sidecar naming option: {naming}")),
+    };
+    t_config::update_app_config(|config| {
+        config.xmp_sidecar_naming = normalized.to_string();
+        Ok(())
+    })?;
+    crate::metadata::xmp::set_xmp_sidecar_use_basename(normalized == "basename");
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_xmp_writeback_status() -> Result<crate::metadata::xmp::writeback::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::metadata::xmp::writeback::status)
         .await.map_err(|e| e.to_string())?

@@ -2559,6 +2559,25 @@ export async function setXmpPersonGroupMapping(enabled) {
   return false;
 }
 
+export async function getXmpSidecarNaming() {
+  try {
+    return await invoke('get_xmp_sidecar_naming');
+  } catch (error) {
+    console.error('Failed to get XMP sidecar naming:', error);
+  }
+  return 'extension';
+}
+
+export async function setXmpSidecarNaming(naming) {
+  try {
+    await invoke('set_xmp_sidecar_naming', { naming });
+    return true;
+  } catch (error) {
+    console.error('Failed to set XMP sidecar naming:', error);
+  }
+  return false;
+}
+
 export async function saveXmpMetadata(fileIds, libraryId) {
   try {
     return await invoke('save_xmp_metadata', { fileIds, libraryId });

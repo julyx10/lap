@@ -1555,7 +1555,11 @@
       "group_mapping": "Mapujte skupiny osob na klíčová slova XMP",
       "group_mapping_hint": "Zapište členství ve skupinách jako hierarchická klíčová slova, například People{'|'}Rodina{'|'}Alice, aniž byste nahradili stávající klíčová slova.",
       "group_mapping_saved": "Mapování XMP skupiny osob bylo uloženo",
-      "group_mapping_failed": "Mapování XMP skupiny osob nelze aktualizovat"
+      "group_mapping_failed": "Mapování XMP skupiny osob nelze aktualizovat",
+      "sidecar_naming": "Pojmenování nových souborů XMP",
+      "sidecar_naming_hint": "Použije se pouze pro nové soubory XMP; stávající soubory si ponechají svůj název.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",

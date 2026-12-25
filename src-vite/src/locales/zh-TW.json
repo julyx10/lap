@@ -1555,7 +1555,11 @@
       "group_mapping": "將人物分組對應到 XMP 關鍵字",
       "group_mapping_hint": "將分組歸屬寫為層級關鍵字，例如 People{'|'}家庭{'|'}Alice，而不覆蓋現有關鍵字。",
       "group_mapping_saved": "人物分組 XMP 對應已儲存",
-      "group_mapping_failed": "無法更新人物分組 XMP 對應"
+      "group_mapping_failed": "無法更新人物分組 XMP 對應",
+      "sidecar_naming": "新建 XMP 附屬檔案命名",
+      "sidecar_naming_hint": "僅用於新建的 XMP 檔案，既有檔案維持原名",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",

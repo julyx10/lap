@@ -1555,7 +1555,11 @@
       "group_mapping": "Ánh xạ các nhóm người tới từ khóa XMP",
       "group_mapping_hint": "Ghi tư cách thành viên nhóm dưới dạng từ khóa phân cấp, chẳng hạn như People{'|'}Gia đình{'|'}Alice, mà không thay thế các từ khóa hiện có.",
       "group_mapping_saved": "Đã lưu ánh xạ XMP của nhóm người",
-      "group_mapping_failed": "Không thể cập nhật ánh xạ XMP của nhóm người"
+      "group_mapping_failed": "Không thể cập nhật ánh xạ XMP của nhóm người",
+      "sidecar_naming": "Cách đặt tên tệp XMP mới",
+      "sidecar_naming_hint": "Chỉ dùng cho tệp XMP mới; tệp hiện có giữ nguyên tên.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",

@@ -1555,7 +1555,11 @@
       "group_mapping": "Сопоставление групп людей с ключевыми словами XMP",
       "group_mapping_hint": "Запишите принадлежность к группам в виде иерархических ключевых слов, например People{'|'}Семья{'|'}Alice, не заменяя существующие ключевые слова.",
       "group_mapping_saved": "Сопоставление XMP группы лиц сохранено.",
-      "group_mapping_failed": "Не удалось обновить сопоставление XMP группы людей."
+      "group_mapping_failed": "Не удалось обновить сопоставление XMP группы людей.",
+      "sidecar_naming": "Именование новых файлов XMP",
+      "sidecar_naming_hint": "Применяется только к новым файлам XMP; существующие файлы сохраняют своё имя.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Показывать подпапки",

@@ -1555,7 +1555,11 @@
       "group_mapping": "将人物分组映射为 XMP 关键词",
       "group_mapping_hint": "将分组归属写为层级关键词，如 People{'|'}家庭{'|'}张三，不覆盖已有第三方关键词。",
       "group_mapping_saved": "人物分组 XMP 映射已保存",
-      "group_mapping_failed": "更新人物分组 XMP 映射失败"
+      "group_mapping_failed": "更新人物分组 XMP 映射失败",
+      "sidecar_naming": "新建 XMP 命名",
+      "sidecar_naming_hint": "仅用于新建的 XMP 文件，已有文件保持原名",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",

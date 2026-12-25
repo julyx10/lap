@@ -1555,7 +1555,11 @@
       "group_mapping": "Mapper des groupes de personnes avec des mots-clés XMP",
       "group_mapping_hint": "Écrivez les appartenances aux groupes comme des mots-clés hiérarchiques, par exemple People{'|'}Famille{'|'}Alice, sans remplacer les mots-clés existants.",
       "group_mapping_saved": "Mappage XMP du groupe de personnes enregistré",
-      "group_mapping_failed": "Impossible de mettre à jour le mappage XMP du groupe de personnes"
+      "group_mapping_failed": "Impossible de mettre à jour le mappage XMP du groupe de personnes",
+      "sidecar_naming": "Nommage des nouveaux fichiers XMP",
+      "sidecar_naming_hint": "S’applique uniquement aux nouveaux fichiers XMP ; les fichiers existants conservent leur nom.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Afficher les sous-dossiers",

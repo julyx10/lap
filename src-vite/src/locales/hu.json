@@ -1555,7 +1555,11 @@
       "group_mapping": "Személycsoportok hozzárendelése XMP-kulcsszavakhoz",
       "group_mapping_hint": "A csoporttagságokat hierarchikus kulcsszavakként írja be, például People{'|'}Család{'|'}Alice, a meglévő kulcsszavak lecserélése nélkül.",
       "group_mapping_saved": "Személycsoport XMP-leképezés mentve",
-      "group_mapping_failed": "Nem sikerült frissíteni a személycsoport XMP-leképezését"
+      "group_mapping_failed": "Nem sikerült frissíteni a személycsoport XMP-leképezését",
+      "sidecar_naming": "Új XMP kísérőfájlok elnevezése",
+      "sidecar_naming_hint": "Csak új XMP-fájlokra vonatkozik; a meglévő fájlok megtartják a nevüket.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",

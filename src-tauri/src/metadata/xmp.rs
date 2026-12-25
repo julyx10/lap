@@ -2617,6 +2617,17 @@ struct ExportDestination {
     seed: Option<PathBuf>,
 }
 
+static XMP_SIDECAR_USE_BASENAME: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_xmp_sidecar_use_basename(use_basename: bool) {
+    XMP_SIDECAR_USE_BASENAME.store(use_basename, Ordering::Relaxed);
+}
+
+pub(crate) fn is_xmp_sidecar_use_basename() -> bool {
+    XMP_SIDECAR_USE_BASENAME.load(Ordering::Relaxed)
+}
+
 fn destination(media: &Path, cache: &mut ExportIndex) -> Result<ExportDestination, String> {
     let parent = media.parent().ok_or("Missing parent folder")?;
     let file = media
@@ -2629,6 +2640,12 @@ fn destination(media: &Path, cache: &mut ExportIndex) -> Result<ExportDestinatio
         .ok_or("Invalid media filename")?;
     let directory = cache.directory(parent)?;
     let canonical = parent.join(format!("{file}.xmp"));
+    let shared_stem = directory
+        .media_stems
+        .get(&stem.to_ascii_lowercase())
+        .copied()
+        .unwrap_or(0)
+        > 1;
     if let Some(existing) = directory.sidecars.get(file) {
         return Ok(ExportDestination {
             target: existing.clone(),
@@ -2636,19 +2653,18 @@ fn destination(media: &Path, cache: &mut ExportIndex) -> Result<ExportDestinatio
         });
     }
     let Some(existing) = directory.sidecars.get(stem) else {
+        let target = if is_xmp_sidecar_use_basename() && !shared_stem {
+            parent.join(format!("{stem}.xmp"))
+        } else {
+            canonical
+        };
         return Ok(ExportDestination {
-            target: canonical,
+            target,
             seed: None,
         });
     };
     // Cache the RAW/JPEG shared-stem check together with sidecar discovery.
-    if directory
-        .media_stems
-        .get(&stem.to_ascii_lowercase())
-        .copied()
-        .unwrap_or(0)
-        > 1
-    {
+    if shared_stem {
         return Ok(ExportDestination {
             target: canonical,
             seed: Some(existing.clone()),

@@ -393,6 +393,18 @@
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
             </div>
             <div class="ui-section-row gap-4">
+              <label for="metadata-sidecar-naming" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.sidecar_naming') }}</span>
+                <span id="metadata-sidecar-naming-hint" class="ui-section-label-desp">{{ $t('settings.metadata.sidecar_naming_hint') }}</span>
+              </label>
+              <select id="metadata-sidecar-naming" class="select select-bordered select-sm shrink-0 max-w-60"
+                :value="xmpSidecarNaming ?? 'extension'" :disabled="xmpSidecarNaming === null || xmpSidecarNamingBusy"
+                aria-describedby="metadata-sidecar-naming-hint" @change="setXmpSidecarNamingFromSelect">
+                <option value="extension">{{ $t('settings.metadata.sidecar_naming_extension') }}</option>
+                <option value="basename">{{ $t('settings.metadata.sidecar_naming_basename') }}</option>
+              </select>
+            </div>
+            <div class="ui-section-row gap-4">
               <label for="metadata-group-mapping" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
                 <span>{{ $t('settings.metadata.group_mapping') }}</span>
                 <span id="metadata-group-mapping-hint" class="ui-section-label-desp">{{ $t('settings.metadata.group_mapping_hint') }}</span>
@@ -892,6 +904,8 @@ import {
   getAppConfig,
   getXmpPersonGroupMapping,
   setXmpPersonGroupMapping,
+  getXmpSidecarNaming,
+  setXmpSidecarNaming,
   cleanUnusedThumbnailCache,
   getThumbnailCacheLocation,
   getThumbnailCacheSize,
@@ -953,6 +967,8 @@ let unlistenCloseRequested: (() => void) | null = null;
 
 const autoWriteXmp = ref<boolean | null>(null);
 const xmpPersonGroupMapping = ref<boolean | null>(null);
+const xmpSidecarNaming = ref<'extension' | 'basename' | null>(null);
+const xmpSidecarNamingBusy = ref(false);
 const xmpGroupMappingBusy = ref(false);
 const xmpBusy = ref(false);
 type XmpFailure = { fileId: number; error: string; conflict: boolean };
@@ -1027,6 +1043,21 @@ async function setXmpGroupMappingFromInput(event: Event) {
   } finally {
     input.checked = xmpPersonGroupMapping.value ?? false;
     xmpGroupMappingBusy.value = false;
+  }
+}
+
+async function setXmpSidecarNamingFromSelect(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const nextValue = select.value === 'basename' ? 'basename' : 'extension';
+  xmpSidecarNamingBusy.value = true;
+  try {
+    const ok = await setXmpSidecarNaming(nextValue);
+    if (ok) {
+      xmpSidecarNaming.value = nextValue;
+    }
+  } finally {
+    select.value = xmpSidecarNaming.value ?? 'extension';
+    xmpSidecarNamingBusy.value = false;
   }
 }
 
@@ -1842,6 +1873,8 @@ onMounted(async () => {
   autoWriteXmp.value = appConfig ? Boolean(appConfig.auto_write_xmp) : null;
   const groupMapping = await getXmpPersonGroupMapping();
   xmpPersonGroupMapping.value = typeof groupMapping === 'boolean' ? groupMapping : null;
+  const sidecarNaming = await getXmpSidecarNaming();
+  xmpSidecarNaming.value = sidecarNaming === 'basename' ? 'basename' : 'extension';
   void refreshXmpStatus();
   unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
     if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {

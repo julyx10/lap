@@ -1555,7 +1555,11 @@
       "group_mapping": "Ordnen Sie Personengruppen XMP-Schlüsselwörtern zu",
       "group_mapping_hint": "Gruppenzugehörigkeiten als hierarchische Schlüsselwörter wie People{'|'}Familie{'|'}Alice schreiben, ohne vorhandene Schlüsselwörter zu ersetzen.",
       "group_mapping_saved": "XMP-Zuordnung der Personengruppe gespeichert",
-      "group_mapping_failed": "Die XMP-Zuordnung der Personengruppe konnte nicht aktualisiert werden"
+      "group_mapping_failed": "Die XMP-Zuordnung der Personengruppe konnte nicht aktualisiert werden",
+      "sidecar_naming": "Benennung neuer XMP-Sidecars",
+      "sidecar_naming_hint": "Gilt nur für neue XMP-Dateien; vorhandene Dateien behalten ihren Namen.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Unterordner anzeigen",

@@ -1555,7 +1555,11 @@
       "group_mapping": "인물 그룹을 XMP 키워드에 매핑",
       "group_mapping_hint": "그룹 소속을 People{'|'}가족{'|'}Alice 같은 계층 키워드로 기록하며 기존 키워드는 대체하지 않습니다.",
       "group_mapping_saved": "인물 그룹 XMP 매핑이 저장되었습니다.",
-      "group_mapping_failed": "인물 그룹 XMP 매핑을 업데이트할 수 없습니다."
+      "group_mapping_failed": "인물 그룹 XMP 매핑을 업데이트할 수 없습니다.",
+      "sidecar_naming": "새 XMP 사이드카 이름 지정",
+      "sidecar_naming_hint": "새 XMP 파일에만 적용됩니다. 기존 파일은 원래 이름을 유지합니다.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",

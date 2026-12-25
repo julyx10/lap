@@ -1555,7 +1555,11 @@
       "group_mapping": "Зіставте групи осіб із ключовими словами XMP",
       "group_mapping_hint": "Запишіть належність до груп як ієрархічні ключові слова, наприклад People{'|'}Сім’я{'|'}Alice, не замінюючи наявні ключові слова.",
       "group_mapping_saved": "Зіставлення XMP групи осіб збережено",
-      "group_mapping_failed": "Не вдалося оновити зіставлення XMP групи осіб"
+      "group_mapping_failed": "Не вдалося оновити зіставлення XMP групи осіб",
+      "sidecar_naming": "Іменування нових файлів XMP",
+      "sidecar_naming_hint": "Застосовується лише до нових файлів XMP; наявні файли зберігають свою назву.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Показувати підпапки",

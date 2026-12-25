@@ -1555,7 +1555,11 @@
       "group_mapping": "Kişi gruplarını XMP anahtar kelimeleriyle eşleyin",
       "group_mapping_hint": "Grup üyeliklerini, mevcut anahtar kelimeleri değiştirmeden People{'|'}Aile{'|'}Alice gibi hiyerarşik anahtar kelimeler olarak yazın.",
       "group_mapping_saved": "Kişi grubu XMP eşlemesi kaydedildi",
-      "group_mapping_failed": "Kişi grubu XMP eşlemesi güncellenemedi"
+      "group_mapping_failed": "Kişi grubu XMP eşlemesi güncellenemedi",
+      "sidecar_naming": "Yeni XMP yan dosyalarının adlandırılması",
+      "sidecar_naming_hint": "Yalnızca yeni XMP dosyaları için kullanılır; mevcut dosyalar adlarını korur.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",

@@ -425,6 +425,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub xmp_person_group_mapping: bool,
     #[serde(default)]
+    pub xmp_sidecar_naming: String,
+    #[serde(default)]
     pub debug: bool,
     #[serde(default = "default_last_selected_item_index")]
     pub last_selected_item_index: i64,
@@ -446,6 +448,7 @@ impl Default for AppConfig {
         Self {
             auto_write_xmp: false,
             xmp_person_group_mapping: false,
+            xmp_sidecar_naming: "extension".to_string(),
             debug: false,
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
@@ -771,6 +774,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
     Ok(AppConfig {
         auto_write_xmp: false,
         xmp_person_group_mapping: false,
+        xmp_sidecar_naming: "extension".to_string(),
         debug: false,
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,

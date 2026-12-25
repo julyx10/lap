@@ -1555,7 +1555,11 @@
       "group_mapping": "Asignar grupos de personas a palabras clave XMP",
       "group_mapping_hint": "Escribe las pertenencias a grupos como palabras clave jerárquicas, por ejemplo People{'|'}Familia{'|'}Alice, sin reemplazar las palabras clave existentes.",
       "group_mapping_saved": "Se guardó el mapeo XMP del grupo de personas",
-      "group_mapping_failed": "No se pudo actualizar la asignación XMP del grupo de personas"
+      "group_mapping_failed": "No se pudo actualizar la asignación XMP del grupo de personas",
+      "sidecar_naming": "Nomenclatura de los nuevos archivos XMP",
+      "sidecar_naming_hint": "Solo se usa para archivos XMP nuevos; los archivos existentes conservan su nombre.",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Mostrar subcarpetas",

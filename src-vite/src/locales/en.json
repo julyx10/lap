@@ -1555,7 +1555,11 @@
       "group_mapping": "Map person groups to XMP keywords",
       "group_mapping_hint": "Write group memberships as hierarchical keywords such as People{'|'}Family{'|'}Alice without replacing existing keywords.",
       "group_mapping_saved": "Person group XMP mapping saved",
-      "group_mapping_failed": "Could not update person group XMP mapping"
+      "group_mapping_failed": "Could not update person group XMP mapping",
+      "sidecar_naming": "New XMP sidecar naming",
+      "sidecar_naming_hint": "Used for new XMP files only; existing files keep their name",
+      "sidecar_naming_extension": "photo.ext.xmp",
+      "sidecar_naming_basename": "photo.xmp"
     },
     "browse": {
       "show_subfolder_files": "Show subfolders",
