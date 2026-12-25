@@ -512,7 +512,10 @@ pub async fn switch_library(app_handle: tauri::AppHandle, id: String) -> Result<
     })
     .await
     .map_err(|e| format!("Failed to join album accessibility check: {}", e))??;
-    t_utils::start_folder_mtime_sync(app_handle);
+    t_utils::start_folder_mtime_sync(app_handle.clone());
+    if let Ok(library_id) = t_config::current_library_id() {
+        t_utils::spawn_background_embedding_worker(app_handle, library_id);
+    }
     Ok(())
 }
 

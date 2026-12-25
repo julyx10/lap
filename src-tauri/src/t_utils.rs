@@ -3927,6 +3927,11 @@ pub fn sync_single_folder(
             "path": folder_path,
             "changed": result.dirty_folder_count > 0,
         }));
+        if result.new_file_count > 0 || result.updated_file_count > 0 {
+            if let Ok(lib_id) = crate::t_config::current_library_id() {
+                spawn_background_embedding_worker(app_handle.clone(), lib_id);
+            }
+        }
         Ok(())
     })();
     let _ = app_handle.emit("folder-scan-progress", serde_json::json!({
@@ -5541,12 +5546,17 @@ static EMBEDDING_WORKER_ACTIVE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 static EMBEDDING_WAKE_REQUESTED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static EMBEDDING_TARGET_LIBRARY: std::sync::LazyLock<Mutex<String>> =
+    std::sync::LazyLock::new(|| Mutex::new(String::new()));
 
 /// Runs AI embedding generation in a single low-priority background worker
 /// without blocking album scan completion or user interaction.
-/// Resumes automatically from `afiles.embeds IS NULL` on restart.
+/// Resumes automatically from `afiles.embeds IS NULL` on restart or library switch.
 pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_id: String) {
     use std::sync::atomic::Ordering;
+    if let Ok(mut target) = EMBEDDING_TARGET_LIBRARY.lock() {
+        *target = library_id;
+    }
     EMBEDDING_WAKE_REQUESTED.store(true, Ordering::Release);
     if EMBEDDING_WORKER_ACTIVE
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -5560,6 +5570,13 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
             set_background_thread_qos();
             loop {
                 EMBEDDING_WAKE_REQUESTED.store(false, Ordering::Release);
+                let library_id = EMBEDDING_TARGET_LIBRARY
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                if library_id.is_empty() {
+                    break;
+                }
 
                 let total = match crate::t_cmds::with_current_library(&library_id, || {
                     crate::t_sqlite::AFile::count_pending_embeddings()
@@ -5606,6 +5623,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                 let mut done: u64 = 0;
                 let mut last_id: i64 = 0;
                 let mut last_emit = Instant::now();
+                let mut switched = false;
                 let _ = app_handle.emit(
                     "embedding_progress",
                     EmbeddingProgressPayload {
@@ -5616,7 +5634,15 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     },
                 );
 
-                loop {
+                'library_loop: loop {
+                    if EMBEDDING_TARGET_LIBRARY
+                        .lock()
+                        .map(|g| *g != library_id)
+                        .unwrap_or(false)
+                    {
+                        switched = true;
+                        break;
+                    }
                     let batch = match crate::t_cmds::with_current_library(&library_id, || {
                         crate::t_sqlite::AFile::fetch_pending_embedding_ids(last_id, 100)
                     }) {
@@ -5629,6 +5655,14 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     };
 
                     for chunk in batch.chunks(16) {
+                        if EMBEDDING_TARGET_LIBRARY
+                            .lock()
+                            .map(|g| *g != library_id)
+                            .unwrap_or(false)
+                        {
+                            switched = true;
+                            break 'library_loop;
+                        }
                         if let Some(&id) = chunk.last() {
                             last_id = id;
                         }
@@ -5662,24 +5696,26 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     }
                 }
 
-                let elapsed = embedding_start.elapsed().as_secs_f64();
-                let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
-                println!(
-                    "[embedding] done={}/{} time={:.1}s ({:.1} img/s)",
-                    done, total, elapsed, rate
-                );
+                if !switched {
+                    let elapsed = embedding_start.elapsed().as_secs_f64();
+                    let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
+                    println!(
+                        "[embedding] done={}/{} time={:.1}s ({:.1} img/s)",
+                        done, total, elapsed, rate
+                    );
+                }
 
                 let _ = app_handle.emit(
                     "embedding_progress",
                     EmbeddingProgressPayload {
                         library_id: library_id.clone(),
-                        done: total,
+                        done: if switched { done } else { total },
                         total,
                         active: false,
                     },
                 );
 
-                if !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
+                if !switched && !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
                     break;
                 }
             }

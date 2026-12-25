@@ -4764,6 +4764,9 @@ let unlistenMontage: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
 let unlistenEmbeddingProgress: (() => void) | null = null;
 const bgEmbedding = ref({ active: false, done: 0, total: 0 });
+watch(() => libConfig._libraryId, () => {
+  bgEmbedding.value = { active: false, done: 0, total: 0 };
+});
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
 let unlistenImportFilesAdded: (() => void) | null = null;
 let unlistenImportFilesToFolder: (() => void) | null = null;
@@ -7467,6 +7470,9 @@ onMounted( async() => {
   unlistenEmbeddingProgress = await listenEmbeddingProgress((event: any) => {
     const payload = event?.payload;
     if (!payload) return;
+    if (payload.library_id && libConfig._libraryId && payload.library_id !== libConfig._libraryId) {
+      return;
+    }
     bgEmbedding.value = {
       active: Boolean(payload.active),
       done: Number(payload.done || 0),
