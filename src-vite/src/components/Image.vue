@@ -119,6 +119,7 @@
         :image-top="position[activeImage]?.y || 0"
         :image-width="imageSize[activeImage]?.width || 0"
         :image-height="imageSize[activeImage]?.height || 0"
+        :transform-transition="imageTransformTransition"
         @face-add-mode-change="(value: boolean) => emit('face-add-mode-change', value)"
       />
     </div>
@@ -360,7 +361,12 @@ const isResizingContainer = ref(false);
 let resizeTransitionFrame = 0;
 const noTransition = ref(false);            // Disable transition temporarily
 const lastMousePosition = ref({ x: 0, y: 0 }); // Last mouse position for drag calculations
-const mousePosition = ref({ x: 0, y: 0 });  // Current mouse position
+const mousePosition = ref({ x: 0, y: 0 });  // Current mouse position (viewport coordinates)
+let hasValidMousePosition = false;
+const handleGlobalMouseMove = (event: MouseEvent) => {
+  mousePosition.value = { x: event.clientX, y: event.clientY };
+  hasValidMousePosition = true;
+};
 const mouseDragNavDeltaX = ref(0);
 const mouseDragNavDeltaY = ref(0);
 const mouseDragNavTriggered = ref(false);
@@ -1117,9 +1123,9 @@ onMounted(() => {
         width: entry.contentRect.width,
         height: entry.contentRect.height,
       };
-      mousePosition.value = { x: entry.contentRect.width / 2, y: entry.contentRect.height / 2 };
     }
   });
+  window.addEventListener('mousemove', handleGlobalMouseMove, { passive: true });
 
   if (container.value) {
     resizeObserver.observe(container.value);  // Observe container size changes
@@ -1160,6 +1166,7 @@ onBeforeUnmount(() => {
     el.removeEventListener('pointercancel', handlePinchPointerEnd);
     el.removeEventListener('pointerleave', handlePinchPointerEnd);
   }
+  window.removeEventListener('mousemove', handleGlobalMouseMove);
   window.removeEventListener('wheel', handleGlobalPinchWheel, { capture: true });
   if (loadingTimeout) { // Clear timeout on unmount
     clearTimeout(loadingTimeout);
@@ -1970,9 +1977,34 @@ watch(() => config.settings.imageFitMode, () => {
 const zoomReset = (force: boolean = false) => {
   console.log('zoomReset');
   updatePosition();
-  const mousePos = mousePosition.value;
   const containerPosVal = containerPos.value;
-  zoomImage(mousePos.x - containerPosVal.x, mousePos.y - containerPosVal.y, getActualSizeScale(), force, false);
+  const containerVal = containerSize.value;
+  const mousePos = mousePosition.value;
+
+  // Zoom around cursor only when the cursor is within the current image bounds;
+  // otherwise zoom around the container center.
+  let useCursor = false;
+  if (hasValidMousePosition) {
+    const activeImgEl = container.value?.querySelectorAll('img')[activeImage.value] as HTMLElement | undefined;
+    const rect = activeImgEl?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      useCursor =
+        mousePos.x >= rect.left &&
+        mousePos.x <= rect.right &&
+        mousePos.y >= rect.top &&
+        mousePos.y <= rect.bottom;
+    } else {
+      useCursor =
+        mousePos.x >= containerPosVal.x &&
+        mousePos.x <= containerPosVal.x + containerVal.width &&
+        mousePos.y >= containerPosVal.y &&
+        mousePos.y <= containerPosVal.y + containerVal.height;
+    }
+  }
+
+  const targetX = useCursor ? mousePos.x - containerPosVal.x : containerVal.width / 2;
+  const targetY = useCursor ? mousePos.y - containerPosVal.y : containerVal.height / 2;
+  zoomImage(targetX, targetY, getActualSizeScale(), force, false);
 };
 
 let dragOutStart: { x: number; y: number; paths: string[]; preview: number[] } | null = null;
@@ -2071,10 +2103,7 @@ function finishImageMouseDrag(navigate: boolean) {
 // mouse leave
 // reset mouse position to the center when leaving the container
 const handleImageMouseLeave = () => {
-  // purpose: when clicking zoom fit/reset, the image will be centered
-  // and the mouse position will be set to the center of the container
-  const container = containerSize.value;
-  mousePosition.value = { x: container.width / 2, y: container.height / 2 };
+  // Cursor bounds are checked dynamically in zoomReset against the active image rect.
 };
 
 const updateDragPosition = () => {

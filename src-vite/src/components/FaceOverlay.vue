@@ -18,15 +18,20 @@
       @contextmenu.prevent.stop="openFaceMenu(item.face)"
     >
       <div
-        class="absolute inset-0 border-2"
+        class="absolute inset-0 border-[1.5px] cursor-pointer transition-colors duration-150"
         :class="[
           selectedFaceId === item.face.face_id
-            ? 'border-primary bg-primary/15'
+            ? 'border-primary bg-primary/10'
             : hoveredFaceId === item.face.face_id
-              ? 'border-primary/90 bg-primary/10'
-              : 'border-primary/70',
+              ? 'border-white bg-white/5'
+              : 'border-white/75',
         ]"
-        :style="{ borderRadius: '4px' }"
+        :style="{
+          borderRadius: '6px',
+          boxShadow: selectedFaceId === item.face.face_id
+            ? '0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.3)'
+            : '0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.25)',
+        }"
       ></div>
     </div>
 
@@ -155,6 +160,7 @@
           type="button"
           class="btn btn-ghost btn-xs"
           :disabled="busy"
+          @mousedown.prevent
           @click.stop="closeInteraction"
         >
           {{ $t('msgbox.cancel') }}
@@ -163,6 +169,7 @@
           type="button"
           class="btn btn-primary btn-xs"
           :disabled="busy || !editorQuery.trim()"
+          @mousedown.prevent
           @click.stop="submitRenamePerson"
         >
           {{ $t('face_overlay.save') }}
@@ -292,6 +299,7 @@ const props = withDefaults(defineProps<{
   imageTop?: number;
   imageWidth?: number;
   imageHeight?: number;
+  transformTransition?: string;
 }>(), {
   fileId: null,
   scale: 1,
@@ -416,6 +424,20 @@ function projectBox(box: ImageBox): ScreenBox {
   };
 }
 
+const boxTransition = computed(() => {
+  const t = (props.transformTransition || '').trim();
+  if (!t || t === 'none') return 'none';
+  const timing = t.replace(/^transform\s+/, '');
+  return `left ${timing}, top ${timing}, width ${timing}, height ${timing}, transform ${timing}`;
+});
+
+const labelTransition = computed(() => {
+  const t = (props.transformTransition || '').trim();
+  if (!t || t === 'none') return 'none';
+  const timing = t.replace(/^transform\s+/, '');
+  return `left ${timing}, top ${timing}`;
+});
+
 function faceBoxStyle(box: ScreenBox) {
   return {
     left: `${box.left}px`,
@@ -424,6 +446,7 @@ function faceBoxStyle(box: ScreenBox) {
     height: `${box.height}px`,
     transform: `rotate(${box.rotation}deg)`,
     transformOrigin: 'center',
+    transition: boxTransition.value,
   };
 }
 
@@ -606,10 +629,30 @@ function placePopoverForFace(
   return placeBelowLeft(box, size);
 }
 
+const labelReady = reactive<Record<number, boolean>>({});
+
 function labelStyle(item: { face: any; box: ScreenBox }) {
-  const size = labelSizes[item.face.face_id] || { width: 0, height: 24 };
+  const id = Number(item.face.face_id);
+  const measured = labelSizes[id];
+  const ready = Boolean(measured && labelReady[id]);
+  if (measured && !labelReady[id]) {
+    requestAnimationFrame(() => {
+      if (labelSizes[id]) {
+        labelReady[id] = true;
+      }
+    });
+  }
+  const size = measured || { width: 0, height: 24 };
   const position = placeLabel(item.box, size);
-  return { left: `${position.x}px`, top: `${position.y}px` };
+  const posTransition = labelTransition.value;
+  return {
+    left: `${position.x}px`,
+    top: `${position.y}px`,
+    opacity: ready ? 1 : 0,
+    transition: ready
+      ? (posTransition === 'none' ? 'opacity 0.15s ease' : `opacity 0.15s ease, ${posTransition}`)
+      : 'none',
+  };
 }
 
 const menuStyle = computed(() => {
@@ -646,6 +689,7 @@ function setLabelElement(faceId: number, element: any) {
   } else {
     labelElements.delete(Number(faceId));
     delete labelSizes[Number(faceId)];
+    delete labelReady[Number(faceId)];
   }
 }
 
