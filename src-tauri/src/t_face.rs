@@ -108,31 +108,88 @@ impl FaceEngine {
             ));
         }
 
-        // Load Detection Model (RetinaFace)
-        let detection_model = Session::builder()
-            .map_err(|e| e.to_string())?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(|e| e.to_string())?
-            .with_intra_threads(4)
-            .map_err(|e| e.to_string())?
-            .commit_from_file(&detection_model_path)
-            .map_err(|e| format!("Failed to load detection model: {}", e))?;
+        // Load Detection Model (RetinaFace — dynamic output shapes, keep on CPU for compatibility)
+        self.detection_model = Some(Self::load_session(&detection_model_path, "face detection", false)?);
 
-        self.detection_model = Some(detection_model);
-
-        // Load Embedding Model (MobileFaceNet)
-        let embedding_model = Session::builder()
-            .map_err(|e| e.to_string())?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(|e| e.to_string())?
-            .with_intra_threads(4)
-            .map_err(|e| e.to_string())?
-            .commit_from_file(&embedding_model_path)
-            .map_err(|e| format!("Failed to load embedding model: {}", e))?;
-
-        self.embedding_model = Some(embedding_model);
+        // Load Embedding Model (MobileFaceNet — fixed 112x112 input, safe for CoreML/DirectML)
+        self.embedding_model = Some(Self::load_session(&embedding_model_path, "face embedding", true)?);
 
         Ok(())
+    }
+
+    fn load_session(
+        path: &std::path::Path,
+        model_name: &str,
+        use_hw_accel: bool,
+    ) -> Result<Session, String> {
+        if use_hw_accel {
+            #[cfg(target_os = "macos")]
+            {
+                let hw_result = Session::builder()
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    .and_then(|b| b.with_intra_threads(4))
+                    .and_then(|b| {
+                        b.with_execution_providers([
+                            ort::execution_providers::CoreMLExecutionProvider::default()
+                                .with_model_format(
+                                    ort::execution_providers::coreml::CoreMLModelFormat::MLProgram,
+                                )
+                                .with_compute_units(
+                                    ort::execution_providers::coreml::CoreMLComputeUnits::All,
+                                )
+                                .build(),
+                        ])
+                    })
+                    .and_then(|b| b.commit_from_file(path));
+                match hw_result {
+                    Ok(session) => {
+                        println!("AI {} model loaded with CoreML acceleration", model_name);
+                        return Ok(session);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "CoreML {} model load failed, falling back to CPU: {}",
+                            model_name, error
+                        );
+                    }
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                let hw_result = Session::builder()
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    .and_then(|b| b.with_intra_threads(4))
+                    .and_then(|b| b.with_memory_pattern(false))
+                    .and_then(|b| {
+                        b.with_execution_providers([
+                            ort::execution_providers::DirectMLExecutionProvider::default().build(),
+                        ])
+                    })
+                    .and_then(|b| b.commit_from_file(path));
+                match hw_result {
+                    Ok(session) => {
+                        println!("AI {} model loaded with DirectML acceleration", model_name);
+                        return Ok(session);
+                    }
+                    Err(error) => {
+                        eprintln!(
+                            "DirectML {} model load failed, falling back to CPU: {}",
+                            model_name, error
+                        );
+                    }
+                }
+            }
+        }
+
+        Session::builder()
+            .map_err(|e| e.to_string())?
+            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .map_err(|e| e.to_string())?
+            .with_intra_threads(4)
+            .map_err(|e| e.to_string())?
+            .commit_from_file(path)
+            .map_err(|e| format!("Failed to load {} model: {}", model_name, e))
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -739,6 +796,8 @@ pub fn run_face_indexing(
         let total_files = processed_count + files.len();
         let mut total_faces = existing_faces_count;
         let mut current = processed_count;
+        let index_start = std::time::Instant::now();
+        let initial_processed = processed_count;
 
         // Init progress
         {
@@ -908,6 +967,15 @@ pub fn run_face_indexing(
                         "faces_found": total_faces,
                         "phase": "indexing"
                     }),
+                );
+            }
+            let session_done = current.saturating_sub(initial_processed);
+            if session_done > 0 && (session_done % 100 == 0 || current == total_files) {
+                let elapsed = index_start.elapsed().as_secs_f64();
+                let rate = if elapsed > 0.0 { session_done as f64 / elapsed } else { 0.0 };
+                println!(
+                    "[face-index] progress={}/{} faces={} elapsed={:.1}s ({:.1} img/s)",
+                    current, total_files, total_faces, elapsed, rate
                 );
             }
             if current % 20 == 0 {
