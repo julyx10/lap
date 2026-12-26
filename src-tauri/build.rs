@@ -315,6 +315,10 @@ fn build_libraw() {
         for inc in &jpeg.include_dirs {
             shim.include(inc);
         }
+        let jpeg_src_dir = manifest_dir.join("third_party/libjpeg-turbo/src");
+        if jpeg_src_dir.exists() {
+            shim.include(&jpeg_src_dir);
+        }
     }
 
     if is_windows {
@@ -330,6 +334,27 @@ fn build_libraw() {
     }
 
     shim.compile(SHIM_LINK_NAME);
+
+    let mut has_transupp = false;
+    if let Some(jpeg) = &jpeg_build {
+        let transupp_c = manifest_dir.join("third_party/libjpeg-turbo/src/transupp.c");
+        if transupp_c.exists() {
+            let mut transupp = cc::Build::new();
+            transupp
+                .cargo_metadata(false)
+                .warnings(false)
+                .file(&transupp_c)
+                .include(manifest_dir.join("third_party/libjpeg-turbo/src"));
+            for inc in &jpeg.include_dirs {
+                transupp.include(inc);
+            }
+            if is_linux_aarch64 {
+                transupp.flag_if_supported("-mno-outline-atomics");
+            }
+            transupp.compile("lap_jpeg_transupp");
+            has_transupp = true;
+        }
+    }
 
     // cc::Build is compiled with cargo_metadata(false), so emit the search
     // path and link directives explicitly to preserve linker ordering.
@@ -349,10 +374,16 @@ fn build_libraw() {
             println!("cargo:rustc-link-arg=-l{}", jpeg.lib_name);
         }
         println!("cargo:rustc-link-arg=-l{}", SHIM_LINK_NAME);
+        if has_transupp {
+            println!("cargo:rustc-link-arg=-llap_jpeg_transupp");
+        }
         println!("cargo:rustc-link-arg=-Wl,--end-group");
     } else {
         println!("cargo:rustc-link-lib=static={}", LIBRAW_LINK_NAME);
         println!("cargo:rustc-link-lib=static={}", SHIM_LINK_NAME);
+        if has_transupp {
+            println!("cargo:rustc-link-lib=static=lap_jpeg_transupp");
+        }
         if let Some(jpeg) = &jpeg_build {
             println!("cargo:rustc-link-lib=static={}", jpeg.lib_name);
         }

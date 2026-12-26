@@ -24,6 +24,15 @@ unsafe extern "C" {
         err_buf: *mut c_char,
         err_buf_len: usize,
     ) -> c_int;
+    fn lap_jpeg_transform_lossless(
+        in_data: *const u8,
+        in_len: c_ulong,
+        orientation: c_int,
+        out_data: *mut *mut u8,
+        out_len: *mut c_ulong,
+        err_buf: *mut c_char,
+        err_buf_len: usize,
+    ) -> c_int;
     fn lap_jpeg_free_buffer(data: *mut u8);
 }
 
@@ -111,6 +120,54 @@ pub fn encode_rgb8(rgb: &RgbImage, quality: u8) -> Result<Vec<u8>, String> {
 
     if out_data.is_null() || out_len == 0 {
         return Err("libjpeg-turbo returned empty JPEG output".to_string());
+    }
+
+    let bytes = unsafe {
+        let slice = std::slice::from_raw_parts(out_data, out_len as usize);
+        let result = slice.to_vec();
+        lap_jpeg_free_buffer(out_data);
+        result
+    };
+
+    Ok(bytes)
+}
+
+/// Losslessly rotates/flips a JPEG in the DCT domain using libjpeg-turbo's
+/// `transupp` (preserving ICC profile and stripping stale EXIF orientation).
+pub fn transform_lossless(data: &[u8], orientation: i32) -> Result<Vec<u8>, String> {
+    if data.is_empty() {
+        return Err("Empty JPEG input".to_string());
+    }
+    let mut out_data: *mut u8 = std::ptr::null_mut();
+    let mut out_len: c_ulong = 0;
+    let mut err_buf = vec![0 as c_char; 512];
+
+    let ok = unsafe {
+        lap_jpeg_transform_lossless(
+            data.as_ptr(),
+            data.len() as c_ulong,
+            orientation as c_int,
+            &mut out_data,
+            &mut out_len,
+            err_buf.as_mut_ptr(),
+            err_buf.len(),
+        )
+    };
+
+    if ok == 0 {
+        let err = unsafe { CStr::from_ptr(err_buf.as_ptr()) }
+            .to_string_lossy()
+            .trim()
+            .to_string();
+        return Err(if err.is_empty() {
+            "libjpeg-turbo lossless transform failed".to_string()
+        } else {
+            format!("libjpeg-turbo lossless transform failed: {}", err)
+        });
+    }
+
+    if out_data.is_null() || out_len == 0 {
+        return Err("libjpeg-turbo returned empty transformed JPEG".to_string());
     }
 
     let bytes = unsafe {

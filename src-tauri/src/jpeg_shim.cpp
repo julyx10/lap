@@ -5,6 +5,9 @@
 #include <vector>
 
 #include "jpeglib.h"
+extern "C" {
+#include "transupp.h"
+}
 
 #ifdef _WIN32
 #include <windows.h>
@@ -218,6 +221,115 @@ int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
 
   jpeg_finish_decompress(&cinfo);
   jpeg_destroy_decompress(&cinfo);
+  return 1;
+}
+
+int lap_jpeg_transform_lossless(const unsigned char *in_data,
+                                unsigned long in_len, int orientation,
+                                unsigned char **out_data,
+                                unsigned long *out_len, char *err_buf,
+                                size_t err_buf_len) {
+  if (!in_data || in_len == 0 || !out_data || !out_len) {
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "Invalid JPEG transform arguments");
+    }
+    return 0;
+  }
+
+  JXFORM_CODE xform = JXFORM_NONE;
+  switch (orientation) {
+    case 2: xform = JXFORM_FLIP_H; break;
+    case 3: xform = JXFORM_ROT_180; break;
+    case 4: xform = JXFORM_FLIP_V; break;
+    case 5: xform = JXFORM_TRANSPOSE; break;
+    case 6: xform = JXFORM_ROT_90; break;
+    case 7: xform = JXFORM_TRANSVERSE; break;
+    case 8: xform = JXFORM_ROT_270; break;
+    default: xform = JXFORM_NONE; break;
+  }
+
+  jpeg_decompress_struct srcinfo;
+  jpeg_compress_struct dstinfo;
+  LapJpegErrorManager jsrcerr;
+  LapJpegErrorManager jdsterr;
+  std::memset(&jsrcerr, 0, sizeof(jsrcerr));
+  std::memset(&jdsterr, 0, sizeof(jdsterr));
+
+  srcinfo.err = jpeg_std_error(&jsrcerr.pub);
+  jsrcerr.pub.error_exit = lap_jpeg_error_exit;
+  dstinfo.err = jpeg_std_error(&jdsterr.pub);
+  jdsterr.pub.error_exit = lap_jpeg_error_exit;
+
+  unsigned char *mem_buf = nullptr;
+  unsigned long mem_size = 0;
+
+  if (setjmp(jsrcerr.setjmp_buffer) || setjmp(jdsterr.setjmp_buffer)) {
+    const char *msg = jsrcerr.message[0] ? jsrcerr.message : jdsterr.message;
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "%s",
+                    msg[0] ? msg : "libjpeg-turbo lossless transform failed");
+    }
+    jpeg_destroy_compress(&dstinfo);
+    jpeg_destroy_decompress(&srcinfo);
+    if (mem_buf) {
+      std::free(mem_buf);
+    }
+    return 0;
+  }
+
+  jpeg_create_decompress(&srcinfo);
+  jpeg_create_compress(&dstinfo);
+
+  jpeg_mem_src(&srcinfo, in_data, in_len);
+  // Preserve ICC profile (APP2) while stripping EXIF orientation (APP1) so
+  // browsers/WebViews do not apply the original orientation a second time.
+  jcopy_markers_setup(&srcinfo, JCOPYOPT_ICC);
+
+  if (jpeg_read_header(&srcinfo, TRUE) != JPEG_HEADER_OK) {
+    jpeg_destroy_compress(&dstinfo);
+    jpeg_destroy_decompress(&srcinfo);
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "Invalid JPEG header");
+    }
+    return 0;
+  }
+
+  jpeg_transform_info transformoption;
+  std::memset(&transformoption, 0, sizeof(transformoption));
+  transformoption.transform = xform;
+  transformoption.perfect = FALSE;
+  transformoption.trim = FALSE;
+  transformoption.force_grayscale = FALSE;
+  transformoption.crop = FALSE;
+
+  if (!jtransform_request_workspace(&srcinfo, &transformoption)) {
+    jpeg_destroy_compress(&dstinfo);
+    jpeg_destroy_decompress(&srcinfo);
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "JPEG lossless transform workspace failed");
+    }
+    return 0;
+  }
+
+  jvirt_barray_ptr *src_coef_arrays = jpeg_read_coefficients(&srcinfo);
+  jpeg_copy_critical_parameters(&srcinfo, &dstinfo);
+  jvirt_barray_ptr *dst_coef_arrays =
+      jtransform_adjust_parameters(&srcinfo, &dstinfo, src_coef_arrays,
+                                   &transformoption);
+
+  jpeg_mem_dest(&dstinfo, &mem_buf, &mem_size);
+  jpeg_write_coefficients(&dstinfo, dst_coef_arrays);
+  jcopy_markers_execute(&srcinfo, &dstinfo, JCOPYOPT_ICC);
+  jtransform_execute_transform(&srcinfo, &dstinfo, src_coef_arrays,
+                               &transformoption);
+
+  jpeg_finish_compress(&dstinfo);
+  jpeg_destroy_compress(&dstinfo);
+  jpeg_finish_decompress(&srcinfo);
+  jpeg_destroy_decompress(&srcinfo);
+
+  *out_data = mem_buf;
+  *out_len = mem_size;
   return 1;
 }
 

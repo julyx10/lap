@@ -534,19 +534,63 @@ pub(crate) fn get_embedded_raw_preview_image(file_path: &str) -> Result<Option<V
     let mut raw = RawHandle::open(file_path)?;
     let (raw_width, raw_height, raw_flip) = raw.dimensions_with_flip()?;
     let mut thumbs = raw.extract_thumbnails();
-    thumbs.sort_by_key(|thumb| std::cmp::Reverse(thumb.width as u64 * thumb.height as u64));
+    // Canon CR3 full-size embedded JPEGs often report 0x0 in LibRaw's thumb_list;
+    // resolve actual JPEG dimensions from the header before ranking by area.
+    for thumb in &mut thumbs {
+        if thumb.format == LIBRAW_THUMBNAIL_JPEG && (thumb.width == 0 || thumb.height == 0) {
+            if let Ok(dim) = imagesize::blob_size(&thumb.data) {
+                thumb.width = dim.width as u32;
+                thumb.height = dim.height as u32;
+            }
+        }
+    }
+    thumbs.sort_by_key(|thumb| {
+        std::cmp::Reverse((
+            thumb.width as u64 * thumb.height as u64,
+            thumb.data.len() as u64,
+        ))
+    });
 
     // Use the largest decodable embedded JPEG, including reduced previews.
     for thumb in &thumbs {
         if thumb.format == LIBRAW_THUMBNAIL_JPEG {
-            // Prefer the JPEG's own orientation, then its thumbnail flip;
-            // RAW orientation is only a fallback for unknown thumbnail flips.
+            let jpeg_orient = jpeg_exif_orientation(&thumb.data);
+            // Fast path: check dimensions from JPEG header without full pixel decode.
+            if let Ok(dim) = imagesize::blob_size(&thumb.data) {
+                let (w, h) = (dim.width as u32, dim.height as u32);
+                if !embedded_preview_is_large_enough(w, h, raw_width, raw_height) {
+                    continue;
+                }
+                let orient = embedded_jpeg_orientation(
+                    jpeg_orient,
+                    thumb.flip,
+                    (w, h),
+                    (raw_width, raw_height, raw_flip),
+                );
+                // No rotation needed and no conflicting EXIF orientation: return original bytes losslessly.
+                if orient == 1 && matches!(jpeg_orient, None | Some(1)) {
+                    return Ok(Some(thumb.data.clone()));
+                }
+                // Lossless DCT-domain rotation (strips stale EXIF orientation, preserves ICC profile).
+                if let Ok(transformed) = crate::t_jpeg::transform_lossless(&thumb.data, orient) {
+                    return Ok(Some(transformed));
+                }
+            }
+            // Fallback for exotic JPEGs: decode, orient, and re-encode at high quality (95).
             if let Ok(image) = image::load_from_memory(&thumb.data) {
-                let orient = embedded_jpeg_orientation(jpeg_exif_orientation(&thumb.data), thumb.flip,
-                    (image.width(), image.height()), (raw_width, raw_height, raw_flip));
-                if !embedded_preview_is_large_enough(image.width(), image.height(), raw_width, raw_height) { continue; }
+                let orient = embedded_jpeg_orientation(
+                    jpeg_orient,
+                    thumb.flip,
+                    (image.width(), image.height()),
+                    (raw_width, raw_height, raw_flip),
+                );
+                if !embedded_preview_is_large_enough(image.width(), image.height(), raw_width, raw_height) {
+                    continue;
+                }
                 let image = orient_image(image, orient);
-                return encode_as_jpeg(&image).map(Some);
+                return crate::t_jpeg::encode_rgb8(&image.to_rgb8(), 95)
+                    .map_err(|e| format!("Failed to encode image as JPEG: {}", e))
+                    .map(Some);
             }
         }
     }
@@ -803,5 +847,65 @@ mod embedded_preview_size_tests {
         assert!(usable(1536, 1024, 6000, 4000));
         assert!(usable(1024, 1536, 6000, 4000));
         assert!(usable(640, 480, 640, 480));
+    }
+
+    #[test]
+    fn lossless_jpeg_transform_rotates_dimensions_without_reencode() {
+        // 32x16 RGB JPEG (MCU-aligned)
+        let img = image::RgbImage::from_fn(32, 16, |x, y| {
+            image::Rgb([(x * 8) as u8, (y * 16) as u8, 128])
+        });
+        let jpeg = crate::t_jpeg::encode_rgb8(&img, 95).unwrap();
+        let rot90 = crate::t_jpeg::transform_lossless(&jpeg, 6).unwrap();
+        let dim = imagesize::blob_size(&rot90).unwrap();
+        assert_eq!((dim.width, dim.height), (16, 32));
+        let rot180 = crate::t_jpeg::transform_lossless(&jpeg, 3).unwrap();
+        let dim180 = imagesize::blob_size(&rot180).unwrap();
+        assert_eq!((dim180.width, dim180.height), (32, 16));
+
+        if let Ok(dir) = std::env::var("LAP_TEST_CR3_DIR") {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cr3")) {
+                    let pstr = path.to_str().unwrap();
+                    let start = std::time::Instant::now();
+                    let preview = super::get_embedded_raw_preview_image(pstr).unwrap();
+                    let elapsed = start.elapsed();
+                    let mut raw = super::RawHandle::open(pstr).unwrap();
+                    let (rw, rh, rflip) = raw.dimensions_with_flip().unwrap();
+                    let thumbs = raw.extract_thumbnails();
+                    let thumb_summary: Vec<String> = thumbs
+                        .iter()
+                        .map(|t| format!("{}x{}(fmt={},{:.0}KB)", t.width, t.height, t.format, t.data.len() as f64 / 1024.0))
+                        .collect();
+                    match preview {
+                        Some(bytes) => {
+                            let pdim = imagesize::blob_size(&bytes).unwrap();
+                            let largest = thumbs.iter().max_by_key(|t| t.width as u64 * t.height as u64);
+                            let exact_passthrough = largest.is_some_and(|l| bytes == l.data);
+                            println!(
+                                "[CR3] {} | raw={}x{} flip={} | thumbs={:?} | preview={}x{} ({:.2} MB) | passthrough={} | time={:.1}ms",
+                                path.file_name().unwrap().to_string_lossy(),
+                                rw, rh, rflip,
+                                thumb_summary,
+                                pdim.width, pdim.height,
+                                bytes.len() as f64 / (1024.0 * 1024.0),
+                                exact_passthrough,
+                                elapsed.as_secs_f64() * 1000.0
+                            );
+                        }
+                        None => {
+                            println!(
+                                "[CR3] {} | raw={}x{} flip={} | thumbs={:?} | preview=NONE | time={:.1}ms",
+                                path.file_name().unwrap().to_string_lossy(),
+                                rw, rh, rflip,
+                                thumb_summary,
+                                elapsed.as_secs_f64() * 1000.0
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

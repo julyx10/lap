@@ -2199,11 +2199,18 @@ fn get_embedded_preview(path: &str) -> Option<Vec<u8>> {
     // existing JPEG extraction fallback, with accurate source metadata.
     if let Ok(Some(preview)) = select_embedded_jpeg_for_preview(path) {
         let (raw_width, raw_height, _) = t_libraw::get_raw_dimensions_with_flip(path).unwrap_or((1024, 512, 0));
-        if t_libraw::embedded_preview_is_large_enough(preview.width, preview.height, raw_width, raw_height)
-            && let Ok(image) = image::load_from_memory(&preview.data) {
-            let image = apply_orientation(image, preview.orientation);
-            let data = crate::t_jpeg::encode_rgb8(&image.to_rgb8(), 85).ok()?;
-            return Some(data);
+        if t_libraw::embedded_preview_is_large_enough(preview.width, preview.height, raw_width, raw_height) {
+            if preview.orientation == 1 {
+                return Some(preview.data);
+            }
+            if let Ok(transformed) = crate::t_jpeg::transform_lossless(&preview.data, preview.orientation) {
+                return Some(transformed);
+            }
+            if let Ok(image) = image::load_from_memory(&preview.data) {
+                let image = apply_orientation(image, preview.orientation);
+                let data = crate::t_jpeg::encode_rgb8(&image.to_rgb8(), 95).ok()?;
+                return Some(data);
+            }
         }
     }
     None
