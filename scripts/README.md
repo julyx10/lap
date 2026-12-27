@@ -25,7 +25,7 @@ Downloads AI model files (CLIP + InsightFace) required for the app to `src-tauri
 | `tokenizer.json` | OpenAI CLIP ViT-B/32 | Text tokenization |
 | `text_model.onnx` | CLIP ViT-B/32 (quantized) | Text embedding |
 | `vision_model.onnx` | CLIP ViT-B/32 (quantized) | Image embedding |
-| `det_500m.onnx` | InsightFace Buffalo-S | Face detection |
+| `det_10g.onnx` | InsightFace Buffalo-L | Face detection |
 | `w600k_mbf.onnx` | InsightFace Buffalo-S | Face recognition |
 
 ## 2. download_ffmpeg_sidecar

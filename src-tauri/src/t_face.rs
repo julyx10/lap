@@ -201,15 +201,14 @@ impl FaceEngine {
         let original_width = img.width() as f32;
         let original_height = img.height() as f32;
 
-        // RetinaFace typically expects 640x640 input, but works with any size divisible by 32 (stride 32).
-        // Optimization: For small images (like thumbnails ~512px), use their native size slightly rounded up.
+        // SCRFD/RetinaFace expects input divisible by 32 (stride 32).
+        // For small images (like thumbnails), use their native size rounded up.
         // For large images, downscale to 640px max dimension.
         let max_dim = original_width.max(original_height);
         if max_dim <= 0.0 || !max_dim.is_finite() {
             return Ok(Vec::new());
         }
         let target_size = if max_dim < 640.0 {
-            // Round up to nearest multiple of 32
             (((max_dim as u32).saturating_add(31)) / 32).max(1) * 32
         } else {
             640
@@ -245,9 +244,9 @@ impl FaceEngine {
 
         if let Some(slice) = array.as_slice_mut() {
             let area = (target_size as usize) * (target_size as usize);
-            let offset_b = 0;
+            let offset_r = 0;
             let offset_g = area;
-            let offset_r = area * 2;
+            let offset_b = area * 2;
             let target_w = target_size as usize;
 
             for (x, y, pixel) in rgb_img.enumerate_pixels() {
@@ -257,9 +256,9 @@ impl FaceEngine {
 
                 let idx = (y as usize) * target_w + (x as usize);
 
-                slice[offset_b + idx] = b;
-                slice[offset_g + idx] = g;
                 slice[offset_r + idx] = r;
+                slice[offset_g + idx] = g;
+                slice[offset_b + idx] = b;
             }
         } else {
             // Fallback if array is not contiguous (should not happen with default init)
@@ -268,9 +267,9 @@ impl FaceEngine {
                 let g = (pixel[1] as f32 - 127.5) / 128.0;
                 let b = (pixel[2] as f32 - 127.5) / 128.0;
 
-                array[[0, 0, y as usize, x as usize]] = b; // Blue
-                array[[0, 1, y as usize, x as usize]] = g; // Green
-                array[[0, 2, y as usize, x as usize]] = r; // Red
+                array[[0, 0, y as usize, x as usize]] = r;
+                array[[0, 1, y as usize, x as usize]] = g;
+                array[[0, 2, y as usize, x as usize]] = b;
             }
         }
 
@@ -297,7 +296,7 @@ impl FaceEngine {
                 (2, 5, 8), // Stride 32
             ];
 
-            let confidence_threshold = 0.6;
+            let confidence_threshold = 0.5;
 
             for (i, &stride) in strides.iter().enumerate() {
                 let (score_idx, box_idx, _) = indices[i];
