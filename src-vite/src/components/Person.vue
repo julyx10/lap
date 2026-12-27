@@ -2,19 +2,25 @@
   <div class="sidebar-panel relative overflow-hidden">
     <PanelHeader :title="titlebar" :count="allPersonCount">
       <template #actions>
+        <TButton
+          :icon="IconUpdate"
+          buttonSize="small"
+          :tooltip="$t('menu.person.index_faces')"
+          :disabled="isIndexing"
+          @click="clickIndexFaces"
+        />
         <ContextMenu :menuItems="personFilterMenuItems">
           <template #trigger="{ toggle }">
             <TButton
               :icon="IconFilter"
               buttonSize="small"
               :tooltip="$t('menu.person.min_unnamed_filter')"
-              :selected="personMinFaces > 1"
+              :selected="personMinFaces > 1 || showHiddenPersons"
               @click="toggle"
             />
           </template>
         </ContextMenu>
         <SortMenuButton v-model="config.settings.personSort" kind="category" />
-        <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
       </template>
     </PanelHeader>
 
@@ -38,7 +44,7 @@
       </div>
     </div>
 
-    <div class="mx-1 mb-2 px-1 shrink-0" :class="{ 'mt-2': isIndexing }">
+    <div v-if="!isUnindexedEmpty" class="mx-1 mb-2 px-1 shrink-0" :class="{ 'mt-2': isIndexing }">
       <SearchInput v-model="personSearch" :placeholder="$t('menu.person.search')" :disabled="personSearchDisabled">
         <template #actions>
           <button
@@ -59,7 +65,7 @@
       </SearchInput>
     </div>
 
-    <div class="mx-1 mb-2 px-1 shrink-0 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+    <div v-if="!isUnindexedEmpty" class="mx-1 mb-2 px-1 shrink-0 flex items-center gap-1 overflow-x-auto whitespace-nowrap">
       <button
         type="button"
         class="shrink-0 rounded-full border px-2 py-1 text-xs transition-colors cursor-pointer"
@@ -174,9 +180,21 @@
               @blur="handleRenamePerson"
             />
             <template v-else>
-              <span class="sidebar-item-label" @dblclick.stop="startRenamePerson(person)">
-                {{ getPersonDisplayName(person) }}
-              </span>
+              <div class="min-w-0 flex-1 flex items-center gap-1.5 overflow-hidden">
+                <span class="truncate" @dblclick.stop="startRenamePerson(person)">
+                  {{ getPersonDisplayName(person) }}
+                </span>
+                <template v-if="selectedPersonGroupId === null && person.group_names?.length">
+                  <span
+                    v-for="groupName in person.group_names"
+                    :key="groupName"
+                    class="shrink-0 max-w-16 truncate rounded-full bg-base-content/10 px-1.5 text-[10px] leading-4 text-base-content/60"
+                    :title="groupName"
+                  >
+                    {{ groupName }}
+                  </span>
+                </template>
+              </div>
               <div class="ml-auto flex flex-row items-center gap-0.5 text-base-content/30">
                 <IconHeartFilled v-if="person.is_pinned" class="w-3.5 h-3.5 shrink-0 text-primary" />
                 <IconHide v-if="person.is_hidden" class="w-3 h-3 shrink-0" />
@@ -209,12 +227,14 @@
       <span class="text-center">{{ $t('tooltip.not_found.person') }}</span>
     </div>
 
-    <!-- No Persons Found Message -->
-    <div v-else-if="!isIndexing && incompleteCount > 0" class="sidebar-empty">
-      <span class="text-sm text-center">{{ $t('face_index.incomplete', { count: incompleteCount.toLocaleString() }) }}</span>
-      <button class="btn btn-primary btn-sm mt-4 rounded-box" @click="clickIndexFaces">
+    <!-- Unindexed Empty State -->
+    <div v-else-if="!isIndexing && incompleteCount > 0" class="flex-1 flex flex-col items-center justify-center px-4 gap-3 text-center">
+      <span class="text-sm text-base-content/70">
+        {{ $t('face_index.incomplete', { count: incompleteCount.toLocaleString() }) }}
+      </span>
+      <button class="t-button-primary flex items-center gap-1.5" @click="clickIndexFaces">
         <IconUpdate class="w-4 h-4" />
-        {{ $t('face_index.resume') }}
+        {{ $t('menu.person.index_faces') }}
       </button>
     </div>
 
@@ -288,6 +308,42 @@
     @ok="confirmDeleteGroup"
     @cancel="showDeleteGroupMsgbox = false"
   />
+  <MessageBox
+    v-if="birthdayModalPerson"
+    :title="`${$t('menu.person.set_birthday')} - ${getPersonDisplayName(birthdayModalPerson)}`"
+    :subtitle="$t('menu.person.set_birthday_hint')"
+    :thirdText="birthdayModalPerson.birth_date ? $t('menu.person.clear_birthday') : ''"
+    :warningThird="true"
+    :OkText="$t('msgbox.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    @third="saveBirthdayModal(true)"
+    @ok="saveBirthdayModal(false)"
+    @cancel="closeBirthdayModal"
+  >
+    <div class="flex items-center gap-3 text-sm">
+      <label class="flex flex-1 flex-col gap-1 text-xs text-base-content/70">
+        <span>{{ $t('menu.person.birth_year') }}</span>
+        <input
+          v-model="birthdayYearInput"
+          type="number"
+          min="1900"
+          :max="currentYear"
+          placeholder="YYYY"
+          class="px-2 py-1 input input-sm w-full"
+          @keydown.enter.prevent="saveBirthdayModal(false)"
+        />
+      </label>
+      <label class="flex flex-1 flex-col gap-1 text-xs text-base-content/70">
+        <span>{{ $t('menu.person.birth_month') }}</span>
+        <select v-model="birthdayMonthInput" class="select select-bordered select-sm w-full">
+          <option value="">{{ $t('menu.person.birth_month_none') }}</option>
+          <option v-for="m in 12" :key="m" :value="String(m).padStart(2, '0')">
+            {{ String(m).padStart(2, '0') }}
+          </option>
+        </select>
+      </label>
+    </div>
+  </MessageBox>
 </template>
 
 <script setup lang="ts">
@@ -299,6 +355,7 @@ import { config, libConfig } from '@/common/config';
 import {
   getPersonsPage,
   renamePerson,
+  setPersonBirthDate,
   deletePerson,
   indexFaces,
   cancelFaceIndex,
@@ -312,7 +369,6 @@ import {
   setPersonHidden,
   setPersonPinned,
   searchPersonNames,
-  reclusterUnnamedFaces,
   resetFaces,
   getPersonGroups,
   createPersonGroup,
@@ -340,6 +396,7 @@ import {
   IconAdd,
   IconSelector,
   IconTrash,
+  IconOk,
 } from '@/common/icons';
 
 import ContextMenu from '@/components/ContextMenu.vue';
@@ -392,9 +449,55 @@ const personFilterMenuItems = computed(() => {
     makeItem(3),
     makeItem(5),
     makeItem(10),
+    { label: '-' },
+    {
+      label: showHiddenPersons.value
+        ? localeMsg.value.menu.person.hide_hidden
+        : localeMsg.value.menu.person.show_hidden,
+      icon: showHiddenPersons.value ? IconOk : undefined,
+      action: () => toggleShowHiddenPersons(),
+    },
   ];
 });
 const isRenamingPerson = ref(false);
+const currentYear = new Date().getFullYear();
+const birthdayModalPerson = ref<any | null>(null);
+const birthdayYearInput = ref('');
+const birthdayMonthInput = ref('');
+
+function openBirthdayModal(person: any) {
+  birthdayModalPerson.value = person;
+  const raw = typeof person?.birth_date === 'string' ? person.birth_date.trim() : '';
+  const parts = raw ? raw.split('-') : [];
+  birthdayYearInput.value = parts[0] || '';
+  birthdayMonthInput.value = parts[1] || '';
+}
+
+function closeBirthdayModal() {
+  birthdayModalPerson.value = null;
+}
+
+async function saveBirthdayModal(clear = false) {
+  const person = birthdayModalPerson.value;
+  if (!person) return;
+  let value: string | null = null;
+  if (!clear) {
+    const yearStr = String(birthdayYearInput.value || '').trim();
+    if (yearStr) {
+      const yearNum = Number(yearStr);
+      if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > currentYear) {
+        return;
+      }
+      const monthStr = String(birthdayMonthInput.value || '').trim();
+      value = monthStr ? `${yearNum}-${monthStr.padStart(2, '0')}` : `${yearNum}`;
+    }
+  }
+  const result = await setPersonBirthDate(person.id, value);
+  if (result !== null) {
+    person.birth_date = value;
+    closeBirthdayModal();
+  }
+}
 const originalPersonName = ref('');
 const isIndexing = ref(false);
 const indexProgress = ref({
@@ -417,6 +520,16 @@ const allPersonCount = ref(0);
 const personSearch = ref('');
 const personSearchDisabled = computed(
   () => !isLoadingPersons.value && allPersonCount.value === 0 && !personSearch.value && !favoritePersonsOnly.value,
+);
+const isUnindexedEmpty = computed(
+  () =>
+    !isLoadingPersons.value &&
+    !isIndexing.value &&
+    allPersonCount.value === 0 &&
+    !personSearch.value &&
+    !favoritePersonsOnly.value &&
+    selectedPersonGroupId.value === null &&
+    incompleteCount.value > 0,
 );
 
 const mergeDialogVisible = ref(false);
@@ -631,20 +744,7 @@ const personPanelMenuItems = computed(() => [
     action: () => clickIndexFaces(),
     disabled: isIndexing.value,
   },
-  {
-    label: localeMsg.value.menu.person.recluster_unnamed,
-    icon: IconRestore,
-    action: () => clickReclusterUnnamed(),
-    disabled: isIndexing.value,
-  },
   { label: "-", action: null },
-  {
-    label: showHiddenPersons.value
-      ? localeMsg.value.menu.person.hide_hidden
-      : localeMsg.value.menu.person.show_hidden,
-    icon: showHiddenPersons.value ? IconHide : IconUnhide,
-    action: () => toggleShowHiddenPersons(),
-  },
   { label: "-", action: null },
   {
     label: localeMsg.value.menu.person.reset_index,
@@ -689,6 +789,10 @@ function getMoreMenuItems(person: any) {
       label: localeMsg.value.menu.person.rename,
       icon: IconRename,
       action: () => startRenamePerson(person),
+    },
+    {
+      label: localeMsg.value.menu.person.set_birthday || t('menu.person.set_birthday'),
+      action: () => openBirthdayModal(person),
     },
     {
       label: t('person_group.assign'),
@@ -1125,20 +1229,6 @@ async function clickIndexFaces() {
   }
 }
 
-async function clickReclusterUnnamed() {
-  if (isIndexing.value) return;
-  isIndexing.value = true;
-  try {
-    const result = await reclusterUnnamedFaces(faceClusterThreshold());
-    if (result === null) isIndexing.value = false;
-    await loadPersons(true, true);
-    await checkFaceStats();
-  } catch (e) {
-    console.error('reclusterUnnamedFaces error:', e);
-    isIndexing.value = false;
-  }
-}
-
 async function clickCancelIndex() {
   await cancelFaceIndex();
 }
@@ -1195,7 +1285,6 @@ watch(() => [config.main.sidebarIndex, libConfig.activePane], () => {
 
 defineExpose({
   clickIndexFaces,
-  clickReclusterUnnamed,
   clickCancelIndex,
   loadPersons,
   isIndexing,

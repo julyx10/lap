@@ -833,7 +833,6 @@
       "reset_index": "إعادة ضبط الفهرس",
       "unnamed": "شخص بدون اسم",
       "search": "البحث عن الأشخاص",
-      "recluster_unnamed": "إعادة تجميع الأشخاص غير المسمين",
       "show_hidden": "إظهار الأشخاص المخفيين",
       "hide_hidden": "إخفاء الأشخاص المخفيين",
       "merge": "دمج الأشخاص",
@@ -846,7 +845,13 @@
       "favorite_only": "الأشخاص المفضلون فقط",
       "min_unnamed_filter": "تصفية الأشخاص غير المسمّين",
       "min_unnamed_all": "جميع الأشخاص غير المسمّين",
-      "min_unnamed_count": "{count}+ صور"
+      "min_unnamed_count": "{count}+ صور",
+      "set_birthday": "تعيين تاريخ الميلاد",
+      "set_birthday_hint": "يُستخدم لإظهار العمر في الصور بناءً على تاريخ التقاطها",
+      "birth_year": "سنة الميلاد",
+      "birth_month": "شهر الميلاد (اختياري)",
+      "birth_month_none": "غير محدد",
+      "clear_birthday": "مسح"
     },
     "tag": {
       "rename": "إعادة تسمية",
@@ -2029,6 +2034,8 @@
     "create_name": "قم بإنشاء \"{name}\"",
     "view_all_photos": "شاهد جميع صور {name}",
     "rename_person": "إعادة تسمية الشخص",
+    "age_years": "{count} سنة",
+    "age_months": "{count} شهر",
     "not_person": "ليس {name}",
     "not_same_person": "ليس نفس الشخص",
     "ignore_this_face": "تجاهل هذا الوجه",

@@ -2204,15 +2204,6 @@ export async function cancelFaceIndex() {
   }
 }
 
-export async function reclusterUnnamedFaces(clusterEpsilon) {
-  try {
-    return await invoke('recluster_unnamed_faces', { clusterEpsilon });
-  } catch (error) {
-    console.error('Failed to re-cluster unnamed faces:', error);
-    return null;
-  }
-}
-
 // reset faces
 export async function resetFaces() {
   try {
@@ -2360,6 +2351,16 @@ export async function renamePerson(personId, name) {
     return result;
   } catch (error) {
     console.error('Failed to rename person:', error);
+  }
+  return null;
+}
+
+export async function setPersonBirthDate(personId, birthDate) {
+  try {
+    const result = await invoke('set_person_birth_date', { personId, birthDate });
+    return result;
+  } catch (error) {
+    console.error('Failed to set person birth date:', error);
   }
   return null;
 }

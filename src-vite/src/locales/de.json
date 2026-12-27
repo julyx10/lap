@@ -833,7 +833,6 @@
       "reset_index": "Index zurücksetzen",
       "unnamed": "Unbenannte Person",
       "search": "Personen suchen",
-      "recluster_unnamed": "Unbenannte neu gruppieren",
       "show_hidden": "Ausgeblendete Personen anzeigen",
       "hide_hidden": "Ausgeblendete Personen ausblenden",
       "merge": "Personen zusammenführen",
@@ -846,7 +845,13 @@
       "favorite_only": "Nur favorisierte Personen",
       "min_unnamed_filter": "Unbenannte Personen filtern",
       "min_unnamed_all": "Alle unbenannten",
-      "min_unnamed_count": "{count}+ Fotos"
+      "min_unnamed_count": "{count}+ Fotos",
+      "set_birthday": "Geburtstag festlegen",
+      "set_birthday_hint": "Wird verwendet, um das Alter auf Fotos anhand ihres Aufnahmedatums anzuzeigen",
+      "birth_year": "Geburtsjahr",
+      "birth_month": "Geburtsmonat (optional)",
+      "birth_month_none": "Nicht festgelegt",
+      "clear_birthday": "Entfernen"
     },
     "tag": {
       "rename": "Umbenennen",
@@ -2029,6 +2034,8 @@
     "create_name": "Erstellen Sie „{name}“",
     "view_all_photos": "Alle Fotos von {name} ansehen",
     "rename_person": "Person umbenennen",
+    "age_years": "{count} Jahre",
+    "age_months": "{count} Monate",
     "not_person": "Nicht {name}",
     "not_same_person": "Nicht dieselbe Person",
     "ignore_this_face": "Ignoriere dieses Gesicht",

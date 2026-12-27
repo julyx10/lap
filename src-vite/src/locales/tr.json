@@ -833,7 +833,6 @@
       "reset_index": "Dizini sıfırla",
       "unnamed": "İsimsiz kişi",
       "search": "Kişilerde ara",
-      "recluster_unnamed": "Adsız kişileri yeniden kümele",
       "show_hidden": "Gizli kişileri göster",
       "hide_hidden": "Gizli kişileri gizle",
       "merge": "Kişileri birleştir",
@@ -846,7 +845,13 @@
       "favorite_only": "Yalnızca favori kişiler",
       "min_unnamed_filter": "İsimsiz kişileri filtrele",
       "min_unnamed_all": "Tüm isimsiz kişiler",
-      "min_unnamed_count": "{count}+ fotoğraf"
+      "min_unnamed_count": "{count}+ fotoğraf",
+      "set_birthday": "Doğum gününü ayarla",
+      "set_birthday_hint": "Fotoğraflarda çekim tarihine göre yaşı göstermek için kullanılır",
+      "birth_year": "Doğum yılı",
+      "birth_month": "Doğum ayı (isteğe bağlı)",
+      "birth_month_none": "Ayarlanmadı",
+      "clear_birthday": "Temizle"
     },
     "tag": {
       "rename": "Yeniden adlandır",
@@ -2029,6 +2034,8 @@
     "create_name": "“{name}” oluştur",
     "view_all_photos": "{name} adlı kişinin tüm fotoğraflarını görüntüle",
     "rename_person": "Kişiyi yeniden adlandır",
+    "age_years": "{count} yaş",
+    "age_months": "{count} ay",
     "not_person": "{name} değil",
     "not_same_person": "Aynı kişi değil",
     "ignore_this_face": "Bu yüzü yok say",

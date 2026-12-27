@@ -10551,6 +10551,10 @@ pub struct Person {
     pub is_named: bool,
     pub is_hidden: bool,
     pub is_pinned: bool,
+    #[serde(default)]
+    pub birth_date: Option<String>,
+    #[serde(default)]
+    pub group_names: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -10579,6 +10583,10 @@ pub struct FileFaceItem {
     pub is_cover: bool,
     pub person_face_count: usize,
     pub person_is_named: bool,
+    #[serde(default)]
+    pub person_birth_date: Option<String>,
+    #[serde(default)]
+    pub file_taken_date: Option<i64>,
 }
 
 /// State captured before a single-face correction so it can be undone within
@@ -11193,11 +11201,22 @@ fn person_by_id_on(conn: &Connection, person_id: i64) -> Result<Person, String> 
         "SELECT p.id, p.name,
                 (SELECT COUNT(DISTINCT f.file_id) FROM faces f
                  WHERE f.person_id = p.id AND f.is_ignored = 0),
-                p.thumbnail, p.is_named, p.is_hidden, p.is_pinned
+                p.thumbnail, p.is_named, p.is_hidden, p.is_pinned, p.birth_date,
+                COALESCE((SELECT group_concat(name, char(31)) FROM (
+                    SELECT g.name FROM person_group_members m
+                    JOIN person_groups g ON g.id = m.group_id
+                    WHERE m.person_id = p.id ORDER BY g.sort_order ASC, g.id ASC
+                )), '')
          FROM persons p WHERE p.id = ?1",
         [person_id],
         |row| {
             let thumbnail: Option<Vec<u8>> = row.get(3)?;
+            let raw_groups: String = row.get(8)?;
+            let group_names = if raw_groups.is_empty() {
+                Vec::new()
+            } else {
+                raw_groups.split('\x1f').map(str::to_string).collect()
+            };
             Ok(Person {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -11208,6 +11227,8 @@ fn person_by_id_on(conn: &Connection, person_id: i64) -> Result<Person, String> 
                 is_named: row.get::<_, i64>(4)? != 0,
                 is_hidden: row.get::<_, i64>(5)? != 0,
                 is_pinned: row.get::<_, i64>(6)? != 0,
+                birth_date: row.get(7)?,
+                group_names,
             })
         },
     )
@@ -11430,6 +11451,47 @@ struct FaceBBoxWithConfidence {
 }
 
 impl Person {
+    /// Set or clear a person's birth date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`).
+    /// Stored locally in SQLite only; never written to XMP sidecars.
+    pub fn set_birth_date(person_id: i64, birth_date: Option<&str>) -> Result<usize, String> {
+        let normalized = match birth_date.map(str::trim).filter(|s| !s.is_empty()) {
+            None => None,
+            Some(value) => {
+                let max_year = chrono::Datelike::year(&chrono::Utc::now());
+                let parts: Vec<&str> = value.split('-').collect();
+                let valid = match parts.as_slice() {
+                    [y] => y.len() == 4 && y.parse::<i32>().is_ok_and(|yr| (1900..=max_year).contains(&yr)),
+                    [y, m] => {
+                        y.len() == 4
+                            && y.parse::<i32>().is_ok_and(|yr| (1900..=max_year).contains(&yr))
+                            && m.len() == 2
+                            && m.parse::<u32>().is_ok_and(|mo| (1..=12).contains(&mo))
+                    }
+                    [y, m, d] => {
+                        y.len() == 4
+                            && y.parse::<i32>().is_ok_and(|yr| (1900..=max_year).contains(&yr))
+                            && m.len() == 2
+                            && m.parse::<u32>().is_ok_and(|mo| (1..=12).contains(&mo))
+                            && d.len() == 2
+                            && d.parse::<u32>().is_ok_and(|dy| (1..=31).contains(&dy))
+                    }
+                    _ => false,
+                };
+                if !valid {
+                    return Err(format!("Invalid birth_date format: {value}"));
+                }
+                Some(value.to_string())
+            }
+        };
+        let conn = open_conn()?;
+        let now = chrono::Utc::now().timestamp();
+        conn.execute(
+            "UPDATE persons SET birth_date = ?1, updated_at = ?2 WHERE id = ?3",
+            params![normalized, now, person_id],
+        )
+        .map_err(|e| e.to_string())
+    }
+
     /// Get all persons with face counts and pre-stored thumbnail
     /// Optimized: single query, no runtime image processing
     pub fn get_all(sort: i64) -> Result<Vec<Self>, String> {
@@ -11438,7 +11500,12 @@ impl Person {
         // Single query with JOIN for count, directly fetch pre-stored thumbnail
         let query = "
             SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail,
-                   p.is_named, p.is_hidden, p.is_pinned
+                   p.is_named, p.is_hidden, p.is_pinned, p.birth_date,
+                   COALESCE((SELECT group_concat(name, char(31)) FROM (
+                       SELECT g.name FROM person_group_members m
+                       JOIN person_groups g ON g.id = m.group_id
+                       WHERE m.person_id = p.id ORDER BY g.sort_order ASC, g.id ASC
+                   )), '')
             FROM persons p
             LEFT JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
             GROUP BY p.id
@@ -11472,6 +11539,15 @@ impl Person {
                     is_named: row.get::<_, i64>(4)? != 0,
                     is_hidden: row.get::<_, i64>(5)? != 0,
                     is_pinned: row.get::<_, i64>(6)? != 0,
+                    birth_date: row.get(7)?,
+                    group_names: {
+                        let raw: String = row.get(8)?;
+                        if raw.is_empty() {
+                            Vec::new()
+                        } else {
+                            raw.split('\x1f').map(str::to_string).collect()
+                        }
+                    },
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -11629,7 +11705,12 @@ impl Person {
         };
         let query = format!(
             "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
-                    p.is_named, p.is_hidden, p.is_pinned
+                    p.is_named, p.is_hidden, p.is_pinned, p.birth_date,
+                    COALESCE((SELECT group_concat(name, char(31)) FROM (
+                        SELECT g.name FROM person_group_members m
+                        JOIN person_groups g ON g.id = m.group_id
+                        WHERE m.person_id = p.id ORDER BY g.sort_order ASC, g.id ASC
+                    )), '')
              FROM persons p
              JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
              JOIN afiles a ON a.id = f.file_id
@@ -11655,6 +11736,15 @@ impl Person {
                     is_named: row.get::<_, i64>(4)? != 0,
                     is_hidden: row.get::<_, i64>(5)? != 0,
                     is_pinned: row.get::<_, i64>(6)? != 0,
+                    birth_date: row.get(7)?,
+                    group_names: {
+                        let raw: String = row.get(8)?;
+                        if raw.is_empty() {
+                            Vec::new()
+                        } else {
+                            raw.split('\x1f').map(str::to_string).collect()
+                        }
+                    },
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -12926,9 +13016,12 @@ impl Face {
                         CASE WHEN p.cover_face_id = f.id THEN 1 ELSE 0 END,
                         COALESCE((SELECT COUNT(*) FROM faces pf
                                   WHERE pf.person_id = p.id AND pf.is_ignored = 0), 0),
-                        COALESCE(p.is_named, 0)
+                        COALESCE(p.is_named, 0),
+                        p.birth_date,
+                        a.taken_date
                  FROM faces f
                  LEFT JOIN persons p ON p.id = f.person_id
+                 LEFT JOIN afiles a ON a.id = f.file_id
                  WHERE f.file_id = ?1 ORDER BY f.id",
             )
             .map_err(|e| e.to_string())?;
@@ -12960,6 +13053,8 @@ impl Face {
                     is_cover: row.get::<_, i64>(7)? != 0,
                     person_face_count: row.get::<_, i64>(8)? as usize,
                     person_is_named: row.get::<_, i64>(9)? != 0,
+                    person_birth_date: row.get(10)?,
+                    file_taken_date: row.get(11)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -13961,11 +14056,15 @@ fn create_db_internal() -> Result<(), String> {
             is_pinned INTEGER NOT NULL DEFAULT 0,
             centroid BLOB,
             centroid_count INTEGER NOT NULL DEFAULT 0,
-            updated_at INTEGER
+            updated_at INTEGER,
+            birth_date TEXT
         )",
         [],
     )
     .map_err(|e| e.to_string())?;
+    if !crate::metadata::xmp::table_has_columns(&conn, "persons", &["birth_date"]).unwrap_or(true) {
+        let _ = conn.execute("ALTER TABLE persons ADD COLUMN birth_date TEXT", []);
+    }
 
     // Migration: add thumbnail column if not exists (for existing databases)
     let _ = conn.execute("ALTER TABLE persons ADD COLUMN thumbnail BLOB", []);

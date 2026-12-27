@@ -833,7 +833,6 @@
       "reset_index": "インデックスをリセット",
       "unnamed": "名前のない人物",
       "search": "人物を検索",
-      "recluster_unnamed": "未命名を再クラスタリング",
       "show_hidden": "非表示の人物を表示",
       "hide_hidden": "非表示の人物を隠す",
       "merge": "人物を統合",
@@ -846,7 +845,13 @@
       "favorite_only": "お気に入りの人物のみ",
       "min_unnamed_filter": "名前のない人物を絞り込む",
       "min_unnamed_all": "名前のない人物をすべて表示",
-      "min_unnamed_count": "{count} 枚以上の写真"
+      "min_unnamed_count": "{count} 枚以上の写真",
+      "set_birthday": "誕生日を設定",
+      "set_birthday_hint": "撮影日をもとに写真上に年齢を表示するために使用します",
+      "birth_year": "生まれた年",
+      "birth_month": "生まれた月（任意）",
+      "birth_month_none": "未設定",
+      "clear_birthday": "クリア"
     },
     "tag": {
       "rename": "名前を変更",
@@ -2029,6 +2034,8 @@
     "create_name": "「{name}」を作成",
     "view_all_photos": "{name} の写真をすべて表示",
     "rename_person": "人物の名前を変更",
+    "age_years": "{count} 歳",
+    "age_months": "{count} ヶ月",
     "not_person": "{name} ではありません",
     "not_same_person": "同一人物ではありません",
     "ignore_this_face": "この顔を無視",

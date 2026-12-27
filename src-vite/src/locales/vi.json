@@ -833,7 +833,6 @@
       "reset_index": "Đặt lại chỉ mục",
       "unnamed": "Người chưa đặt tên",
       "search": "Tìm người",
-      "recluster_unnamed": "Phân cụm lại người chưa đặt tên",
       "show_hidden": "Hiện người bị ẩn",
       "hide_hidden": "Ẩn người bị ẩn",
       "merge": "Gộp người",
@@ -846,7 +845,13 @@
       "favorite_only": "Chỉ những người yêu thích",
       "min_unnamed_filter": "Lọc người chưa đặt tên",
       "min_unnamed_all": "Tất cả người chưa đặt tên",
-      "min_unnamed_count": "{count}+ ảnh"
+      "min_unnamed_count": "{count}+ ảnh",
+      "set_birthday": "Đặt ngày sinh",
+      "set_birthday_hint": "Được dùng để hiển thị tuổi trên ảnh dựa theo ngày chụp",
+      "birth_year": "Năm sinh",
+      "birth_month": "Tháng sinh (tùy chọn)",
+      "birth_month_none": "Chưa đặt",
+      "clear_birthday": "Xóa"
     },
     "tag": {
       "rename": "Đổi tên",
@@ -2029,6 +2034,8 @@
     "create_name": "Tạo “{name}”",
     "view_all_photos": "Xem tất cả ảnh của {name}",
     "rename_person": "Đổi tên người",
+    "age_years": "{count} tuổi",
+    "age_months": "{count} tháng",
     "not_person": "Không phải {name}",
     "not_same_person": "Không phải cùng một người",
     "ignore_this_face": "Bỏ qua khuôn mặt này",

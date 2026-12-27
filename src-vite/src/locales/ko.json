@@ -833,7 +833,6 @@
       "reset_index": "인덱스 초기화",
       "unnamed": "이름 없는 인물",
       "search": "인물 검색",
-      "recluster_unnamed": "이름 없는 인물 다시 클러스터링",
       "show_hidden": "숨긴 인물 표시",
       "hide_hidden": "숨긴 인물 숨기기",
       "merge": "인물 병합",
@@ -846,7 +845,13 @@
       "favorite_only": "즐겨찾는 인물만",
       "min_unnamed_filter": "이름 없는 인물 필터",
       "min_unnamed_all": "이름 없는 인물 모두",
-      "min_unnamed_count": "사진 {count}장 이상"
+      "min_unnamed_count": "사진 {count}장 이상",
+      "set_birthday": "생일 설정",
+      "set_birthday_hint": "촬영 날짜를 기준으로 사진에 나이를 표시하는 데 사용됩니다",
+      "birth_year": "출생 연도",
+      "birth_month": "출생 월 (선택)",
+      "birth_month_none": "설정 안 함",
+      "clear_birthday": "지우기"
     },
     "tag": {
       "rename": "이름 변경",
@@ -2029,6 +2034,8 @@
     "create_name": "'{name}' 만들기",
     "view_all_photos": "{name}의 모든 사진 보기",
     "rename_person": "인물 이름 변경",
+    "age_years": "{count}세",
+    "age_months": "{count}개월",
     "not_person": "{name} 아님",
     "not_same_person": "같은 인물이 아닙니다",
     "ignore_this_face": "이 얼굴 무시",

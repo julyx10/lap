@@ -47,11 +47,14 @@
       >
         <button
           type="button"
-          class="h-6 px-1.5 rounded-box border border-base-content/10 bg-base-100/95 text-[11px] leading-none text-base-content shadow-sm hover:text-primary cursor-pointer whitespace-nowrap"
+          class="min-h-6 px-1.5 py-0.5 rounded-box border border-base-content/10 bg-base-100/95 text-[11px] leading-tight text-base-content shadow-sm hover:text-primary cursor-pointer whitespace-nowrap flex flex-col items-center"
           @pointerdown.stop
           @click.stop="openNameEditor(item.face)"
         >
-          {{ faceLabel(item.face) }}
+          <span>{{ faceLabel(item.face) }}</span>
+          <span v-if="formatFaceAge(item.face)" class="text-[10px] leading-tight text-base-content/60">
+            {{ formatFaceAge(item.face) }}
+          </span>
         </button>
         <button
           v-if="selectedFaceId === item.face.face_id"
@@ -382,6 +385,41 @@ function faceLabel(face: any) {
   return getFaceState(face) === 'C'
     ? String(face.person_name || '')
     : t('face_overlay.add_name');
+}
+
+function formatFaceAge(face: any): string {
+  const birthDate = typeof face?.person_birth_date === 'string' ? face.person_birth_date.trim() : '';
+  const takenTs = Number(face?.file_taken_date || 0);
+  if (!birthDate || !Number.isFinite(takenTs) || takenTs <= 0) {
+    return '';
+  }
+  const parts = birthDate.split('-').map((p: string) => Number(p));
+  const birthYear = parts[0];
+  const birthMonth = parts.length >= 2 && Number.isFinite(parts[1]) ? parts[1] : null;
+  if (!Number.isFinite(birthYear) || birthYear < 1850 || birthYear > 2100) {
+    return '';
+  }
+  const taken = new Date(takenTs * 1000);
+  if (Number.isNaN(taken.getTime())) {
+    return '';
+  }
+  const takenYear = taken.getFullYear();
+  const takenMonth = taken.getMonth() + 1;
+  if (birthMonth !== null && birthMonth >= 1 && birthMonth <= 12) {
+    const totalMonths = (takenYear - birthYear) * 12 + (takenMonth - birthMonth);
+    if (totalMonths < 0 || totalMonths > 150 * 12) {
+      return '';
+    }
+    if (totalMonths < 12) {
+      return t('face_overlay.age_months', { count: totalMonths });
+    }
+    return t('face_overlay.age_years', { count: Math.floor(totalMonths / 12) });
+  }
+  const years = takenYear - birthYear;
+  if (years < 0 || years > 150) {
+    return '';
+  }
+  return t('face_overlay.age_years', { count: years });
 }
 
 function isPersistentLabel(face: any) {

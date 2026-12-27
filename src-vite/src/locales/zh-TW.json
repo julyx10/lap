@@ -833,7 +833,6 @@
       "reset_index": "重設索引",
       "unnamed": "未命名人物",
       "search": "搜尋人物",
-      "recluster_unnamed": "僅重新分群未命名人臉",
       "show_hidden": "顯示已隱藏人物",
       "hide_hidden": "不再顯示已隱藏人物",
       "merge": "合併人物",
@@ -846,7 +845,13 @@
       "favorite_only": "僅收藏人物",
       "min_unnamed_filter": "篩選未命名人物",
       "min_unnamed_all": "全部未命名",
-      "min_unnamed_count": "{count}+ 張照片"
+      "min_unnamed_count": "{count}+ 張照片",
+      "set_birthday": "設定生日",
+      "set_birthday_hint": "用於依拍攝日期在照片上顯示年齡",
+      "birth_year": "出生年份",
+      "birth_month": "出生月份（選填）",
+      "birth_month_none": "未設定",
+      "clear_birthday": "清除"
     },
     "tag": {
       "rename": "重新命名",
@@ -2029,6 +2034,8 @@
     "create_name": "新增 “{name}”",
     "view_all_photos": "查看 {name} 的所有照片",
     "rename_person": "重新命名人物",
+    "age_years": "{count} 歲",
+    "age_months": "{count} 個月",
     "not_person": "不是 {name}",
     "not_same_person": "不是同一人",
     "ignore_this_face": "忽略此人臉",

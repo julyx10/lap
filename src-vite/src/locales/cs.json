@@ -833,7 +833,6 @@
       "reset_index": "Resetovat index",
       "unnamed": "Nepojmenovaná osoba",
       "search": "Hledat osoby",
-      "recluster_unnamed": "Znovu seskupit nepojmenované",
       "show_hidden": "Zobrazit skryté lidi",
       "hide_hidden": "Skrýt skryté lidi",
       "merge": "Sloučit lidi",
@@ -846,7 +845,13 @@
       "favorite_only": "Pouze oblíbení lidé",
       "min_unnamed_filter": "Filtrovat nepojmenované osoby",
       "min_unnamed_all": "Všechny nepojmenované",
-      "min_unnamed_count": "{count}+ fotek"
+      "min_unnamed_count": "{count}+ fotek",
+      "set_birthday": "Nastavit datum narození",
+      "set_birthday_hint": "Používá se k zobrazení věku u fotek podle data jejich pořízení",
+      "birth_year": "Rok narození",
+      "birth_month": "Měsíc narození (volitelné)",
+      "birth_month_none": "Nenastaveno",
+      "clear_birthday": "Vymazat"
     },
     "tag": {
       "rename": "Přejmenovat",
@@ -2029,6 +2034,8 @@
     "create_name": "Vytvořit „{name}“",
     "view_all_photos": "Zobrazit všechny fotografie osoby {name}",
     "rename_person": "Přejmenovat osobu",
+    "age_years": "{count} r.",
+    "age_months": "{count} měs.",
     "not_person": "Ne {name}",
     "not_same_person": "Ne stejná osoba",
     "ignore_this_face": "Ignorujte tuto tvář",

@@ -833,7 +833,6 @@
       "reset_index": "Сбросить индекс",
       "unnamed": "Безымянный человек",
       "search": "Поиск людей",
-      "recluster_unnamed": "Перегруппировать безымянных",
       "show_hidden": "Показать скрытых людей",
       "hide_hidden": "Скрыть скрытых людей",
       "merge": "Объединить людей",
@@ -846,7 +845,13 @@
       "favorite_only": "Только избранные люди",
       "min_unnamed_filter": "Фильтровать безымянных людей",
       "min_unnamed_all": "Все безымянные",
-      "min_unnamed_count": "{count}+ фото"
+      "min_unnamed_count": "{count}+ фото",
+      "set_birthday": "Установить день рождения",
+      "set_birthday_hint": "Используется для отображения возраста на фотографиях по дате съёмки",
+      "birth_year": "Год рождения",
+      "birth_month": "Месяц рождения (необязательно)",
+      "birth_month_none": "Не задано",
+      "clear_birthday": "Очистить"
     },
     "tag": {
       "rename": "Переименовать",
@@ -2029,6 +2034,8 @@
     "create_name": "Создайте «{name}»",
     "view_all_photos": "Посмотреть все фотографии {name}",
     "rename_person": "Переименовать человека",
+    "age_years": "{count} г.",
+    "age_months": "{count} мес.",
     "not_person": "Не {name}",
     "not_same_person": "Не тот же человек",
     "ignore_this_face": "Игнорировать это лицо",

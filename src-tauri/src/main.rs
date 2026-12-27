@@ -473,7 +473,6 @@ async fn main() {
             t_cmds::search_similar_images,
             // person (face recognition)
             t_cmds::index_faces,
-            t_cmds::recluster_unnamed_faces,
             t_cmds::cancel_face_index,
             t_cmds::reset_faces,
             t_cmds::is_face_indexing,
@@ -500,6 +499,7 @@ async fn main() {
             t_cmds::get_file_faces,
             t_cmds::search_person_names,
             t_cmds::rename_person,
+            t_cmds::set_person_birth_date,
             t_cmds::delete_person,
             t_cmds::get_faces_for_file,
             t_af_area::get_af_areas,

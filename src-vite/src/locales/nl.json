@@ -833,7 +833,6 @@
       "reset_index": "Index resetten",
       "unnamed": "Naamloze persoon",
       "search": "Personen zoeken",
-      "recluster_unnamed": "Naamloze opnieuw clusteren",
       "show_hidden": "Verborgen personen tonen",
       "hide_hidden": "Verborgen personen verbergen",
       "merge": "Personen samenvoegen",
@@ -846,7 +845,13 @@
       "favorite_only": "Alleen favoriete personen",
       "min_unnamed_filter": "Naamloze personen filteren",
       "min_unnamed_all": "Alle naamloze personen",
-      "min_unnamed_count": "{count}+ foto's"
+      "min_unnamed_count": "{count}+ foto's",
+      "set_birthday": "Verjaardag instellen",
+      "set_birthday_hint": "Wordt gebruikt om de leeftijd op foto's te tonen op basis van de opnamedatum",
+      "birth_year": "Geboortejaar",
+      "birth_month": "Geboortemaand (optioneel)",
+      "birth_month_none": "Niet ingesteld",
+      "clear_birthday": "Wissen"
     },
     "tag": {
       "rename": "Wijzig naam",
@@ -2029,6 +2034,8 @@
     "create_name": "Maak “{name}” aan",
     "view_all_photos": "Bekijk alle foto's van {name}",
     "rename_person": "Naam persoon wijzigen",
+    "age_years": "{count} jaar",
+    "age_months": "{count} mnd.",
     "not_person": "Niet {name}",
     "not_same_person": "Niet dezelfde persoon",
     "ignore_this_face": "Negeer dit gezicht",

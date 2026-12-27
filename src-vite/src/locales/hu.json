@@ -833,7 +833,6 @@
       "reset_index": "Index alaphelyzetbe állítása",
       "unnamed": "Névtelen személy",
       "search": "Személyek keresése",
-      "recluster_unnamed": "Névtelenek újracsoportosítása",
       "show_hidden": "Rejtett személyek megjelenítése",
       "hide_hidden": "Rejtett személyek elrejtése",
       "merge": "Személyek egyesítése",
@@ -846,7 +845,13 @@
       "favorite_only": "Csak kedvenc személyek",
       "min_unnamed_filter": "Névtelen személyek szűrése",
       "min_unnamed_all": "Összes névtelen",
-      "min_unnamed_count": "{count}+ fotó"
+      "min_unnamed_count": "{count}+ fotó",
+      "set_birthday": "Születésnap beállítása",
+      "set_birthday_hint": "A fotók készítési dátuma alapján mutatja az életkort a fotókon",
+      "birth_year": "Születési év",
+      "birth_month": "Születési hónap (opcionális)",
+      "birth_month_none": "Nincs beállítva",
+      "clear_birthday": "Törlés"
     },
     "tag": {
       "rename": "Átnevezés",
@@ -2029,6 +2034,8 @@
     "create_name": "„{name}” létrehozása",
     "view_all_photos": "{name} összes fényképének megtekintése",
     "rename_person": "Személy átnevezése",
+    "age_years": "{count} év",
+    "age_months": "{count} hónap",
     "not_person": "Nem {name}",
     "not_same_person": "Nem ugyanaz a személy",
     "ignore_this_face": "Hagyja figyelmen kívül ezt az arcot",

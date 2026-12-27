@@ -6545,25 +6545,6 @@ pub fn index_faces(
     )
 }
 
-/// Re-cluster only automatic assignments under unnamed people; named and
-/// manual/XMP faces are preserved.
-#[tauri::command]
-pub fn recluster_unnamed_faces(
-    app_handle: tauri::AppHandle,
-    cancel_state: State<t_face::FaceIndexCancellation>,
-    status_state: State<t_face::FaceIndexingStatus>,
-    progress_state: State<t_face::FaceIndexProgressState>,
-    cluster_epsilon: Option<f32>,
-) -> Result<(), String> {
-    t_face::run_face_recluster_unnamed(
-        app_handle,
-        (*cancel_state).clone(),
-        (*status_state).clone(),
-        (*progress_state).clone(),
-        cluster_epsilon,
-    )
-}
-
 /// get face indexing stats
 #[tauri::command]
 pub fn get_face_stats() -> Result<t_face::FaceStats, String> {
@@ -6837,6 +6818,19 @@ pub fn search_person_names(
 #[tauri::command]
 pub fn rename_person(app: AppHandle, person_id: i64, name: String) -> Result<usize, String> {
     let result = Person::rename(person_id, &name).map_err(|e| format!("Error while renaming person: {}", e))?;
+    let _ = app.emit("people-changed", ());
+    Ok(result)
+}
+
+/// set or clear a person's birth date (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`)
+#[tauri::command]
+pub fn set_person_birth_date(
+    app: AppHandle,
+    person_id: i64,
+    birth_date: Option<String>,
+) -> Result<usize, String> {
+    let result = Person::set_birth_date(person_id, birth_date.as_deref())
+        .map_err(|e| format!("Error while updating person birth date: {}", e))?;
     let _ = app.emit("people-changed", ());
     Ok(result)
 }

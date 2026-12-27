@@ -833,7 +833,6 @@
       "reset_index": "Скинути індекс",
       "unnamed": "Особа без назви",
       "search": "Шукати людей",
-      "recluster_unnamed": "Перегрупувати безіменних",
       "show_hidden": "Показати прихованих людей",
       "hide_hidden": "Приховати прихованих людей",
       "merge": "Об’єднати людей",
@@ -846,7 +845,13 @@
       "favorite_only": "Лише улюблені люди",
       "min_unnamed_filter": "Фільтрувати осіб без назви",
       "min_unnamed_all": "Усі особи без назви",
-      "min_unnamed_count": "{count}+ фото"
+      "min_unnamed_count": "{count}+ фото",
+      "set_birthday": "Встановити день народження",
+      "set_birthday_hint": "Використовується для показу віку на фото на основі дати зйомки",
+      "birth_year": "Рік народження",
+      "birth_month": "Місяць народження (необов’язково)",
+      "birth_month_none": "Не встановлено",
+      "clear_birthday": "Очистити"
     },
     "tag": {
       "rename": "Перейменувати",
@@ -2029,6 +2034,8 @@
     "create_name": "Створити «{name}»",
     "view_all_photos": "Переглянути всі фотографії {name}",
     "rename_person": "Перейменувати особу",
+    "age_years": "{count} р.",
+    "age_months": "{count} міс.",
     "not_person": "Не {name}",
     "not_same_person": "Не та сама людина",
     "ignore_this_face": "Ігноруйте це обличчя",
