@@ -2,6 +2,17 @@
   <div class="sidebar-panel relative overflow-hidden">
     <PanelHeader :title="titlebar" :count="allPersonCount">
       <template #actions>
+        <ContextMenu :menuItems="personFilterMenuItems">
+          <template #trigger="{ toggle }">
+            <TButton
+              :icon="IconFilter"
+              buttonSize="small"
+              :tooltip="$t('menu.person.min_unnamed_filter')"
+              :selected="personMinFaces > 1"
+              @click="toggle"
+            />
+          </template>
+        </ContextMenu>
         <SortMenuButton v-model="config.settings.personSort" kind="category" />
         <ContextMenu :menuItems="personPanelMenuItems" :iconMenu="IconMore" :smallIcon="true" />
       </template>
@@ -315,6 +326,8 @@ import {
   IconPerson,
   IconPersonGroup,
   IconMore,
+  IconFilter,
+  IconDot,
   IconRename,
   IconRemove,
   IconUpdate,
@@ -332,6 +345,7 @@ import {
 import ContextMenu from '@/components/ContextMenu.vue';
 import MessageBox from '@/components/MessageBox.vue';
 import SortMenuButton from '@/components/SortMenuButton.vue';
+import TButton from '@/components/TButton.vue';
 import FaceIndexBanner from '@/components/FaceIndexBanner.vue';
 import PersonNameAutocomplete from '@/components/PersonNameAutocomplete.vue';
 import MergePersonDialog from '@/components/MergePersonDialog.vue';
@@ -357,6 +371,29 @@ const selectedPerson = ref<any>(null);
 const selectedPersonIds = ref<Set<number>>(new Set());
 const showHiddenPersons = ref(false);
 const favoritePersonsOnly = ref(false);
+const personMinFaces = computed(() => {
+  const value = Number(config.settings.personMinFaces ?? 3);
+  return Number.isFinite(value) && value >= 1 ? value : 3;
+});
+const personFilterMenuItems = computed(() => {
+  const makeItem = (count: number) => ({
+    label: count === 1
+      ? t('menu.person.min_unnamed_all')
+      : t('menu.person.min_unnamed_count', { count }),
+    icon: personMinFaces.value === count ? IconDot : undefined,
+    action: () => {
+      config.settings.personMinFaces = count;
+    },
+  });
+  return [
+    makeItem(1),
+    { label: '-' },
+    makeItem(2),
+    makeItem(3),
+    makeItem(5),
+    makeItem(10),
+  ];
+});
 const isRenamingPerson = ref(false);
 const originalPersonName = ref('');
 const isIndexing = ref(false);
@@ -867,6 +904,11 @@ watch(favoritePersonsOnly, () => {
   void loadPersons(true, true);
 });
 
+watch(personMinFaces, () => {
+  clearPersonSelection();
+  void loadPersons(true, true);
+});
+
 watch(personSearch, () => {
   if (personSearchTimer) clearTimeout(personSearchTimer);
   personLoadRequest++;
@@ -914,6 +956,7 @@ async function loadPersons(reset = true, validateSelectedPerson = false) {
       includeHidden: showHiddenPersons.value,
       onlyFavorite: favoritePersonsOnly.value,
       groupId: selectedPersonGroupId.value,
+      minUnnamedFaces: personMinFaces.value,
       refreshSummary: validateSelectedPerson
         ? { selectedPersonId: libConfig.person?.id ?? null }
         : null,

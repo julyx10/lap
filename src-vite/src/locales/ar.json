@@ -843,7 +843,10 @@
       "rename": "إعادة تسمية",
       "favorite": "إضافة إلى المفضلة",
       "unfavorite": "إزالة من المفضلة",
-      "favorite_only": "الأشخاص المفضلون فقط"
+      "favorite_only": "الأشخاص المفضلون فقط",
+      "min_unnamed_filter": "تصفية الأشخاص غير المسمّين",
+      "min_unnamed_all": "جميع الأشخاص غير المسمّين",
+      "min_unnamed_count": "{count}+ صور"
     },
     "tag": {
       "rename": "إعادة تسمية",

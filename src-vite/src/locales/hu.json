@@ -843,7 +843,10 @@
       "rename": "Átnevezés",
       "favorite": "Kedvenc",
       "unfavorite": "Kedvelés törlése",
-      "favorite_only": "Csak kedvenc személyek"
+      "favorite_only": "Csak kedvenc személyek",
+      "min_unnamed_filter": "Névtelen személyek szűrése",
+      "min_unnamed_all": "Összes névtelen",
+      "min_unnamed_count": "{count}+ fotó"
     },
     "tag": {
       "rename": "Átnevezés",

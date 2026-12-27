@@ -843,7 +843,10 @@
       "rename": "Umbenennen",
       "favorite": "Favorisieren",
       "unfavorite": "Entfavorisieren",
-      "favorite_only": "Nur favorisierte Personen"
+      "favorite_only": "Nur favorisierte Personen",
+      "min_unnamed_filter": "Unbenannte Personen filtern",
+      "min_unnamed_all": "Alle unbenannten",
+      "min_unnamed_count": "{count}+ Fotos"
     },
     "tag": {
       "rename": "Umbenennen",

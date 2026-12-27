@@ -843,7 +843,10 @@
       "rename": "Перейменувати",
       "favorite": "До улюблених",
       "unfavorite": "Прибрати з улюблених",
-      "favorite_only": "Лише улюблені люди"
+      "favorite_only": "Лише улюблені люди",
+      "min_unnamed_filter": "Фільтрувати осіб без назви",
+      "min_unnamed_all": "Усі особи без назви",
+      "min_unnamed_count": "{count}+ фото"
     },
     "tag": {
       "rename": "Перейменувати",

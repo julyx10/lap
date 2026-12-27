@@ -843,7 +843,10 @@
       "rename": "Yeniden adlandır",
       "favorite": "Favorilere ekle",
       "unfavorite": "Favorilerden çıkar",
-      "favorite_only": "Yalnızca favori kişiler"
+      "favorite_only": "Yalnızca favori kişiler",
+      "min_unnamed_filter": "İsimsiz kişileri filtrele",
+      "min_unnamed_all": "Tüm isimsiz kişiler",
+      "min_unnamed_count": "{count}+ fotoğraf"
     },
     "tag": {
       "rename": "Yeniden adlandır",

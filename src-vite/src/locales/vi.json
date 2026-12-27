@@ -843,7 +843,10 @@
       "rename": "Đổi tên",
       "favorite": "Yêu thích",
       "unfavorite": "Bỏ yêu thích",
-      "favorite_only": "Chỉ những người yêu thích"
+      "favorite_only": "Chỉ những người yêu thích",
+      "min_unnamed_filter": "Lọc người chưa đặt tên",
+      "min_unnamed_all": "Tất cả người chưa đặt tên",
+      "min_unnamed_count": "{count}+ ảnh"
     },
     "tag": {
       "rename": "Đổi tên",

@@ -843,7 +843,10 @@
       "rename": "Naam wijzigen",
       "favorite": "Favoriet",
       "unfavorite": "Geen favoriet",
-      "favorite_only": "Alleen favoriete personen"
+      "favorite_only": "Alleen favoriete personen",
+      "min_unnamed_filter": "Naamloze personen filteren",
+      "min_unnamed_all": "Alle naamloze personen",
+      "min_unnamed_count": "{count}+ foto's"
     },
     "tag": {
       "rename": "Wijzig naam",

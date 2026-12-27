@@ -843,7 +843,10 @@
       "rename": "名前を変更",
       "favorite": "お気に入り",
       "unfavorite": "お気に入り解除",
-      "favorite_only": "お気に入りの人物のみ"
+      "favorite_only": "お気に入りの人物のみ",
+      "min_unnamed_filter": "名前のない人物を絞り込む",
+      "min_unnamed_all": "名前のない人物をすべて表示",
+      "min_unnamed_count": "{count} 枚以上の写真"
     },
     "tag": {
       "rename": "名前を変更",

@@ -843,7 +843,10 @@
       "rename": "Renombrar",
       "favorite": "Favorito",
       "unfavorite": "No favorito",
-      "favorite_only": "Solo personas favoritas"
+      "favorite_only": "Solo personas favoritas",
+      "min_unnamed_filter": "Filtrar personas sin nombre",
+      "min_unnamed_all": "Todas las personas sin nombre",
+      "min_unnamed_count": "{count}+ fotos"
     },
     "tag": {
       "rename": "Renombrar",

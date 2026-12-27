@@ -98,6 +98,7 @@ export { default as IconComment } from '@/assets/icons/comment.svg';
 export { default as IconEqual } from '@/assets/icons/equal.svg';
 export { default as IconEqualGreater } from '@/assets/icons/equal-greater.svg';
 export { default as IconEqualLower } from '@/assets/icons/equal-lower.svg';
+export { default as IconFace } from '@/assets/icons/face.svg';
 export { default as IconFilter } from '@/assets/icons/filter.svg';
 export { default as IconFlag } from '@/assets/icons/flag.svg';
 export { default as IconFlagFilled } from '@/assets/icons/flag-fill.svg';

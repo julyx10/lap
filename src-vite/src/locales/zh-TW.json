@@ -843,7 +843,10 @@
       "rename": "重新命名",
       "favorite": "收藏",
       "unfavorite": "取消收藏",
-      "favorite_only": "僅收藏人物"
+      "favorite_only": "僅收藏人物",
+      "min_unnamed_filter": "篩選未命名人物",
+      "min_unnamed_all": "全部未命名",
+      "min_unnamed_count": "{count}+ 張照片"
     },
     "tag": {
       "rename": "重新命名",

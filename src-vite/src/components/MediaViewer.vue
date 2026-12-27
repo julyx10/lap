@@ -123,7 +123,7 @@
           @click="toggleAfAreas"
         />
         <TButton
-          :icon="IconPerson"
+          :icon="IconFace"
           :selected="showFaces"
           :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
           :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
@@ -553,7 +553,7 @@ import {
   IconLivePhoto,
   IconExclamation,
   IconAutoFocus,
-  IconPerson,
+  IconFace,
   IconAdd,
 } from '@/common/icons';
 import ContextMenu from '@/components/ContextMenu.vue';

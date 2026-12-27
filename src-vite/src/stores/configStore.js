@@ -180,6 +180,7 @@ export const useConfigStore = defineStore('configStore', {
       tagSort: 0,
       locationSort: 0,
       personSort: 0,
+      personMinFaces: 3,
       cameraSort: 0,
       showSubfolderFiles: false,  // show subfolder files (in album folder view)
 

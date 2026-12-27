@@ -843,7 +843,10 @@
       "rename": "Переименовать",
       "favorite": "В избранное",
       "unfavorite": "Убрать из избранного",
-      "favorite_only": "Только избранные люди"
+      "favorite_only": "Только избранные люди",
+      "min_unnamed_filter": "Фильтровать безымянных людей",
+      "min_unnamed_all": "Все безымянные",
+      "min_unnamed_count": "{count}+ фото"
     },
     "tag": {
       "rename": "Переименовать",

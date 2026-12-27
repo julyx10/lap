@@ -843,7 +843,10 @@
       "rename": "Přejmenovat",
       "favorite": "Oblíbené",
       "unfavorite": "Odebrat z oblíbených",
-      "favorite_only": "Pouze oblíbení lidé"
+      "favorite_only": "Pouze oblíbení lidé",
+      "min_unnamed_filter": "Filtrovat nepojmenované osoby",
+      "min_unnamed_all": "Všechny nepojmenované",
+      "min_unnamed_count": "{count}+ fotek"
     },
     "tag": {
       "rename": "Přejmenovat",

@@ -10630,6 +10630,8 @@ pub struct PersonPageRequest {
     pub only_favorite: bool,
     #[serde(default)]
     pub group_id: Option<i64>,
+    #[serde(default)]
+    pub min_unnamed_faces: i64,
     pub refresh_summary: Option<PersonPageRefreshSummary>,
 }
 
@@ -11559,8 +11561,17 @@ impl Person {
                 )
             })
             .unwrap_or_else(|| "1 = 1".to_string());
+        let min_unnamed_condition = if request.min_unnamed_faces > 1 {
+            format!(
+                "(p.is_named = 1 OR (SELECT COUNT(DISTINCT f.file_id) FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) >= {})",
+                visible_file_conditions,
+                request.min_unnamed_faces,
+            )
+        } else {
+            "1 = 1".to_string()
+        };
         let visible_person_condition = format!(
-            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) AND {hidden_condition} AND {favorite_condition}",
+            "EXISTS (SELECT 1 FROM faces f JOIN afiles a ON a.id = f.file_id JOIN afolders b ON b.id = a.folder_id WHERE f.person_id = p.id AND f.is_ignored = 0{}) AND {hidden_condition} AND {favorite_condition} AND {min_unnamed_condition}",
             visible_file_conditions,
         );
         let total: i64 = conn
@@ -11611,6 +11622,11 @@ impl Person {
             _ => name_asc,
         };
         let order_clause = sort_clause;
+        let having_clause = if request.min_unnamed_faces > 1 {
+            format!("HAVING p.is_named = 1 OR COUNT(DISTINCT a.id) >= {}", request.min_unnamed_faces)
+        } else {
+            String::new()
+        };
         let query = format!(
             "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
                     p.is_named, p.is_hidden, p.is_pinned
@@ -11620,6 +11636,7 @@ impl Person {
              JOIN afolders b ON b.id = a.folder_id
              WHERE (?1 = '' OR COALESCE(p.name, '') LIKE ?2 ESCAPE '\\' COLLATE NOCASE) AND {hidden_condition} AND {favorite_condition}{} AND {group_condition}
              GROUP BY p.id
+             {having_clause}
              ORDER BY {order_clause}
              LIMIT ?3 OFFSET ?4",
             visible_file_conditions,
@@ -16577,6 +16594,7 @@ mod people_management_tests {
             include_hidden,
             only_favorite: false,
             group_id: None,
+            min_unnamed_faces: 0,
             refresh_summary: None,
         }
     }
@@ -17422,6 +17440,7 @@ mod people_management_tests {
                 include_hidden: false,
                 only_favorite: false,
                 group_id: None,
+                min_unnamed_faces: 0,
                 refresh_summary: None,
             }
         })

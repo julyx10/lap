@@ -843,7 +843,10 @@
       "rename": "이름 변경",
       "favorite": "즐겨찾기",
       "unfavorite": "즐겨찾기 해제",
-      "favorite_only": "즐겨찾는 인물만"
+      "favorite_only": "즐겨찾는 인물만",
+      "min_unnamed_filter": "이름 없는 인물 필터",
+      "min_unnamed_all": "이름 없는 인물 모두",
+      "min_unnamed_count": "사진 {count}장 이상"
     },
     "tag": {
       "rename": "이름 변경",

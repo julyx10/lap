@@ -843,7 +843,10 @@
       "rename": "Rinomina",
       "favorite": "Preferito",
       "unfavorite": "Rimuovi preferito",
-      "favorite_only": "Solo persone preferite"
+      "favorite_only": "Solo persone preferite",
+      "min_unnamed_filter": "Filtra persone senza nome",
+      "min_unnamed_all": "Tutte le persone senza nome",
+      "min_unnamed_count": "{count}+ foto"
     },
     "tag": {
       "rename": "Rinomina",

@@ -843,7 +843,10 @@
       "rename": "Renommer",
       "favorite": "Favori",
       "unfavorite": "Retirer favori",
-      "favorite_only": "Personnes favorites uniquement"
+      "favorite_only": "Personnes favorites uniquement",
+      "min_unnamed_filter": "Filtrer les personnes sans nom",
+      "min_unnamed_all": "Toutes les personnes sans nom",
+      "min_unnamed_count": "{count}+ photos"
     },
     "tag": {
       "rename": "Renommer",

@@ -843,7 +843,10 @@
       "rename": "Zmień nazwę",
       "favorite": "Dodaj do ulubionych",
       "unfavorite": "Usuń z ulubionych",
-      "favorite_only": "Tylko ulubione osoby"
+      "favorite_only": "Tylko ulubione osoby",
+      "min_unnamed_filter": "Filtruj osoby bez nazwy",
+      "min_unnamed_all": "Wszystkie osoby bez nazwy",
+      "min_unnamed_count": "{count}+ zdjęć"
     },
     "tag": {
       "rename": "Zmień nazwę",
