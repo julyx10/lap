@@ -33,8 +33,8 @@
       </template>
     </PanelHeader>
 
-    <div v-if="isMainPane" class="mx-1 mb-2 px-1 shrink-0">
-      <SearchInput v-model="folderSearch" :placeholder="$t('album.search_folders')" :disabled="!isLoading && albums.length === 0" :loading="isFolderSearchLoading">
+    <div v-if="isMainPane && (isLoading || albums.length > 0)" class="mx-1 mb-2 px-1 shrink-0">
+      <SearchInput v-model="folderSearch" :placeholder="$t('album.search_folders')" :loading="isFolderSearchLoading">
         <template #actions>
           <button
             type="button"
@@ -59,7 +59,7 @@
         ref="albumListRootRef"
         tabindex="0"
         data-album-list-root="true"
-        class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-box select-none outline-none"
+        class="min-h-0 flex-1 flex flex-col overflow-x-hidden overflow-y-auto rounded-box select-none outline-none"
         @keydown="handleLocalAlbumListKeyDown"
         @mousedown.capture="focusAlbumListRoot"
         @drop.prevent.stop

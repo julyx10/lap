@@ -689,12 +689,12 @@
       "calendar": "Nebyly nalezeny žádné položky kalendáře",
       "calendar_hint": "Přidejte fotografie s datem pořízení, aby se zde zobrazily",
       "location": "Nebyla nalezena žádná místa",
-      "location_hint": "Přidejte fotografie s údaji o poloze, aby se zde zobrazily",
+      "location_hint": "Žádné údaje o poloze",
       "person": "Nebyli nalezeni žádní lidé",
       "recognized_person": "Nebyla nalezena žádná rozpoznaná osoba",
       "person_hint": "Zaindexujte tváře v sekci Alba, aby se zde zobrazily osoby",
       "camera": "Nebyly nalezeny žádné fotoaparáty",
-      "camera_hint": "Přidejte fotografie s metadaty fotoaparátu, aby se zde zobrazily",
+      "camera_hint": "Žádná metadata fotoaparátu",
       "lens": "Nebyly nalezeny žádné objektivy"
     },
     "set_album_cover": {

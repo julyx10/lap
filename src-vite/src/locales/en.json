@@ -689,12 +689,12 @@
       "calendar": "No calendar items found",
       "calendar_hint": "Add photos with capture dates to see them here",
       "location": "No locations found",
-      "location_hint": "Add photos with location data to see them here",
+      "location_hint": "No location data",
       "person": "No people found",
       "recognized_person": "No recognized person found",
       "person_hint": "Index faces in Albums to see people here",
       "camera": "No cameras found",
-      "camera_hint": "Add photos with camera metadata to see them here",
+      "camera_hint": "No camera metadata",
       "lens": "No lenses found"
     },
     "set_album_cover": {

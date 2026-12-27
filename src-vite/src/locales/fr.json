@@ -689,12 +689,12 @@
       "calendar": "Aucun élément de calendrier trouvé",
       "calendar_hint": "Ajoutez des photos avec une date de prise de vue pour les voir ici",
       "location": "Aucun lieu trouvé",
-      "location_hint": "Ajoutez des photos avec des données de localisation pour les voir ici",
+      "location_hint": "Aucune donnée de localisation",
       "person": "Aucune personne trouvée",
       "recognized_person": "Aucune personne reconnue trouvée",
       "person_hint": "Indexez les visages dans Albums pour voir les personnes ici",
       "camera": "Aucun appareil trouvé",
-      "camera_hint": "Ajoutez des photos avec des métadonnées d'appareil pour les voir ici",
+      "camera_hint": "Aucune métadonnée d'appareil",
       "lens": "Aucun objectif trouvé"
     },
     "set_album_cover": {

@@ -689,12 +689,12 @@
       "calendar": "Nincs naptárelem",
       "calendar_hint": "Adjon hozzá készítési dátumú fotókat",
       "location": "Nincs hely",
-      "location_hint": "Adjon hozzá helyadatot tartalmazó fotókat",
+      "location_hint": "Nincs helyadat",
       "person": "Nincs személy",
       "recognized_person": "Nincs felismert személy",
       "person_hint": "Indexelje az arcokat az Albumokban a személyek megjelenítéséhez",
       "camera": "Nincs kamera",
-      "camera_hint": "Adjon hozzá kameraadatot tartalmazó fotókat",
+      "camera_hint": "Nincs kameraadat",
       "lens": "Nincs objektív"
     },
     "set_album_cover": {

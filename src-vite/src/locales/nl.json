@@ -689,12 +689,12 @@
       "calendar": "Geen kalenderitems gevonden",
       "calendar_hint": "Voeg foto's met een opnamedatum toe om ze hier te zien",
       "location": "Geen locaties gevonden",
-      "location_hint": "Voeg foto's met locatiegegevens toe om ze hier te zien",
+      "location_hint": "Geen locatiegegevens",
       "person": "Geen personen gevonden",
       "recognized_person": "Geen herkende persoon gevonden",
       "person_hint": "Indexeer gezichten in Albums om hier personen te zien",
       "camera": "Geen camera's gevonden",
-      "camera_hint": "Voeg foto's met cameragegevens toe om ze hier te zien",
+      "camera_hint": "Geen cameragegevens",
       "lens": "Geen objectieven gevonden"
     },
     "set_album_cover": {

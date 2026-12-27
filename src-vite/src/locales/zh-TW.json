@@ -689,12 +689,12 @@
       "calendar": "找不到行事曆項目",
       "calendar_hint": "新增具拍攝日期的相片即可在此查看",
       "location": "找不到地點",
-      "location_hint": "新增具地點資料的相片即可在此查看",
+      "location_hint": "暫無位置資訊",
       "person": "找不到人物",
       "recognized_person": "找不到已辨識的人物",
       "person_hint": "在相簿中建立人臉索引即可在此查看人物",
       "camera": "找不到相機",
-      "camera_hint": "新增具相機中繼資料的相片即可在此查看",
+      "camera_hint": "暫無相機資訊",
       "lens": "找不到鏡頭"
     },
     "set_album_cover": {

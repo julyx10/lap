@@ -689,12 +689,12 @@
       "calendar": "캘린더 항목을 찾을 수 없습니다",
       "calendar_hint": "촬영 날짜가 있는 사진을 추가하면 여기에 표시됩니다",
       "location": "위치를 찾을 수 없습니다",
-      "location_hint": "위치 정보가 있는 사진을 추가하면 여기에 표시됩니다",
+      "location_hint": "위치 정보 없음",
       "person": "인물을 찾을 수 없습니다",
       "recognized_person": "인식된 인물을 찾을 수 없습니다",
       "person_hint": "앨범에서 얼굴을 인덱싱하면 여기에서 인물을 볼 수 있습니다",
       "camera": "카메라를 찾을 수 없습니다",
-      "camera_hint": "카메라 메타데이터가 있는 사진을 추가하면 여기에 표시됩니다",
+      "camera_hint": "카메라 메타데이터 없음",
       "lens": "렌즈를 찾을 수 없습니다"
     },
     "set_album_cover": {

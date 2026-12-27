@@ -236,7 +236,7 @@ select option {
 
 /* sidebar empty state */
 @utility sidebar-empty {
-  @apply mt-2 mb-4 px-2 flex flex-col items-center justify-center text-base-content/50;
+  @apply flex-1 min-h-0 px-4 pt-12 pb-6 flex flex-col items-center justify-start text-center gap-3 text-base-content/50;
 }
 
 /* Thumbnail and viewer badges share the per-file More button surface. */

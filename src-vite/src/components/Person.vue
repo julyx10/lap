@@ -228,8 +228,8 @@
     </div>
 
     <!-- Unindexed Empty State -->
-    <div v-else-if="!isIndexing && incompleteCount > 0" class="flex-1 flex flex-col items-center justify-center px-4 gap-3 text-center">
-      <span class="text-sm text-base-content/70">
+    <div v-else-if="!isIndexing && incompleteCount > 0" class="sidebar-empty text-sm">
+      <span>
         {{ $t('face_index.incomplete', { count: incompleteCount.toLocaleString() }) }}
       </span>
       <button class="t-button-primary flex items-center gap-1.5" @click="clickIndexFaces">

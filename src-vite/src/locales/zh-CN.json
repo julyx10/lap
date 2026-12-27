@@ -689,12 +689,12 @@
       "calendar": "未找到日历项",
       "calendar_hint": "添加带拍摄日期的照片后，会显示在这里",
       "location": "未找到地点",
-      "location_hint": "添加带位置信息的照片后，会显示在这里",
+      "location_hint": "暂无位置信息",
       "person": "未找到人物",
       "recognized_person": "未找到已识别的人物",
       "person_hint": "在相册中索引人脸后，会显示在这里",
       "camera": "未找到相机",
-      "camera_hint": "添加带相机元数据的照片后，会显示在这里",
+      "camera_hint": "暂无相机信息",
       "lens": "未找到镜头"
     },
     "set_album_cover": {

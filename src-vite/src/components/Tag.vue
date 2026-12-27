@@ -86,8 +86,8 @@
       />
     </div>
 
-    <div ref="tagList" class="grow min-h-0 overflow-y-auto overflow-x-hidden">
-      <ul role="tree" :aria-multiselectable="!!libConfig.tag.multi">
+    <div ref="tagList" class="grow min-h-0 flex flex-col overflow-y-auto overflow-x-hidden">
+      <ul v-if="rows.length" role="tree" :aria-multiselectable="!!libConfig.tag.multi">
         <li
           v-for="tag in rows"
           :key="tag.id"
@@ -169,7 +169,16 @@
         </li>
       </ul>
       <div v-if="!loading && !rows.length" class="sidebar-empty text-sm">
-        {{ $t(failed ? "tag.load_failed" : "tag.not_found") }}
+        <span>{{ $t(failed ? "tag.load_failed" : "tag.not_found") }}</span>
+        <button
+          v-if="!failed && tags.length === 0"
+          type="button"
+          class="t-button-primary flex items-center gap-1.5"
+          @click="clickAddTag()"
+        >
+          <IconTagAdd class="w-4 h-4" />
+          {{ $t('msgbox.new_tag.title') }}
+        </button>
       </div>
       </div>
       <div

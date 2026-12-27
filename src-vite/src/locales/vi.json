@@ -689,12 +689,12 @@
       "calendar": "Không tìm thấy mục lịch nào",
       "calendar_hint": "Thêm ảnh có ngày chụp để xem chúng ở đây",
       "location": "Không tìm thấy địa điểm nào",
-      "location_hint": "Thêm ảnh có dữ liệu vị trí để xem chúng ở đây",
+      "location_hint": "Không có dữ liệu vị trí",
       "person": "Không tìm thấy người nào",
       "recognized_person": "Không tìm thấy người nào được nhận diện",
       "person_hint": "Lập chỉ mục khuôn mặt trong Album để xem mọi người ở đây",
       "camera": "Không tìm thấy máy ảnh nào",
-      "camera_hint": "Thêm ảnh có siêu dữ liệu máy ảnh để xem chúng ở đây",
+      "camera_hint": "Không có siêu dữ liệu máy ảnh",
       "lens": "Không tìm thấy ống kính nào"
     },
     "set_album_cover": {

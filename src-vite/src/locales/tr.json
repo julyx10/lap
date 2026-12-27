@@ -689,12 +689,12 @@
       "calendar": "Takvim öğesi bulunamadı",
       "calendar_hint": "Burada görmek için çekim tarihi olan fotoğraflar ekleyin",
       "location": "Konum bulunamadı",
-      "location_hint": "Burada görmek için konum verisi olan fotoğraflar ekleyin",
+      "location_hint": "Konum verisi yok",
       "person": "Kişi bulunamadı",
       "recognized_person": "Tanınan kişi bulunamadı",
       "person_hint": "Kişileri burada görmek için Albümler'de yüzleri dizine ekleyin",
       "camera": "Kamera bulunamadı",
-      "camera_hint": "Burada görmek için kamera meta verisi olan fotoğraflar ekleyin",
+      "camera_hint": "Kamera meta verisi yok",
       "lens": "Lens bulunamadı"
     },
     "set_album_cover": {

@@ -11,8 +11,8 @@
       </template>
     </PanelHeader>
 
-    <div class="mx-1 mb-2 px-1 shrink-0">
-      <SearchInput v-model="smartAlbumSearch" :placeholder="$t('album.search_smart_albums')" :disabled="customSmartAlbums.length === 0" />
+    <div v-if="customSmartAlbums.length > 0" class="mx-1 mb-2 px-1 shrink-0">
+      <SearchInput v-model="smartAlbumSearch" :placeholder="$t('album.search_smart_albums')" />
     </div>
 
     <div v-if="filteredSmartAlbums.length > 0" class="flex min-h-0 flex-1 transform-gpu overflow-hidden rounded-box">
@@ -83,7 +83,15 @@
       <span class="text-center">{{ $t('album.no_smart_albums_found') }}</span>
     </div>
     <div v-else class="sidebar-empty text-sm">
-      <span class="text-sm text-center">{{ $t('album.no_smart_albums.description') }}</span>
+      <span>{{ $t('album.no_smart_albums.description') }}</span>
+      <button
+        type="button"
+        class="t-button-primary flex items-center gap-1.5"
+        @click="clickAddSmartAlbum"
+      >
+        <IconAdd class="w-4 h-4" />
+        {{ $t('album.add_smart_album') }}
+      </button>
     </div>
 
     <SmartAlbumEdit

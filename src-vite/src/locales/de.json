@@ -689,12 +689,12 @@
       "calendar": "Keine Kalendereinträge gefunden",
       "calendar_hint": "Fügen Sie Fotos mit Aufnahmedatum hinzu, damit sie hier angezeigt werden",
       "location": "Keine Orte gefunden",
-      "location_hint": "Fügen Sie Fotos mit Standortdaten hinzu, damit sie hier angezeigt werden",
+      "location_hint": "Keine Standortdaten",
       "person": "Keine Personen gefunden",
       "recognized_person": "Keine erkannte Person gefunden",
       "person_hint": "Indizieren Sie Gesichter in Alben, damit sie hier angezeigt werden",
       "camera": "Keine Kameras gefunden",
-      "camera_hint": "Fügen Sie Fotos mit Kameradaten hinzu, damit sie hier angezeigt werden",
+      "camera_hint": "Keine Kameradaten",
       "lens": "Keine Objektive gefunden"
     },
     "set_album_cover": {

@@ -689,12 +689,12 @@
       "calendar": "No se encontraron elementos del calendario",
       "calendar_hint": "Añade fotos con fecha de captura para verlas aquí",
       "location": "No se encontraron ubicaciones",
-      "location_hint": "Añade fotos con datos de ubicación para verlas aquí",
+      "location_hint": "Sin datos de ubicación",
       "person": "No se encontraron personas",
       "recognized_person": "No se encontró ninguna persona reconocida",
       "person_hint": "Indexa rostros en Álbumes para ver personas aquí",
       "camera": "No se encontraron cámaras",
-      "camera_hint": "Añade fotos con metadatos de cámara para verlas aquí",
+      "camera_hint": "Sin metadatos de cámara",
       "lens": "No se encontraron lentes"
     },
     "set_album_cover": {
