@@ -38,7 +38,15 @@
     "clear_confirm_title": "Vyprázdnit kolekci",
     "clear_confirm_message": "Odebrat všechny soubory z „{name}“? Samotné soubory nebudou odstraněny.",
     "clear_confirm_ok": "Vyprázdnit",
-    "removed_toast": "Z kolekce odebráno: {count} položek"
+    "removed_toast": "Z kolekce odebráno: {count} položek",
+    "quick_collection": "Rychlá kolekce",
+    "set_quick": "Nastavit jako rychlou kolekci",
+    "unset_quick": "Zrušit rychlou kolekci",
+    "quick_not_set": "Není nastavena žádná rychlá kolekce. Nastavte ji v nabídce kolekce.",
+    "quick_added": "Přidáno do kolekce „{name}“",
+    "quick_added_many": "Přidáno {count} položek do kolekce „{name}“",
+    "quick_removed": "Odebráno z kolekce „{name}“",
+    "quick_removed_many": "Odebráno {count} položek z kolekce „{name}“"
   },
   "library": {
     "all_files": "Všechny soubory",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Otočit zobrazení (proti směru hodinových ručiček)",
         "thumbnail_increase": "Zvětšit velikost miniatur",
         "thumbnail_decrease": "Zmenšit velikost miniatur",
-        "toggle_faces": "Přepnout rámečky tváří"
+        "toggle_faces": "Přepnout rámečky tváří",
+        "quick_collection": "Přidat / odebrat z rychlé kolekce"
       }
     },
     "advanced": {

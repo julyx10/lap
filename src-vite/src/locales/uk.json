@@ -38,7 +38,15 @@
     "clear_confirm_title": "Спорожнити добірку",
     "clear_confirm_message": "Вилучити всі файли з \"{name}\"? Самі файли не буде видалено.",
     "clear_confirm_ok": "Спорожнити",
-    "removed_toast": "Вилучено елементів із добірки: {count}"
+    "removed_toast": "Вилучено елементів із добірки: {count}",
+    "quick_collection": "Швидка колекція",
+    "set_quick": "Зробити швидкою колекцією",
+    "unset_quick": "Скасувати швидку колекцію",
+    "quick_not_set": "Швидку колекцію не вибрано. Призначте її в меню колекції.",
+    "quick_added": "Додано до колекції «{name}»",
+    "quick_added_many": "Додано {count} до колекції «{name}»",
+    "quick_removed": "Видалено з колекції «{name}»",
+    "quick_removed_many": "Видалено {count} з колекції «{name}»"
   },
   "library": {
     "all_files": "Усі файли",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Повернути вигляд (проти годинникової)",
         "thumbnail_increase": "Збільшити розмір мініатюри",
         "thumbnail_decrease": "Зменшити розмір мініатюри",
-        "toggle_faces": "Перемкнути рамки облич"
+        "toggle_faces": "Перемкнути рамки облич",
+        "quick_collection": "Додати / видалити зі швидкої колекції"
       }
     },
     "advanced": {

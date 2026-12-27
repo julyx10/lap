@@ -38,7 +38,15 @@
     "clear_confirm_title": "Koleksiyonu boşalt",
     "clear_confirm_message": "\"{name}\" içindeki tüm dosyalar kaldırılsın mı? Dosyaların kendisi silinmeyecek.",
     "clear_confirm_ok": "Boşalt",
-    "removed_toast": "{count} öğe koleksiyondan kaldırıldı"
+    "removed_toast": "{count} öğe koleksiyondan kaldırıldı",
+    "quick_collection": "Hızlı Koleksiyon",
+    "set_quick": "Hızlı Koleksiyon olarak ayarla",
+    "unset_quick": "Hızlı Koleksiyonu kaldır",
+    "quick_not_set": "Hızlı Koleksiyon ayarlanmadı. Koleksiyon menüsünden seçin.",
+    "quick_added": "\"{name}\" koleksiyonuna eklendi",
+    "quick_added_many": "{count} öğe \"{name}\" koleksiyonuna eklendi",
+    "quick_removed": "\"{name}\" koleksiyonundan kaldırıldı",
+    "quick_removed_many": "{count} öğe \"{name}\" koleksiyonundan kaldırıldı"
   },
   "library": {
     "all_files": "Tüm öğeler",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Görünümü döndür (saat yönünün tersine)",
         "thumbnail_increase": "Küçük resim boyutunu büyüt",
         "thumbnail_decrease": "Küçük resim boyutunu küçült",
-        "toggle_faces": "Yüz kutularını aç/kapat"
+        "toggle_faces": "Yüz kutularını aç/kapat",
+        "quick_collection": "Hızlı Koleksiyona ekle / kaldır"
       }
     },
     "advanced": {

@@ -38,7 +38,15 @@
     "clear_confirm_title": "Очистить коллекцию",
     "clear_confirm_message": "Удалить все файлы из \"{name}\"? Сами файлы не будут удалены.",
     "clear_confirm_ok": "Очистить",
-    "removed_toast": "Удалено элементов из коллекции: {count}"
+    "removed_toast": "Удалено элементов из коллекции: {count}",
+    "quick_collection": "Быстрая коллекция",
+    "set_quick": "Сделать быстрой коллекцией",
+    "unset_quick": "Снять статус быстрой коллекции",
+    "quick_not_set": "Быстрая коллекция не выбрана. Назначьте её в меню коллекции.",
+    "quick_added": "Добавлено в коллекцию «{name}»",
+    "quick_added_many": "Добавлено {count} в коллекцию «{name}»",
+    "quick_removed": "Удалено из коллекции «{name}»",
+    "quick_removed_many": "Удалено {count} из коллекции «{name}»"
   },
   "library": {
     "all_files": "Все файлы",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Повернуть против часовой стрелки",
         "thumbnail_increase": "Увеличить миниатюры",
         "thumbnail_decrease": "Уменьшить миниатюры",
-        "toggle_faces": "Переключить рамки лиц"
+        "toggle_faces": "Переключить рамки лиц",
+        "quick_collection": "Добавить / удалить из быстрой коллекции"
       }
     },
     "advanced": {

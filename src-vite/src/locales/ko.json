@@ -38,7 +38,15 @@
     "clear_confirm_title": "컬렉션 비우기",
     "clear_confirm_message": "\"{name}\"에서 모든 파일을 제거하시겠습니까? 파일 자체는 삭제되지 않습니다.",
     "clear_confirm_ok": "비우기",
-    "removed_toast": "{count}개 항목을 컬렉션에서 제거했습니다"
+    "removed_toast": "{count}개 항목을 컬렉션에서 제거했습니다",
+    "quick_collection": "빠른 컬렉션",
+    "set_quick": "빠른 컬렉션으로 설정",
+    "unset_quick": "빠른 컬렉션 해제",
+    "quick_not_set": "빠른 컬렉션이 설정되지 않았습니다. 컬렉션 메뉴에서 설정하세요.",
+    "quick_added": "\"{name}\" 컬렉션에 추가됨",
+    "quick_added_many": "{count}개 항목을 \"{name}\" 컬렉션에 추가함",
+    "quick_removed": "\"{name}\" 컬렉션에서 제거됨",
+    "quick_removed_many": "{count}개 항목을 \"{name}\" 컬렉션에서 제거함"
   },
   "library": {
     "all_files": "모든 파일",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "보기 반시계 방향 회전",
         "thumbnail_increase": "썸네일 확대",
         "thumbnail_decrease": "썸네일 축소",
-        "toggle_faces": "얼굴 상자 전환"
+        "toggle_faces": "얼굴 상자 전환",
+        "quick_collection": "빠른 컬렉션에 추가 / 제거"
       }
     },
     "advanced": {

@@ -787,6 +787,7 @@ import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewW
 import { PREVIEW_WINDOW_FOCUS_RESTORED, previewWindowLayoutSuspended } from '@/common/previewWindow';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
+import { refreshQuickCollectionFileIds, toggleFilesInQuickCollection } from '@/common/quickCollection';
 import { useUIStore } from '@/stores/uiStore';
 import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQueryCountAndSum, getQueryTimeLine as apiGetQueryTimeLine, getQueryFiles as apiGetQueryFiles, getFilesByIds, getGroupedQueryRows as apiGetGroupedQueryRows, getGroupedFilePosition as apiGetGroupedFilePosition, getGroupFileIds as apiGetGroupFileIds, getQueryFileIds as apiGetQueryFileIds, syncAlbumFolderMtimes, reconcileRawJpegPairs,
          getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
@@ -3936,6 +3937,7 @@ async function clearContentInternalDrag(event?: PointerEvent) {
       if (targetCollectionId <= 0) return;
       const result = await addFilesToCollection(targetCollectionId, files.map((file: any) => Number(file.id)).filter((id: number) => id > 0));
       if (result) {
+        void refreshQuickCollectionFileIds();
         const added = Number(result.added || 0);
         const skipped = Number(result.skipped || 0);
         if (added > 0) {
@@ -5937,6 +5939,14 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     event.preventDefault();
     if (selectMode.value && selectedCount.value === 0) return;
     void clickAddToCollection();
+    return;
+  }
+
+  if (matchesShortcut('meta.quickCollection', event, shortcutPlatform)) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (selectMode.value && selectedCount.value === 0) return;
+    void clickToggleQuickCollection();
     return;
   }
 
@@ -11738,6 +11748,35 @@ const clickTag = async (singleFile = false) => {
   showTaggingDialog.value = fileIdsToTag.value.length > 0;
 }
 
+const clickToggleQuickCollection = async () => {
+  if (selectMode.value && selectedCount.value === 0) return;
+  let fileIds: number[] = [];
+  if (selectMode.value) {
+    const items = await getActionableSelectedItemsForAction();
+    if (!items) return;
+    if (!await confirmLargeBatch(items.length)) return;
+    fileIds = items.map(file => Number(file.id)).filter(id => id > 0);
+  } else if (selectedItemIndex.value >= 0) {
+    fileIds = [Number(fileList.value[selectedItemIndex.value]?.id || 0)].filter(id => id > 0);
+  }
+  if (!fileIds.length) return;
+  const result = await toggleFilesInQuickCollection(fileIds, t, toast);
+  if (result.action === 'unset') return;
+  if (result.hasCollectionsById) {
+    for (const item of fileList.value) {
+      const id = Number(item?.id || 0);
+      if (item && id in result.hasCollectionsById) {
+        item.has_collections = result.hasCollectionsById[id];
+      }
+    }
+  } else if (result.action === 'removed') {
+    await emit('refresh-content');
+  }
+  if (currentCollectionId.value && result.collectionId === currentCollectionId.value) {
+    await emit('refresh-content');
+  }
+};
+
 const clickAddToCollection = async (singleFile = false) => {
   if (singleFile !== true && selectMode.value && selectedCount.value === 0) return;
   if (singleFile !== true && selectMode.value) {
@@ -12679,6 +12718,7 @@ async function syncTagStates(fileStates: TagFileState[]) {
 
 async function handleCollectionsAdded({ fileIds = [], results, removedCollectionIds = [], failed = 0 }: { fileIds?: number[]; results: any[]; removedCollectionIds?: number[]; failed?: number }) {
   showAddToCollectionDialog.value = false;
+  void refreshQuickCollectionFileIds();
   const addedFileIds = new Set(results.flatMap(result => result?.addedFileIds || []).map(Number));
   const skippedFileIds = new Set(results.flatMap(result => result?.skippedFileIds || []).map(Number));
   addedFileIds.forEach(fileId => skippedFileIds.delete(fileId));

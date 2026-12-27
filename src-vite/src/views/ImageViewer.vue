@@ -335,6 +335,7 @@ import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
 import { emit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
+import { toggleFilesInQuickCollection } from '@/common/quickCollection';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
 import { isWin, isMac, isLinux, extractFileName, formatSelectionDialogHeader, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, getActiveEditVersion, SCALE_VALUES } from '@/common/utils';
@@ -1312,6 +1313,22 @@ function handleKeyDown(event: KeyboardEvent) {
   if (matchesShortcut('meta.collection', event, shortcutPlatform)) {
     event.preventDefault();
     clickAddToCollection(getActiveFilePane());
+    return;
+  }
+
+  if (matchesShortcut('meta.quickCollection', event, shortcutPlatform)) {
+    event.preventDefault();
+    if (event.repeat) return;
+    const pane = getActiveFilePane();
+    const file = getPaneFile(pane);
+    const fileId = Number(file?.id || 0);
+    if (fileId > 0) {
+      void toggleFilesInQuickCollection([fileId], t, toast).then((result) => {
+        if (file && result.hasCollectionsById && fileId in result.hasCollectionsById) {
+          file.has_collections = result.hasCollectionsById[fileId];
+        }
+      });
+    }
     return;
   }
 

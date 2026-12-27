@@ -38,7 +38,15 @@
     "clear_confirm_title": "Collectie leegmaken",
     "clear_confirm_message": "Alle bestanden uit \"{name}\" halen? De bestanden zelf worden niet verwijderd.",
     "clear_confirm_ok": "Leegmaken",
-    "removed_toast": "{count} item(s) uit collectie gehaald"
+    "removed_toast": "{count} item(s) uit collectie gehaald",
+    "quick_collection": "Snelle collectie",
+    "set_quick": "Instellen als snelle collectie",
+    "unset_quick": "Snelle collectie opheffen",
+    "quick_not_set": "Geen snelle collectie ingesteld. Gebruik het menu van een collectie.",
+    "quick_added": "Toegevoegd aan collectie \"{name}\"",
+    "quick_added_many": "{count} items toegevoegd aan collectie \"{name}\"",
+    "quick_removed": "Verwijderd uit collectie \"{name}\"",
+    "quick_removed_many": "{count} items verwijderd uit collectie \"{name}\""
   },
   "library": {
     "all_files": "Alle bestanden",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Weergave draaien (linksom)",
         "thumbnail_increase": "Miniaturen vergroten",
         "thumbnail_decrease": "Miniaturen verkleinen",
-        "toggle_faces": "Gezichtsroosters wisselen"
+        "toggle_faces": "Gezichtsroosters wisselen",
+        "quick_collection": "Toevoegen / verwijderen uit snelle collectie"
       }
     },
     "advanced": {

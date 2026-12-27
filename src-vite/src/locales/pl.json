@@ -38,7 +38,15 @@
     "clear_confirm_title": "Opróżnij kolekcję",
     "clear_confirm_message": "Usunąć wszystkie pliki z „{name}”? Same pliki nie zostaną usunięte.",
     "clear_confirm_ok": "Opróżnij",
-    "removed_toast": "Usunięto {count} element(ów) z kolekcji"
+    "removed_toast": "Usunięto {count} element(ów) z kolekcji",
+    "quick_collection": "Szybka kolekcja",
+    "set_quick": "Ustaw jako szybką kolekcję",
+    "unset_quick": "Usuń oznaczenie szybkiej kolekcji",
+    "quick_not_set": "Nie ustawiono szybkiej kolekcji. Użyj menu kolekcji.",
+    "quick_added": "Dodano do kolekcji „{name}”",
+    "quick_added_many": "Dodano {count} elementów do kolekcji „{name}”",
+    "quick_removed": "Usunięto z kolekcji „{name}”",
+    "quick_removed_many": "Usunięto {count} elementów z kolekcji „{name}”"
   },
   "library": {
     "all_files": "Wszystkie pliki",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Obróć widok (przeciwnie do wskazówek zegara)",
         "thumbnail_increase": "Zwiększ rozmiar miniatur",
         "thumbnail_decrease": "Zmniejsz rozmiar miniatur",
-        "toggle_faces": "Przełącz ramki twarzy"
+        "toggle_faces": "Przełącz ramki twarzy",
+        "quick_collection": "Dodaj / usuń z szybkiej kolekcji"
       }
     },
     "advanced": {

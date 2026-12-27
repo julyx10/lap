@@ -38,7 +38,15 @@
     "clear_confirm_title": "Clear collection",
     "clear_confirm_message": "Remove all files from \"{name}\"? Files themselves will not be deleted.",
     "clear_confirm_ok": "Clear",
-    "removed_toast": "{count} item(s) removed from collection"
+    "removed_toast": "{count} item(s) removed from collection",
+    "quick_collection": "Quick Collection",
+    "set_quick": "Set as Quick Collection",
+    "unset_quick": "Unset Quick Collection",
+    "quick_not_set": "No Quick Collection set. Use a collection menu to set one.",
+    "quick_added": "Added to \"{name}\" collection",
+    "quick_added_many": "Added {count} items to \"{name}\" collection",
+    "quick_removed": "Removed from \"{name}\" collection",
+    "quick_removed_many": "Removed {count} items from \"{name}\" collection"
   },
   "library": {
     "all_files": "All items",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Rotate view (counterclockwise)",
         "thumbnail_increase": "Increase thumbnail size",
         "thumbnail_decrease": "Decrease thumbnail size",
-        "toggle_faces": "Toggle face boxes"
+        "toggle_faces": "Toggle face boxes",
+        "quick_collection": "Add / remove from Quick Collection"
       }
     },
     "advanced": {

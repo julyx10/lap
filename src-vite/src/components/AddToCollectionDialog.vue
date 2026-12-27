@@ -71,6 +71,11 @@
             <span class="truncate">{{ collection.name }}</span>
           </label>
           <span
+            v-if="Number(libConfig.collection.quickCollectionId || 0) === Number(collection.id)"
+            class="px-1 py-0.5 rounded text-[10px] leading-none font-medium bg-primary/15 text-primary shrink-0"
+            :title="$t('collection.quick_collection')"
+          >Q</span>
+          <span
             v-if="Number(collection.count || 0) > 0"
             class="sidebar-item-count shrink-0"
           >

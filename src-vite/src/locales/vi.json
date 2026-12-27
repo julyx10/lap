@@ -38,7 +38,15 @@
     "clear_confirm_title": "Làm trống bộ sưu tập",
     "clear_confirm_message": "Gỡ bỏ tất cả tệp khỏi “{name}”? Tệp gốc sẽ không bị xóa.",
     "clear_confirm_ok": "Làm trống",
-    "removed_toast": "Đã gỡ bỏ {count} mục khỏi bộ sưu tập"
+    "removed_toast": "Đã gỡ bỏ {count} mục khỏi bộ sưu tập",
+    "quick_collection": "Bộ sưu tập nhanh",
+    "set_quick": "Đặt làm Bộ sưu tập nhanh",
+    "unset_quick": "Bỏ đặt Bộ sưu tập nhanh",
+    "quick_not_set": "Chưa đặt Bộ sưu tập nhanh. Hãy chọn từ menu của một bộ sưu tập.",
+    "quick_added": "Đã thêm vào bộ sưu tập \"{name}\"",
+    "quick_added_many": "Đã thêm {count} mục vào bộ sưu tập \"{name}\"",
+    "quick_removed": "Đã xóa khỏi bộ sưu tập \"{name}\"",
+    "quick_removed_many": "Đã xóa {count} mục khỏi bộ sưu tập \"{name}\""
   },
   "library": {
     "all_files": "Tất cả tệp",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Xoay chế độ xem (ngược chiều kim đồng hồ)",
         "thumbnail_increase": "Tăng kích thước ảnh thu nhỏ",
         "thumbnail_decrease": "Giảm kích thước ảnh thu nhỏ",
-        "toggle_faces": "Bật/tắt khung khuôn mặt"
+        "toggle_faces": "Bật/tắt khung khuôn mặt",
+        "quick_collection": "Thêm / xóa khỏi Bộ sưu tập nhanh"
       }
     },
     "advanced": {

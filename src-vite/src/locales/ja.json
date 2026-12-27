@@ -38,7 +38,15 @@
     "clear_confirm_title": "コレクションをクリア",
     "clear_confirm_message": "\"{name}\" からすべてのファイルを削除しますか？ファイル自体は削除されません。",
     "clear_confirm_ok": "クリア",
-    "removed_toast": "{count} 件の項目をコレクションから削除しました"
+    "removed_toast": "{count} 件の項目をコレクションから削除しました",
+    "quick_collection": "クイックコレクション",
+    "set_quick": "クイックコレクションに設定",
+    "unset_quick": "クイックコレクションを解除",
+    "quick_not_set": "クイックコレクションが未設定です。コレクションメニューから設定してください。",
+    "quick_added": "コレクション「{name}」に追加しました",
+    "quick_added_many": "{count}件をコレクション「{name}」に追加しました",
+    "quick_removed": "コレクション「{name}」から削除しました",
+    "quick_removed_many": "{count}件をコレクション「{name}」から削除しました"
   },
   "library": {
     "all_files": "すべてのファイル",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "表示を反時計回りに回転",
         "thumbnail_increase": "サムネイルを拡大",
         "thumbnail_decrease": "サムネイルを縮小",
-        "toggle_faces": "顔枠の表示を切り替え"
+        "toggle_faces": "顔枠の表示を切り替え",
+        "quick_collection": "クイックコレクションに追加 / 削除"
       }
     },
     "advanced": {

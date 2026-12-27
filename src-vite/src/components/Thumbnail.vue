@@ -271,6 +271,8 @@
 </template>
 
 <script setup lang="ts">
+import { ensureQuickCollectionTracking, quickCollectionFileIds } from '@/common/quickCollection';
+ensureQuickCollectionTracking();
 defineOptions({ inheritAttrs: false });
 
 import { computed, nextTick, ref, watch, toRef, onBeforeUnmount, type CSSProperties, type Component } from 'vue';
@@ -898,7 +900,14 @@ const statusBadges = computed<ThumbnailBadge[]>(() => {
     });
   }
   if (props.file.has_tags) badges.push({ key: 'tag', icon: IconTag });
-  if (props.file.has_collections) badges.push({ key: 'collection', icon: IconCollection });
+  if (props.file.has_collections) {
+    const inQuick = quickCollectionFileIds.value.has(Number(props.file.id));
+    badges.push({
+      key: 'collection',
+      icon: IconCollection,
+      iconClass: inQuick ? 'text-primary' : undefined,
+    });
+  }
   if (getActiveEditVersion(props.file)) badges.push({ key: 'edited', icon: IconImageEdit });
 
   return badges;

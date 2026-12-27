@@ -38,7 +38,15 @@
     "clear_confirm_title": "清空收藏",
     "clear_confirm_message": "從「{name}」移除所有檔案？檔案本身不會被刪除。",
     "clear_confirm_ok": "清空",
-    "removed_toast": "已從收藏移除 {count} 個項目"
+    "removed_toast": "已從收藏移除 {count} 個項目",
+    "quick_collection": "快速集合",
+    "set_quick": "設為快速集合",
+    "unset_quick": "取消快速集合",
+    "quick_not_set": "尚未設定快速集合，請在集合選單中指定。",
+    "quick_added": "已加入「{name}」集合",
+    "quick_added_many": "已將 {count} 項加入「{name}」集合",
+    "quick_removed": "已從「{name}」集合移除",
+    "quick_removed_many": "已將 {count} 項從「{name}」集合移除"
   },
   "library": {
     "all_files": "所有檔案",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "旋轉檢視（逆時針）",
         "thumbnail_increase": "增大縮圖",
         "thumbnail_decrease": "縮小縮圖",
-        "toggle_faces": "顯示／隱藏人臉框"
+        "toggle_faces": "顯示／隱藏人臉框",
+        "quick_collection": "加入 / 移出快速集合"
       }
     },
     "advanced": {

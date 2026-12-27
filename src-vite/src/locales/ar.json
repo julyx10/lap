@@ -38,7 +38,15 @@
     "clear_confirm_title": "إفراغ المجموعة",
     "clear_confirm_message": "هل تريد إزالة جميع الملفات من “{name}”؟ لن تُحذف الملفات نفسها.",
     "clear_confirm_ok": "إفراغ",
-    "removed_toast": "تمت إزالة {count} من العناصر من المجموعة"
+    "removed_toast": "تمت إزالة {count} من العناصر من المجموعة",
+    "quick_collection": "المجموعة السريعة",
+    "set_quick": "تعيين كمجموعة سريعة",
+    "unset_quick": "إلغاء تعيين المجموعة السريعة",
+    "quick_not_set": "لم يتم تعيين مجموعة سريعة. انقر بزر الماوس الأيمن على مجموعة لتعيينها.",
+    "quick_added": "تمت الإضافة إلى مجموعة \"{name}\"",
+    "quick_added_many": "تمت إضافة {count} عناصر إلى مجموعة \"{name}\"",
+    "quick_removed": "تمت الإزالة من مجموعة \"{name}\"",
+    "quick_removed_many": "تمت إزالة {count} عناصر من مجموعة \"{name}\""
   },
   "library": {
     "all_files": "جميع العناصر",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "تدوير العرض (عكس اتجاه عقارب الساعة)",
         "thumbnail_increase": "تكبير حجم الصور المصغّرة",
         "thumbnail_decrease": "تصغير حجم الصور المصغّرة",
-        "toggle_faces": "تبديل مربعات الوجوه"
+        "toggle_faces": "تبديل مربعات الوجوه",
+        "quick_collection": "إضافة / إزالة من المجموعة السريعة"
       }
     },
     "advanced": {

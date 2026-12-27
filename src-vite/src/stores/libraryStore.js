@@ -112,9 +112,10 @@ export const useLibraryStore = defineStore('libraryStore', {
     smartAlbums: [],          // custom smart albums
     dedupPreferredFolderIds: [],
 
-    /** @type {{ selectedId: number | null, activateTick: number, counts: Record<string, number> }} */
+    /** @type {{ selectedId: number | null, quickCollectionId: number | null, activateTick: number, counts: Record<string, number> }} */
     collection: {
       selectedId: null,      // selected collection id
+      quickCollectionId: null, // designated quick collection id (shortcut Q)
       activateTick: 0,
       counts: {},
     },
@@ -246,6 +247,9 @@ export const useLibraryStore = defineStore('libraryStore', {
         }
         this.collection.selectedId = Number(this.collection.selectedId || 0) > 0
           ? Number(this.collection.selectedId)
+          : null;
+        this.collection.quickCollectionId = Number(this.collection.quickCollectionId || 0) > 0
+          ? Number(this.collection.quickCollectionId)
           : null;
 
         if (this._libraryId) {

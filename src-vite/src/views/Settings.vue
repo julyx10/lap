@@ -1663,6 +1663,7 @@ const shortcutDisplaySections: Array<{ key: string; items: ShortcutDisplayItem[]
       { actionId: 'meta.culling.unreviewed', labelKey: 'mark_unreviewed', advanceLabelKey: 'mark_unreviewed_and_next' },
       { actionId: 'meta.tag', labelKey: 'edit_tags' },
       { actionId: 'meta.collection', labelKey: 'edit_collections' },
+      { actionId: 'meta.quickCollection', labelKey: 'quick_collection' },
       { actionId: 'meta.edit', labelKey: 'edit_metadata' },
     ],
   },

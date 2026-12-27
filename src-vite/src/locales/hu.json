@@ -38,7 +38,15 @@
     "clear_confirm_title": "Gyűjtemény ürítése",
     "clear_confirm_message": "Eltávolít minden fájlt innen: „{name}”? A fájlok megmaradnak.",
     "clear_confirm_ok": "Ürítés",
-    "removed_toast": "{count} elem eltávolítva a gyűjteményből"
+    "removed_toast": "{count} elem eltávolítva a gyűjteményből",
+    "quick_collection": "Gyors gyűjtemény",
+    "set_quick": "Beállítás gyors gyűjteményként",
+    "unset_quick": "Gyors gyűjtemény törlése",
+    "quick_not_set": "Nincs beállítva gyors gyűjtemény. Állítsa be egy gyűjtemény menüjében.",
+    "quick_added": "Hozzáadva a(z) „{name}” gyűjteményhez",
+    "quick_added_many": "{count} elem hozzáadva a(z) „{name}” gyűjteményhez",
+    "quick_removed": "Eltávolítva a(z) „{name}” gyűjteményből",
+    "quick_removed_many": "{count} elem eltávolítva a(z) „{name}” gyűjteményből"
   },
   "library": {
     "all_files": "Minden fájl",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Nézet forgatása balra",
         "thumbnail_increase": "Bélyegképméret növelése",
         "thumbnail_decrease": "Bélyegképméret csökkentése",
-        "toggle_faces": "Arckeretek ki-/bekapcsolása"
+        "toggle_faces": "Arckeretek ki-/bekapcsolása",
+        "quick_collection": "Hozzáadás / eltávolítás a gyors gyűjteményből"
       }
     },
     "advanced": {

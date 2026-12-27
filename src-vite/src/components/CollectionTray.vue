@@ -98,6 +98,11 @@
             <span v-else class="sidebar-item-label" @dblclick.stop="startRename(collection)">{{ collection.name }}</span>
             <div class="ml-auto flex flex-row items-center text-base-content/30">
               <span
+                v-if="renamingId !== collection.id && Number(libConfig.collection.quickCollectionId || 0) === collection.id"
+                class="mr-1 px-1 py-0.5 rounded text-[10px] leading-none font-medium bg-primary/15 text-primary shrink-0"
+                :title="$t('collection.quick_collection')"
+              >Q</span>
+              <span
                 v-if="renamingId !== collection.id && getCollectionDisplayCount(collection) > 0"
                 class="sidebar-item-count shrink-0"
               >
@@ -383,6 +388,9 @@ async function confirmDelete() {
     ? collections.value[targetIndex + 1]?.id || collections.value[targetIndex - 1]?.id
     : undefined;
   deleteTarget.value = null;
+  if (Number(libConfig.collection.quickCollectionId || 0) === target.id) {
+    libConfig.collection.quickCollectionId = null;
+  }
   await deleteCollectionApi(target.id);
   await loadCollections(replacementId);
   await tauriEmit('refresh-content');
@@ -401,8 +409,20 @@ function openCollectionMenu(collection: Collection, event: MouseEvent) {
   collectionMenus.value[collection.id]?.open(event.clientX, event.clientY);
 }
 
+function toggleQuickCollection(collection: Collection) {
+  const isCurrent = Number(libConfig.collection.quickCollectionId || 0) === collection.id;
+  libConfig.collection.quickCollectionId = isCurrent ? null : collection.id;
+}
+
 function collectionMenuItems(collection: Collection) {
+  const isQuick = Number(libConfig.collection.quickCollectionId || 0) === collection.id;
   return [
+    {
+      label: t(isQuick ? 'collection.unset_quick' : 'collection.set_quick'),
+      icon: IconCollection,
+      action: () => toggleQuickCollection(collection),
+    },
+    { label: "-", action: null },
     {
       label: t('collection.rename'),
       icon: IconRename,

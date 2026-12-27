@@ -38,7 +38,15 @@
     "clear_confirm_title": "Svuota raccolta",
     "clear_confirm_message": "Rimuovere tutti i file da \"{name}\"? I file non verranno eliminati.",
     "clear_confirm_ok": "Svuota",
-    "removed_toast": "{count} elementi rimossi dalla raccolta"
+    "removed_toast": "{count} elementi rimossi dalla raccolta",
+    "quick_collection": "Raccolta rapida",
+    "set_quick": "Imposta come raccolta rapida",
+    "unset_quick": "Rimuovi raccolta rapida",
+    "quick_not_set": "Nessuna raccolta rapida impostata. Usa il menu di una raccolta.",
+    "quick_added": "Aggiunto alla raccolta \"{name}\"",
+    "quick_added_many": "{count} elementi aggiunti alla raccolta \"{name}\"",
+    "quick_removed": "Rimosso dalla raccolta \"{name}\"",
+    "quick_removed_many": "{count} elementi rimossi dalla raccolta \"{name}\""
   },
   "library": {
     "all_files": "Tutti i file",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Ruota vista (antiorario)",
         "thumbnail_increase": "Aumenta dimensione miniatura",
         "thumbnail_decrease": "Riduci dimensione miniatura",
-        "toggle_faces": "Mostra/nascondi riquadri dei volti"
+        "toggle_faces": "Mostra/nascondi riquadri dei volti",
+        "quick_collection": "Aggiungi / rimuovi dalla raccolta rapida"
       }
     },
     "advanced": {

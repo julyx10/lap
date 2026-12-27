@@ -38,7 +38,15 @@
     "clear_confirm_title": "Sammlung leeren",
     "clear_confirm_message": "Alle Dateien aus \"{name}\" entfernen? Die Dateien selbst werden nicht gelöscht.",
     "clear_confirm_ok": "Leeren",
-    "removed_toast": "{count} Element(e) aus Sammlung entfernt"
+    "removed_toast": "{count} Element(e) aus Sammlung entfernt",
+    "quick_collection": "Schnellsammlung",
+    "set_quick": "Als Schnellsammlung festlegen",
+    "unset_quick": "Schnellsammlung aufheben",
+    "quick_not_set": "Keine Schnellsammlung festgelegt. Im Sammlungsmenü auswählen.",
+    "quick_added": "Zur Sammlung „{name}“ hinzugefügt",
+    "quick_added_many": "{count} Elemente zur Sammlung „{name}“ hinzugefügt",
+    "quick_removed": "Aus Sammlung „{name}“ entfernt",
+    "quick_removed_many": "{count} Elemente aus Sammlung „{name}“ entfernt"
   },
   "library": {
     "all_files": "Alle Dateien",
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "Ansicht gegen den Uhrzeigersinn drehen",
         "thumbnail_increase": "Miniaturansicht vergrößern",
         "thumbnail_decrease": "Miniaturansicht verkleinern",
-        "toggle_faces": "Gesichtsrahmen umschalten"
+        "toggle_faces": "Gesichtsrahmen umschalten",
+        "quick_collection": "Zur Schnellsammlung hinzufügen / entfernen"
       }
     },
     "advanced": {

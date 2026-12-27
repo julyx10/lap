@@ -46,6 +46,7 @@ export type ShortcutActionId =
   | 'meta.culling.unreviewed'
   | 'meta.tag'
   | 'meta.collection'
+  | 'meta.quickCollection'
   | 'meta.edit'
   | 'meta.rotate'
   | 'meta.rotateCounterclockwise'
@@ -363,6 +364,11 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'meta.collection',
     contexts: ['content', 'media-viewer', 'image-viewer'],
     defaultBindings: [{ code: 'KeyB', label: 'B' }],
+  },
+  {
+    id: 'meta.quickCollection',
+    contexts: ['content', 'media-viewer', 'image-viewer'],
+    defaultBindings: [{ code: 'KeyQ', label: 'Q' }],
   },
   {
     id: 'meta.edit',

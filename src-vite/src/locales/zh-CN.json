@@ -38,7 +38,15 @@
     "clear_confirm_title": "清空合集",
     "clear_confirm_message": "移除 \"{name}\" 中的所有文件？文件本身不会被删除。",
     "clear_confirm_ok": "清空",
-    "removed_toast": "已从合集移除 {count} 个项目"
+    "removed_toast": "已从合集移除 {count} 个项目",
+    "quick_collection": "快速集合",
+    "set_quick": "设为快速集合",
+    "unset_quick": "取消快速集合",
+    "quick_not_set": "尚未设置快速集合，请在集合菜单中指定。",
+    "quick_added": "已添加到“{name}”集合",
+    "quick_added_many": "已将 {count} 项添加到“{name}”集合",
+    "quick_removed": "已从“{name}”集合移除",
+    "quick_removed_many": "已将 {count} 项从“{name}”集合移除"
   },
   "library": {
     "all_files": "所有文件",
@@ -420,7 +428,7 @@
     "suggest_matched": "已匹配 {count} 个标签",
     "suggest_already_selected": "匹配的标签均已选中",
     "suggest_no_matches": "未匹配到相关标签。",
-    "suggest_multilingual_hint": "如需匹配非英文标签，请在「设置 → 搜索」中启用多语言模型。",
+    "suggest_multilingual_hint": "如需匹配非英文标签，请在“设置 → 搜索”中启用多语言模型。",
     "suggest_failed": "标签匹配失败，请重试。"
   },
   "subject": {
@@ -1220,7 +1228,7 @@
       "e_country": "国家或地区",
       "e_country_code": "ISO 代码（如 CN、JP）"
     },
-    "edit_metadata_no_fields": "请先在「自定义字段」中勾选至少一个「整理」字段，再编辑元数据。",
+    "edit_metadata_no_fields": "请先在“自定义字段”中勾选至少一个“整理”字段，再编辑元数据。",
     "edit_metadata": "编辑元数据",
     "metadata_save_failed": "无法保存元数据",
     "paths_copied": "已复制 {count} 个文件路径到剪贴板",
@@ -1671,7 +1679,7 @@
       "section_navigation": "导航",
       "fit_mode": "适应模式",
       "fit_mode_shrink": "仅缩小",
-      "fit_mode_hint": "选择「仅缩小」时，小图保持 100% 显示。",
+      "fit_mode_hint": "选择“仅缩小”时，小图保持 100% 显示。",
       "show_navigator": "显示导航器",
       "mouse_wheel": "鼠标滚轮",
       "mouse_wheel_options": [
@@ -1827,7 +1835,8 @@
         "rotate_counterclockwise": "旋转视图（逆时针）",
         "thumbnail_increase": "放大缩略图",
         "thumbnail_decrease": "缩小缩略图",
-        "toggle_faces": "显示／隐藏人脸框"
+        "toggle_faces": "显示／隐藏人脸框",
+        "quick_collection": "添加 / 移出快速集合"
       }
     },
     "advanced": {
