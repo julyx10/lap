@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Поиск города или региона…",
       "latitude": "Широта",
       "longitude": "Долгота",
+      "altitude": "Высота",
       "no_location_results": "Подходящих мест не найдено"
     },
     "edit_location_title": "Изменить местоположение",

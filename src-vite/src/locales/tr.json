@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Şehir veya bölge ara…",
       "latitude": "Enlem",
       "longitude": "Boylam",
+      "altitude": "Rakım",
       "no_location_results": "Eşleşen konum bulunamadı"
     },
     "edit_location_title": "Konumu Düzenle",

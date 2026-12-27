@@ -525,7 +525,7 @@
             @tag-states-changed="handleInlineTagsChanged"
             @edit-tags="clickTag(true)"
             @quick-edit-collection="clickAddToCollection(true)"
-            @edit-location="openCaptureMetadataEditor('gps', true)"
+            @edit-location="(focusField) => openCaptureMetadataEditor('gps', true, focusField)"
             @metadata-saved="onMetadataSaved"
             @navigate-folder="handleInfoNavigateFolder"
             @navigate-metadata="handleNavigateMetadata"
@@ -684,6 +684,7 @@
     v-if="captureEditDialog"
     :files="captureEditDialog.files"
     :mode="captureEditDialog.mode"
+    :focus-field="captureEditDialog.focusField"
     @saved="onCaptureMetadataSaved"
     @cancel="captureEditDialog = null"
   />
@@ -11882,7 +11883,7 @@ function onMetadataSaved(files: any[], changes: Record<string, any>) {
 }
 
 let openingCaptureEditDialog = false;
-async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = false) {
+async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = false, focusField?: 'search' | 'coords') {
   if (captureEditDialog.value || openingCaptureEditDialog) return;
   const libraryId = libConfig._libraryId;
   openingCaptureEditDialog = true;
@@ -11892,7 +11893,7 @@ async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = fals
     if (libConfig._libraryId !== libraryId) return;
     if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
     if (libConfig._libraryId !== libraryId) return;
-    captureEditDialog.value = { mode, files };
+    captureEditDialog.value = { mode, files, focusField };
   } finally {
     openingCaptureEditDialog = false;
   }

@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "都市または地域を検索…",
       "latitude": "緯度",
       "longitude": "経度",
+      "altitude": "高度",
       "no_location_results": "一致する場所が見つかりません"
     },
     "edit_location_title": "位置情報を編集",

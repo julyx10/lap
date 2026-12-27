@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Zoek stad of regio…",
       "latitude": "Breedtegraad",
       "longitude": "Lengtegraad",
+      "altitude": "Hoogte",
       "no_location_results": "Geen overeenkomende locaties"
     },
     "edit_location_title": "Locatie bewerken",

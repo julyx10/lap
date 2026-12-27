@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Buscar ciudad o región…",
       "latitude": "Latitud",
       "longitude": "Longitud",
+      "altitude": "Altitud",
       "no_location_results": "No se encontraron ubicaciones"
     },
     "edit_location_title": "Editar ubicación",

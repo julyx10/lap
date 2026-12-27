@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "도시 또는 지역 검색…",
       "latitude": "위도",
       "longitude": "경도",
+      "altitude": "고도",
       "no_location_results": "일치하는 위치가 없습니다"
     },
     "edit_location_title": "위치 편집",

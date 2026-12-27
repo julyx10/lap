@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Város vagy régió keresése…",
       "latitude": "Szélesség",
       "longitude": "Hosszúság",
+      "altitude": "Magasság",
       "no_location_results": "Nincs találat"
     },
     "edit_location_title": "Hely szerkesztése",

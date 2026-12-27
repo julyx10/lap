@@ -778,7 +778,7 @@
                 class="group/edit flex items-start justify-between gap-1.5 min-h-6 py-1 -mx-1 px-1 rounded text-left text-xs text-base-content/70 wrap-break-word cursor-pointer transition-colors hover:bg-base-content/5 hover:ring-1 hover:ring-base-content/10 hover:text-base-content"
                 :disabled="fileInfoBusy"
                 :title="$t('file_info.edit_location_title')"
-                @click.stop="emit('editLocation')"
+                @click.stop="emit('editLocation', 'coords')"
               >
                 <span class="min-w-0 flex-1">
                   <template v-if="hasCoordinates || hasAltitude">

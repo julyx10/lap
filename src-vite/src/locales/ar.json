@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "ابحث عن مدينة أو منطقة…",
       "latitude": "خط العرض",
       "longitude": "خط الطول",
+      "altitude": "الارتفاع",
       "no_location_results": "لم يتم العثور على مواقع مطابقة"
     },
     "edit_location_title": "تعديل الموقع",

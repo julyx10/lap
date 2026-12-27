@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "Tìm thành phố hoặc khu vực…",
       "latitude": "Vĩ độ",
       "longitude": "Kinh độ",
+      "altitude": "Độ cao",
       "no_location_results": "Không tìm thấy địa điểm phù hợp"
     },
     "edit_location_title": "Chỉnh sửa vị trí",

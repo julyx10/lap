@@ -85,31 +85,18 @@
       <div v-else class="flex flex-col gap-3 min-h-0">
         <!-- Place search -->
         <div class="relative">
-          <div class="px-2 flex h-8 items-center rounded-box border border-base-content/20 bg-base-100 focus-within:border-primary transition-colors">
-            <IconSearch class="size-4 shrink-0 text-base-content/50" @click="locationSearchInput?.focus()" />
-            <input
-              ref="locationSearchInput"
-              v-model="searchQuery"
-              type="text"
-              class="w-full min-w-0 px-2 py-1 bg-transparent text-sm text-base-content border-none focus:ring-0 focus:outline-none"
-              :placeholder="$t('file_info.capture_edit.search_location_placeholder')"
-              :disabled="saving"
-              @focus="searchOpen = searchQuery.trim().length > 0"
-              @blur="searchOpen = false"
-              @keydown="onSearchKeyDown"
-            />
-            <button
-              v-if="searchQuery"
-              type="button"
-              class="shrink-0 text-base-content/50 hover:text-base-content cursor-pointer"
-              @click="clearSearch"
-            >
-              <IconClose class="size-4" />
-            </button>
-          </div>
+          <SearchInput
+            ref="locationSearchInput"
+            v-model="searchQuery"
+            :placeholder="$t('file_info.capture_edit.search_location_placeholder')"
+            :disabled="saving"
+            @focus="searchOpen = searchQuery.trim().length > 0"
+            @blur="searchOpen = false"
+            @keydown="onSearchKeyDown"
+          />
           <div
             v-if="searchOpen && (searchResults.length > 0 || (searchDone && searchQuery.trim().length >= 2))"
-            class="absolute left-0 right-0 top-full mt-1 z-20 max-h-52 overflow-y-auto rounded-box border border-base-content/10 bg-base-100 shadow-lg py-1"
+            class="absolute left-0 right-0 top-full mt-1 z-[1100] max-h-52 overflow-y-auto rounded-box border border-base-content/10 bg-base-100 shadow-lg py-1"
           >
             <button
               v-for="(item, idx) in searchResults"
@@ -139,33 +126,37 @@
           </div>
         </div>
 
-        <!-- Latitude & Longitude inputs -->
-        <div class="grid grid-cols-2 gap-3">
+        <!-- Combined Latitude, Longitude & optional Altitude input -->
+        <div class="grid grid-cols-[1fr_8rem] gap-3">
           <label class="flex flex-col gap-1">
-            <span class="text-xs text-base-content/60">{{ $t('file_info.capture_edit.latitude') }}</span>
+            <span class="text-xs text-base-content/60">
+              {{ $t('file_info.capture_edit.latitude') }}, {{ $t('file_info.capture_edit.longitude') }}
+            </span>
             <input
-              v-model="latInput"
+              ref="coordsInputRef"
+              v-model="coordsInput"
               type="text"
-              inputmode="decimal"
-              placeholder="-90 ~ 90"
+              placeholder="31.324600, 120.629300"
               class="input input-sm input-bordered w-full text-sm tabular-nums text-base-content"
+              :class="{ 'input-error': coordsInputInvalid }"
               :disabled="saving"
               @input="onCoordInput"
-              @paste="onCoordPaste"
               @keydown="$event.key !== 'Escape' && $event.stopPropagation()"
             />
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-xs text-base-content/60">{{ $t('file_info.capture_edit.longitude') }}</span>
+            <span class="text-xs text-base-content/60">
+              {{ $t('file_info.capture_edit.altitude') }} (m)
+            </span>
             <input
-              v-model="lonInput"
+              v-model="altitudeInput"
               type="text"
               inputmode="decimal"
-              placeholder="-180 ~ 180"
+              placeholder="0"
               class="input input-sm input-bordered w-full text-sm tabular-nums text-base-content"
+              :class="{ 'input-error': altitudeInputInvalid }"
               :disabled="saving"
-              @input="onCoordInput"
-              @paste="onCoordPaste"
+              @input="pendingReset = false"
               @keydown="$event.key !== 'Escape' && $event.stopPropagation()"
             />
           </label>
@@ -216,7 +207,7 @@
           <button
             type="button"
             class="t-button-default"
-            :disabled="saving || resetting || (mode === 'gps' ? (!pickedCoords && !latInput.trim() && !lonInput.trim()) : !dateInput)"
+            :disabled="saving || resetting || (mode === 'gps' ? (!pickedCoords && !coordsInput.trim() && !altitudeInput.trim()) : !dateInput)"
             @click="clearValue"
           >
             {{ $t('file_info.clear') }}
@@ -240,7 +231,8 @@ import Breadcrumb from '@/components/Breadcrumb.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import DatePicker from '@/components/DatePicker.vue';
 import MapView from '@/components/MapView.vue';
-import { IconClose, IconLocation, IconSearch } from '@/common/icons';
+import SearchInput from '@/components/SearchInput.vue';
+import { IconLocation } from '@/common/icons';
 import { libConfig } from '@/common/config';
 import { editCaptureMetadata, previewGeoLocation, previewNativeCapture, searchGeoLocations } from '@/common/api';
 import {
@@ -256,6 +248,7 @@ import { useUIStore } from '@/stores/uiStore';
 const props = defineProps<{
   files: Record<string, any>[];
   mode: 'date' | 'gps';
+  focusField?: 'search' | 'coords';
 }>();
 
 const emit = defineEmits(['saved', 'cancel']);
@@ -272,7 +265,8 @@ const resetting = ref(false);
 const pendingReset = ref(false);
 const errorMessage = ref('');
 const primaryInput = ref<InstanceType<typeof DatePicker> | null>(null);
-const locationSearchInput = ref<HTMLInputElement | null>(null);
+const locationSearchInput = ref<InstanceType<typeof SearchInput> | null>(null);
+const coordsInputRef = ref<HTMLInputElement | null>(null);
 
 interface GeoSearchItem {
   latitude: number;
@@ -317,8 +311,43 @@ const pickedCoords = ref<{ latitude: number; longitude: number } | null>(
       }
     : null,
 );
-const latInput = ref(pickedCoords.value ? pickedCoords.value.latitude.toFixed(6) : '');
-const lonInput = ref(pickedCoords.value ? pickedCoords.value.longitude.toFixed(6) : '');
+function formatCoordsInput(coords: { latitude: number; longitude: number } | null): string {
+  return coords ? `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}` : '';
+}
+
+function parseCoordsInput(raw: string): { latitude: number; longitude: number } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(/[,\s，;]+/).filter(Boolean);
+  if (parts.length !== 2) return null;
+  const lat = Number(parts[0]);
+  const lon = Number(parts[1]);
+  if (
+    !Number.isFinite(lat) || !Number.isFinite(lon)
+    || lat < -90 || lat > 90
+    || lon < -180 || lon > 180
+  ) {
+    return null;
+  }
+  return { latitude: lat, longitude: lon };
+}
+
+function formatAltitudeInput(altitude: number | string | null | undefined): string {
+  if (altitude == null || altitude === '') return '';
+  const num = Number(altitude);
+  return Number.isFinite(num) ? String(Number(num.toFixed(2))) : '';
+}
+
+function parseAltitudeInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const alt = Number(trimmed);
+  if (!Number.isFinite(alt) || alt < -12000 || alt > 100000) return null;
+  return alt;
+}
+
+const coordsInput = ref(formatCoordsInput(pickedCoords.value));
+const altitudeInput = ref(formatAltitudeInput(firstGpsFile?.gps_altitude));
 const geoPreview = ref<{
   geo_name?: string | null;
   geo_admin1?: string | null;
@@ -380,13 +409,14 @@ const locationBreadcrumbs = computed(() => {
 
 const coordsInputInvalid = computed(() => {
   if (props.mode !== 'gps') return false;
-  const latStr = latInput.value.trim();
-  const lonStr = lonInput.value.trim();
-  if (!latStr && !lonStr) return false;
-  const lat = Number(latStr);
-  const lon = Number(lonStr);
-  return !latStr || !lonStr || !Number.isFinite(lat) || !Number.isFinite(lon)
-    || lat < -90 || lat > 90 || lon < -180 || lon > 180;
+  if (!coordsInput.value.trim()) return Boolean(altitudeInput.value.trim());
+  return parseCoordsInput(coordsInput.value) === null;
+});
+
+const altitudeInputInvalid = computed(() => {
+  if (props.mode !== 'gps') return false;
+  if (!altitudeInput.value.trim()) return false;
+  return parseAltitudeInput(altitudeInput.value) === null;
 });
 
 const canSave = computed(() => {
@@ -396,7 +426,7 @@ const canSave = computed(() => {
     if (!dateInput.value) return Boolean(firstDatedFile);
     return localInputValueToTimestamp(dateInput.value) != null;
   }
-  if (coordsInputInvalid.value) return false;
+  if (coordsInputInvalid.value || altitudeInputInvalid.value) return false;
   return Boolean(pickedCoords.value || firstGpsFile);
 });
 
@@ -425,8 +455,7 @@ function selectSearchResult(item: GeoSearchItem) {
   geoRequestSeq++;
   queuedCoords = null;
   pickedCoords.value = { latitude: item.latitude, longitude: item.longitude };
-  latInput.value = item.latitude.toFixed(6);
-  lonInput.value = item.longitude.toFixed(6);
+  coordsInput.value = formatCoordsInput(pickedCoords.value);
   geoPreview.value = {
     geo_name: item.geo_name || null,
     geo_admin1: item.geo_admin1 || null,
@@ -488,41 +517,14 @@ watch(searchQuery, (raw) => {
 
 function onCoordInput() {
   pendingReset.value = false;
-  const latStr = latInput.value.trim();
-  const lonStr = lonInput.value.trim();
-  if (!latStr && !lonStr) {
+  if (!coordsInput.value.trim()) {
     pickedCoords.value = null;
     void refreshGeoPreview(null);
     return;
   }
-  const lat = Number(latStr);
-  const lon = Number(lonStr);
-  if (
-    latStr && lonStr
-    && Number.isFinite(lat) && Number.isFinite(lon)
-    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
-  ) {
-    pickedCoords.value = { latitude: lat, longitude: lon };
-    void refreshGeoPreview(pickedCoords.value);
-  }
-}
-
-function onCoordPaste(event: ClipboardEvent) {
-  const text = event.clipboardData?.getData('text')?.trim();
-  if (!text) return;
-  const parts = text.split(/[,\s，]+/).filter(Boolean);
-  if (parts.length !== 2) return;
-  const lat = Number(parts[0]);
-  const lon = Number(parts[1]);
-  if (
-    Number.isFinite(lat) && Number.isFinite(lon)
-    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
-  ) {
-    event.preventDefault();
-    pendingReset.value = false;
-    latInput.value = lat.toFixed(6);
-    lonInput.value = lon.toFixed(6);
-    pickedCoords.value = { latitude: lat, longitude: lon };
+  const parsed = parseCoordsInput(coordsInput.value);
+  if (parsed) {
+    pickedCoords.value = parsed;
     void refreshGeoPreview(pickedCoords.value);
   }
 }
@@ -560,16 +562,15 @@ async function refreshGeoPreview(coords: { latitude: number; longitude: number }
 function onMapPick({ lat, lon }: { lat: number; lon: number }) {
   pendingReset.value = false;
   pickedCoords.value = { latitude: lat, longitude: lon };
-  latInput.value = lat.toFixed(6);
-  lonInput.value = lon.toFixed(6);
+  coordsInput.value = formatCoordsInput(pickedCoords.value);
   searchOpen.value = false;
   void refreshGeoPreview(pickedCoords.value);
 }
 
 function clearPickedGps() {
   pickedCoords.value = null;
-  latInput.value = '';
-  lonInput.value = '';
+  coordsInput.value = '';
+  altitudeInput.value = '';
   clearSearch();
   void refreshGeoPreview(null);
 }
@@ -599,8 +600,8 @@ async function resetToOriginal() {
           latitude: Number(native.gps_latitude),
           longitude: Number(native.gps_longitude),
         };
-        latInput.value = pickedCoords.value.latitude.toFixed(6);
-        lonInput.value = pickedCoords.value.longitude.toFixed(6);
+        coordsInput.value = formatCoordsInput(pickedCoords.value);
+        altitudeInput.value = formatAltitudeInput(native.gps_altitude);
         geoPreview.value = {
           geo_name: native.geo_name ?? null,
           geo_admin1: native.geo_admin1 ?? null,
@@ -609,8 +610,8 @@ async function resetToOriginal() {
         };
       } else {
         pickedCoords.value = null;
-        latInput.value = '';
-        lonInput.value = '';
+        coordsInput.value = '';
+        altitudeInput.value = '';
         geoPreview.value = null;
       }
       clearSearch();
@@ -649,6 +650,7 @@ onMounted(async () => {
   }
   await nextTick();
   if (props.mode === 'date') primaryInput.value?.focus();
+  else if (props.focusField === 'coords') coordsInputRef.value?.focus();
   else locationSearchInput.value?.focus();
 });
 
@@ -694,6 +696,7 @@ async function save() {
         gpsMode: 'set',
         latitude: coords.latitude,
         longitude: coords.longitude,
+        altitude: parseAltitudeInput(altitudeInput.value),
       };
     }
   }

@@ -1349,6 +1349,7 @@
       "search_location_placeholder": "搜索城市或地区…",
       "latitude": "纬度",
       "longitude": "经度",
+      "altitude": "海拔",
       "no_location_results": "未找到匹配地点"
     },
     "edit_location_title": "编辑位置",
