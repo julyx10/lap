@@ -17514,6 +17514,7 @@ mod people_management_tests {
             search: String::new(),
             include_hidden: false,
             only_favorite: false,
+            min_unnamed_faces: 0,
             group_id: Some(family.id),
             refresh_summary: Some(PersonPageRefreshSummary {
                 selected_person_id: Some(alice),

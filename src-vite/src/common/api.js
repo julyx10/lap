@@ -6,6 +6,16 @@ import { config, libConfig } from '@/common/config';
 import { separator, localeComp, formatTimestamp } from '@/common/utils';
 import { getRawDisplayOptions } from './rawDisplay';
 
+export async function getSystemTheme() {
+  try {
+    const theme = await invoke('get_system_theme');
+    if (theme === 'dark' || theme === 'light') return theme;
+  } catch (error) {
+    console.warn('Could not read system theme', error);
+  }
+  return null;
+}
+
 export async function getSystemRegionLocale() {
   // plugin-os reports language preferences, which can differ from date/time region.
   try {

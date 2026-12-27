@@ -113,6 +113,122 @@ include!(concat!(env!("OUT_DIR"), "/build_info.rs"));
 
 // system region
 
+/// Read the OS color scheme when WebView `prefers-color-scheme` is unreliable (Linux/WebKitGTK).
+/// Returns `Some("dark")`, `Some("light")`, or `None` to fall back to `matchMedia`.
+#[tauri::command]
+pub async fn get_system_theme() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        detect_linux_system_theme().await.map(str::to_string)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_portal_color_scheme(output: &str) -> Option<&'static str> {
+    // XDG Desktop Portal Settings.Read returns e.g. "(<<uint32 1>>,)"
+    // 0 = no preference (light in GNOME), 1 = prefer-dark, 2 = prefer-light
+    if output.contains("uint32 1") {
+        Some("dark")
+    } else if output.contains("uint32 0") || output.contains("uint32 2") {
+        Some("light")
+    } else {
+        None
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_gsettings_color_scheme(output: &str) -> Option<&'static str> {
+    let value = output.trim().trim_matches('\'').trim_matches('"');
+    match value {
+        "prefer-dark" => Some("dark"),
+        "default" | "prefer-light" => Some("light"),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn run_command_stdout_with_timeout(program: &str, args: &[&str]) -> Option<String> {
+    use std::time::Duration;
+    use tokio::process::Command;
+
+    let mut cmd = Command::new(program);
+    cmd.args(args).kill_on_drop(true);
+
+    let output = tokio::time::timeout(Duration::from_millis(500), cmd.output())
+        .await
+        .ok()?
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(target_os = "linux")]
+async fn detect_linux_system_theme() -> Option<&'static str> {
+    // 1. XDG Desktop Portal (GNOME 42+, KDE Plasma 5.24+, COSMIC, etc.)
+    if let Some(stdout) = run_command_stdout_with_timeout(
+        "gdbus",
+        &[
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.portal.Desktop",
+            "--object-path",
+            "/org/freedesktop/portal/desktop",
+            "--method",
+            "org.freedesktop.portal.Settings.Read",
+            "org.freedesktop.appearance",
+            "color-scheme",
+        ],
+    )
+    .await
+    {
+        if let Some(theme) = parse_portal_color_scheme(&stdout) {
+            return Some(theme);
+        }
+    }
+
+    // 2. Fallback: GNOME gsettings color-scheme
+    if let Some(stdout) = run_command_stdout_with_timeout(
+        "gsettings",
+        &["get", "org.gnome.desktop.interface", "color-scheme"],
+    )
+    .await
+    {
+        if let Some(theme) = parse_gsettings_color_scheme(&stdout) {
+            return Some(theme);
+        }
+    }
+
+    // 3. Fallback: GNOME GTK theme name
+    if let Some(stdout) = run_command_stdout_with_timeout(
+        "gsettings",
+        &["get", "org.gnome.desktop.interface", "gtk-theme"],
+    )
+    .await
+    {
+        let value = stdout
+            .trim()
+            .trim_matches('\'')
+            .trim_matches('"')
+            .to_ascii_lowercase();
+        if !value.is_empty() {
+            return Some(if value.ends_with("-dark") || value.contains("dark") {
+                "dark"
+            } else {
+                "light"
+            });
+        }
+    }
+
+    None
+}
+
 /// Read the region used for dates and times, independently of UI language.
 #[tauri::command]
 pub fn get_system_region_locale() -> Result<Option<String>, String> {
@@ -7055,6 +7171,18 @@ mod system_locale_tests {
             normalize_locale_identifier(&identifier)
         );
         assert!(get_system_region_locale().unwrap().is_some());
+    }
+    #[test]
+    fn linux_system_theme_parsers_handle_portal_and_gsettings_values() {
+        assert_eq!(parse_portal_color_scheme("(<<uint32 1>>,)"), Some("dark"));
+        assert_eq!(parse_portal_color_scheme("(<<uint32 0>>,)"), Some("light"));
+        assert_eq!(parse_portal_color_scheme("(<<uint32 2>>,)"), Some("light"));
+        assert_eq!(parse_portal_color_scheme("unexpected"), None);
+
+        assert_eq!(parse_gsettings_color_scheme("'prefer-dark'\n"), Some("dark"));
+        assert_eq!(parse_gsettings_color_scheme("'default'\n"), Some("light"));
+        assert_eq!(parse_gsettings_color_scheme("'prefer-light'\n"), Some("light"));
+        assert_eq!(parse_gsettings_color_scheme("''"), None);
     }
 }
 

@@ -28,9 +28,17 @@ function systemTheme(dark = false) {
   };
 }
 
-async function fixture(t, { appearance = 2, lightThemeId = 'cupcake', darkThemeId = 'dracula', media = systemTheme() } = {}) {
+async function fixture(t, {
+  appearance = 2,
+  lightThemeId = 'cupcake',
+  darkThemeId = 'dracula',
+  media = systemTheme(),
+  userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+  getSystemTheme = async () => null,
+} = {}) {
   let theme;
   let styleElement;
+  const focusListeners = new Set();
   const config = reactive({ settings: { appearance, lightThemeId, darkThemeId, customThemes: {} } });
   const document = {
     getElementById: () => styleElement,
@@ -41,10 +49,22 @@ async function fixture(t, { appearance = 2, lightThemeId = 'cupcake', darkThemeI
       theme = value;
     } },
   };
-  const context = vm.createContext({ document, window: { matchMedia(query) {
-    assert.equal(query, '(prefers-color-scheme: dark)');
-    return media;
-  } } });
+  const context = vm.createContext({
+    document,
+    navigator: { userAgent },
+    window: {
+      matchMedia(query) {
+        assert.equal(query, '(prefers-color-scheme: dark)');
+        return media;
+      },
+      addEventListener(type, listener) {
+        if (type === 'focus') focusListeners.add(listener);
+      },
+      removeEventListener(type, listener) {
+        if (type === 'focus') focusListeners.delete(listener);
+      },
+    },
+  });
   const themes = new vm.SourceTextModule(ts.transpile(themesSource, { module: ts.ModuleKind.ESNext }), { context });
   await themes.link(() => { throw new Error('Unexpected theme dependency'); });
   await themes.evaluate();
@@ -53,7 +73,11 @@ async function fixture(t, { appearance = 2, lightThemeId = 'cupcake', darkThemeI
     if (specifier === '@/common/themes') return themes;
     const exports = specifier === 'vue'
       ? { computed, onScopeDispose, ref, watch }
-      : specifier === '@/stores/configStore' ? { useConfigStore: () => config } : null;
+      : specifier === '@/stores/configStore'
+        ? { useConfigStore: () => config }
+        : specifier === '@/common/api'
+          ? { getSystemTheme }
+          : null;
     if (!exports) throw new Error(`Unexpected appearance dependency: ${specifier}`);
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [key, value] of Object.entries(exports)) this.setExport(key, value);
@@ -63,8 +87,15 @@ async function fixture(t, { appearance = 2, lightThemeId = 'cupcake', darkThemeI
   const scope = effectScope();
   t.after(() => scope.stop());
   scope.run(module.namespace.useAppTheme);
-  return { config, media, scope, themes: themes.namespace, useAppearance: module.namespace.useAppearance,
-    get theme() { return theme; } };
+  return {
+    config,
+    media,
+    scope,
+    themes: themes.namespace,
+    useAppearance: module.namespace.useAppearance,
+    focus() { for (const listener of focusListeners) listener(); },
+    get theme() { return theme; },
+  };
 }
 
 test('startup immediately uses the saved light or dark theme for the current system appearance', async t => {
@@ -168,4 +199,49 @@ test('every app language exposes system appearance as the third option', async (
     assert.equal(general.appearance_options.length, 3, file);
     assert.equal(general.appearance_options[2], general.date_time_format_options[0], file);
   }
+});
+
+test('linux follow-system uses native theme and ignores stale out-of-order responses', async t => {
+  const resolvers = [];
+  const getSystemTheme = () => new Promise(resolve => resolvers.push(resolve));
+  const f = await fixture(t, {
+    appearance: 2,
+    media: systemTheme(true),
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
+    getSystemTheme,
+  });
+
+  // Trigger a second query before the first one resolves.
+  f.focus();
+  assert.equal(resolvers.length, 2);
+
+  // Newer response resolves first -> light.
+  resolvers[1]('light');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await nextTick();
+  assert.equal(f.theme, 'cupcake');
+
+  // Stale earlier response resolves later -> must be ignored.
+  resolvers[0]('dark');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await nextTick();
+  assert.equal(f.theme, 'cupcake');
+});
+
+test('non-linux platforms do not query native theme backend', async t => {
+  let calls = 0;
+  const f = await fixture(t, {
+    appearance: 2,
+    media: systemTheme(false),
+    getSystemTheme: async () => {
+      calls += 1;
+      return 'dark';
+    },
+  });
+
+  f.focus();
+  f.media.change(true);
+  await nextTick();
+  assert.equal(calls, 0);
+  assert.equal(f.theme, 'dracula');
 });
