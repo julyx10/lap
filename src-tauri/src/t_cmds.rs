@@ -113,6 +113,181 @@ include!(concat!(env!("OUT_DIR"), "/build_info.rs"));
 
 // system region
 
+pub struct StandaloneLaunchState(pub std::sync::Mutex<Option<String>>);
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct StandaloneFileItem {
+    pub id: i64,
+    pub name: String,
+    pub file_path: String,
+    pub file_type: i32,
+    pub size: u64,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct StandaloneDirectoryListing {
+    pub files: Vec<StandaloneFileItem>,
+    pub current_index: usize,
+}
+
+pub fn classify_standalone_file_type(path: &std::path::Path) -> Option<i32> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "jpg" | "jpeg" | "png" | "webp" | "gif" | "heic" | "heif" | "avif" | "jxl" | "tif"
+        | "tiff" | "bmp" | "ico" | "svg" => Some(1),
+        "mp4" | "mov" | "mkv" | "webm" | "m4v" | "avi" | "wmv" | "flv" | "3gp" => Some(2),
+        "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "srf" | "sr2" | "raf" | "orf" | "rw2"
+        | "pef" | "srw" | "3fr" | "iiq" | "x3f" | "erf" | "kdc" | "dcr" | "mrw" | "raw" => Some(3),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub fn get_standalone_launch_path(
+    state: tauri::State<'_, StandaloneLaunchState>,
+) -> Option<String> {
+    state.0.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+pub fn list_standalone_directory_files(
+    app_handle: tauri::AppHandle,
+    file_path: String,
+) -> Result<StandaloneDirectoryListing, String> {
+    let target = std::path::PathBuf::from(&file_path);
+    if !target.is_file() {
+        return Err(format!("File not found: {file_path}"));
+    }
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Cannot resolve parent directory for {file_path}"))?;
+
+    // Grant asset protocol access to the opened file's directory so convertFileSrc works.
+    let _ = app_handle
+        .asset_protocol_scope()
+        .allow_directory(parent, false);
+
+    let mut entries: Vec<(String, std::path::PathBuf, i32, u64)> = Vec::new();
+    let read_dir = std::fs::read_dir(parent)
+        .map_err(|e| format!("Failed to read directory {}: {e}", parent.display()))?;
+    for entry in read_dir.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(file_type) = classify_standalone_file_type(&path) else {
+            continue;
+        };
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        entries.push((name.to_string(), path, file_type, size));
+    }
+
+    entries.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()).then_with(|| a.0.cmp(&b.0)));
+
+    let target_canon = std::fs::canonicalize(&target).unwrap_or_else(|_| target.clone());
+    let mut current_index = 0usize;
+    let files: Vec<StandaloneFileItem> = entries
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (name, path, file_type, size))| {
+            let path_canon = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if path_canon == target_canon {
+                current_index = idx;
+            }
+            StandaloneFileItem {
+                id: -((idx as i64) + 1),
+                name,
+                file_path: path.to_string_lossy().into_owned(),
+                file_type,
+                size,
+            }
+        })
+        .collect();
+
+    Ok(StandaloneDirectoryListing {
+        files,
+        current_index,
+    })
+}
+
+#[derive(serde::Serialize, Clone, Debug, Default)]
+pub struct StandaloneFileMetadata {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub e_make: Option<String>,
+    pub e_model: Option<String>,
+    pub e_lens_model: Option<String>,
+    pub e_exposure_time: Option<String>,
+    pub e_f_number: Option<String>,
+    pub e_iso_speed: Option<String>,
+    pub e_focal_length: Option<String>,
+    pub e_date_time: Option<String>,
+}
+
+#[tauri::command]
+pub async fn get_standalone_file_metadata(
+    file_path: String,
+) -> Result<StandaloneFileMetadata, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut meta = StandaloneFileMetadata::default();
+        let dims = if classify_standalone_file_type(std::path::Path::new(&file_path)) == Some(3) {
+            crate::t_libraw::get_raw_dimensions(&file_path)
+                .ok()
+                .filter(|&(w, h)| w > 0 && h > 0)
+                .or_else(|| crate::t_image::get_image_dimensions(&file_path).ok())
+        } else {
+            crate::t_image::get_image_dimensions(&file_path).ok()
+        };
+        if let Some((w, h)) = dims.filter(|&(w, h)| w > 0 && h > 0) {
+            meta.width = Some(w);
+            meta.height = Some(h);
+        }
+        if let Some(exif) = crate::t_image::read_exif_permissive(&file_path) {
+            let field_str = |tag: exif::Tag| -> Option<String> {
+                exif.get_field(tag, exif::In::PRIMARY)
+                    .map(|f| f.display_value().with_unit(&exif).to_string())
+                    .map(|s| s.trim().trim_matches('"').to_string())
+                    .filter(|s| !s.is_empty())
+            };
+            meta.e_make = field_str(exif::Tag::Make);
+            meta.e_model = field_str(exif::Tag::Model);
+            meta.e_lens_model = field_str(exif::Tag::LensModel);
+            meta.e_exposure_time = field_str(exif::Tag::ExposureTime);
+            meta.e_f_number = field_str(exif::Tag::FNumber);
+            meta.e_iso_speed = field_str(exif::Tag::PhotographicSensitivity);
+            meta.e_focal_length = field_str(exif::Tag::FocalLength);
+            meta.e_date_time = field_str(exif::Tag::DateTimeOriginal)
+                .or_else(|| field_str(exif::Tag::DateTimeDigitized))
+                .or_else(|| field_str(exif::Tag::DateTime));
+        }
+        Ok(meta)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn open_main_window(
+    app_handle: tauri::AppHandle,
+    state: tauri::State<'_, StandaloneLaunchState>,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.0.lock() {
+        *guard = None;
+    }
+    if let Some(window) = app_handle.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    Ok(())
+}
+
 /// Read the OS color scheme when WebView `prefers-color-scheme` is unreliable (Linux/WebKitGTK).
 /// Returns `Some("dark")`, `Some("light")`, or `None` to fall back to `matchMedia`.
 #[tauri::command]

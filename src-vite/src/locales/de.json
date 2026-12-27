@@ -1421,7 +1421,8 @@
       "show_faces": "Gesichtsrahmen anzeigen",
       "hide_faces": "Gesichtsrahmen ausblenden",
       "add_face": "Gesicht hinzufügen",
-      "cancel_add_face": "Hören Sie auf, Gesichter hinzuzufügen"
+      "cancel_add_face": "Hören Sie auf, Gesichter hinzuzufügen",
+      "open_library": "Bibliothek öffnen"
     }
   },
   "video": {

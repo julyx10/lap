@@ -1421,7 +1421,8 @@
       "show_faces": "Yüz kutularını göster",
       "hide_faces": "Yüz kutularını gizle",
       "add_face": "Yüz ekle",
-      "cancel_add_face": "Yüz eklemeyi durdur"
+      "cancel_add_face": "Yüz eklemeyi durdur",
+      "open_library": "Kitaplığı aç"
     }
   },
   "video": {

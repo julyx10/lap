@@ -1421,7 +1421,8 @@
       "show_faces": "Show face boxes",
       "hide_faces": "Hide face boxes",
       "add_face": "Add face",
-      "cancel_add_face": "Stop adding faces"
+      "cancel_add_face": "Stop adding faces",
+      "open_library": "Open Library"
     }
   },
   "video": {

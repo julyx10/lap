@@ -1421,7 +1421,8 @@
       "show_faces": "顔枠を表示",
       "hide_faces": "顔枠を隠す",
       "add_face": "顔を追加",
-      "cancel_add_face": "顔の追加をやめる"
+      "cancel_add_face": "顔の追加をやめる",
+      "open_library": "ライブラリを開く"
     }
   },
   "video": {

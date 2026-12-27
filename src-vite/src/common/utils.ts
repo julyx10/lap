@@ -682,11 +682,18 @@ export function getPreviewUrl(
   editingRawOptions?: RawDisplayOptions,
   editVersion = '',
 ): string {
-  if (!fileId || fileId <= 0) return '';
+  if (!fileId) return '';
+  const isStandalone = fileId < 0 && Boolean(filePath);
+  if (fileId <= 0 && !isStandalone) return '';
   const scheme = isWin ? 'http://preview.localhost' : 'preview://localhost';
-  const base = `${scheme}/${_thumbLibraryId}/${fileId}`;
+  const base = isStandalone
+    ? `${scheme}/standalone/0`
+    : `${scheme}/${_thumbLibraryId}/${fileId}`;
 
   const params = new URLSearchParams();
+  if (isStandalone && filePath) {
+    params.set('filePath', filePath);
+  }
   if (forEditing) {
     params.set('forEditing', 'true');
     if (editingRawOptions) appendRawDisplayParams(params, editingRawOptions);

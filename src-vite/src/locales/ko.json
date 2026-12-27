@@ -1421,7 +1421,8 @@
       "show_faces": "얼굴 상자 표시",
       "hide_faces": "얼굴 상자 숨기기",
       "add_face": "얼굴 추가",
-      "cancel_add_face": "얼굴 추가 중지"
+      "cancel_add_face": "얼굴 추가 중지",
+      "open_library": "라이브러리 열기"
     }
   },
   "video": {

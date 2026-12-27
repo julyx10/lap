@@ -10,7 +10,7 @@
  * author:  julyx10
  * date:    2024-08-08
  */
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_aptabase::EventTracker;
 
 mod metadata;
@@ -85,7 +85,7 @@ async fn main() {
     let builder = builder.plugin(
         tauri::plugin::Builder::<_, ()>::new("fullscreen-client-area")
             .on_window_ready(|window| {
-                if matches!(window.label(), "main" | "imageviewer") {
+                if matches!(window.label(), "main" | "imageviewer" | "standalone-viewer") {
                     if let Err(error) = window.hwnd().map_err(std::io::Error::other)
                         .and_then(windows_fullscreen::install)
                     {
@@ -96,11 +96,22 @@ async fn main() {
             .build(),
     );
 
+    let standalone_launch_path = std::env::args()
+        .skip(1)
+        .find(|arg| {
+            !arg.starts_with('-') && {
+                let p = std::path::Path::new(arg);
+                p.is_file() && t_cmds::classify_standalone_file_type(p).is_some()
+            }
+        });
+    let is_standalone_launch = standalone_launch_path.is_some();
+
     let run_result = builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 // Let the frontend show the window after its first themed render.
                 .with_state_flags(window_state_flags)
+                .with_denylist(&["standalone-viewer"])
                 .build(),
         )
         .plugin(tauri_plugin_shell::init())
@@ -110,6 +121,9 @@ async fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(startup)
+        .manage(t_cmds::StandaloneLaunchState(std::sync::Mutex::new(
+            standalone_launch_path.clone(),
+        )))
         .manage(t_video::VideoManager::default())
         .manage(t_ai::AiState(std::sync::Mutex::new(t_ai::AiEngine::new())))
         .manage(t_face::FaceState(std::sync::Arc::new(
@@ -137,7 +151,7 @@ async fn main() {
         )))
         .manage(t_dedup::DedupState::default())
         .manage(t_similar::SimilarState::default())
-        .setup(|_app| {
+        .setup(move |_app| {
             t_startup::mark(&_app.handle(), "setup-started");
             t_video::init_ffmpeg_path(&_app.handle());
             t_menu::install_app_menu(&_app.handle())?;
@@ -168,8 +182,10 @@ async fn main() {
                             cfg.import_google_takeout_json,
                         );
                     }
-                    if let Ok(library_id) = t_config::current_library_id() {
-                        t_utils::spawn_background_embedding_worker(_app.handle().clone(), library_id);
+                    if !is_standalone_launch {
+                        if let Ok(library_id) = t_config::current_library_id() {
+                            t_utils::spawn_background_embedding_worker(_app.handle().clone(), library_id);
+                        }
                     }
                 }
                 Err(error) => {
@@ -193,6 +209,12 @@ async fn main() {
             }
 
             t_startup::mark(&_app.handle(), "setup-ready");
+            if is_standalone_launch {
+                if let Some(main_win) = _app.get_webview_window("main") {
+                    let _ = main_win.hide();
+                }
+                open_standalone_viewer_window(&_app.handle());
+            }
 
             // Open devtools in development mode
             // #[cfg(debug_assertions)] // only include this block in debug builds
@@ -251,6 +273,10 @@ async fn main() {
             t_drag::cancel_file_drag,
             // library
             t_cmds::get_app_config,
+            t_cmds::get_standalone_launch_path,
+            t_cmds::list_standalone_directory_files,
+            t_cmds::get_standalone_file_metadata,
+            t_cmds::open_main_window,
             t_cmds::get_system_theme,
             t_cmds::get_system_region_locale,
             t_cmds::get_supported_format_extensions,
@@ -557,6 +583,28 @@ async fn main() {
                     t_log::flush_pending();
                 }
 
+                // macOS: opening a media file via Finder "Open With" or default app.
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Opened { urls } => {
+                    if let Some(path) = urls.into_iter().find_map(|url| {
+                        let p = url.to_file_path().ok()?;
+                        (p.is_file() && t_cmds::classify_standalone_file_type(&p).is_some())
+                            .then(|| p.to_string_lossy().into_owned())
+                    }) {
+                        if let Some(state) = app_handle.try_state::<t_cmds::StandaloneLaunchState>() {
+                            if let Ok(mut guard) = state.0.lock() {
+                                *guard = Some(path.clone());
+                            }
+                        }
+                        if let Some(win) = app_handle.get_webview_window("standalone-viewer") {
+                            let _ = win.emit("standalone-open-file", path);
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        } else {
+                            open_standalone_viewer_window(app_handle);
+                        }
+                    }
+                }
                 // macOS: clicking the Dock icon of a running app reopens it.
                 // When the main window is hidden (closed-to-hide), show it again.
                 #[cfg(target_os = "macos")]
@@ -573,6 +621,36 @@ async fn main() {
             t_log::error("app", &format!("Error while running application: {err}"));
             t_log::flush_pending();
         }
+    }
+}
+
+fn open_standalone_viewer_window(app_handle: &tauri::AppHandle) {
+    if let Some(win) = app_handle.get_webview_window("standalone-viewer") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        return;
+    }
+    let builder = tauri::WebviewWindowBuilder::new(
+        app_handle,
+        "standalone-viewer",
+        tauri::WebviewUrl::App("/image-viewer?standalone=1".into()),
+    )
+    .title("Lap")
+    .inner_size(1200.0, 800.0)
+    .min_inner_size(800.0, 600.0)
+    .resizable(true)
+    .visible(false);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .decorations(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .accept_first_mouse(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false).transparent(true);
+    if let Err(err) = builder.build() {
+        t_log::error("window", &format!("Failed to open standalone viewer window: {err}"));
     }
 }
 

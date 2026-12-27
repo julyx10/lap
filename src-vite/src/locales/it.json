@@ -1421,7 +1421,8 @@
       "show_faces": "Mostra riquadri dei volti",
       "hide_faces": "Nascondi riquadri dei volti",
       "add_face": "Aggiungi volto",
-      "cancel_add_face": "Smetti di aggiungere volti"
+      "cancel_add_face": "Smetti di aggiungere volti",
+      "open_library": "Apri libreria"
     }
   },
   "video": {

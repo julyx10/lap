@@ -1421,7 +1421,8 @@
       "show_faces": "顯示人臉框",
       "hide_faces": "隱藏人臉框",
       "add_face": "新增人臉",
-      "cancel_add_face": "停止新增人臉"
+      "cancel_add_face": "停止新增人臉",
+      "open_library": "開啟主庫"
     }
   },
   "video": {

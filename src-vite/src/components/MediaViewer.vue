@@ -105,39 +105,40 @@
             @click="handleZoomIn"
           />
         </div>
-        <TButton
-          :icon="IconRotate"
-          :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-          :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
-          :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
-          :tooltip="$t('menu.meta.rotate')"
-          :shortcut="shortcut('meta.rotate')"
-          @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
-        />
-        <TButton
-          :icon="IconAutoFocus"
-          :selected="showAfAreas"
-          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-          :tooltip="$t('image_viewer.toolbar.af_area')"
-          :shortcut="shortcut('view.toggleAfAreas')"
-          @click="toggleAfAreas"
-        />
-        <TButton
-          :icon="IconFace"
-          :selected="showFaces"
-          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-          :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
-          :shortcut="shortcut('view.toggleFaces')"
-          @click="toggleFaces"
-        />
-        <TButton
-          :icon="IconAdd"
-          :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
-          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-          :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
-          @click="toggleAddFaceMode"
-        />
-        <template v-if="showExtraIcons">
+        <template v-if="!standalone">
+          <TButton
+            :icon="IconRotate"
+            :disabled="fileIndex < 0 || isSlideShow || !canInteract"
+            :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
+            :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
+            :tooltip="$t('menu.meta.rotate')"
+            :shortcut="shortcut('meta.rotate')"
+            @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
+          />
+          <TButton
+            :icon="IconAutoFocus"
+            :selected="showAfAreas"
+            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+            :tooltip="$t('image_viewer.toolbar.af_area')"
+            :shortcut="shortcut('view.toggleAfAreas')"
+            @click="toggleAfAreas"
+          />
+          <TButton
+            :icon="IconFace"
+            :selected="showFaces"
+            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+            :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
+            :shortcut="shortcut('view.toggleFaces')"
+            @click="toggleFaces"
+          />
+          <TButton
+            :icon="IconAdd"
+            :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
+            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+            :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
+            @click="toggleAddFaceMode"
+          />
+          <template v-if="showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
             :icon="file?.is_favorite ? IconHeartFilled : IconHeart"
@@ -204,6 +205,15 @@
             :shortcut="shortcut('meta.info')"
             @click="$emit('item-action', { action: 'info', index: fileIndex })"
           /> -->
+          </template>
+        </template>
+        <template v-else>
+          <IconSeparator class="t-icon-size-sm text-base-content/30" />
+          <TButton
+            :icon="IconCollection"
+            :tooltip="$t('image_viewer.toolbar.open_library')"
+            @click="$emit('item-action', { action: 'open-library', index: fileIndex })"
+          />
         </template>
         <!-- Linked viewport control (Compare mode only) -->
         <template v-if="mode === 2 && showSyncViewportControl">
@@ -604,6 +614,10 @@ const props = defineProps({
     default: false,
   },
   isSlideShow: {
+    type: Boolean,
+    default: false
+  },
+  standalone: {
     type: Boolean,
     default: false
   },

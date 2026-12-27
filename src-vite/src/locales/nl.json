@@ -1421,7 +1421,8 @@
       "show_faces": "Gezichtsroosters tonen",
       "hide_faces": "Gezichtsroosters verbergen",
       "add_face": "Gezicht toevoegen",
-      "cancel_add_face": "Stop met het toevoegen van gezichten"
+      "cancel_add_face": "Stop met het toevoegen van gezichten",
+      "open_library": "Bibliotheek openen"
     }
   },
   "video": {

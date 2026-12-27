@@ -1421,7 +1421,8 @@
       "show_faces": "Arckeretek megjelenítése",
       "hide_faces": "Arckeretek elrejtése",
       "add_face": "Arc hozzáadása",
-      "cancel_add_face": "Állítsa le az arcok hozzáadását"
+      "cancel_add_face": "Állítsa le az arcok hozzáadását",
+      "open_library": "Könyvtár megnyitása"
     }
   },
   "video": {

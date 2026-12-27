@@ -131,7 +131,7 @@
       <ImageNavigator
         class="h-full w-full outline outline-gray-50 shadow-lg shadow-gray-500"
         :style="{ width: `${navContainerSize.width}px`, height: `${navContainerSize.height}px` }"
-        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion)"
+        :source="displayThumbnailSrc || getThumbUrl(props.fileId, false, config.settings.thumbnailSize, props.fileVersion, activeEditVersion) || imageSrc[activeImage] || ''"
         :viewport="navigatorViewport"
         :sharpness="config.settings.navigatorSharpnessGrid"
         @mouseenter="pauseNavigatorAutoHide"

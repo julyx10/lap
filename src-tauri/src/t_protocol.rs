@@ -234,6 +234,46 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                 .find_map(|param| param.strip_prefix("rawViewerId="))
                 .map(t_image::register_raw_preview_request);
 
+            if path.starts_with("/standalone/") {
+                let standalone_path = request
+                    .uri()
+                    .query()
+                    .unwrap_or_default()
+                    .split('&')
+                    .find_map(|param| param.strip_prefix("filePath="))
+                    .and_then(|raw| {
+                        let plus_fixed = raw.replace('+', " ");
+                        percent_encoding::percent_decode_str(&plus_fixed)
+                            .decode_utf8()
+                            .ok()
+                            .map(|s| s.into_owned())
+                    });
+                let Some(file_path) = standalone_path else {
+                    responder.respond(text_response(
+                        http::StatusCode::BAD_REQUEST,
+                        "missing filePath",
+                    ));
+                    return;
+                };
+                let is_raw = crate::t_cmds::classify_standalone_file_type(std::path::Path::new(&file_path)) == Some(3);
+                tauri::async_runtime::spawn(async move {
+                    if is_raw {
+                        let response = match t_image::get_raw_preview_cached(&file_path, options, full_size, raw_request).await {
+                            Ok((data, source, unavailable)) => raw_preview_response(data, source, unavailable, ""),
+                            Err(_) => text_response(http::StatusCode::NOT_FOUND, "RAW preview not found"),
+                        };
+                        responder.respond(response);
+                        return;
+                    }
+                    let response = match t_image::get_file_image_bytes_cached(&file_path, options).await {
+                        Ok(data) => image_response(data),
+                        Err(_) => text_response(http::StatusCode::NOT_FOUND, "preview not found"),
+                    };
+                    responder.respond(response);
+                });
+                return;
+            }
+
             if file_id <= 0 {
                 responder.respond(text_response(
                     http::StatusCode::BAD_REQUEST,

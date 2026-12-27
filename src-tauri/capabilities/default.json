@@ -5,6 +5,7 @@
   "windows": [
     "main",
     "imageviewer",
+    "standalone-viewer",
     "imageeditor",
     "montage",
     "settings"

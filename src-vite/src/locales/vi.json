@@ -1421,7 +1421,8 @@
       "show_faces": "Hiện khung khuôn mặt",
       "hide_faces": "Ẩn khung khuôn mặt",
       "add_face": "Thêm khuôn mặt",
-      "cancel_add_face": "Dừng thêm khuôn mặt"
+      "cancel_add_face": "Dừng thêm khuôn mặt",
+      "open_library": "Mở thư viện"
     }
   },
   "video": {

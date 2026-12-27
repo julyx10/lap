@@ -1421,7 +1421,8 @@
       "show_faces": "Zobrazit rámečky tváří",
       "hide_faces": "Skrýt rámečky tváří",
       "add_face": "Přidat tvář",
-      "cancel_add_face": "Přestaňte přidávat tváře"
+      "cancel_add_face": "Přestaňte přidávat tváře",
+      "open_library": "Otevřít knihovnu"
     }
   },
   "video": {

@@ -30,6 +30,7 @@
           :fileIndex="fileIndex"
           :fileCount="fileCount"
           :isSlideShow="isSlideShow"
+          :standalone="isStandalone"
           :canSlideShow="true"
           :slideShowIntervalIndex="slideShowIntervalIndex"
           :canInteract="true"
@@ -39,7 +40,7 @@
           :isZoomFit="isZoomFit"
           :isSyncViewport="isSyncViewport"
           :showWindowControls="true"
-          :showViewerMenu="true"
+          :showViewerMenu="!isStandalone"
           @prev="clickPrev()"
           @next="clickNext()"
           @toggle-slide-show="clickSlideShow()"
@@ -214,7 +215,7 @@
         :selected-file="activeFileInfo"
         :selected-item-index="getFileIndexByPane(statusPane)"
         :total-file-count="fileCount"
-        :total-file-size="getMediaItemSize(activeFileInfo)"
+        :total-file-size="isStandalone ? standaloneTotalSize : (listTotalFileSize || getMediaItemSize(activeFileInfo))"
         :is-embedded="true"
       />
     </div>
@@ -336,6 +337,7 @@ import { emit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { toggleFilesInQuickCollection } from '@/common/quickCollection';
+import { getStandaloneFileMetadata, getStandaloneLaunchPath, listStandaloneDirectoryFiles, openMainWindow } from '@/common/api';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
 import { isWin, isMac, isLinux, extractFileName, formatSelectionDialogHeader, getAssetSrc, getFolderName, getFullPath, getMediaItemSize, getPreviewUrl, getSlideShowInterval, getThumbUrl, getThumbnailDataUrl, isPreviewOnlyDocument, isWithinRootPath, normalizePathForCompare, shouldUseBackendPreview, getActiveEditVersion, SCALE_VALUES } from '@/common/utils';
@@ -412,6 +414,7 @@ const shortcutPlatform: ShortcutPlatform = isMac ? 'mac' : (isLinux ? 'linux' : 
 const fileId = ref(0);       // File ID
 const fileIndex = ref(0);       // Index of the current file
 const fileCount = ref(0);       // Total number of files
+const listTotalFileSize = ref(0); // Total size of files in the current list
 
 const fileInfo = ref<any>(null);
 const viewerContextMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null);
@@ -488,6 +491,44 @@ const syncingPane = ref<Pane | ''>('');
 const splitToolbarVisible = ref(false);
 
 const isSlideShow = ref(false);     // Slide show state
+const isStandalone = ref(false);    // Standalone file viewer mode (no library/scan)
+const standaloneFiles = ref<any[]>([]);
+const standaloneTotalSize = computed(() =>
+  standaloneFiles.value.reduce((sum, item) => sum + Number(item?.size || 0), 0),
+);
+let unlistenStandaloneOpen: (() => void) | null = null;
+let standaloneMetaSeq = 0;
+
+async function enrichStandaloneFileMetadata(item: any) {
+  if (!item?.file_path || item._metaLoaded) return;
+  const seq = ++standaloneMetaSeq;
+  const meta = await getStandaloneFileMetadata(item.file_path);
+  if (!meta || seq !== standaloneMetaSeq) return;
+  Object.assign(item, meta, { _metaLoaded: true });
+  if (fileInfo.value?.file_path === item.file_path) {
+    fileInfo.value = { ...item };
+  }
+}
+
+async function loadStandaloneFile(targetPath: string) {
+  try {
+    const listing = await listStandaloneDirectoryFiles(targetPath);
+    const items = Array.isArray(listing?.files) ? listing.files : [];
+    standaloneFiles.value = items;
+    fileCount.value = items.length;
+    const idx = Math.max(0, Math.min(Number(listing?.current_index || 0), items.length - 1));
+    if (items[idx]) {
+      fileIndex.value = idx;
+      fileId.value = Number(items[idx].id);
+      fileInfo.value = items[idx];
+      nextFilePath.value = items[idx + 1]?.file_path || '';
+      void enrichStandaloneFileMetadata(items[idx]);
+    }
+  } catch (error) {
+    console.error('Failed to load standalone directory files:', error);
+    toast.error(String(error));
+  }
+}
 const slideShowIntervalIndex = ref(Number(config.settings.slideShowInterval ?? 0));
 let timer: NodeJS.Timeout | null = null;  // Timer for slide show
 
@@ -592,10 +633,32 @@ onMounted(async() => {
   window.addEventListener('resize', handleResize);
 
   const urlParams = new URLSearchParams(window.location.search);
+  isStandalone.value = urlParams.get('standalone') === '1';
+
+  if (isStandalone.value) {
+    splitCount.value = 1;
+    isSyncViewport.value = false;
+    activePane.value = 'left';
+    isFullScreen.value = false;
+    const initialPath = await getStandaloneLaunchPath();
+    if (initialPath) {
+      await loadStandaloneFile(initialPath);
+    }
+    unlistenStandaloneOpen = await listen<string>('standalone-open-file', async (event) => {
+      if (event.payload) {
+        await loadStandaloneFile(event.payload);
+      }
+    });
+    await nextTick();
+    await appWindow.show();
+    await appWindow.setFocus();
+    return;
+  }
   
   fileId.value    = Number(urlParams.get('fileId'));
   fileIndex.value = Number(urlParams.get('fileIndex'));
   fileCount.value = Number(urlParams.get('fileCount'));
+  listTotalFileSize.value = Number(urlParams.get('totalFileSize') || '0');
   nextFilePath.value = decodeURIComponent(urlParams.get('nextFilePath') || '');
   const initialRightFileId = Number(urlParams.get('rightFileId') || '0');
   const initialRightFileIndex = Number(urlParams.get('rightFileIndex') || '-1');
@@ -881,8 +944,9 @@ onUnmounted(() => {
   clearSlideShowTimer();
   
   // unlisten
-  unlistenImg();
-  unlistenGridView();
+  if (unlistenStandaloneOpen) unlistenStandaloneOpen();
+  if (unlistenImg) unlistenImg();
+  if (unlistenGridView) unlistenGridView();
   if (unlistenFilesDeleted) unlistenFilesDeleted();
   unlistenAlbumAccessChanged?.();
 });
@@ -1639,6 +1703,7 @@ function setFileInfoByPane(pane: Pane, info: any) {
 
 // watch file changed
 watch(() => fileId.value, async (newFileId) => {
+  if (isStandalone.value) return;
   await loadPaneFileInfo('left', newFileId);
 });
 
@@ -1775,6 +1840,16 @@ watch(() => [fileIndex.value, fileCount.value], () => {
 });
 
 function requestFileAtIndex(index: number, pane: Pane = 'left') {
+  if (isStandalone.value) {
+    const target = standaloneFiles.value[index];
+    if (!target) return;
+    fileIndex.value = index;
+    fileId.value = Number(target.id);
+    fileInfo.value = target;
+    nextFilePath.value = standaloneFiles.value[index + 1]?.file_path || '';
+    void enrichStandaloneFileMetadata(target);
+    return;
+  }
   emit('message-from-image-viewer', { message: 'request-file-at-index', index, pane });
 }
 
@@ -2534,6 +2609,9 @@ const handleItemAction = async (payload: { action: string }) => {
   }
 
   switch (payload.action) {
+    case 'open-library':
+      await openMainWindow();
+      break;
     case 'copy':
       await copyActiveFiles(pane);
       break;

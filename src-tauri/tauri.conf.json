@@ -51,6 +51,23 @@
     "macOS": {
       "entitlements": "Entitlements.plist"
     },
+    "fileAssociations": [
+      {
+        "ext": ["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif", "jxl", "tif", "tiff", "bmp"],
+        "name": "Image File",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"],
+        "name": "RAW Image File",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["mp4", "mov", "mkv", "webm"],
+        "name": "Video File",
+        "role": "Viewer"
+      }
+    ],
     "active": true,
     "category": "Photography",
     "targets": "all",

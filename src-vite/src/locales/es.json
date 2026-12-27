@@ -1421,7 +1421,8 @@
       "show_faces": "Mostrar recuadros de caras",
       "hide_faces": "Ocultar recuadros de caras",
       "add_face": "Añadir cara",
-      "cancel_add_face": "Dejar de añadir caras"
+      "cancel_add_face": "Dejar de añadir caras",
+      "open_library": "Abrir biblioteca"
     }
   },
   "video": {

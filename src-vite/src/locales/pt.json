@@ -1421,7 +1421,8 @@
       "show_faces": "Mostrar caixas de rostos",
       "hide_faces": "Ocultar caixas de rostos",
       "add_face": "Adicionar rosto",
-      "cancel_add_face": "Parar de adicionar rostos"
+      "cancel_add_face": "Parar de adicionar rostos",
+      "open_library": "Abrir biblioteca"
     }
   },
   "video": {

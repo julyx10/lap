@@ -6,6 +6,36 @@ import { config, libConfig } from '@/common/config';
 import { separator, localeComp, formatTimestamp } from '@/common/utils';
 import { getRawDisplayOptions } from './rawDisplay';
 
+export async function getStandaloneLaunchPath() {
+  try {
+    return await invoke('get_standalone_launch_path');
+  } catch (error) {
+    console.warn('Could not read standalone launch path', error);
+  }
+  return null;
+}
+
+export async function listStandaloneDirectoryFiles(filePath) {
+  return await invoke('list_standalone_directory_files', { filePath });
+}
+
+export async function getStandaloneFileMetadata(filePath) {
+  try {
+    return await invoke('get_standalone_file_metadata', { filePath });
+  } catch (error) {
+    console.warn('Failed to read standalone file metadata:', error);
+  }
+  return null;
+}
+
+export async function openMainWindow() {
+  try {
+    await invoke('open_main_window');
+  } catch (error) {
+    console.error('Failed to open main window:', error);
+  }
+}
+
 export async function getSystemTheme() {
   try {
     const theme = await invoke('get_system_theme');

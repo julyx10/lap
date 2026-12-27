@@ -1421,7 +1421,8 @@
       "show_faces": "Pokaż ramki twarzy",
       "hide_faces": "Ukryj ramki twarzy",
       "add_face": "Dodaj twarz",
-      "cancel_add_face": "Przestań dodawać twarze"
+      "cancel_add_face": "Przestań dodawać twarze",
+      "open_library": "Otwórz bibliotekę"
     }
   },
   "video": {

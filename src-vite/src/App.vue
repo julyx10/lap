@@ -13,6 +13,7 @@ import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { getStandaloneLaunchPath } from '@/common/api';
 import { useConfigStore } from '@/stores/configStore';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useUIStore } from '@/stores/uiStore';
@@ -107,11 +108,15 @@ onMounted(async () => {
   }
 
   // Show the themed loading screen while library and first-content loading run.
+  // Skip showing the main window when launched directly into standalone viewer mode.
   if (isMainWindow) {
-    await nextTick();
-    await win.show();
-    performance.mark('startup-window-shown');
-    void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
+    const standalonePath = await getStandaloneLaunchPath();
+    if (!standalonePath) {
+      await nextTick();
+      await win.show();
+      performance.mark('startup-window-shown');
+      void invoke('record_startup_stage', { stage: 'window-shown' }).catch(console.error);
+    }
   }
 
   // Initialize library state from backend
