@@ -1568,7 +1568,9 @@
       "sidecar_naming": "Yeni XMP yan dosyalarının adlandırılması",
       "sidecar_naming_hint": "Yalnızca yeni XMP dosyaları için kullanılır; mevcut dosyalar adlarını korur.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "Google Fotoğraflar JSON yan dosyalarını oku",
+      "google_takeout_hint": "Tarama sırasında eksik çekim tarihi, GPS, açıklama ve favorileri Google Takeout JSON dosyalarından doldurur (salt okunur)."
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",

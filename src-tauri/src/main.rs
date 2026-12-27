@@ -164,6 +164,9 @@ async fn main() {
                         metadata::xmp::set_xmp_sidecar_use_basename(
                             cfg.xmp_sidecar_naming == "basename",
                         );
+                        metadata::google_takeout::set_google_takeout_import_enabled(
+                            cfg.import_google_takeout_json,
+                        );
                     }
                     if let Ok(library_id) = t_config::current_library_id() {
                         t_utils::spawn_background_embedding_worker(_app.handle().clone(), library_id);
@@ -429,6 +432,8 @@ async fn main() {
             t_cmds::set_xmp_person_group_mapping,
             t_cmds::get_xmp_sidecar_naming,
             t_cmds::set_xmp_sidecar_naming,
+            t_cmds::get_google_takeout_import,
+            t_cmds::set_google_takeout_import,
             t_cmds::save_xmp_metadata,
             t_cmds::has_xmp_sidecar,
             t_cmds::read_xmp_metadata,

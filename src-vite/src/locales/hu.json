@@ -1568,7 +1568,9 @@
       "sidecar_naming": "Új XMP kísérőfájlok elnevezése",
       "sidecar_naming_hint": "Csak új XMP-fájlokra vonatkozik; a meglévő fájlok megtartják a nevüket.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "Google Fotók JSON sidecar fájlok olvasása",
+      "google_takeout_hint": "Szkenneléskor pótolja a hiányzó felvételi dátumot, GPS-t, leírást és kedvenceket a Google Takeout JSON fájlokból (csak olvasható)."
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",

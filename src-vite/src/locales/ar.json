@@ -1568,7 +1568,9 @@
       "sidecar_naming": "تسمية ملفات XMP الجانبية الجديدة",
       "sidecar_naming_hint": "تُستخدم لملفات XMP الجديدة فقط؛ تحتفظ الملفات الحالية بأسمائها.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "قراءة ملفات JSON الجانبية من صور Google",
+      "google_takeout_hint": "عند الفحص، املأ تاريخ الالتقاط وGPS والوصف والمفضلة المفقودة من ملفات JSON الجانبية لتصدير Google Takeout (للقراءة فقط)."
     },
     "browse": {
       "show_subfolder_files": "إظهار المجلدات الفرعية",

@@ -1568,7 +1568,9 @@
       "sidecar_naming": "새 XMP 사이드카 이름 지정",
       "sidecar_naming_hint": "새 XMP 파일에만 적용됩니다. 기존 파일은 원래 이름을 유지합니다.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "Google 포토 JSON 사이드카 읽기",
+      "google_takeout_hint": "스캔 시 Google Takeout JSON 사이드카에서 누락된 촬영 날짜, GPS, 설명, 즐겨찾기를 채웁니다(읽기 전용)."
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",

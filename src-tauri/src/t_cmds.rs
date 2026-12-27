@@ -6040,6 +6040,23 @@ pub fn set_xmp_sidecar_naming(naming: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn get_google_takeout_import() -> Result<bool, String> {
+    let enabled = t_config::load_app_config()?.import_google_takeout_json;
+    crate::metadata::google_takeout::set_google_takeout_import_enabled(enabled);
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub fn set_google_takeout_import(enabled: bool) -> Result<(), String> {
+    t_config::update_app_config(|config| {
+        config.import_google_takeout_json = enabled;
+        Ok(())
+    })?;
+    crate::metadata::google_takeout::set_google_takeout_import_enabled(enabled);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_xmp_writeback_status() -> Result<crate::metadata::xmp::writeback::Status, String> {
     tauri::async_runtime::spawn_blocking(crate::metadata::xmp::writeback::status)
         .await.map_err(|e| e.to_string())?

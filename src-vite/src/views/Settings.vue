@@ -434,6 +434,20 @@
               <p v-if="xmpStatus && xmpStatus.failed > xmpStatus.failures.length" class="text-xs text-base-content/50">{{ $t('settings.metadata.more_failures', { count: xmpStatus.failures.length }) }}</p>
             </div>
           </section>
+          <section aria-labelledby="metadata-google-takeout-heading" class="ui-section">
+            <div class="ui-section-header">
+              <span id="metadata-google-takeout-heading" role="heading" aria-level="2">Google Photos</span>
+            </div>
+            <div class="ui-section-row gap-4">
+              <label for="metadata-google-takeout" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.google_takeout') }}</span>
+                <span id="metadata-google-takeout-hint" class="ui-section-label-desp">{{ $t('settings.metadata.google_takeout_hint') }}</span>
+              </label>
+              <input id="metadata-google-takeout" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="googleTakeoutImport ?? false" :disabled="googleTakeoutImport === null || googleTakeoutBusy"
+                aria-describedby="metadata-google-takeout-hint" @change="setGoogleTakeoutImportFromInput" />
+            </div>
+          </section>
           <section aria-labelledby="metadata-defaults-heading" class="ui-section">
             <div class="ui-section-header">
               <span id="metadata-defaults-heading" role="heading" aria-level="2">{{ $t('settings.metadata.section_defaults') }}</span>
@@ -906,6 +920,8 @@ import {
   setXmpPersonGroupMapping,
   getXmpSidecarNaming,
   setXmpSidecarNaming,
+  getGoogleTakeoutImport,
+  setGoogleTakeoutImport,
   cleanUnusedThumbnailCache,
   getThumbnailCacheLocation,
   getThumbnailCacheSize,
@@ -967,6 +983,8 @@ let unlistenCloseRequested: (() => void) | null = null;
 
 const autoWriteXmp = ref<boolean | null>(null);
 const xmpPersonGroupMapping = ref<boolean | null>(null);
+const googleTakeoutImport = ref<boolean | null>(null);
+const googleTakeoutBusy = ref(false);
 const xmpSidecarNaming = ref<'extension' | 'basename' | null>(null);
 const xmpSidecarNamingBusy = ref(false);
 const xmpGroupMappingBusy = ref(false);
@@ -1026,6 +1044,22 @@ async function setXmpAutoWrite(event: Event) {
   } finally {
     input.checked = autoWriteXmp.value ?? false;
     xmpBusy.value = false;
+  }
+}
+
+async function setGoogleTakeoutImportFromInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (googleTakeoutBusy.value) return;
+  googleTakeoutBusy.value = true;
+  try {
+    const ok = await setGoogleTakeoutImport(input.checked);
+    if (ok) {
+      googleTakeoutImport.value = input.checked;
+    } else {
+      input.checked = googleTakeoutImport.value ?? false;
+    }
+  } finally {
+    googleTakeoutBusy.value = false;
   }
 }
 
@@ -1875,6 +1909,8 @@ onMounted(async () => {
   xmpPersonGroupMapping.value = typeof groupMapping === 'boolean' ? groupMapping : null;
   const sidecarNaming = await getXmpSidecarNaming();
   xmpSidecarNaming.value = sidecarNaming === 'basename' ? 'basename' : 'extension';
+  const takeoutImport = await getGoogleTakeoutImport();
+  googleTakeoutImport.value = typeof takeoutImport === 'boolean' ? takeoutImport : false;
   void refreshXmpStatus();
   unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
     if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {

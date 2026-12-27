@@ -1568,7 +1568,9 @@
       "sidecar_naming": "新建 XMP 命名",
       "sidecar_naming_hint": "仅用于新建的 XMP 文件，已有文件保持原名",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "读取 Google Photos JSON 伴随文件",
+      "google_takeout_hint": "扫描时从 Google Takeout 导出的 JSON 文件中只读补齐缺失的拍摄时间、GPS、描述和收藏。"
     },
     "browse": {
       "show_subfolder_files": "显示子文件夹",

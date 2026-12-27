@@ -1568,7 +1568,9 @@
       "sidecar_naming": "Именование новых файлов XMP",
       "sidecar_naming_hint": "Применяется только к новым файлам XMP; существующие файлы сохраняют своё имя.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "Читать JSON-файлы Google Фото",
+      "google_takeout_hint": "При сканировании дополняет отсутствующие дату съёмки, GPS, описание и избранное из JSON-файлов Google Takeout (только чтение)."
     },
     "browse": {
       "show_subfolder_files": "Показывать подпапки",

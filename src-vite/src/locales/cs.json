@@ -1568,7 +1568,9 @@
       "sidecar_naming": "Pojmenování nových souborů XMP",
       "sidecar_naming_hint": "Použije se pouze pro nové soubory XMP; stávající soubory si ponechají svůj název.",
       "sidecar_naming_extension": "photo.ext.xmp",
-      "sidecar_naming_basename": "photo.xmp"
+      "sidecar_naming_basename": "photo.xmp",
+      "google_takeout": "Číst soubory JSON z Fotek Google",
+      "google_takeout_hint": "Při skenování doplní chybějící datum pořízení, GPS, popis a oblíbené ze souborů JSON z Google Takeout (pouze pro čtení)."
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",

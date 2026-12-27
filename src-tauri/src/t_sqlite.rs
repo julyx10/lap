@@ -5299,24 +5299,35 @@ impl AFile {
                 false
             }
         };
-        if !crate::metadata::xmp::is_xmp_import_enabled() { return Ok(edits_changed); }
-        let result = if let Some(text) = embedded_text {
-            crate::metadata::xmp::import_initial_scan(file_id, file_path, conn, extracted_software, text[4].as_deref())
-        } else {
-            crate::metadata::xmp::import_with_system(file_id, file_path, conn, mode, None, extracted_software, None)
-        };
-        match result {
-            Ok(changed) => Ok(changed || edits_changed),
-            Err(error) => {
-                Self::mark_metadata_import_failed(conn, file_id, embedded_text.cloned().unwrap_or_default())?;
-                remember_refresh_failure(refresh_failure_key("metadata", file_id), metadata_failure_version(file_path),
-                    format!("XMP import failed: {error}"), true);
-                eprintln!("XMP import failed for {file_path}: {error}");
-                // The file is valid and must continue through scanning/import.
-                // Return the updated row so callers also see its retry marker.
-                Ok(true)
+        let xmp_changed = if crate::metadata::xmp::is_xmp_import_enabled() {
+            let result = if let Some(text) = embedded_text {
+                crate::metadata::xmp::import_initial_scan(file_id, file_path, conn, extracted_software, text[4].as_deref())
+            } else {
+                crate::metadata::xmp::import_with_system(file_id, file_path, conn, mode, None, extracted_software, None)
+            };
+            match result {
+                Ok(changed) => changed,
+                Err(error) => {
+                    Self::mark_metadata_import_failed(conn, file_id, embedded_text.cloned().unwrap_or_default())?;
+                    remember_refresh_failure(refresh_failure_key("metadata", file_id), metadata_failure_version(file_path),
+                        format!("XMP import failed: {error}"), true);
+                    eprintln!("XMP import failed for {file_path}: {error}");
+                    // The file is valid and must continue through scanning/import.
+                    // Return the updated row so callers also see its retry marker.
+                    true
+                }
             }
-        }
+        } else {
+            false
+        };
+        let takeout_changed = match crate::metadata::google_takeout::import_for_file(file_id, file_path, conn) {
+            Ok(changed) => changed,
+            Err(error) => {
+                eprintln!("Google Takeout JSON import failed for {file_path}: {error}");
+                false
+            }
+        };
+        Ok(xmp_changed || takeout_changed || edits_changed)
     }
 
     /// Called under the file's generation guard by scan/refresh/viewport work.

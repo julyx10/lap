@@ -2589,6 +2589,25 @@ export async function setXmpSidecarNaming(naming) {
   return false;
 }
 
+export async function getGoogleTakeoutImport() {
+  try {
+    return await invoke('get_google_takeout_import');
+  } catch (error) {
+    console.error('Failed to get Google Takeout JSON import setting:', error);
+  }
+  return false;
+}
+
+export async function setGoogleTakeoutImport(enabled) {
+  try {
+    await invoke('set_google_takeout_import', { enabled });
+    return true;
+  } catch (error) {
+    console.error('Failed to set Google Takeout JSON import setting:', error);
+  }
+  return false;
+}
+
 export async function saveXmpMetadata(fileIds, libraryId) {
   try {
     return await invoke('save_xmp_metadata', { fileIds, libraryId });
