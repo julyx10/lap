@@ -838,7 +838,7 @@
                 <MapView
                   :lat="Number(fileInfo.gps_latitude)"
                   :lon="Number(fileInfo.gps_longitude)"
-                  :label="fileInfo.geo_name || fileInfo.name || 'Lap'"
+                  :label="getLocalizedCity(fileInfo.geo_cc, fileInfo.geo_name, locale) || fileInfo.name || 'Lap'"
                 />
               </div>
             </template>
@@ -941,6 +941,7 @@ import {
   isValidFileName,
   getAssetSrc,
 } from '@/common/utils';
+import { getLocalizedCity } from '@/common/geoI18n';
 import {
   IconCopy,
   IconClose,

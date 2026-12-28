@@ -824,6 +824,7 @@ import { isWin, isMac, isLinux, separator,
          clearCachedThumbnailDataUrl,
          extractFileName, getFolderPath, getFolderName, getSelectOptions,
          getCountryName, getMediaItemSize, formatSelectionDialogHeader, getSlideShowInterval, getFullPath, normalizePathForCompare, isWithinRootPath, shouldUseBackendPreview, isPreviewOnlyDocument, getActiveEditVersion, getThumbUrl, getDisplayGeometry } from '@/common/utils';
+import { getLocalizedAdmin1, getLocalizedCity } from '@/common/geoI18n';
 
 import ProgressBar from '@/components/ProgressBar.vue';
 import GridView  from '@/components/GridView.vue';
@@ -9904,8 +9905,8 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     } else {
       const unknownLocation = localeMsg.value.search.unknown_location;
       const locationPath = [getCountryName(libConfig.location.cc, locale.value) || unknownLocation];
-      if (libConfig.location.admin1) locationPath.push(libConfig.location.admin1);
-      if (libConfig.location.name) locationPath.push(libConfig.location.name);
+      if (libConfig.location.admin1) locationPath.push(getLocalizedAdmin1(libConfig.location.cc, libConfig.location.admin1, locale.value));
+      if (libConfig.location.name) locationPath.push(getLocalizedCity(libConfig.location.cc, libConfig.location.name, locale.value));
       contentTitle.value = locationPath.join(' > ');
       restoreViewFocus([
         'location',

@@ -108,7 +108,7 @@
             >
               <span class="flex items-center gap-1.5 min-w-0">
                 <IconLocation class="w-3.5 h-3.5 shrink-0 text-base-content/45" />
-                <span class="font-medium truncate">{{ item.geo_name }}</span>
+                <span class="font-medium truncate">{{ getLocalizedCity(item.geo_cc, item.geo_name, locale) }}</span>
                 <span v-if="formatSearchSubtext(item)" class="text-base-content/50 truncate">
                   {{ formatSearchSubtext(item) }}
                 </span>
@@ -235,6 +235,7 @@ import SearchInput from '@/components/SearchInput.vue';
 import { IconLocation } from '@/common/icons';
 import { libConfig } from '@/common/config';
 import { editCaptureMetadata, previewGeoLocation, previewNativeCapture, searchGeoLocations } from '@/common/api';
+import { getLocalizedAdmin1, getLocalizedCity } from '@/common/geoI18n';
 import {
   computeShiftOffsetSeconds,
   loadLastPickedLocation,
@@ -436,7 +437,9 @@ watch([dateInput, action], () => {
 
 function formatSearchSubtext(item: GeoSearchItem): string {
   const parts: string[] = [];
-  if (item.geo_admin1 && item.geo_admin1 !== item.geo_name) parts.push(item.geo_admin1);
+  const admin1 = getLocalizedAdmin1(item.geo_cc, item.geo_admin1, locale.value);
+  const city = getLocalizedCity(item.geo_cc, item.geo_name, locale.value);
+  if (admin1 && admin1 !== city) parts.push(admin1);
   const country = item.geo_cc ? getCountryName(item.geo_cc, locale.value) : '';
   if (country) parts.push(country);
   return parts.join(', ');
@@ -501,7 +504,7 @@ watch(searchQuery, (raw) => {
   if (!query) return;
   searchTimer = setTimeout(async () => {
     try {
-      const results = await searchGeoLocations(query, 12);
+      const results = await searchGeoLocations(query, 12, locale.value);
       if (seq !== searchSeq) return;
       searchResults.value = Array.isArray(results) ? results : [];
       activeSearchIndex.value = 0;

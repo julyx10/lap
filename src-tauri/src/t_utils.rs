@@ -219,7 +219,7 @@ pub fn delete_folder_permanently(path: &str) -> Result<(), String> {
 }
 
 // reverse geocoder
-#[derive(serde::Deserialize)]
+#[cfg(test)]
 pub struct GeoRecord {
     pub lat: f64,
     pub lon: f64,
@@ -256,32 +256,163 @@ fn lat_lon_to_xyz(lat: f64, lon: f64) -> [f64; 3] {
     [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
 }
 
+#[derive(Debug, Clone, Copy)]
+struct CompactGeoRecord {
+    lat: f32,
+    lon: f32,
+    geoname_id: u32,
+    name_id: u32,
+    admin1_id: u32,
+    admin2_id: u32,
+    cc_id: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GeoRecordRef<'a> {
+    pub lat: f64,
+    pub lon: f64,
+    #[allow(dead_code)]
+    pub geoname_id: u32,
+    pub name: &'a str,
+    pub admin1: &'a str,
+    pub admin2: &'a str,
+    pub cc: &'a str,
+}
+
 pub struct ReverseGeocoder {
-    records: Vec<GeoRecord>,
+    string_offsets: Vec<u32>,
+    string_blob: Vec<u8>,
+    records: Vec<CompactGeoRecord>,
     tree: RTree<CityPoint>,
 }
 
 pub struct SearchResult<'a> {
-    pub record: &'a GeoRecord,
+    pub record: GeoRecordRef<'a>,
 }
 
 impl ReverseGeocoder {
-    pub fn new() -> ReverseGeocoder {
-        let cities = include_str!("../data/cities.csv");
-        let mut reader = csv::ReaderBuilder::new()
-            .has_headers(true)
-            .from_reader(cities.as_bytes());
-        let mut records: Vec<GeoRecord> = Vec::with_capacity(150_000);
-        let mut points: Vec<CityPoint> = Vec::with_capacity(150_000);
-        for row in reader.deserialize() {
-            let r: GeoRecord = row.expect("malformed cities.csv row");
+    fn get_str(&self, id: u32) -> &str {
+        let idx = id as usize;
+        let start = *self.string_offsets.get(idx).unwrap_or(&0) as usize;
+        let end = *self.string_offsets.get(idx + 1).unwrap_or(&0) as usize;
+        if start >= end || end > self.string_blob.len() {
+            return "";
+        }
+        std::str::from_utf8(&self.string_blob[start..end]).unwrap_or("")
+    }
+
+    fn record_ref(&self, r: &CompactGeoRecord) -> GeoRecordRef<'_> {
+        GeoRecordRef {
+            lat: r.lat as f64,
+            lon: r.lon as f64,
+            geoname_id: r.geoname_id,
+            name: self.get_str(r.name_id),
+            admin1: self.get_str(r.admin1_id),
+            admin2: self.get_str(r.admin2_id),
+            cc: self.get_str(r.cc_id),
+        }
+    }
+
+    #[cfg(test)]
+    fn from_records(input: Vec<GeoRecord>) -> ReverseGeocoder {
+        // Reserve id 0 as empty string (offsets[0..1] = 0..0)
+        let mut string_offsets = vec![0u32, 0u32];
+        let mut string_blob = Vec::new();
+        let mut intern = |s: &str| -> u32 {
+            if s.is_empty() {
+                return 0;
+            }
+            let id = (string_offsets.len() - 1) as u32;
+            string_blob.extend_from_slice(s.as_bytes());
+            string_offsets.push(string_blob.len() as u32);
+            id
+        };
+
+        let mut records = Vec::with_capacity(input.len());
+        let mut points = Vec::with_capacity(input.len());
+        for r in input {
+            let name_id = intern(&r.name);
+            let admin1_id = intern(&r.admin1);
+            let admin2_id = intern(&r.admin2);
+            let cc_id = intern(&r.cc);
             points.push(CityPoint {
                 xyz: lat_lon_to_xyz(r.lat, r.lon),
                 idx: records.len() as u32,
             });
-            records.push(r);
+            records.push(CompactGeoRecord {
+                lat: r.lat as f32,
+                lon: r.lon as f32,
+                geoname_id: 0,
+                name_id,
+                admin1_id,
+                admin2_id,
+                cc_id,
+            });
         }
         ReverseGeocoder {
+            string_offsets,
+            string_blob,
+            records,
+            tree: RTree::bulk_load(points),
+        }
+    }
+
+    pub fn new() -> ReverseGeocoder {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+
+        let compressed = include_bytes!("../data/cities.bin.gz");
+        let mut decoder = GzDecoder::new(&compressed[..]);
+        let mut raw = Vec::with_capacity(6 * 1024 * 1024);
+        decoder
+            .read_to_end(&mut raw)
+            .expect("failed to decompress cities.bin.gz");
+
+        assert!(raw.len() >= 20 && &raw[0..4] == b"LAPG", "invalid cities.bin.gz header");
+        let version = u16::from_le_bytes([raw[4], raw[5]]);
+        assert_eq!(version, 1, "unsupported cities.bin.gz version");
+        let record_count = u32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]) as usize;
+        let string_count = u32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]) as usize;
+        let blob_len = u32::from_le_bytes([raw[16], raw[17], raw[18], raw[19]]) as usize;
+
+        let mut cursor = 20usize;
+        let offsets_bytes = (string_count + 1) * 4;
+        let mut string_offsets = Vec::with_capacity(string_count + 1);
+        for chunk in raw[cursor..cursor + offsets_bytes].chunks_exact(4) {
+            string_offsets.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        }
+        cursor += offsets_bytes;
+
+        let string_blob = raw[cursor..cursor + blob_len].to_vec();
+        cursor += blob_len;
+
+        let mut records = Vec::with_capacity(record_count);
+        let mut points = Vec::with_capacity(record_count);
+        for chunk in raw[cursor..cursor + record_count * 28].chunks_exact(28) {
+            let lat = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            let lon = f32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+            let geoname_id = u32::from_le_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]);
+            let name_id = u32::from_le_bytes([chunk[12], chunk[13], chunk[14], chunk[15]]);
+            let admin1_id = u32::from_le_bytes([chunk[16], chunk[17], chunk[18], chunk[19]]);
+            let admin2_id = u32::from_le_bytes([chunk[20], chunk[21], chunk[22], chunk[23]]);
+            let cc_id = u32::from_le_bytes([chunk[24], chunk[25], chunk[26], chunk[27]]);
+            points.push(CityPoint {
+                xyz: lat_lon_to_xyz(lat as f64, lon as f64),
+                idx: records.len() as u32,
+            });
+            records.push(CompactGeoRecord {
+                lat,
+                lon,
+                geoname_id,
+                name_id,
+                admin1_id,
+                admin2_id,
+                cc_id,
+            });
+        }
+        ReverseGeocoder {
+            string_offsets,
+            string_blob,
             records,
             tree: RTree::bulk_load(points),
         }
@@ -302,7 +433,7 @@ impl ReverseGeocoder {
         }));
         match result {
             Ok(Some(nearest)) => Some(SearchResult {
-                record: &self.records[nearest.idx as usize],
+                record: self.record_ref(&self.records[nearest.idx as usize]),
             }),
             Ok(None) => {
                 eprintln!(
@@ -321,7 +452,7 @@ impl ReverseGeocoder {
         }
     }
 
-    pub fn search_by_name(&self, query: &str, limit: usize) -> Vec<&GeoRecord> {
+    pub fn search_by_name(&self, query: &str, limit: usize) -> Vec<GeoRecordRef<'_>> {
         let trimmed = query.trim().to_lowercase();
         if trimmed.is_empty() || limit == 0 {
             return Vec::new();
@@ -363,22 +494,23 @@ impl ReverseGeocoder {
                 haystack.to_lowercase().contains(needle_lower)
             }
         };
-        let mut matches: Vec<(u8, usize, &GeoRecord)> = Vec::new();
-        for record in &self.records {
+        let mut matches: Vec<(u8, usize, GeoRecordRef<'_>)> = Vec::new();
+        for raw_record in &self.records {
+            let record = self.record_ref(raw_record);
             let all_match = tokens.iter().all(|tok| {
-                contains_ci(&record.name, tok)
-                    || contains_ci(&record.admin1, tok)
-                    || contains_ci(&record.admin2, tok)
-                    || eq_ci(&record.cc, tok)
+                contains_ci(record.name, tok)
+                    || contains_ci(record.admin1, tok)
+                    || contains_ci(record.admin2, tok)
+                    || eq_ci(record.cc, tok)
             });
             if !all_match {
                 continue;
             }
-            let rank = if eq_ci(&record.name, &trimmed) {
+            let rank = if eq_ci(record.name, &trimmed) {
                 0
-            } else if starts_with_ci(&record.name, tokens[0]) {
+            } else if starts_with_ci(record.name, tokens[0]) {
                 1
-            } else if contains_ci(&record.name, tokens[0]) {
+            } else if contains_ci(record.name, tokens[0]) {
                 2
             } else {
                 3
@@ -400,6 +532,228 @@ pub static GEOCODER: Lazy<ReverseGeocoder> = Lazy::new(|| {
     println!("Initializing ReverseGeocoder...");
     ReverseGeocoder::new()
 });
+
+#[derive(serde::Deserialize, Default)]
+struct GeoI18nMaps {
+    #[serde(default)]
+    a: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    c: std::collections::HashMap<String, String>,
+}
+
+static GEO_I18N_CACHE: Lazy<std::sync::Mutex<Option<(String, GeoI18nMaps)>>> =
+    Lazy::new(|| std::sync::Mutex::new(None));
+
+fn normalize_geo_locale(locale: &str) -> &'static str {
+    let lower = locale.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "zh-cn" | "zh-hans" | "zh" => "zh-CN",
+        "zh-tw" | "zh-hk" | "zh-hant" => "zh-TW",
+        "ar" => "ar",
+        "cs" => "cs",
+        "de" => "de",
+        "es" => "es",
+        "fr" => "fr",
+        "hu" => "hu",
+        "it" => "it",
+        "ja" => "ja",
+        "ko" => "ko",
+        "nl" => "nl",
+        "pl" => "pl",
+        "pt" | "pt-br" | "pt-pt" => "pt",
+        "ru" => "ru",
+        "tr" => "tr",
+        "uk" => "uk",
+        "vi" => "vi",
+        _ => {
+            if let Some((base, _)) = lower.split_once('-') {
+                match base {
+                    "ar" => "ar",
+                    "cs" => "cs",
+                    "de" => "de",
+                    "es" => "es",
+                    "fr" => "fr",
+                    "hu" => "hu",
+                    "it" => "it",
+                    "ja" => "ja",
+                    "ko" => "ko",
+                    "nl" => "nl",
+                    "pl" => "pl",
+                    "pt" => "pt",
+                    "ru" => "ru",
+                    "tr" => "tr",
+                    "uk" => "uk",
+                    "vi" => "vi",
+                    _ => "",
+                }
+            } else {
+                ""
+            }
+        }
+    }
+}
+
+fn geo_i18n_gz_bytes(norm: &str) -> Option<&'static [u8]> {
+    match norm {
+        "ar" => Some(include_bytes!("../data/geo_i18n/ar.json.gz")),
+        "cs" => Some(include_bytes!("../data/geo_i18n/cs.json.gz")),
+        "de" => Some(include_bytes!("../data/geo_i18n/de.json.gz")),
+        "es" => Some(include_bytes!("../data/geo_i18n/es.json.gz")),
+        "fr" => Some(include_bytes!("../data/geo_i18n/fr.json.gz")),
+        "hu" => Some(include_bytes!("../data/geo_i18n/hu.json.gz")),
+        "it" => Some(include_bytes!("../data/geo_i18n/it.json.gz")),
+        "ja" => Some(include_bytes!("../data/geo_i18n/ja.json.gz")),
+        "ko" => Some(include_bytes!("../data/geo_i18n/ko.json.gz")),
+        "nl" => Some(include_bytes!("../data/geo_i18n/nl.json.gz")),
+        "pl" => Some(include_bytes!("../data/geo_i18n/pl.json.gz")),
+        "pt" => Some(include_bytes!("../data/geo_i18n/pt.json.gz")),
+        "ru" => Some(include_bytes!("../data/geo_i18n/ru.json.gz")),
+        "tr" => Some(include_bytes!("../data/geo_i18n/tr.json.gz")),
+        "uk" => Some(include_bytes!("../data/geo_i18n/uk.json.gz")),
+        "vi" => Some(include_bytes!("../data/geo_i18n/vi.json.gz")),
+        "zh-CN" => Some(include_bytes!("../data/geo_i18n/zh-CN.json.gz")),
+        "zh-TW" => Some(include_bytes!("../data/geo_i18n/zh-TW.json.gz")),
+        _ => None,
+    }
+}
+
+pub fn load_geo_i18n_json(locale: &str) -> String {
+    use flate2::read::GzDecoder;
+    use std::io::Read;
+
+    let norm = normalize_geo_locale(locale);
+    let Some(bytes) = geo_i18n_gz_bytes(norm) else {
+        return "{\"a\":{},\"c\":{}}".to_string();
+    };
+    let mut decoder = GzDecoder::new(bytes);
+    let mut out = String::new();
+    if decoder.read_to_string(&mut out).is_ok() {
+        out
+    } else {
+        "{\"a\":{},\"c\":{}}".to_string()
+    }
+}
+
+impl ReverseGeocoder {
+    pub fn search_by_name_localized(
+        &self,
+        query: &str,
+        limit: usize,
+        locale: Option<&str>,
+    ) -> Vec<GeoRecordRef<'_>> {
+        let norm = locale.map(normalize_geo_locale).unwrap_or("");
+        if norm.is_empty() {
+            return self.search_by_name(query, limit);
+        }
+        let trimmed = query.trim().to_lowercase();
+        if trimmed.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        let tokens: Vec<&str> = trimmed
+            .split(|c: char| c.is_whitespace() || c == ',' || c == '，')
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tokens.is_empty() {
+            return Vec::new();
+        }
+
+        let mut cache = GEO_I18N_CACHE.lock().unwrap();
+        let needs_load = match cache.as_ref() {
+            Some((cached_locale, _)) => cached_locale != norm,
+            None => true,
+        };
+        if needs_load {
+            let json_str = load_geo_i18n_json(norm);
+            let parsed: GeoI18nMaps = serde_json::from_str(&json_str).unwrap_or_default();
+            *cache = Some((norm.to_string(), parsed));
+        }
+        let maps = &cache.as_ref().unwrap().1;
+
+        let contains_ci = |haystack: &str, needle_lower: &str| {
+            if needle_lower.is_empty() {
+                return true;
+            }
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                let nb = needle_lower.as_bytes();
+                haystack
+                    .as_bytes()
+                    .windows(nb.len())
+                    .any(|w| w.eq_ignore_ascii_case(nb))
+            } else {
+                haystack.to_lowercase().contains(needle_lower)
+            }
+        };
+        let eq_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.eq_ignore_ascii_case(needle_lower)
+            } else {
+                haystack.to_lowercase() == needle_lower
+            }
+        };
+        let starts_with_ci = |haystack: &str, needle_lower: &str| {
+            if haystack.is_ascii() && needle_lower.is_ascii() {
+                haystack.len() >= needle_lower.len()
+                    && haystack.as_bytes()[..needle_lower.len()]
+                        .eq_ignore_ascii_case(needle_lower.as_bytes())
+            } else {
+                haystack.to_lowercase().starts_with(needle_lower)
+            }
+        };
+
+        let mut key_buf = String::with_capacity(64);
+        let mut matches: Vec<(u8, usize, GeoRecordRef<'_>)> = Vec::new();
+        for raw_record in &self.records {
+            let record = self.record_ref(raw_record);
+            key_buf.clear();
+            key_buf.push_str(record.cc);
+            key_buf.push('|');
+            key_buf.push_str(record.name);
+            let loc_city = maps.c.get(&key_buf).map(String::as_str).unwrap_or("");
+
+            key_buf.clear();
+            key_buf.push_str(record.cc);
+            key_buf.push('|');
+            key_buf.push_str(record.admin1);
+            let loc_admin1 = maps.a.get(&key_buf).map(String::as_str).unwrap_or("");
+
+            let all_match = tokens.iter().all(|tok| {
+                contains_ci(record.name, tok)
+                    || (!loc_city.is_empty() && contains_ci(loc_city, tok))
+                    || contains_ci(record.admin1, tok)
+                    || (!loc_admin1.is_empty() && contains_ci(loc_admin1, tok))
+                    || contains_ci(record.admin2, tok)
+                    || eq_ci(record.cc, tok)
+            });
+            if !all_match {
+                continue;
+            }
+            let rank = if eq_ci(record.name, &trimmed)
+                || (!loc_city.is_empty() && eq_ci(loc_city, &trimmed))
+            {
+                0
+            } else if starts_with_ci(record.name, tokens[0])
+                || (!loc_city.is_empty() && starts_with_ci(loc_city, tokens[0]))
+            {
+                1
+            } else if contains_ci(record.name, tokens[0])
+                || (!loc_city.is_empty() && contains_ci(loc_city, tokens[0]))
+            {
+                2
+            } else {
+                3
+            };
+            matches.push((rank, record.name.len(), record));
+        }
+        matches.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.name.cmp(&b.2.name))
+                .then_with(|| a.2.cc.cmp(&b.2.cc))
+        });
+        matches.truncate(limit);
+        matches.into_iter().map(|(_, _, r)| r).collect()
+    }
+}
 
 // #[cfg(target_os = "windows")]
 // use std::os::windows::fs::MetadataExt; // Windows-specific extensions
@@ -6895,16 +7249,13 @@ mod relink_comparison_tests {
 
     #[test]
     fn geocoder_search_by_name_ranks_exact_and_multi_token_matches() {
-        let geocoder = ReverseGeocoder {
-            records: vec![
-                GeoRecord { lat: 35.68, lon: 139.77, name: "Tokyo".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
-                GeoRecord { lat: 35.01, lon: 135.76, name: "Kyoto".into(), admin1: "Kyoto".into(), admin2: "".into(), cc: "JP".into() },
-                GeoRecord { lat: 35.70, lon: 139.80, name: "Tokyo Bay".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
-                GeoRecord { lat: 48.85, lon: 2.35, name: "Paris".into(), admin1: "Île-de-France".into(), admin2: "".into(), cc: "FR".into() },
-                GeoRecord { lat: 33.66, lon: -95.55, name: "Paris".into(), admin1: "Texas".into(), admin2: "".into(), cc: "US".into() },
-            ],
-            tree: RTree::new(),
-        };
+        let geocoder = ReverseGeocoder::from_records(vec![
+            GeoRecord { lat: 35.68, lon: 139.77, name: "Tokyo".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+            GeoRecord { lat: 35.01, lon: 135.76, name: "Kyoto".into(), admin1: "Kyoto".into(), admin2: "".into(), cc: "JP".into() },
+            GeoRecord { lat: 35.70, lon: 139.80, name: "Tokyo Bay".into(), admin1: "Tokyo".into(), admin2: "".into(), cc: "JP".into() },
+            GeoRecord { lat: 48.85, lon: 2.35, name: "Paris".into(), admin1: "Île-de-France".into(), admin2: "".into(), cc: "FR".into() },
+            GeoRecord { lat: 33.66, lon: -95.55, name: "Paris".into(), admin1: "Texas".into(), admin2: "".into(), cc: "US".into() },
+        ]);
         assert!(geocoder.search_by_name("   ", 5).is_empty());
         let tokyo = geocoder.search_by_name("tokyo", 5);
         assert_eq!(tokyo.len(), 2);
@@ -6916,5 +7267,13 @@ mod relink_comparison_tests {
         let paris_tx = geocoder.search_by_name("paris texas", 5);
         assert_eq!(paris_tx.len(), 1);
         assert_eq!(paris_tx[0].cc, "US");
+    }
+
+    #[test]
+    fn geocoder_loads_compact_binary_and_finds_tokyo() {
+        let geocoder = ReverseGeocoder::new();
+        let hit = geocoder.search((35.6895, 139.6917)).expect("should find Tokyo");
+        assert_eq!(hit.record.cc, "JP");
+        assert!(!hit.record.name.is_empty());
     }
 }

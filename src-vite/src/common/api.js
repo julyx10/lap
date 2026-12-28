@@ -1340,8 +1340,12 @@ export function previewGeoLocation(latitude, longitude) {
   return invoke('preview_geo_location', { latitude, longitude });
 }
 
-export function searchGeoLocations(query, limit = 12) {
-  return invoke('search_geo_locations', { query, limit });
+export function getGeoI18n(locale) {
+  return invoke('get_geo_i18n', { locale });
+}
+
+export function searchGeoLocations(query, limit = 12, locale = undefined) {
+  return invoke('search_geo_locations', { query, limit, locale });
 }
 
 export function previewNativeCapture(libraryId, fileId) {

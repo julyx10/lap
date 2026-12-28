@@ -3556,10 +3556,10 @@ impl AFile {
             return (None, None, None, None);
         };
         (
-            Some(result.record.name.clone()),
-            Some(result.record.admin1.clone()),
-            Some(result.record.admin2.clone()),
-            Some(result.record.cc.clone()),
+            Some(result.record.name.to_string()),
+            Some(result.record.admin1.to_string()),
+            Some(result.record.admin2.to_string()),
+            Some(result.record.cc.to_string()),
         )
     }
 

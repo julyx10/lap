@@ -50,7 +50,7 @@
               @click.stop="clickExpandLocation(location)"
             />
             <span v-else class="w-6 shrink-0"></span>
-            <span class="sidebar-item-label">{{ location.admin1 || localeMsg.search.unknown_location }}</span>
+            <span class="sidebar-item-label">{{ getLocalizedAdmin1(location.cc, location.admin1, locale) || localeMsg.search.unknown_location }}</span>
             <span class="sidebar-item-count">{{ location.counts.reduce((a: number, b: number) => a + b, 0).toLocaleString() }}</span>
           </div>
           <ul v-if="!location.admin1 || location.is_expanded || hasSearch">
@@ -63,7 +63,7 @@
                 @click="clickLocationName(location, name)"
               >
                 <IconLocation class="mx-1 w-4 h-4 shrink-0" />
-                <span class="sidebar-item-label">{{ name || localeMsg.search.unknown_location }}</span>
+                <span class="sidebar-item-label">{{ getLocalizedCity(location.cc, name, locale) || localeMsg.search.unknown_location }}</span>
                 <span class="sidebar-item-count">{{ location.counts[index].toLocaleString() }}</span>
               </div>
             </li>
@@ -96,6 +96,7 @@ import { getLocationInfo } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
 import { SIDEBAR } from '@/common/constants';
 import { getCountryName } from '@/common/utils';
+import { getLocalizedAdmin1, getLocalizedCity } from '@/common/geoI18n';
 import { IconLocation, IconRight } from '@/common/icons';
 import SortMenuButton from './SortMenuButton.vue';
 import { buildCountryChildren } from '@/common/locationTree.js';
@@ -130,15 +131,20 @@ const sortedLocations = computed(() => {
   const out: any[] = [];
   for (const loc of locations.value) {
     const admin1 = String(loc.admin1 || '').toLowerCase();
+    const locAdmin1 = getLocalizedAdmin1(loc.cc, loc.admin1, locale.value).toLowerCase();
     const country = String(getCountryName(loc.cc, locale.value) || localeMsg.value.search.unknown_location).toLowerCase();
-    if (admin1.includes(q) || country.includes(q)) {
+    if (admin1.includes(q) || locAdmin1.includes(q) || country.includes(q)) {
       out.push(loc);
       continue;
     }
     const names = Array.isArray(loc.names) ? loc.names : [];
     const counts = Array.isArray(loc.counts) ? loc.counts : [];
     const keep: number[] = [];
-    names.forEach((n: string, i: number) => { if (String(n || '').toLowerCase().includes(q)) keep.push(i); });
+    names.forEach((n: string, i: number) => {
+      if (String(n || '').toLowerCase().includes(q) || getLocalizedCity(loc.cc, n, locale.value).toLowerCase().includes(q)) {
+        keep.push(i);
+      }
+    });
     if (keep.length > 0) {
       out.push({ ...loc, names: keep.map((i) => names[i]), counts: keep.map((i) => counts[i]) });
     }

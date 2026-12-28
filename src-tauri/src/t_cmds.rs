@@ -5331,22 +5331,30 @@ pub fn preview_geo_location(latitude: f64, longitude: f64) -> Result<GeoLocation
 }
 
 #[tauri::command]
+pub async fn get_geo_i18n(locale: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || t_utils::load_geo_i18n_json(&locale))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn search_geo_locations(
     query: String,
     limit: Option<usize>,
+    locale: Option<String>,
 ) -> Result<Vec<GeoLocationSearchResult>, String> {
     let cap = limit.unwrap_or(12).clamp(1, 30);
     tauri::async_runtime::spawn_blocking(move || {
         t_utils::GEOCODER
-            .search_by_name(&query, cap)
+            .search_by_name_localized(&query, cap, locale.as_deref())
             .into_iter()
             .map(|r| GeoLocationSearchResult {
                 latitude: r.lat,
                 longitude: r.lon,
-                geo_name: r.name.clone(),
-                geo_admin1: r.admin1.clone(),
-                geo_admin2: r.admin2.clone(),
-                geo_cc: r.cc.clone(),
+                geo_name: r.name.to_string(),
+                geo_admin1: r.admin1.to_string(),
+                geo_admin2: r.admin2.to_string(),
+                geo_cc: r.cc.to_string(),
             })
             .collect()
     })
