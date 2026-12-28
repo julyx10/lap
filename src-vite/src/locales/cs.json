@@ -1423,7 +1423,8 @@
       "add_face": "Přidat tvář",
       "cancel_add_face": "Přestaňte přidávat tváře",
       "open_library": "Otevřít knihovnu"
-    }
+    },
+    "no_faces": "Na této fotografii nebyly rozpoznány žádné obličeje"
   },
   "video": {
     "controls": {

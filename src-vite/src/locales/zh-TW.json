@@ -1423,7 +1423,8 @@
       "add_face": "新增人臉",
       "cancel_add_face": "停止新增人臉",
       "open_library": "開啟主庫"
-    }
+    },
+    "no_faces": "目前相片未偵測到人臉"
   },
   "video": {
     "controls": {

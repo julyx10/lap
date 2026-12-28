@@ -1423,7 +1423,8 @@
       "add_face": "顔を追加",
       "cancel_add_face": "顔の追加をやめる",
       "open_library": "ライブラリを開く"
-    }
+    },
+    "no_faces": "この写真に顔は検出されませんでした"
   },
   "video": {
     "controls": {

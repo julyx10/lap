@@ -1423,7 +1423,8 @@
       "add_face": "Yüz ekle",
       "cancel_add_face": "Yüz eklemeyi durdur",
       "open_library": "Kitaplığı aç"
-    }
+    },
+    "no_faces": "Bu fotoğrafta yüz algılanmadı"
   },
   "video": {
     "controls": {

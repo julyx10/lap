@@ -649,8 +649,24 @@ fn open_standalone_viewer_window(app_handle: &tauri::AppHandle) {
         .accept_first_mouse(true);
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false).transparent(true);
-    if let Err(err) = builder.build() {
-        t_log::error("window", &format!("Failed to open standalone viewer window: {err}"));
+    match builder.build() {
+        Ok(window) => {
+            let handle = app_handle.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::Destroyed = event {
+                    let main_visible = handle
+                        .get_webview_window("main")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if !main_visible {
+                        handle.exit(0);
+                    }
+                }
+            });
+        }
+        Err(err) => {
+            t_log::error("window", &format!("Failed to open standalone viewer window: {err}"));
+        }
     }
 }
 

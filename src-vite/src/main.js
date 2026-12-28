@@ -101,6 +101,12 @@ listen('af-area-display-changed', (event) => {
   }
 })
 
+listen('face-display-changed', (event) => {
+  if (typeof event.payload === 'boolean' && config.mediaViewer.showFaces !== event.payload) {
+    config.mediaViewer.showFaces = event.payload
+  }
+})
+
 // Resolve Regional Format before components first render dates.
 await getSystemRegionLocale().then((loc) => config.setSystemLocale(loc)).catch(() => {})
 

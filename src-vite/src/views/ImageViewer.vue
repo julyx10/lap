@@ -39,6 +39,7 @@
           :imageMaxScale="imageMaxScale"
           :isZoomFit="isZoomFit"
           :isSyncViewport="isSyncViewport"
+          :showHistograms="showCompareHistograms"
           :showWindowControls="true"
           :showViewerMenu="!isStandalone"
           @prev="clickPrev()"
@@ -55,7 +56,19 @@
           @slideshow-next="handleSlideshowNext"
           @context-menu="openPaneContextMenu('left', $event)"
           @viewer-more="openViewerMoreMenu"
-        />
+        >
+          <template #bottom-left="{ hasBottomBadge }">
+            <ImageHistogram
+              v-if="singleHistogramSource"
+              :source="singleHistogramSource"
+              :show-hover="false"
+              class="absolute left-4 z-30 w-48 max-w-[calc(100%_-_2rem)] rounded-box bg-base-200/80 p-2 shadow-sm"
+              :class="hasBottomBadge ? 'bottom-17' : 'bottom-4'"
+              @dblclick.stop
+              @contextmenu.stop.prevent
+            />
+          </template>
+        </MediaViewer>
 
         <!--
         <div v-if="config.settings.showComment && fileInfo?.comments?.length > 0" 
@@ -565,6 +578,16 @@ const extraPaneState = reactive<Record<'bottomLeft' | 'bottomRight', {
 const visiblePanes = computed<Pane[]>(() =>
   splitCount.value === 4 ? allPanes : ['left', 'right']
 );
+const singleHistogramSource = computed<string>(() => {
+  if (!showCompareHistograms.value || splitCount.value !== 1) return '';
+  const file = fileInfo.value;
+  if (!file || ![1, 3].includes(Number(file.file_type))) return '';
+  if (isStandalone.value) {
+    return getPreviewUrl(file.id, file.file_path);
+  }
+  if (file.id !== fileId.value) return '';
+  return getThumbUrl(file.id, false, config.settings.thumbnailSize, Number(file.modified_at || 0), getActiveEditVersion(file));
+});
 const compareHistogramSources = computed<Partial<Record<Pane, string>>>(() => {
   if (!showCompareHistograms.value || !isCompareModeSession.value || splitCount.value === 1) return {};
   return Object.fromEntries(visiblePanes.value.flatMap(pane => {
@@ -639,7 +662,7 @@ onMounted(async() => {
     splitCount.value = 1;
     isSyncViewport.value = false;
     activePane.value = 'left';
-    isFullScreen.value = false;
+    isFullScreen.value = !!config.imageViewer?.isFullScreen;
     const initialPath = await getStandaloneLaunchPath();
     if (initialPath) {
       await loadStandaloneFile(initialPath);
@@ -1214,7 +1237,7 @@ async function openPaneContextMenu(pane: Pane, event: MouseEvent) {
 }
 
 async function openViewerContextMenu(event: MouseEvent) {
-  if (uiStore.inputStack.length > 0) return;
+  if (isStandalone.value || uiStore.inputStack.length > 0) return;
   const pane = getActivePane();
   const file = getFileInfoByPane(pane);
   if (!file) return;
@@ -1311,18 +1334,20 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  const ratingShortcut = getMatchedRating(event);
-  if (ratingShortcut !== null) {
-    event.preventDefault();
-    if (!event.repeat) void setCurrentFileRating(ratingShortcut, getActiveFilePane(), event.shiftKey);
-    return;
-  }
+  if (!isStandalone.value) {
+    const ratingShortcut = getMatchedRating(event);
+    if (ratingShortcut !== null) {
+      event.preventDefault();
+      if (!event.repeat) void setCurrentFileRating(ratingShortcut, getActiveFilePane(), event.shiftKey);
+      return;
+    }
 
-  const cullingShortcut = getMatchedCulling(event);
-  if (cullingShortcut !== null) {
-    event.preventDefault();
-    if (!event.repeat) void setCurrentFileCullingFlag(cullingShortcut, getActiveFilePane(), event.shiftKey);
-    return;
+    const cullingShortcut = getMatchedCulling(event);
+    if (cullingShortcut !== null) {
+      event.preventDefault();
+      if (!event.repeat) void setCurrentFileCullingFlag(cullingShortcut, getActiveFilePane(), event.shiftKey);
+      return;
+    }
   }
 
 
@@ -1348,7 +1373,7 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (matchesShortcut('view.toggleFaces', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('view.toggleFaces', event, shortcutPlatform)) {
     const target = event.target as HTMLElement | null;
     if (event.defaultPrevented || target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
     event.preventDefault();
@@ -1356,31 +1381,31 @@ function handleKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (matchesShortcut('meta.favorite', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('meta.favorite', event, shortcutPlatform)) {
     event.preventDefault();
     if (!event.repeat) void toggleFavorite(getActiveFilePane(), event.shiftKey);
     return;
   }
 
-  if (matchesShortcut('meta.tag', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('meta.tag', event, shortcutPlatform)) {
     event.preventDefault();
     clickTag(getActiveFilePane());
     return;
   }
 
-  if (matchesShortcut('meta.edit', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('meta.edit', event, shortcutPlatform)) {
     event.preventDefault();
     if (!event.repeat) openCommentEditor(getActiveFilePane());
     return;
   }
 
-  if (matchesShortcut('meta.collection', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('meta.collection', event, shortcutPlatform)) {
     event.preventDefault();
     clickAddToCollection(getActiveFilePane());
     return;
   }
 
-  if (matchesShortcut('meta.quickCollection', event, shortcutPlatform)) {
+  if (!isStandalone.value && matchesShortcut('meta.quickCollection', event, shortcutPlatform)) {
     event.preventDefault();
     if (event.repeat) return;
     const pane = getActiveFilePane();
@@ -2083,7 +2108,7 @@ async function setCurrentMetadata(field: keyof typeof metadataWriters, value: nu
 const clickRotate = async (pane: Pane = 'left', rotateDelta = 90) => {
   const target = getFileInfoByPane(pane);
   const currentFileId = getFileIdByPane(pane);
-  if (!target || currentFileId <= 0) return;
+  if (!target || (!isStandalone.value && currentFileId <= 0)) return;
 
   const rotate = (Number(target.rotate) || 0) + rotateDelta;
   applyFileMetaToPanes(currentFileId, { rotate });
@@ -2091,6 +2116,11 @@ const clickRotate = async (pane: Pane = 'left', rotateDelta = 90) => {
     if (getFileIdByPane(targetPane) === currentFileId) {
       getViewerRef(targetPane)?.rotateView?.(rotateDelta);
     }
+  }
+  if (isStandalone.value) {
+    const entry = standaloneFiles.value.find((item) => Number(item?.id) === currentFileId);
+    if (entry) entry.rotate = rotate;
+    return;
   }
   await setFileRotate(currentFileId, rotate);
   syncFileMetaToContent(currentFileId, { rotate });
@@ -2611,6 +2641,7 @@ const handleItemAction = async (payload: { action: string }) => {
   switch (payload.action) {
     case 'open-library':
       await openMainWindow();
+      closeWindow();
       break;
     case 'copy':
       await copyActiveFiles(pane);
@@ -2672,7 +2703,7 @@ const handleItemAction = async (payload: { action: string }) => {
       clickZoomActual(pane);
       break;
     case 'toggle-histograms':
-      if (isCompareModeSession.value) showCompareHistograms.value = !showCompareHistograms.value;
+      showCompareHistograms.value = !showCompareHistograms.value;
       break;
     case 'toggle-sync-viewport':
       toggleSyncViewport();

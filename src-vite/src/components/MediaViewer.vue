@@ -105,40 +105,41 @@
             @click="handleZoomIn"
           />
         </div>
-        <template v-if="!standalone">
-          <TButton
-            :icon="IconRotate"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-            :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
-            :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
-            :tooltip="$t('menu.meta.rotate')"
-            :shortcut="shortcut('meta.rotate')"
-            @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
-          />
-          <TButton
-            :icon="IconAutoFocus"
-            :selected="showAfAreas"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-            :tooltip="$t('image_viewer.toolbar.af_area')"
-            :shortcut="shortcut('view.toggleAfAreas')"
-            @click="toggleAfAreas"
-          />
-          <TButton
-            :icon="IconFace"
-            :selected="showFaces"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-            :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
-            :shortcut="shortcut('view.toggleFaces')"
-            @click="toggleFaces"
-          />
-          <TButton
-            :icon="IconAdd"
-            :selected="toolbarOnly ? !!externalAddFaceMode : addFaceMode"
-            :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
-            :tooltip="$t((toolbarOnly ? !!externalAddFaceMode : addFaceMode) ? 'image_viewer.toolbar.cancel_add_face' : 'image_viewer.toolbar.add_face')"
-            @click="toggleAddFaceMode"
-          />
-          <template v-if="showExtraIcons">
+        <TButton
+          :icon="IconRotate"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract"
+          :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
+          :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
+          :tooltip="$t('menu.meta.rotate')"
+          :shortcut="shortcut('meta.rotate')"
+          @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
+        />
+        <TButton
+          :icon="IconAutoFocus"
+          :selected="showAfAreas"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t('image_viewer.toolbar.af_area')"
+          :shortcut="shortcut('view.toggleAfAreas')"
+          @click="toggleAfAreas"
+        />
+        <TButton
+          v-if="!standalone"
+          :icon="IconFace"
+          :selected="showFaces"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t(showFaces ? 'image_viewer.toolbar.hide_faces' : 'image_viewer.toolbar.show_faces')"
+          :shortcut="shortcut('view.toggleFaces')"
+          @click="toggleFaces"
+        />
+        <TButton
+          v-if="mode === 2"
+          :icon="IconChartHistogram"
+          :selected="showHistograms"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract || ![1, 3].includes(Number(file?.file_type))"
+          :tooltip="$t(showHistograms ? 'image_viewer.toolbar.hide_histograms' : 'image_viewer.toolbar.show_histograms')"
+          @click="$emit('item-action', { action: 'toggle-histograms' })"
+        />
+        <template v-if="!standalone && showExtraIcons">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
             :icon="file?.is_favorite ? IconHeartFilled : IconHeart"
@@ -205,18 +206,12 @@
             :shortcut="shortcut('meta.info')"
             @click="$emit('item-action', { action: 'info', index: fileIndex })"
           /> -->
-          </template>
+          <!-- <IconSeparator class="t-icon-size-sm text-base-content/30" /> -->
+
         </template>
-        <template v-else>
-          <IconSeparator class="t-icon-size-sm text-base-content/30" />
-          <TButton
-            :icon="IconCollection"
-            :tooltip="$t('image_viewer.toolbar.open_library')"
-            @click="$emit('item-action', { action: 'open-library', index: fileIndex })"
-          />
-        </template>
+
         <!-- Linked viewport control (Compare mode only) -->
-        <template v-if="mode === 2 && showSyncViewportControl">
+        <!-- <template v-if="mode === 2 && showSyncViewportControl">
           <IconSeparator class="t-icon-size-sm text-base-content/30" />
           <TButton
             :icon="IconLink"
@@ -224,13 +219,7 @@
             :tooltip="isSyncViewport ? $t('image_viewer.toolbar.sync_viewport_off') : $t('image_viewer.toolbar.sync_viewport_on')"
             @click="$emit('item-action', { action: 'toggle-sync-viewport' })"
           />
-          <TButton
-            :icon="IconChartHistogram"
-            :selected="showHistograms"
-            :tooltip="$t(showHistograms ? 'image_viewer.toolbar.hide_histograms' : 'image_viewer.toolbar.show_histograms')"
-            @click="$emit('item-action', { action: 'toggle-histograms' })"
-          />
-        </template>
+        </template> -->
         <ContextMenu v-if="mode !== 2"
           ref="contextMenuRef"
           :iconMenu="IconMore"
@@ -240,7 +229,6 @@
           @open-change="handleSingleFileMenuOpenChange"
           @click.stop
         />
-        <IconSeparator v-if="mode !== 2" class="t-icon-size-sm text-base-content/30" />
         <TButton
           v-if="mode === 2 && showViewerMenu"
           :icon="IconMore"
@@ -248,13 +236,28 @@
           :disabled="fileIndex < 0 || isSlideShow || !canInteract"
           @click.stop="$emit('viewer-more', $event)"
         />
+        <IconSeparator class="t-icon-size-sm text-base-content/30" />
+        <TButton
+          v-if="mode === 2 && showSyncViewportControl"
+          :icon="IconLink"
+          :selected="isSyncViewport"
+          :tooltip="isSyncViewport ? $t('image_viewer.toolbar.sync_viewport_off') : $t('image_viewer.toolbar.sync_viewport_on')"
+          @click="$emit('item-action', { action: 'toggle-sync-viewport' })"
+        />
+        <TButton
+          v-if="standalone"
+          :icon="IconPhotoAll"
+          :tooltip="$t('image_viewer.toolbar.open_library')"
+          @click="$emit('item-action', { action: 'open-library', index: fileIndex })"
+        />
         <TButton
           :icon="!isFullScreen ? IconFullScreen : IconRestoreScreen"
           :tooltip="!isFullScreen ? $t('image_viewer.toolbar.fullscreen') : $t('image_viewer.toolbar.exit_fullscreen')"
           :shortcut="shortcut('view.toggleFullscreen')"
           @click="toggleFullScreen"
         />
-        <TButton v-if="mode !== 2 && !isFullScreen"
+        <TButton 
+          v-if="mode !== 2 && !isFullScreen"
           :icon="config.mediaViewer.isPinned ? IconPin : IconUnPin"
           :disabled="fileIndex < 0 || !canInteract"
           :tooltip="!config.mediaViewer.isPinned ? $t('image_viewer.toolbar.pin') : $t('image_viewer.toolbar.unpin')"
@@ -514,6 +517,7 @@ import { useI18n } from 'vue-i18n';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { capturePreviewViewport, previewWindowLayoutSuspended, runPreviewWindowOperation, recoverPreviewWindowFocus, setWindowsFullscreen } from '@/common/previewWindow';
 import { config, libConfig } from '@/common/config';
+import { getFacesForFile } from '@/common/api';
 import { useToast } from '@/common/toast';
 import { isWin, isMac, isLinux, getSlideShowInterval, SCALE_VALUES, getEditedDimensions } from '@/common/utils';
 import { getShortcutLabel, ShortcutActionId, ShortcutPlatform, VIEW_BACKGROUND_SHORTCUTS } from '@/common/shortcuts';
@@ -548,6 +552,7 @@ import {
   IconStar,
   IconStarFilled,
   IconCollection,
+  IconPhotoAll,
   IconTag,
   IconComment,
   IconRotate,
@@ -834,6 +839,7 @@ const showFaces = computed({
   get: () => Boolean(config.mediaViewer.showFaces),
   set: (value: boolean) => {
     config.mediaViewer.showFaces = value;
+    void tauriEmit('face-display-changed', value).catch(console.error);
   },
 });
 const addFaceMode = ref(false);
@@ -860,6 +866,14 @@ function toggleFaces() {
   const next = !showFaces.value;
   if (!next) setAddFaceMode(false);
   showFaces.value = next;
+  const fileId = Number(props.file?.id || 0);
+  if (next && fileId > 0) {
+    void getFacesForFile(fileId).then((faces) => {
+      if (showFaces.value && Number(props.file?.id || 0) === fileId && (!Array.isArray(faces) || faces.length === 0)) {
+        toast.info(t('image_viewer.no_faces'));
+      }
+    }).catch(() => {});
+  }
 }
 
 watch(() => props.file?.id, () => {

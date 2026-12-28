@@ -1423,7 +1423,8 @@
       "add_face": "Adicionar rosto",
       "cancel_add_face": "Parar de adicionar rostos",
       "open_library": "Abrir biblioteca"
-    }
+    },
+    "no_faces": "Nenhum rosto detectado nesta foto"
   },
   "video": {
     "controls": {

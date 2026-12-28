@@ -1423,7 +1423,8 @@
       "add_face": "Gezicht toevoegen",
       "cancel_add_face": "Stop met het toevoegen van gezichten",
       "open_library": "Bibliotheek openen"
-    }
+    },
+    "no_faces": "Geen gezichten gedetecteerd in deze foto"
   },
   "video": {
     "controls": {

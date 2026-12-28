@@ -1423,7 +1423,8 @@
       "add_face": "添加人脸框",
       "cancel_add_face": "退出添加人脸框",
       "open_library": "打开主库"
-    }
+    },
+    "no_faces": "当前照片未检测到人脸"
   },
   "video": {
     "controls": {

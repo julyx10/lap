@@ -1423,7 +1423,8 @@
       "add_face": "Thêm khuôn mặt",
       "cancel_add_face": "Dừng thêm khuôn mặt",
       "open_library": "Mở thư viện"
-    }
+    },
+    "no_faces": "Không phát hiện khuôn mặt nào trong ảnh này"
   },
   "video": {
     "controls": {

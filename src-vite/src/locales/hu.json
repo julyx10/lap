@@ -1423,7 +1423,8 @@
       "add_face": "Arc hozzáadása",
       "cancel_add_face": "Állítsa le az arcok hozzáadását",
       "open_library": "Könyvtár megnyitása"
-    }
+    },
+    "no_faces": "Nem található arc ezen a fotón"
   },
   "video": {
     "controls": {
