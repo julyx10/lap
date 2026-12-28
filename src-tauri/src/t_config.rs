@@ -249,6 +249,8 @@ pub struct TagState {
     #[serde(default)]
     pub selected_ids: Vec<i64>,
     #[serde(default)]
+    pub excluded_ids: Vec<i64>,
+    #[serde(default)]
     pub match_any: bool,
     #[serde(default)]
     pub collapsed_tag_ids: Vec<i64>,
@@ -280,6 +282,7 @@ impl Default for TagState {
             multi: false,
             previous_id: None,
             selected_ids: Vec::new(),
+            excluded_ids: Vec::new(),
             match_any: false,
             collapsed_tag_ids: Vec::new(),
             assign_collapsed_tag_ids: Vec::new(),
@@ -1102,11 +1105,15 @@ mod config_update_tests {
         let saved = serde_json::to_value(&state).unwrap();
         assert_eq!(
             saved,
-            serde_json::json!({"id": 10, "collapsedTagIds": [10, 20], "assignCollapsedTagIds": [], "multi":false,"previousId":null,"selectedIds":[],"matchAny":false})
+            serde_json::json!({"id": 10, "collapsedTagIds": [10, 20], "assignCollapsedTagIds": [], "multi":false,"previousId":null,"selectedIds":[],"excludedIds":[],"matchAny":false})
         );
         let restored: TagState = serde_json::from_value(saved).unwrap();
         assert_eq!(restored.collapsed_tag_ids, state.collapsed_tag_ids);
         assert!(TagState::default().collapsed_tag_ids.is_empty());
+        let excluding: TagState =
+            serde_json::from_value(serde_json::json!({"id": 1, "excludedIds": [3]})).unwrap();
+        assert_eq!(excluding.excluded_ids, vec![3]);
+        assert!(legacy.excluded_ids.is_empty());
     }
     use std::sync::{
         atomic::{AtomicBool, Ordering},

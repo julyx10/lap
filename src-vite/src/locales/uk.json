@@ -401,6 +401,8 @@
     "selected_count": "Вибрано: {count}",
     "match_all_hint": "Відповідність усім вибраним тегам (AND)",
     "match_any_hint": "Відповідність будь-якому вибраному тегу (OR)",
+    "exclude": "Виключити з фільтра",
+    "stop_excluding": "Не виключати",
     "delete_selected": "Видалити вибрані теги",
     "delete_selected_title": "Видалити вибрані теги ({count})?",
     "delete_selected_message": "Вибрані теги буде видалено. Зображення збережуться.",

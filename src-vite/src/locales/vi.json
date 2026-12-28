@@ -401,6 +401,8 @@
     "selected_count": "Đã chọn {count}",
     "match_all_hint": "Khớp tất cả thẻ đã chọn (AND)",
     "match_any_hint": "Khớp bất kỳ thẻ nào đã chọn (OR)",
+    "exclude": "Loại trừ khỏi bộ lọc",
+    "stop_excluding": "Bỏ loại trừ",
     "delete_selected": "Xóa các thẻ đã chọn",
     "delete_selected_title": "Xóa {count} thẻ đã chọn?",
     "delete_selected_message": "Các thẻ đã chọn sẽ bị xóa. Ảnh sẽ được giữ lại.",

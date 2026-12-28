@@ -129,12 +129,13 @@ export const useLibraryStore = defineStore('libraryStore', {
       item: 'pick',
     },
 
-    /** @type {{ id: number | null, multi: boolean, previousId: number | null, selectedIds: number[], matchAny: boolean, collapsedTagIds: number[], recentIds: number[], activateTick: number, counts: Record<string, number> }} */
+    /** @type {{ id: number | null, multi: boolean, previousId: number | null, selectedIds: number[], excludedIds: number[], matchAny: boolean, collapsedTagIds: number[], recentIds: number[], activateTick: number, counts: Record<string, number> }} */
     tag: {
       id: null,
       multi: false,
       previousId: null,
       selectedIds: [],
+      excludedIds: [],
       matchAny: false,
       collapsedTagIds: [],
       recentIds: [],

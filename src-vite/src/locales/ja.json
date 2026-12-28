@@ -401,6 +401,8 @@
     "selected_count": "{count} 件選択",
     "match_all_hint": "選択したすべてのタグに一致 (AND)",
     "match_any_hint": "選択したいずれかのタグに一致 (OR)",
+    "exclude": "フィルターから除外",
+    "stop_excluding": "除外を解除",
     "delete_selected": "選択したタグを削除",
     "delete_selected_title": "選択した {count} 件のタグを削除しますか？",
     "delete_selected_message": "選択したタグが削除されます。画像は保持されます。",

@@ -401,6 +401,8 @@
     "selected_count": "المحدد: {count}",
     "match_all_hint": "مطابقة جميع الوسوم المحددة (AND)",
     "match_any_hint": "مطابقة أي وسم محدد (OR)",
+    "exclude": "استبعاد من التصفية",
+    "stop_excluding": "إلغاء الاستبعاد",
     "delete_selected": "إزالة الوسوم المحددة",
     "delete_selected_title": "إزالة {count} من الوسوم المحددة؟",
     "delete_selected_message": "ستتم إزالة الوسوم المحددة مع الاحتفاظ بالصور.",

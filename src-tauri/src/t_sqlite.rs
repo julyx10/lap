@@ -2583,6 +2583,9 @@ pub struct TagFilter {
     pub ids: Vec<i64>,
     #[serde(default)]
     pub any: bool,
+    /// Tags (including their subtags) that a file must not have.
+    #[serde(default)]
+    pub exclude: Vec<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
@@ -6656,15 +6659,23 @@ impl AFile {
 
         const TAG_SUBTREE_MATCH: &str = "EXISTS (WITH RECURSIVE descendants(id) AS (SELECT id FROM atags WHERE id=? UNION ALL SELECT t.id FROM atags t JOIN descendants d ON t.parent_id=d.id) SELECT 1 FROM afile_tags ft JOIN descendants d ON d.id=ft.tag_id WHERE ft.file_id=a.id)";
         if let Some(filter) = &params.tag_filter {
-            let ids: std::collections::BTreeSet<i64> = filter.ids.iter().copied().filter(|id| *id > 0).collect();
-            if ids.is_empty() {
-                conditions.push("0".to_string());
-            } else {
+            let positive = |ids: &[i64]| -> std::collections::BTreeSet<i64> {
+                ids.iter().copied().filter(|id| *id > 0).collect()
+            };
+            let ids = positive(&filter.ids);
+            let excluded = positive(&filter.exclude);
+            if !ids.is_empty() {
                 let parts: Vec<&str> = ids.iter().map(|id| {
                     sql_params.push(Box::new(*id));
                     TAG_SUBTREE_MATCH
                 }).collect();
                 conditions.push(format!("({})", parts.join(if filter.any { " OR " } else { " AND " })));
+            } else if excluded.is_empty() {
+                conditions.push("0".to_string());
+            }
+            for id in excluded {
+                sql_params.push(Box::new(id));
+                conditions.push(format!("NOT {TAG_SUBTREE_MATCH}"));
             }
         } else if params.tag_id > 0 {
             conditions.push(TAG_SUBTREE_MATCH.to_string());
@@ -15867,12 +15878,33 @@ mod multi_tag_filter_tests {
             (vec![],false,vec![]),
             (vec![],true,vec![]),
         ] {
-            params.tag_filter = Some(TagFilter { ids, any });
+            params.tag_filter = Some(TagFilter { ids, any, exclude: vec![] });
             let (joins, conditions, values) = AFile::build_search_query_parts(&params);
             let mut stmt = conn.prepare(&format!("SELECT a.id FROM afiles a JOIN afolders b ON b.id=a.folder_id {joins}{conditions} ORDER BY a.id")).unwrap();
             let actual = stmt.query_map(rusqlite::params_from_iter(values.iter()), |row| row.get::<_,i64>(0)).unwrap().collect::<Result<Vec<_>,_>>().unwrap();
             assert_eq!(actual, expected);
         }
+        for (ids, any, exclude, expected) in [
+            // one tag without another
+            (vec![10], false, vec![20], vec![2_i64]),
+            // excluding a parent also excludes files tagged with its children
+            (vec![20], false, vec![10], vec![3]),
+            // exclusion applies to the whole OR group
+            (vec![10, 20], true, vec![11], vec![2, 3]),
+            // only exclusions: everything else stays visible
+            (vec![], false, vec![20], vec![2]),
+            (vec![], true, vec![10, 20], vec![]),
+            (vec![], false, vec![0, -1], vec![]),
+        ] {
+            params.tag_filter = Some(TagFilter { ids, any, exclude });
+            let (joins, conditions, values) = AFile::build_search_query_parts(&params);
+            let mut stmt = conn.prepare(&format!("SELECT a.id FROM afiles a JOIN afolders b ON b.id=a.folder_id {joins}{conditions} ORDER BY a.id")).unwrap();
+            let actual = stmt.query_map(rusqlite::params_from_iter(values.iter()), |row| row.get::<_,i64>(0)).unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+            assert_eq!(actual, expected);
+        }
+        // Requests saved before exclusions existed still deserialize.
+        let legacy: TagFilter = serde_json::from_value(serde_json::json!({"ids": [10]})).unwrap();
+        assert!(legacy.exclude.is_empty());
     }
 }
 

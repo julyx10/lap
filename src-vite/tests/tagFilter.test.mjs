@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const source = fs.readFileSync(new URL('../src/common/tagFilter.ts', import.meta.url), 'utf8');
 const js = ts.transpile(source.replace(/export /g, ''), {target:ts.ScriptTarget.ES2022});
-const {selectFilterTag, exitTagFilter, enterTagFilter} = new Function(`${js};return {selectFilterTag,exitTagFilter,enterTagFilter};`)();
+const names = 'selectFilterTag,exitTagFilter,enterTagFilter,toggleExcludedTag,includeTags,sameTagFilter,matchesTagFilter,tagFilterTitle';
+const {selectFilterTag, exitTagFilter, enterTagFilter, toggleExcludedTag, includeTags, sameTagFilter, matchesTagFilter, tagFilterTitle} =
+ new Function(`${js};return {${names}};`)();
 test('modifier enters AND mode and keeps the existing tag', () => {
  const state={id:1,multi:false,selectedIds:[],matchAny:true};
  selectFilterTag(state,2,true);
- assert.deepEqual(state,{id:2,multi:true,selectedIds:[1,2],matchAny:false,previousId:1});
+ assert.deepEqual(state,{id:2,multi:true,selectedIds:[1,2],excludedIds:[],matchAny:false,previousId:1});
  selectFilterTag(state,1); assert.deepEqual(state.selectedIds,[2]);
  selectFilterTag(state,2); assert.deepEqual(state.selectedIds,[]);
  exitTagFilter(state); assert.equal(state.id,1);assert.equal(state.multi,false);
@@ -84,4 +86,55 @@ test('Tag pointer and focus activation enable Escape after leaving content', asy
   ui,lib,{main:{sidebarIndex:1}},{TAG:1},{value:null},{querySelector:()=>null,fullscreenElement:null},{value:''},{value:null},()=>{exited=true;});
  await handle({key:'Escape',defaultPrevented:false,preventDefault(){}});
  assert.equal(exited,true);
+});
+
+const multiState = () => ({id:1,multi:true,selectedIds:[1,2],excludedIds:[],matchAny:false,previousId:1});
+
+test('excluding a tag removes it from the included tags and toggles back off', () => {
+ const state=multiState();
+ toggleExcludedTag(state,2);
+ assert.deepEqual(state.selectedIds,[1]);assert.deepEqual(state.excludedIds,[2]);
+ toggleExcludedTag(state,3);assert.deepEqual(state.excludedIds,[2,3]);
+ toggleExcludedTag(state,2);
+ assert.deepEqual(state.excludedIds,[3]);assert.deepEqual(state.selectedIds,[1]);
+});
+
+test('selecting an excluded tag includes it instead', () => {
+ const state=multiState();
+ toggleExcludedTag(state,2);selectFilterTag(state,2);
+ assert.deepEqual(state.selectedIds,[1,2]);assert.deepEqual(state.excludedIds,[]);
+ toggleExcludedTag(state,1);toggleExcludedTag(state,2);
+ includeTags(state,[2,4]);
+ assert.deepEqual(state.selectedIds,[2,4]);assert.deepEqual(state.excludedIds,[1]);
+});
+
+test('leaving or entering the multi filter drops exclusions', () => {
+ const state=multiState();
+ toggleExcludedTag(state,2);exitTagFilter(state);
+ assert.deepEqual(state.excludedIds,[]);
+ state.excludedIds=[5];enterTagFilter(state);
+ assert.deepEqual(state.excludedIds,[]);
+});
+
+test('filter equality includes the exclusions', () => {
+ const base={ids:[1],any:false};
+ assert.equal(sameTagFilter({...base,exclude:[2,3]},{...base,exclude:[3,2]}),true);
+ assert.equal(sameTagFilter({...base,exclude:[]},base),true);
+ assert.equal(sameTagFilter({...base,exclude:[2]},base),false);
+});
+
+test('membership honours include mode and exclusions', () => {
+ const b=(...ids)=>ids.map(id=>new Set([id]));
+ assert.equal(matchesTagFilter([1],{any:false,branches:b(1),excludeBranches:b(2)}),true);
+ assert.equal(matchesTagFilter([1,2],{any:false,branches:b(1),excludeBranches:b(2)}),false);
+ assert.equal(matchesTagFilter([1],{any:false,branches:b(1,3),excludeBranches:[]}),false);
+ assert.equal(matchesTagFilter([1],{any:true,branches:b(1,3),excludeBranches:[]}),true);
+ assert.equal(matchesTagFilter([],{any:false,branches:[],excludeBranches:b(2)}),true);
+ assert.equal(matchesTagFilter([],{any:false,branches:[],excludeBranches:[]}),false);
+});
+
+test('the view title marks excluded tags with a minus', () => {
+ assert.equal(tagFilterTitle(['sky','sea'],['clouds'],false),'sky AND sea -clouds');
+ assert.equal(tagFilterTitle(['sky','sea'],[],true),'sky OR sea');
+ assert.equal(tagFilterTitle([],['clouds','rain'],false),'-clouds -rain');
 });

@@ -401,6 +401,8 @@
     "selected_count": "{count} selecionados",
     "match_all_hint": "Corresponder a todas as etiquetas selecionadas (AND)",
     "match_any_hint": "Corresponder a qualquer etiqueta selecionada (OR)",
+    "exclude": "Excluir do filtro",
+    "stop_excluding": "Deixar de excluir",
     "delete_selected": "Remover etiquetas selecionadas",
     "delete_selected_title": "Remover {count} etiquetas selecionadas?",
     "delete_selected_message": "As etiquetas selecionadas serão removidas. As imagens serão mantidas.",

@@ -401,6 +401,8 @@
     "selected_count": "{count}개 선택됨",
     "match_all_hint": "선택한 모든 태그 일치 (AND)",
     "match_any_hint": "선택한 태그 중 하나라도 일치 (OR)",
+    "exclude": "필터에서 제외",
+    "stop_excluding": "제외 해제",
     "delete_selected": "선택한 태그 제거",
     "delete_selected_title": "선택한 태그 {count}개를 제거할까요?",
     "delete_selected_message": "선택한 태그가 제거됩니다. 이미지는 유지됩니다.",

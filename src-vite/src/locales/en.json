@@ -401,6 +401,8 @@
     "selected_count": "{count} selected",
     "match_all_hint": "Match all selected tags (AND)",
     "match_any_hint": "Match any selected tag (OR)",
+    "exclude": "Exclude from filter",
+    "stop_excluding": "Stop excluding",
     "delete_selected": "Remove selected tags",
     "delete_selected_title": "Remove {count} selected tags?",
     "delete_selected_message": "Selected tags will be removed. Images will be kept.",

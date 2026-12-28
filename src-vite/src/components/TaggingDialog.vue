@@ -648,6 +648,8 @@ async function clickOk() {
   const filter = libConfig.tag.multi ? {
     ids: [...libConfig.tag.selectedIds].map(Number), any: Boolean(libConfig.tag.matchAny),
     branches: libConfig.tag.selectedIds.map(id => [...subtreeIds(allTags.value, Number(id))]),
+    exclude: [...(libConfig.tag.excludedIds || [])].map(Number),
+    excludeBranches: (libConfig.tag.excludedIds || []).map(id => [...subtreeIds(allTags.value, Number(id))]),
   } : undefined;
   const branch = add.length === 0 && remove.length > 0 && allTags.value.some(tag => tag.id === tagId)
     ? subtreeIds(allTags.value, tagId) : null;
