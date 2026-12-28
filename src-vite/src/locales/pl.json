@@ -1676,7 +1676,9 @@
         "Średnie",
         "Duże",
         "Bardzo duże"
-      ]
+      ],
+      "group_sequences": "Grupuj serie zdjęć i timelapsy",
+      "group_sequences_hint": "Stosuj serie, bracketing i timelapsy (3+ klatki) na jednej karcie."
     },
     "image_view": {
       "title": "Przeglądarka",
@@ -2083,5 +2085,9 @@
     "saved": "Grupy zaktualizowane",
     "view_photos_hint": "Pokaż wszystkie zdjęcia z tej grupy i filtruj osoby",
     "remove": "Usuń grupę"
+  },
+  "sequence": {
+    "title": "Sekwencja",
+    "frames": "{count} klatek"
   }
 }

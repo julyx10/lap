@@ -1676,7 +1676,9 @@
         "Gemiddeld",
         "Groot",
         "Extra groot"
-      ]
+      ],
+      "group_sequences": "Burst- en timelapsereeksen groeperen",
+      "group_sequences_hint": "Stapel bursts, brackets en timelapses (3+ frames) in één kaart."
     },
     "image_view": {
       "title": "Viewer",
@@ -2083,5 +2085,9 @@
     "saved": "Groepen bijgewerkt",
     "view_photos_hint": "Toon alle foto's uit deze groep en filter mensen",
     "remove": "Groep verwijderen"
+  },
+  "sequence": {
+    "title": "Reeks",
+    "frames": "{count} frames"
   }
 }

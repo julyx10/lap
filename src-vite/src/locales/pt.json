@@ -1676,7 +1676,9 @@
         "Médio",
         "Grande",
         "Extra grande"
-      ]
+      ],
+      "group_sequences": "Agrupar rajadas e sequências timelapse",
+      "group_sequences_hint": "Empilhar rajadas, brackets e timelapses (3+ quadros) em um cartão."
     },
     "image_view": {
       "title": "Visualizador",
@@ -2083,5 +2085,9 @@
     "saved": "Grupos atualizados",
     "view_photos_hint": "Mostrar todas as fotos deste grupo e filtrar pessoas",
     "remove": "Remover grupo"
+  },
+  "sequence": {
+    "title": "Sequência",
+    "frames": "{count} quadros"
   }
 }

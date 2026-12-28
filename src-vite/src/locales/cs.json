@@ -1676,7 +1676,9 @@
         "Střední",
         "Velké",
         "Extra velké"
-      ]
+      ],
+      "group_sequences": "Seskupit série a časosběry",
+      "group_sequences_hint": "Sbalit série, bracketing a časosběry (3+ snímků) do jedné karty."
     },
     "image_view": {
       "title": "Prohlížeč",
@@ -2083,5 +2085,9 @@
     "saved": "Skupiny aktualizovány",
     "view_photos_hint": "Zobrazit všechny fotky z této skupiny a filtrovat lidi",
     "remove": "Odstranit skupinu"
+  },
+  "sequence": {
+    "title": "Sekvence",
+    "frames": "{count} snímků"
   }
 }

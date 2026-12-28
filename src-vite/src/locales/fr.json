@@ -1676,7 +1676,9 @@
         "Moyen",
         "Grand",
         "Très grand"
-      ]
+      ],
+      "group_sequences": "Regrouper les rafales et timelapses",
+      "group_sequences_hint": "Empiler rafales, bracketings et timelapses (3+ images) en une seule carte."
     },
     "image_view": {
       "title": "Visionneuse",
@@ -2083,5 +2085,9 @@
     "saved": "Groupes mis à jour",
     "view_photos_hint": "Afficher toutes les photos de ce groupe et filtrer les personnes",
     "remove": "Retirer le groupe"
+  },
+  "sequence": {
+    "title": "Séquence",
+    "frames": "{count} images"
   }
 }

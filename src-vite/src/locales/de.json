@@ -1676,7 +1676,9 @@
         "Mittel",
         "Groß",
         "Extra groß"
-      ]
+      ],
+      "group_sequences": "Serien- & Zeitrafferaufnahmen gruppieren",
+      "group_sequences_hint": "Serien, Belichtungsreihen und Zeitraffer (3+ Bilder) in einer Karte stapeln."
     },
     "image_view": {
       "title": "Viewer",
@@ -2083,5 +2085,9 @@
     "saved": "Gruppen aktualisiert",
     "view_photos_hint": "Alle Fotos aus dieser Gruppe anzeigen und Personen filtern",
     "remove": "Gruppe entfernen"
+  },
+  "sequence": {
+    "title": "Sequenz",
+    "frames": "{count} Bilder"
   }
 }

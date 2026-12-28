@@ -196,6 +196,7 @@ export const useConfigStore = defineStore('configStore', {
       mapMarkerSize: 64,          // map photo marker size in px
       mapTheme: 0,                // full Map view theme (0: standard, 1: satellite); independent of infoPanel.mapTheme
       showGpxTracks: true,        // overlay GPX tracks found in the current folder/subfolders
+      groupSequences: false,      // collapse burst, bracket, and timelapse sequences into one card in grid view
       grid: {
         sizePosition: 0,         // grid size slider position (0-1)
         style: 0,                // 0: card view, 1: tile view, 2: justified view, 3: masonry view

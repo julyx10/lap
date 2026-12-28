@@ -131,6 +131,18 @@
       >
         <span ref="statusBadgeMeasureRef" class="block size-[1.166667em]"></span>
       </div>
+      <button
+        v-if="file?._sequence"
+        type="button"
+        class="thumb-badge absolute left-0.5 bottom-0.5 z-20 cursor-pointer gap-1 px-1.5 hover:bg-primary hover:text-primary-content transition-colors"
+        :title="$t('sequence.frames', { count: file._sequence.count })"
+        @click.stop="emit('open-sequence', file._sequence)"
+        @dblclick.stop
+        @mousedown.stop
+      >
+        <IconStack class="w-3.5 h-3.5 shrink-0" />
+        <span class="tabular-nums">{{ file._sequence.count }} · {{ formatSequenceDuration(file._sequence.durationSec) }}</span>
+      </button>
       <div
         v-if="visibleStatusBadges.length > 0"
         class="thumb-badge pointer-events-none absolute left-0.5 top-0.5 z-10 max-w-[calc(100%-40px)] flex-nowrap gap-0 overflow-hidden"
@@ -157,7 +169,7 @@
         v-if="thumbnailBadge"
         :class="[
           'pointer-events-none absolute left-0.5 z-10 flex items-center gap-0.5',
-          hasBottomMediaBadges ? 'bottom-6' : 'bottom-0.5',
+          hasBottomMediaBadges || file?._sequence ? 'bottom-6' : 'bottom-0.5',
         ]"
       >
         <div class="thumb-badge">
@@ -165,7 +177,7 @@
         </div>
       </div>
       <div
-        v-if="hasBottomMediaBadges"
+        v-if="hasBottomMediaBadges && !file?._sequence"
         class="pointer-events-none absolute left-0.5 bottom-0.5 z-10 flex items-center gap-0.5"
       >
         <div
@@ -272,6 +284,7 @@
 
 <script setup lang="ts">
 import { ensureQuickCollectionTracking, quickCollectionFileIds } from '@/common/quickCollection';
+import { formatSequenceDuration } from '@/common/sequences';
 ensureQuickCollectionTracking();
 defineOptions({ inheritAttrs: false });
 
@@ -304,6 +317,7 @@ import {
   IconHeartFilled,
   IconTag,
   IconCollection,
+  IconStack,
   IconStarFilled,
   IconFlagFilled,
   IconFlagOff,
@@ -355,6 +369,7 @@ const emit = defineEmits([
     'action',
     'selection-context-menu',
   'preview',
+  'open-sequence',
 ]);
 
 const isTransitionDisabled = ref(false);

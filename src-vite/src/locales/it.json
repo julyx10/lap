@@ -1676,7 +1676,9 @@
         "Media",
         "Grande",
         "Molto grande"
-      ]
+      ],
+      "group_sequences": "Raggruppa raffiche e sequenze timelapse",
+      "group_sequences_hint": "Impila raffiche, bracketing e timelapse (3+ fotogrammi) in una scheda."
     },
     "image_view": {
       "title": "Visualizzatore",
@@ -2083,5 +2085,9 @@
     "saved": "Gruppi aggiornati",
     "view_photos_hint": "Mostra tutte le foto di questo gruppo e filtra le persone",
     "remove": "Rimuovi gruppo"
+  },
+  "sequence": {
+    "title": "Sequenza",
+    "frames": "{count} fotogrammi"
   }
 }

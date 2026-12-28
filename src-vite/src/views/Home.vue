@@ -87,12 +87,12 @@
             <ContextMenu class="min-w-0" :menuItems="getLibraryMenuItems">
               <template #trigger="{ toggle }">
                 <button
-                  class="h-7 min-w-0 max-w-full px-2 flex items-center gap-1.5 rounded-box bg-base-100/30 border border-base-content/5 text-sm font-medium text-base-content hover:bg-base-100/60 hover:border-base-content/10 cursor-pointer transition-colors"
+                  class="h-7 min-w-0 max-w-full px-2 flex items-center gap-1.5 rounded-box bg-base-100/30 border border-base-content/5 text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-100/60 hover:border-base-content/10 cursor-pointer transition-colors group"
                   @click="toggle"
                 >
-                  <IconStack class="w-4 h-4 shrink-0 text-base-content/60" />
+                  <IconLibrary class="w-4 h-4 shrink-0 text-base-content/70 group-hover:text-base-content" />
                   <span class="truncate max-w-32">{{ currentLibrary?.name || 'Library' }}</span>
-                  <IconSelector class="w-3.5 h-3.5 shrink-0 text-base-content/50" />
+                  <IconSelector class="w-3.5 h-3.5 shrink-0 text-base-content/50 group-hover:text-base-content" />
                 </button>
               </template>
             </ContextMenu>
@@ -252,7 +252,7 @@ import {
   IconDot,
   IconPhotoAll,
   IconSelector,
-  IconStack,
+  IconLibrary,
   IconCalendar,
   IconFolders,
   IconFolderCog, IconLeftPaneOn, IconLeftPaneOff, IconSeparator

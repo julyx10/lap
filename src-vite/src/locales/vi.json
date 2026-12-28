@@ -1676,7 +1676,9 @@
         "Vừa",
         "Lớn",
         "Rất lớn"
-      ]
+      ],
+      "group_sequences": "Nhóm ảnh chụp liên tiếp & timelapse",
+      "group_sequences_hint": "Gộp ảnh chụp liên tiếp, bù trừ sáng và timelapse (3+ khung) thành một thẻ."
     },
     "image_view": {
       "title": "Trình xem",
@@ -2083,5 +2085,9 @@
     "saved": "Đã cập nhật nhóm",
     "view_photos_hint": "Hiển thị tất cả ảnh từ nhóm này và lọc người",
     "remove": "Xóa nhóm"
+  },
+  "sequence": {
+    "title": "Chuỗi ảnh",
+    "frames": "{count} khung hình"
   }
 }

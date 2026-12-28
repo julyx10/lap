@@ -84,6 +84,7 @@
           :key="getThumbnailKey(item, index)"
           :id="'item-' + getFileIndex(item, index)"
           :file="getFileItem(item)"
+          @open-sequence="emit('open-sequence', $event)"
           :card-labels="cardLabels.get(Number(getFileItem(item).id))"
           :is-selected="selectMode ? Boolean(getFileItem(item).isSelected) : getFileIndex(item, index) === selectedItemIndex"
           :is-active="getFileIndex(item, index) === selectedItemIndex"
@@ -200,6 +201,7 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits([
+  'open-sequence',
   'item-clicked',
   'item-dblclicked',
   'item-preview',

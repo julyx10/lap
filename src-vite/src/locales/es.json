@@ -1676,7 +1676,9 @@
         "Mediano",
         "Grande",
         "Extra grande"
-      ]
+      ],
+      "group_sequences": "Agrupar ráfagas y secuencias timelapse",
+      "group_sequences_hint": "Apilar ráfagas, horquillados y timelapses (3+ fotogramas) en una tarjeta."
     },
     "image_view": {
       "title": "Visualizador",
@@ -2083,5 +2085,9 @@
     "saved": "Grupos actualizados",
     "view_photos_hint": "Mostrar todas las fotos de este grupo y filtrar personas",
     "remove": "Quitar grupo"
+  },
+  "sequence": {
+    "title": "Secuencia",
+    "frames": "{count} fotogramas"
   }
 }

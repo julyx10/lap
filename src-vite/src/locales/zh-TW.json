@@ -1676,7 +1676,9 @@
         "中",
         "大",
         "特大"
-      ]
+      ],
+      "group_sequences": "折疊連拍與縮時序列",
+      "group_sequences_hint": "將連拍、包圍曝光與縮時攝影（3 張以上）折疊為單張卡片。"
     },
     "image_view": {
       "title": "檢視器",
@@ -2083,5 +2085,9 @@
     "saved": "分組已更新",
     "view_photos_hint": "查看該分組全部人物的相片並篩選人物",
     "remove": "移除分組"
+  },
+  "sequence": {
+    "title": "序列",
+    "frames": "{count} 幀"
   }
 }

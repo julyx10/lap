@@ -1676,7 +1676,9 @@
         "中",
         "大",
         "特大"
-      ]
+      ],
+      "group_sequences": "折叠连拍与延时序列",
+      "group_sequences_hint": "将连拍、包围曝光和延时摄影（3 张以上）折叠为单张卡片。"
     },
     "image_view": {
       "title": "查看器",
@@ -2083,5 +2085,9 @@
     "saved": "分组已更新",
     "view_photos_hint": "查看该分组全部人物的照片并筛选人物",
     "remove": "移除分组"
+  },
+  "sequence": {
+    "title": "序列",
+    "frames": "{count} 帧"
   }
 }

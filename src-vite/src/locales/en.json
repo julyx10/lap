@@ -1676,7 +1676,9 @@
         "Medium",
         "Large",
         "Extra large"
-      ]
+      ],
+      "group_sequences": "Group burst & timelapse sequences",
+      "group_sequences_hint": "Stack bursts, brackets, and timelapses (3+ frames) into one card."
     },
     "image_view": {
       "title": "Viewer",
@@ -2083,5 +2085,9 @@
     "saved": "Groups updated",
     "view_photos_hint": "Show all photos from this group and filter people",
     "remove": "Remove group"
+  },
+  "sequence": {
+    "title": "Sequence",
+    "frames": "{count} frames"
   }
 }

@@ -216,6 +216,7 @@
                 :layout-suspended="previewWindowLayoutSuspended || (showQuickView && !!fileList[selectedItemIndex])"
                 :selected-item-index="selectedItemIndex"
                 :fileList="gridRows"
+                @open-sequence="openSequenceTempView"
                 :timeline-data="timelineData"
                 :sort-type="currentQueryParams.sortType"
                 :selectMode="selectMode"
@@ -505,7 +506,7 @@
           <FileInfo
             v-else-if="renderedRightPanelContent === 'info'"
             ref="fileInfoRef"
-            :fileInfo="fileList[selectedItemIndex]"
+            :fileInfo="(!groupedModeActive && config.settings.groupSequences && tempViewMode !== 'sequence') ? gridRows[selectedItemIndex] : fileList[selectedItemIndex]"
             :empty="hasConfirmedEmptyContent"
             :refresh-file="refreshFileInfoFromPanel"
             :change-thumbnail="changeVideoThumbnailFromPanel"
@@ -789,6 +790,7 @@ import { PREVIEW_WINDOW_FOCUS_RESTORED, previewWindowLayoutSuspended } from '@/c
 import { useI18n } from 'vue-i18n';
 import { useToast } from '@/common/toast';
 import { refreshQuickCollectionFileIds, toggleFilesInQuickCollection } from '@/common/quickCollection';
+import { collapseSequences, formatSequenceDuration, type SequenceGroupMeta } from '@/common/sequences';
 import { useUIStore } from '@/stores/uiStore';
 import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQueryCountAndSum, getQueryTimeLine as apiGetQueryTimeLine, getQueryFiles as apiGetQueryFiles, getFilesByIds, getGroupedQueryRows as apiGetGroupedQueryRows, getGroupedFilePosition as apiGetGroupedFilePosition, getGroupFileIds as apiGetGroupFileIds, getQueryFileIds as apiGetQueryFileIds, syncAlbumFolderMtimes, reconcileRawJpegPairs,
          getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
@@ -1448,7 +1450,33 @@ function handleMoreActionMenu(item: any, event: MouseEvent) {
 }
 
 const groupedModeActive = ref(false);
-const gridRows = computed(() => groupedModeActive.value && !isFilmstripView.value ? groupedRows.value : fileList.value);
+function openSequenceTempView(meta: SequenceGroupMeta) {
+  if (!meta?.files?.length) return;
+  if (tempViewMode.value === 'none') {
+    backupState.value = createViewBackup();
+  }
+  invalidateThumbnailRequests();
+  clearSelectionForFileListUpdate();
+  tempViewMode.value = 'sequence';
+  showQuickView.value = false;
+  groupedModeActive.value = false;
+  groupedRows.value = [];
+  contentTitle.value = `${t('sequence.title')} (${t('sequence.frames', { count: meta.count })} · ${formatSequenceDuration(meta.durationSec)})`;
+  fileList.value = meta.files.map((item) => ({ ...item, _sequence: undefined, isSelected: false }));
+  totalFileCount.value = meta.files.length;
+  totalFileSize.value = meta.files.reduce((sum, item) => sum + getMediaItemSize(item), 0);
+  selectedItemIndex.value = 0;
+  void nextTick(() => {
+    if (gridViewDiv.value) gridViewDiv.value.scrollTop = 0;
+  });
+}
+
+const gridRows = computed(() => {
+  if (groupedModeActive.value && !isFilmstripView.value) return groupedRows.value;
+  return config.settings.groupSequences && tempViewMode.value !== 'sequence'
+    ? collapseSequences(fileList.value)
+    : fileList.value;
+});
 const groupFileIdsCache = new Map<string, number[]>();
 const groupedTimelineGroups = ref<any[]>([]);
 const folderGroupRoots = ref<Array<{ path: string; name?: string }>>([]);
@@ -4688,7 +4716,7 @@ function showLoadingContent(requestId: number) {
 }
 
 // Similar Search Mode State
-const tempViewMode = ref<'none' | 'similar' | 'album' | 'person' | 'camera' | 'lens' | 'location' | 'tag' | 'map'>('none');
+const tempViewMode = ref<'none' | 'similar' | 'album' | 'person' | 'camera' | 'lens' | 'location' | 'tag' | 'map' | 'sequence'>('none');
 let suppressPersonContextRefresh = false;
 const dedupQueryParams = computed(() => {
   return browserQuery(currentQueryParams.value);
@@ -4724,6 +4752,7 @@ watch([dedupScanKey, similarPhotoGroupingThreshold], ([key, threshold]) => {
 const currentTitleIcon = computed(() => {
   if (libConfig.activePane === 'collection') return IconCollection;
   switch (tempViewMode.value) {
+    case 'sequence': return IconStack;
     case 'none':
       if (contentTitle.value) {
         switch (config.main.sidebarIndex) {

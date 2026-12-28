@@ -1676,7 +1676,9 @@
         "Orta",
         "Büyük",
         "Ekstra büyük"
-      ]
+      ],
+      "group_sequences": "Seri çekim ve timelapse dizilerini grupla",
+      "group_sequences_hint": "Seri çekim, basamaklama ve timelapse (3+ kare) tek kartta gruplanır."
     },
     "image_view": {
       "title": "Görüntüleyici",
@@ -2083,5 +2085,9 @@
     "saved": "Gruplar güncellendi",
     "view_photos_hint": "Bu gruptaki tüm fotoğrafları göster ve kişileri filtrele",
     "remove": "Grubu kaldır"
+  },
+  "sequence": {
+    "title": "Dizi",
+    "frames": "{count} kare"
   }
 }

@@ -197,6 +197,13 @@
                   <option v-for="(option, index) in gridLabelOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
+            <div class="ui-section-row gap-4">
+              <div class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.grid.group_sequences') }}</div>
+                <div class="ui-section-label-desp">{{ $t('settings.grid.group_sequences_hint') }}</div>
+              </div>
+              <input type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" v-model="config.settings.groupSequences" />
+            </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.hover_info_tooltip') }}</div>

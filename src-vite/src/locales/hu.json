@@ -1676,7 +1676,9 @@
         "Közepes",
         "Nagy",
         "Nagyon nagy"
-      ]
+      ],
+      "group_sequences": "Sorozat- és timelapse-felvételek csoportosítása",
+      "group_sequences_hint": "Sorozatok, expozíció-sorozatok és timelapse-ek (3+ képkocka) egy kártyába."
     },
     "image_view": {
       "title": "Néző",
@@ -2083,5 +2085,9 @@
     "saved": "Csoportok frissítve",
     "view_photos_hint": "A csoport összes fényképének megjelenítése és a személyek szűrése",
     "remove": "Csoport eltávolítása"
+  },
+  "sequence": {
+    "title": "Sorozat",
+    "frames": "{count} képkocka"
   }
 }

@@ -74,6 +74,7 @@ export { default as IconFolderMoveTo } from '@/assets/icons/folder-move-to.svg';
 export { default as IconFolderOff } from '@/assets/icons/folder-off.svg';
 export { default as IconFolderSearch } from '@/assets/icons/folder-search.svg';
 export { default as IconFolders } from '@/assets/icons/folders.svg';
+export { default as IconLibrary } from '@/assets/icons/library.svg';
 export { default as IconLibraryAdd } from '@/assets/icons/library-add.svg';
 export { default as IconLibraryRemove } from '@/assets/icons/library-remove.svg';
 export { default as IconMoveTo } from '@/assets/icons/move-to.svg';
