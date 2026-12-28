@@ -172,7 +172,7 @@
           :gpx-folders="mapGpxFolders"
           :file-ids="currentSearchFileIds"
           :restore-view="mapTempViewState ?? undefined"
-          :selected-file="fileList[selectedItemIndex]"
+          :selected-file="activeSelectedFile"
           @open-cluster="openMapClusterTempView"
           @select-file="selectMapFile"
           @preview-file="openMapPreviewFile"
@@ -213,7 +213,7 @@
             <div ref="gridScrollContainerRef" class="absolute w-full h-full">
               <Welcome v-if="showWelcomeContent" />
               <GridView v-else ref="gridViewRef"
-                :layout-suspended="previewWindowLayoutSuspended || (showQuickView && !!fileList[selectedItemIndex])"
+                :layout-suspended="previewWindowLayoutSuspended || (showQuickView && !!activeSelectedFile)"
                 :selected-item-index="selectedItemIndex"
                 :fileList="gridRows"
                 @open-sequence="openSequenceTempView"
@@ -300,12 +300,12 @@
                 @close="closeFilmstripFullScreen"
                 :mode="1"
                 :isFullScreen="false"
-                :file="fileList[selectedItemIndex]"
+                :file="activeSelectedFile"
                 :nextFilePath="getNextImagePath(selectedItemIndex)"
                 :hasPrevious="selectedItemIndex > 0"
-                :hasNext="selectedItemIndex < fileList.length - 1"
+                :hasNext="selectedItemIndex < activeFileList.length - 1"
                 :fileIndex="selectedItemIndex"
-                :fileCount="fileList.length"
+                :fileCount="activeFileList.length"
                 :isSlideShow="isSlideShow"
                 :canSlideShow="true"
                 :imageScale="imageScale"
@@ -343,7 +343,7 @@
         </div>
 
         <!-- Quick View Overlay -->
-        <div v-if="showQuickView && fileList[selectedItemIndex]"
+        <div v-if="showQuickView && activeSelectedFile"
           class="absolute inset-0 z-60 flex items-center justify-center bg-base-200/95 backdrop-blur-lg overflow-hidden"
           :class="[ config.settings.showStatusBar ? 'mt-12 mb-8': 'mt-12' ]"
         >
@@ -359,12 +359,12 @@
               @viewport-change="previewViewports.quick = $event"
               :mode="0"
               :isFullScreen="false"
-              :file="fileList[selectedItemIndex]"
+              :file="activeSelectedFile"
               :nextFilePath="getNextImagePath(selectedItemIndex)"
               :hasPrevious="selectedItemIndex > 0"
-              :hasNext="selectedItemIndex < fileList.length - 1"
+              :hasNext="selectedItemIndex < activeFileList.length - 1"
               :fileIndex="selectedItemIndex"
-              :fileCount="fileList.length"
+              :fileCount="activeFileList.length"
               :isSlideShow="isSlideShow"
               :canSlideShow="true"
               :imageScale="imageScale"
@@ -446,7 +446,7 @@
           <DedupPane
             v-if="renderedRightPanelContent === 'dedup'"
             ref="dedupPaneRef"
-            :selected-file-id="fileList[selectedItemIndex]?.id"
+            :selected-file-id="activeSelectedFile?.id"
             :dedup-scan-key="dedupScanKey"
             :similar-scan-key="similarScanKey"
             :panel-open="rightPanelContent === 'dedup'"
@@ -506,7 +506,7 @@
           <FileInfo
             v-else-if="renderedRightPanelContent === 'info'"
             ref="fileInfoRef"
-            :fileInfo="(!groupedModeActive && config.settings.groupSequences && tempViewMode !== 'sequence') ? gridRows[selectedItemIndex] : fileList[selectedItemIndex]"
+            :fileInfo="activeSelectedFile"
             :empty="hasConfirmedEmptyContent"
             :refresh-file="refreshFileInfoFromPanel"
             :change-thumbnail="changeVideoThumbnailFromPanel"
@@ -540,11 +540,11 @@
 
     <StatusBar
       v-if="config.settings.showStatusBar"
-      :file-list="fileList"
+      :file-list="activeFileList"
       :selected-item-index="selectedItemIndex"
       :selection-count="selectMode ? selectedCount : 0"
       :selection-size="selectedSize"
-      :total-file-count="totalFileCount"
+      :total-file-count="displayTotalFileCount"
       :total-file-size="totalFileSize"
       :scan-text="statusBarScanText"
       :folder-scan="activeFolderScan"
@@ -938,6 +938,7 @@ import {
   IconDot,
   IconHistory,
   IconCollection,
+  IconStack,
   IconFileSearch,
   IconPerson,
   IconSortingAsc,
@@ -1160,7 +1161,7 @@ const selectionVersion = ref(0);
 const selectedFilesVersion = ref(0);
 const selectionPreviewFiles = ref<any[]>([]);
 const selectionPreviewActiveFileId = computed(() =>
-  Number(fileList.value[selectedItemIndex.value]?.id || 0),
+  Number(activeSelectedFile.value?.id || 0),
 );
 const selectionPreviewCapacity = ref(4);
 
@@ -1177,22 +1178,28 @@ let isRestoringSelection = false;
 let pendingFocusedFileId: number | null = null;
 let isRestoringFocusedFile = false;
 const setItemSelected = (index: number, selected: boolean) => {
-  if (index < 0 || index >= fileList.value.length) return;
-  if (!fileList.value[index] && !ensureGroupedFileAtIndex(index)) return;
-  const item = fileList.value[index];
+  const list = activeFileList.value;
+  if (index < 0 || index >= list.length) return;
+  if (!isSequenceCollapsedView.value && !fileList.value[index] && !ensureGroupedFileAtIndex(index)) return;
+  const item = list[index];
   if (!item) return;
   const fileId = Number(item?.id || 0);
+  const backingItem = isSequenceCollapsedView.value && fileId > 0
+    ? fileList.value.find(file => Number(file?.id) === fileId)
+    : item;
   const previous = fileId > 0 ? selectedFileIds.has(fileId) : Boolean(item?.isSelected);
   if (previous === selected) {
     item.isSelected = selected;
+    if (backingItem) backingItem.isSelected = selected;
     return;
   }
   item.isSelected = selected;
+  if (backingItem) backingItem.isSelected = selected;
   if (fileId > 0) {
     if (selected) selectedFileIds.add(fileId);
     else selectedFileIds.delete(fileId);
   }
-  applySelectionDelta(item, selected ? 1 : -1);
+  applySelectionDelta(backingItem || item, selected ? 1 : -1);
 };
 const getActionableSelectedItems = () =>
   fileList.value.filter(item => isRealFileItem(item) && (item.isSelected || selectedFileIds.has(Number(item.id))));
@@ -1450,11 +1457,13 @@ function handleMoreActionMenu(item: any, event: MouseEvent) {
 }
 
 const groupedModeActive = ref(false);
+let sequenceTempViewOriginalIds: Set<number> | null = null;
 function openSequenceTempView(meta: SequenceGroupMeta) {
   if (!meta?.files?.length) return;
   if (tempViewMode.value === 'none') {
     backupState.value = createViewBackup();
   }
+  sequenceTempViewOriginalIds = new Set(meta.fileIds.map(Number));
   invalidateThumbnailRequests();
   clearSelectionForFileListUpdate();
   tempViewMode.value = 'sequence';
@@ -1477,6 +1486,18 @@ const gridRows = computed(() => {
     ? collapseSequences(fileList.value)
     : fileList.value;
 });
+const isSequenceCollapsedView = computed(() =>
+  !groupedModeActive.value && Boolean(config.settings.groupSequences) && tempViewMode.value !== 'sequence'
+);
+const activeFileList = computed(() =>
+  isSequenceCollapsedView.value ? gridRows.value : fileList.value
+);
+const activeSelectedFile = computed(() =>
+  activeFileList.value[selectedItemIndex.value]
+);
+const displayTotalFileCount = computed(() =>
+  isSequenceCollapsedView.value ? gridRows.value.length : totalFileCount.value
+);
 const groupFileIdsCache = new Map<string, number[]>();
 const groupedTimelineGroups = ref<any[]>([]);
 const folderGroupRoots = ref<Array<{ path: string; name?: string }>>([]);
@@ -1516,7 +1537,7 @@ function captureSelectionForFileListRefresh() {
       selectedSizes.set(fileId, getMediaItemSize(file));
     }
   }
-  const activeFileId = Number(fileList.value[selectedItemIndex.value]?.id || 0);
+  const activeFileId = Number(activeSelectedFile.value?.id || 0);
   pendingSelectionRestore = {
     selectedIds: new Set(selectedFileIds),
     selectedSizes,
@@ -1689,7 +1710,7 @@ function rememberViewFocus() {
     isRandomSort.value
   ) return;
 
-  const selectedFile = fileList.value[selectedItemIndex.value];
+  const selectedFile = activeSelectedFile.value;
   const selectedFileId = isRealFileItem(selectedFile) ? selectedFile.id : undefined;
   // In map mode the grid is hidden under the map: its scroll viewport is not
   // what the user sees, so remember the selected file instead.
@@ -1756,7 +1777,7 @@ function restoreFolderFocus(album: any) {
 }
 
 function rememberFocusedFileForPresentationRefresh() {
-  const fileId = Number(fileList.value[selectedItemIndex.value]?.id || 0);
+  const fileId = Number(activeSelectedFile.value?.id || 0);
   pendingFocusedFileId = fileId > 0 ? fileId : null;
 }
 
@@ -2578,7 +2599,7 @@ const infoNavigatorVisible = ref(false);
 const infoNavigatorViewport = computed(() => {
   const viewport = showQuickView.value ? previewViewports.value.quick
     : showFilmstripLayout.value ? previewViewports.value.filmstrip : null;
-  return viewport && viewport.fileId === fileList.value[selectedItemIndex.value]?.id
+  return viewport && viewport.fileId === activeSelectedFile.value?.id
     && viewport.sourceWidth > 0 && viewport.sourceHeight > 0 ? viewport : null;
 });
 function navigateInfoPreview(point: { normX: number; normY: number }) {
@@ -2662,7 +2683,7 @@ const imageMaxScale = ref(10);
 const isSlideShow = ref(false);
 
 function getNextImagePath(index: number): string {
-  const target = fileList.value[index + 1];
+  const target = activeFileList.value[index + 1];
   return target && !target.isPlaceholder && target.file_type === 1 ? target.file_path : '';
 }
 
@@ -2691,8 +2712,8 @@ const moveToDialogHeader = computed(() =>
   formatSelectionDialogHeader(
     t('menu.file.move_to'),
     t,
-    selectMode.value ? selectedCount.value : (fileList.value[selectedItemIndex.value] ? 1 : 0),
-    fileList.value[selectedItemIndex.value]?.name,
+    selectMode.value ? selectedCount.value : (activeSelectedFile.value ? 1 : 0),
+    activeSelectedFile.value?.name,
   ),
 );
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';
@@ -2890,7 +2911,7 @@ const cancelDiscard = () => {
 // Check if current file has unsaved changes
 const hasUnsavedChanges = computed(() => {
   if (!isInfoPanelOpen.value) return false;
-  const currentFile = fileList.value[selectedItemIndex.value];
+  const currentFile = activeSelectedFile.value;
   return uiStore.hasActiveChanges(currentFile);
 });
 
@@ -3036,7 +3057,7 @@ const openFileDeletion = async (action: 'preference' | 'trash' | 'permanent' = '
   const multiple = selectMode.value;
   const files = multiple
     ? await getActionableSelectedItemsForAction()
-    : [fileList.value[selectedItemIndex.value]].filter(isRealFileItem);
+    : [activeSelectedFile.value].filter(isRealFileItem);
   if (!files?.length || preview !== dedupDeletePreviewRequest || libraryId !== libConfig._libraryId
     || requestId !== currentContentRequestId || pendingScopeSelectionChange || contentQueryRefreshPending
     || multiple !== selectMode.value || (multiple && selectedFileIds.size > 0
@@ -4165,7 +4186,7 @@ async function reconcileDraggedFileMovesInner(
   const removedIds = new Set(Array.from(movedIds).filter(id => !availableIds.has(id)));
   const scrollTop = gridViewRef.value?.getScrollTop() ?? 0;
   const firstMovedIndex = fileList.value.findIndex(file => movedIds.has(Number(file?.id)));
-  const focusedFileId = Number(fileList.value[selectedItemIndex.value]?.id || 0);
+  const focusedFileId = Number(activeSelectedFile.value?.id || 0);
   const focusFileId = preserveFocus ? focusedFileId : movedFiles[0].id;
   const selectedIds = new Set(Array.from(selectedFileIds).filter(id => availableIds.has(id)));
   const remainingSelectedSize = Math.max(0, selectedSize.value - dragFiles.reduce(
@@ -4634,7 +4655,7 @@ watch(() => config.settings.grid.viewMode, async (mode, previousMode) => {
     // Persist the grid position now, so leaving while in map (or restarting)
     // keeps the remembered grid scroll.
     if (gridPositionBeforeMap && displayedViewFocusKey) {
-      const selectedFile = fileList.value[selectedItemIndex.value];
+      const selectedFile = activeSelectedFile.value;
       const selectedFileId = isRealFileItem(selectedFile) ? selectedFile.id : undefined;
       const anchorId = gridPositionBeforeMap.anchorId ?? selectedFileId;
       if (anchorId) {
@@ -4750,9 +4771,9 @@ watch([dedupScanKey, similarPhotoGroupingThreshold], ([key, threshold]) => {
 }, { immediate: true });
 
 const currentTitleIcon = computed(() => {
+  if (tempViewMode.value === 'sequence') return IconStack;
   if (libConfig.activePane === 'collection') return IconCollection;
   switch (tempViewMode.value) {
-    case 'sequence': return IconStack;
     case 'none':
       if (contentTitle.value) {
         switch (config.main.sidebarIndex) {
@@ -5090,8 +5111,9 @@ async function selectRangeFromSingleSelection(anchorIndex: number, targetIndex: 
 }
 
 async function handleItemSelectToggled(index: number, shiftKey: boolean = false) {
-  if (!ensureGroupedFileAtIndex(index)) return;
-  const targetItem = fileList.value[index];
+  if (!isSequenceCollapsedView.value && !ensureGroupedFileAtIndex(index)) return;
+  const list = activeFileList.value;
+  const targetItem = list[index];
   if (!targetItem) return;
 
   if (shiftKey && lastSelectedIndex.value !== -1 && lastSelectedIndex.value !== index) {
@@ -5101,12 +5123,12 @@ async function handleItemSelectToggled(index: number, shiftKey: boolean = false)
     
     // Set all items in range to the same selection state as the target item
     const targetState = !targetItem.isSelected;
-    if (!await hydrateSelectionRange(start, end)) {
+    if (!isSequenceCollapsedView.value && !await hydrateSelectionRange(start, end)) {
       toast.error(t('info_panel.selection_load_failed'));
       return;
     }
     for (let i = start; i <= end; i++) {
-      if (isRealFileItem(fileList.value[i])) {
+      if (isRealFileItem(list[i])) {
         setItemSelected(i, targetState);
       }
     }
@@ -5127,14 +5149,15 @@ function toggleKeyboardSelection(direction: 'prev' | 'next' | 'up' | 'down') {
   if (getActivePreviewMode() !== 'none') return false;
 
   const currentIndex = selectedItemIndex.value;
+  const listLength = activeFileList.value.length;
   const vertical = direction === 'up' || direction === 'down';
   const nextIndex = vertical
     ? usesGeometryNavigation.value
       ? gridViewRef.value?.getNextItemIndex(currentIndex, direction) ?? -1
-      : Math.max(0, Math.min(fileList.value.length - 1,
+      : Math.max(0, Math.min(listLength - 1,
         currentIndex + (direction === 'down' ? 1 : -1) * (gridViewRef.value?.getColumnCount() || 1)))
     : direction === 'next' ? currentIndex + 1 : currentIndex - 1;
-  if (currentIndex < 0 || nextIndex < 0 || nextIndex >= fileList.value.length || nextIndex === currentIndex) return false;
+  if (currentIndex < 0 || nextIndex < 0 || nextIndex >= listLength || nextIndex === currentIndex) return false;
   const requestId = currentContentRequestId;
 
   checkUnsavedChanges(() => {
@@ -5326,7 +5349,7 @@ async function handleTimelineSelectItem(index: number) {
 
 function currentOriginalsUnavailable() {
   if (selectMode.value && selectionHasUnavailable.value) return true;
-  const files = selectMode.value ? getActionableSelectedItems() : [fileList.value[selectedItemIndex.value]];
+  const files = selectMode.value ? getActionableSelectedItems() : [activeSelectedFile.value];
   return files.some(isOriginalUnavailable);
 }
 async function requireOriginalFiles(files: any[]) {
@@ -5353,7 +5376,7 @@ async function requireOriginalFiles(files: any[]) {
   return true;
 }
 async function requireCurrentOriginals() {
-  const files = selectMode.value ? await getActionableSelectedItemsForAction() : [fileList.value[selectedItemIndex.value]].filter(Boolean);
+  const files = selectMode.value ? await getActionableSelectedItemsForAction() : [activeSelectedFile.value].filter(Boolean);
   return !!files?.length && await requireOriginalFiles(files);
 }
 
@@ -5396,12 +5419,12 @@ function clickRename() {
   // Skip while an inline input is active (e.g. FileInfo rename, where Enter confirms the edit).
   if (uiStore.inputStack.length > 0) return;
   if (selectMode.value) { void openBatchRename(); return; }
-  renamingFileName.value = extractFileName(fileList.value[selectedItemIndex.value].name);
+  renamingFileName.value = extractFileName(activeSelectedFile.value.name);
   showRenameMsgbox.value = true;
 }
 
 async function clickSetAlbumCover() {
-  const file = fileList.value[selectedItemIndex.value];
+  const file = activeSelectedFile.value;
   const albumId = libConfig.album.id || file?.album_id;
   
   if (file && albumId) {
@@ -5417,7 +5440,7 @@ async function clickSetAlbumCover() {
 }
 
 async function clickSetDesktopWallpaper() {
-  const file = fileList.value[selectedItemIndex.value];
+  const file = activeSelectedFile.value;
   if (!file?.file_path || !await requireOriginalFiles([file])) return;
   const companionPath = file.media_subtype === 'raw_jpeg_pair'
     ? String(file.live_photo_video_path || '')
@@ -5454,7 +5477,7 @@ function handleItemAction(payload: { action: string, index: number }) {
       });
     },
     'create-montage': () => void openMontage(),
-    'copy': () => void clickCopyImages(fileList.value[selectedItemIndex.value]),
+    'copy': () => void clickCopyImages(activeSelectedFile.value),
     'rename': clickRename,
     'move-within-library': () => showMoveTo.value = true,
     'move-to-folder': () => void onMoveToFolder(),
@@ -5466,12 +5489,12 @@ function handleItemAction(payload: { action: string, index: number }) {
         void removeFileFromCurrentCollection(selectedItemIndex.value);
       }
     },
-    'reveal': () => revealFile(fileList.value[selectedItemIndex.value]),
-    'refresh-file-info': () => selectMode.value ? startSelectedFileRefresh() : void updateFile(fileList.value[selectedItemIndex.value], true),
+    'reveal': () => revealFile(activeSelectedFile.value),
+    'refresh-file-info': () => selectMode.value ? startSelectedFileRefresh() : void updateFile(activeSelectedFile.value, true),
     'save-xmp': async () => {
       const ids = selectMode.value
         ? Array.from(selectedFileIds)
-        : [fileList.value[selectedItemIndex.value]?.id].filter(Boolean);
+        : [activeSelectedFile.value?.id].filter(Boolean);
       if (!ids.length) return;
       try {
         const result = await saveXmpMetadata(ids, libConfig._libraryId);
@@ -5484,7 +5507,7 @@ function handleItemAction(payload: { action: string, index: number }) {
     'read-xmp': () => {
       const ids = selectMode.value
         ? Array.from(selectedFileIds)
-        : [fileList.value[selectedItemIndex.value]?.id].filter(Boolean);
+        : [activeSelectedFile.value?.id].filter(Boolean);
       if (!ids.length) return;
       pendingReadXmpIds.value = ids.map(Number);
     },
@@ -5497,10 +5520,10 @@ function handleItemAction(payload: { action: string, index: number }) {
     'tag': clickTag,
     'add-to-collection': clickAddToCollection,
     'comment': () => openCommentEditor(),
-    'search-similar': () => enterSimilarSearchMode(fileList.value[selectedItemIndex.value]),
-    'explore-same-folder': () => enterAlbumPreviewMode(fileList.value[selectedItemIndex.value]),
+    'search-similar': () => enterSimilarSearchMode(activeSelectedFile.value),
+    'explore-same-folder': () => enterAlbumPreviewMode(activeSelectedFile.value),
     'find-person': () => {
-      enterPersonSearchMode(fileList.value[selectedItemIndex.value]);
+      enterPersonSearchMode(activeSelectedFile.value);
     },
     'set-album-cover': clickSetAlbumCover,
     'set-desktop-wallpaper': () => void clickSetDesktopWallpaper(),
@@ -5553,7 +5576,7 @@ function requestNavigate(direction: 'prev' | 'next') {
 function performNavigate(direction: 'prev' | 'next') {
   checkUnsavedChanges(() => {
     if (direction === 'next') {
-      if (selectedItemIndex.value < fileList.value.length - 1) {
+      if (selectedItemIndex.value < activeFileList.value.length - 1) {
         selectedItemIndex.value += 1;
       }
     } else {
@@ -5769,7 +5792,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (showQuickView.value && fileList.value[selectedItemIndex.value]?.file_type !== 2 && (event.key === ' ' || event.key === 'Space') && matchesShortcut('view.quickPreview', event, shortcutPlatform)) {
+  if (showQuickView.value && activeSelectedFile.value?.file_type !== 2 && (event.key === ' ' || event.key === 'Space') && matchesShortcut('view.quickPreview', event, shortcutPlatform)) {
     event.preventDefault();
     // macOS dispatches this shortcut through the capture/global channel.
     if (!isMac && !event.repeat) closeQuickPreview();
@@ -5855,7 +5878,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
   if (matchesShortcut('file.searchSimilar', event, shortcutPlatform)) {
     event.preventDefault();
     if (selectMode.value && selectedCount.value === 0) return;
-    enterSimilarSearchMode(fileList.value[selectedItemIndex.value]);
+    enterSimilarSearchMode(activeSelectedFile.value);
     return;
   }
 
@@ -5869,7 +5892,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
   if (matchesShortcut('file.reveal', event, shortcutPlatform)) {
     event.preventDefault();
     if (selectMode.value && selectedCount.value === 0) return;
-    if (!currentOriginalsUnavailable()) revealFile(fileList.value[selectedItemIndex.value]);
+    if (!currentOriginalsUnavailable()) revealFile(activeSelectedFile.value);
     return;
   }
 
@@ -5879,7 +5902,7 @@ function handleLocalKeyDown(event: KeyboardEvent) {
     if (selectMode.value) {
       if (selectedCount.value > 0) startSelectedFileRefresh();
     } else {
-      const file = fileList.value[selectedItemIndex.value];
+      const file = activeSelectedFile.value;
       if (file) void updateFile(file, true);
     }
     return;
@@ -6069,11 +6092,11 @@ function handleLocalKeyDown(event: KeyboardEvent) {
 function handlePreviewSpaceKeyDown(event: KeyboardEvent) {
   const mode = getActivePreviewMode();
   const togglesSelection = selectMode.value && mode === 'filmstrip' && !isSlideShow.value;
-  if (mode === 'none' || (!togglesSelection && fileList.value[selectedItemIndex.value]?.file_type !== 2)
+  if (mode === 'none' || (!togglesSelection && activeSelectedFile.value?.file_type !== 2)
     || uiStore.inputStack.length > 0 || uiStore.activePane === 'left-sidebar') return;
   handleVideoEscapeShortcut(event, shortcutPlatform, () => handleLocalKeyDown(event));
   if (event.defaultPrevented) return;
-  if (!togglesSelection && fileList.value[selectedItemIndex.value]?.file_type === 2) {
+  if (!togglesSelection && activeSelectedFile.value?.file_type === 2) {
     handleVideoSeekShortcut(event, shortcutPlatform, direction => getActivePreviewMediaRef()?.seekByStep?.(direction));
     if (event.defaultPrevented) return;
   }
@@ -6112,7 +6135,7 @@ function handleQuickPreviewShortcut(event: { key: string; code?: string; repeat?
   }
 
   // Video Space is dispatched once by the capture handler above.
-  if (getActivePreviewMode() !== 'none' && fileList.value[selectedItemIndex.value]?.file_type === 2) return true;
+  if (getActivePreviewMode() !== 'none' && activeSelectedFile.value?.file_type === 2) return true;
 
   if (getActivePreviewMode() === 'quick-view') {
     closeQuickPreview();
@@ -6230,7 +6253,7 @@ const handleKeyDown = (e: any) => {
   } else if (matchesShortcut('file.copy', event, shortcutPlatform)) {
     if (selectMode.value && selectedCount.value === 0) return;
     event.preventDefault?.();
-    if (!event.repeat) void clickCopyImages(fileList.value[selectedItemIndex.value]);
+    if (!event.repeat) void clickCopyImages(activeSelectedFile.value);
   // macOS handles Cmd+Arrow in App's capture listener before the content DOM handler.
   } else if (isMac && matchesShortcut('view.first', event, shortcutPlatform)) {
     keyActions.Home();
@@ -6238,7 +6261,7 @@ const handleKeyDown = (e: any) => {
     keyActions.End();
   } else if (matchesShortcut('file.editImage', event, shortcutPlatform)) {
     if (selectMode.value && selectedCount.value === 0) return;
-    const file = fileList.value[selectedItemIndex.value];
+    const file = activeSelectedFile.value;
     if (file && (file.file_type === 1 || file.file_type === 3)) {
       void openImageEditor(selectedItemIndex.value);
     }
@@ -7313,7 +7336,7 @@ onMounted( async() => {
 
     // Match Refresh file info: changing filePath makes Image.vue reload the
     // currently displayed file after its on-disk contents have changed.
-    const activeFile = fileList.value[selectedItemIndex.value];
+    const activeFile = activeSelectedFile.value;
     if (metadata_changed && activeFile && readyIds.has(Number(activeFile.id || 0)) && activeFile.file_path) {
       const activePath = activeFile.file_path;
       activeFile.file_path = '';
@@ -7423,7 +7446,7 @@ onMounted( async() => {
 
     let viewerFileCount = fileList.value.length;
     if (tempViewMode.value !== 'none' || surviveCompanionByDeletedPrimary.size > 0) {
-      const focusedId = Number(fileList.value[selectedItemIndex.value]?.id || 0);
+      const focusedId = Number(activeSelectedFile.value?.id || 0);
       if (surviveCompanionByDeletedPrimary.has(focusedId)) {
         pendingFocusedFileId = surviveCompanionByDeletedPrimary.get(focusedId) ?? null;
       }
@@ -8713,7 +8736,7 @@ let lastVisibleRange = { start: -1, end: -1 };
 let visibleRangeSeqId = 0;
 
 async function fetchMissingVisibleThumbnails(startIndex: number, endIndex: number) {
-  const rows = groupedModeActive.value
+  const rows = groupedModeActive.value || isSequenceCollapsedView.value
     ? gridRows.value.slice(startIndex, endIndex + 1)
     : fileList.value.slice(startIndex, endIndex + 1);
   const seen = new Set<number>();
@@ -9737,7 +9760,7 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
                 if (!isCurrentFolder()) return;
                 const visibleRange = { ...lastVisibleRange };
                 captureSelectionForFileListRefresh();
-                if (!selectMode.value && isRealFileItem(fileList.value[selectedItemIndex.value])) {
+                if (!selectMode.value && isRealFileItem(activeSelectedFile.value)) {
                   rememberFocusedFileForPresentationRefresh();
                 }
                 pendingRestoreScrollTop.value = gridViewRef.value?.getScrollTop() ?? null;
@@ -10085,13 +10108,50 @@ function exitTempViewMode() {
   ++currentContentRequestId;
   pendingFocusedFileId = null;
   
-  // 1. Restore State
+  // 1. Restore State (sync back metadata changes & removals made in temp view)
   clearSelectionForFileListUpdate();
-  for (const file of state.fileList) {
-    if (file) file.isSelected = false;
+  const tempMetaById = new Map<number, any>();
+  for (const item of fileList.value) {
+    if (isRealFileItem(item)) tempMetaById.set(Number(item.id), item);
+  }
+  const removedSequenceIds = new Set<number>();
+  if (tempViewMode.value === 'sequence' && sequenceTempViewOriginalIds) {
+    for (const id of sequenceTempViewOriginalIds) {
+      if (!tempMetaById.has(id)) removedSequenceIds.add(id);
+    }
+  }
+  sequenceTempViewOriginalIds = null;
+
+  let removedCount = 0;
+  let removedSize = 0;
+  const restoredList = removedSequenceIds.size > 0
+    ? state.fileList.filter((file: any) => {
+        if (isRealFileItem(file) && removedSequenceIds.has(Number(file.id))) {
+          removedCount += 1;
+          removedSize += getMediaItemSize(file);
+          return false;
+        }
+        return true;
+      })
+    : state.fileList;
+
+  for (const file of restoredList) {
+    if (!file) continue;
+    file.isSelected = false;
+    const updated = isRealFileItem(file) ? tempMetaById.get(Number(file.id)) : null;
+    if (updated) {
+      file.rating = updated.rating;
+      file.is_favorite = updated.is_favorite;
+      file.culling_flag = updated.culling_flag;
+      file.rotate = updated.rotate;
+    }
   }
   // Keep thumbnails loaded in the temporary view when restoring its source list.
-  fileList.value = preserveLoadedThumbnails(state.fileList);
+  fileList.value = preserveLoadedThumbnails(restoredList);
+  if (removedCount > 0) {
+    state.totalFileCount = Math.max(0, state.totalFileCount - removedCount);
+    state.totalFileSize = Math.max(0, state.totalFileSize - removedSize);
+  }
   groupedModeActive.value = Boolean(state.groupedModeActive);
   groupedRows.value = state.groupedRows || [];
   totalRowCount.value = Number(state.totalRowCount || 0);
@@ -10127,10 +10187,10 @@ function exitTempViewMode() {
   currentSearchFileIds.value = [...(state.currentSearchFileIds || [])];
   // Increment request ID to cancel any previous thumbnail generation (from temp view)
   invalidateThumbnailRequests();
-  if (tempViewMode.value === 'map' && isRealFileItem(fileList.value[selectedItemIndex.value])) {
+  if (tempViewMode.value === 'map' && isRealFileItem(activeSelectedFile.value)) {
     // The restored selection can be outside the grid viewport; the old request
     // was cancelled on entering or leaving the temporary view.
-    void getFileListThumb([fileList.value[selectedItemIndex.value]], { viewportBound: false });
+    void getFileListThumb([activeSelectedFile.value], { viewportBound: false });
   }
 
   // 2. Reset Mode
@@ -10253,7 +10313,7 @@ async function clickCopyFilePaths() {
   try {
     const files = selectMode.value
       ? await getActionableSelectedItemsForAction()
-      : [fileList.value[selectedItemIndex.value]];
+      : [activeSelectedFile.value];
     if (!files) return;
     const count = await copyFilePathsForFiles(files, config.settings.groupRawJpegPairs);
     if (count > 0) {
@@ -10328,7 +10388,7 @@ const cancelExternalOpen = () => {
 const openInExternalApp = async (appId?: string) => {
   const items = selectMode.value
     ? (selectedCount.value > 0 ? await getActionableSelectedItemsForAction() : [])
-    : [fileList.value[selectedItemIndex.value]].filter(Boolean);
+    : [activeSelectedFile.value].filter(Boolean);
   if (!items || items.length === 0 || !await requireOriginalFiles(items)) return;
 
   const target = resolveExternalAppTarget(items, appId, config);
@@ -10354,7 +10414,7 @@ const openInExternalApp = async (appId?: string) => {
 const onRenameFile = async (newName: string) => {
   if (!await requireCurrentOriginals()) return;
   if (selectedItemIndex.value < 0) return;
-  const file = fileList.value[selectedItemIndex.value];
+  const file = activeSelectedFile.value;
   let result;
   try {
     result = await renameSingleFile(file, newName, renamingFileName.value.ext ?? '');
@@ -10502,7 +10562,7 @@ const onMoveTo = () => withFileTransferAction(async () => {
     }
   } 
   else if(selectedItemIndex.value >= 0) {               // single select mode
-    const file = fileList.value[selectedItemIndex.value];
+    const file = activeSelectedFile.value;
     const sourceLabel = file.name;
     const movedFile = await withFileTransferProgress(false, destPath, 1, async advance => {
       try {
@@ -10533,7 +10593,7 @@ const onMoveTo = () => withFileTransferAction(async () => {
   if (successCount === 0) {
     const sourceLabel = selectMode.value
       ? t('toolbar.filter.select_count', { count: selectedCount.value.toLocaleString() })
-      : (fileList.value[selectedItemIndex.value]?.name || '');
+      : (activeSelectedFile.value?.name || '');
     toast.error(t('msgbox.move_to.error', { source: sourceLabel, dest: destLabel }));
   }
 
@@ -10605,7 +10665,7 @@ const getFilesForFolderAction = async () => {
   if (selectMode.value) {
     return selectedCount.value > 0 ? await getActionableSelectedItemsForAction() : [];
   }
-  return selectedItemIndex.value >= 0 ? [fileList.value[selectedItemIndex.value]] : [];
+  return selectedItemIndex.value >= 0 ? [activeSelectedFile.value] : [];
 }
 
 const getTransferDestinationKey = (file: any) =>
@@ -11494,7 +11554,7 @@ const insertIndexedFileIntoList = async (indexedFile: any) => {
 };
 
 const indexAndInsertSavedFile = async (filePath: string, saveAsContext: SaveAsContext | null = null) => {
-  const currentFile = fileList.value[selectedItemIndex.value];
+  const currentFile = activeSelectedFile.value;
   const folderId = Number(saveAsContext?.folderId || currentFile?.folder_id || 0);
   if (folderId <= 0) return false;
 
@@ -11520,7 +11580,7 @@ const indexAndInsertSavedFile = async (filePath: string, saveAsContext: SaveAsCo
 
 function advanceAfterMetadataShortcut(fileId: number, requestId: number) {
   if (!selectMode.value && requestId === currentContentRequestId
-      && fileList.value[selectedItemIndex.value]?.id === fileId) {
+      && activeSelectedFile.value?.id === fileId) {
     performNavigate('next');
   }
 }
@@ -11539,7 +11599,7 @@ watch(() => libConfig._libraryId, () => {
 async function setSelectedMetadata(field: keyof typeof metadataWriters, value: number, advance: boolean) {
   const requestId = currentContentRequestId;
   const libraryId = libConfig._libraryId;
-  const item = fileList.value[selectedItemIndex.value];
+  const item = activeSelectedFile.value;
   if (!isRealFileItem(item)) return;
   const patch = (flag: number) => ({ [field]: field === 'is_favorite' ? Boolean(flag) : flag });
   const applyCurrent = (id: number, flag: number) => {
@@ -11567,7 +11627,7 @@ async function setSelectedMetadata(field: keyof typeof metadataWriters, value: n
   });
 }
 const toggleFavorite = (advance = false) => {
-  const item = fileList.value[selectedItemIndex.value];
+  const item = activeSelectedFile.value;
   if (isRealFileItem(item)) return setSelectedMetadata('is_favorite', Number(!item.is_favorite), advance);
 };
 
@@ -11586,7 +11646,7 @@ const selectModeSetFavorites = async (isFavorite: boolean) => {
     items.forEach(item => {
       item.is_favorite = isFavorite;
     });
-    const activeItem = fileList.value[selectedItemIndex.value];
+    const activeItem = activeSelectedFile.value;
     if (activeItem?.isSelected) {
       syncFileMetaToImageViewer(activeItem.id, { is_favorite: isFavorite });
     }
@@ -11619,7 +11679,7 @@ const selectModeSetRatings = async (rating: number) => {
     items.forEach(item => {
       item.rating = normalized;
     });
-    const activeItem = fileList.value[selectedItemIndex.value];
+    const activeItem = activeSelectedFile.value;
     if (activeItem?.isSelected) {
       syncFileMetaToImageViewer(activeItem.id, { rating: normalized });
     }
@@ -11643,7 +11703,7 @@ const selectModeSetCullingFlags = async (cullingFlag: number) => {
   items.forEach(item => {
     item.culling_flag = normalized;
   });
-  const activeItem = fileList.value[selectedItemIndex.value];
+  const activeItem = activeSelectedFile.value;
   if (activeItem?.isSelected) {
     syncFileMetaToImageViewer(activeItem.id, { culling_flag: normalized });
   }
@@ -11671,7 +11731,7 @@ function clearSlideShowTimer() {
 
 // Check if current file is a video
 function isCurrentFileVideo() {
-  const currentFile = fileList.value[selectedItemIndex.value];
+  const currentFile = activeSelectedFile.value;
   return currentFile?.file_type === 2;
 }
 
@@ -11696,7 +11756,7 @@ function scheduleNextSlide() {
   if (!isSlideShow.value) return;
   
   // If current file is video, don't set timer - video's ended event will trigger next
-  if (isCurrentFileVideo() && !isOriginalUnavailable(fileList.value[selectedItemIndex.value])) {
+  if (isCurrentFileVideo() && !isOriginalUnavailable(activeSelectedFile.value)) {
     return;
   }
   
@@ -11707,7 +11767,7 @@ function scheduleNextSlide() {
   }, interval);
 }
 
-watch(() => isOriginalUnavailable(fileList.value[selectedItemIndex.value]), () => {
+watch(() => isOriginalUnavailable(activeSelectedFile.value), () => {
   if (isSlideShow.value) scheduleNextSlide();
 });
 
@@ -11752,7 +11812,7 @@ const rotateSelected = async (rotateDelta: number, singleFile = false) => {
       item.rotate = (Number(item.rotate) || 0) + rotateDelta;
     });
     refreshFileGeometryLayout();
-    const activeItem = fileList.value[selectedItemIndex.value];
+    const activeItem = activeSelectedFile.value;
     if (activeItem?.isSelected) {
       tauriEmit('message-from-content', { message: 'rotate', fileId: activeItem.id, rotateDelta });
       syncFileMetaToImageViewer(activeItem.id, { rotate: activeItem.rotate });
@@ -11761,16 +11821,16 @@ const rotateSelected = async (rotateDelta: number, singleFile = false) => {
   }
 
   if (selectedItemIndex.value >= 0) {
-    fileList.value[selectedItemIndex.value].rotate = (Number(fileList.value[selectedItemIndex.value].rotate) || 0) + rotateDelta;
+    activeSelectedFile.value.rotate = (Number(activeSelectedFile.value.rotate) || 0) + rotateDelta;
     refreshFileGeometryLayout();
 
     // notify the image viewer
-    tauriEmit('message-from-content', { message: 'rotate', fileId: fileList.value[selectedItemIndex.value].id, rotateDelta });
+    tauriEmit('message-from-content', { message: 'rotate', fileId: activeSelectedFile.value.id, rotateDelta });
 
     // update the rotate status in the database
-    setFileRotate(fileList.value[selectedItemIndex.value].id, fileList.value[selectedItemIndex.value].rotate);
-    syncFileMetaToImageViewer(fileList.value[selectedItemIndex.value].id, {
-      rotate: fileList.value[selectedItemIndex.value].rotate,
+    setFileRotate(activeSelectedFile.value.id, activeSelectedFile.value.rotate);
+    syncFileMetaToImageViewer(activeSelectedFile.value.id, {
+      rotate: activeSelectedFile.value.rotate,
     });
   }
 };
@@ -11785,7 +11845,7 @@ const clickTag = async (singleFile = false) => {
     if (!await confirmLargeBatch(fileIds.length)) return;
     fileIdsToTag.value = fileIds;
   } else if (selectedItemIndex.value >= 0) {
-    fileIdsToTag.value = [fileList.value[selectedItemIndex.value].id];
+    fileIdsToTag.value = [activeSelectedFile.value.id];
   } else {
     fileIdsToTag.value = [];
   }
@@ -11801,7 +11861,7 @@ const clickToggleQuickCollection = async () => {
     if (!await confirmLargeBatch(items.length)) return;
     fileIds = items.map(file => Number(file.id)).filter(id => id > 0);
   } else if (selectedItemIndex.value >= 0) {
-    fileIds = [Number(fileList.value[selectedItemIndex.value]?.id || 0)].filter(id => id > 0);
+    fileIds = [Number(activeSelectedFile.value?.id || 0)].filter(id => id > 0);
   }
   if (!fileIds.length) return;
   const result = await toggleFilesInQuickCollection(fileIds, t, toast);
@@ -11829,7 +11889,7 @@ const clickAddToCollection = async (singleFile = false) => {
     if (!await confirmLargeBatch(items.length)) return;
     fileIdsToAddToCollection.value = items.map(file => Number(file.id)).filter(id => id > 0);
   } else if (selectedItemIndex.value >= 0) {
-    fileIdsToAddToCollection.value = [Number(fileList.value[selectedItemIndex.value]?.id || 0)].filter(id => id > 0);
+    fileIdsToAddToCollection.value = [Number(activeSelectedFile.value?.id || 0)].filter(id => id > 0);
   } else {
     fileIdsToAddToCollection.value = [];
   }
@@ -11938,7 +11998,7 @@ function getImageViewerSyncIds(candidateIds: Iterable<number>): number[] {
   if (idSet.size <= 50) return Array.from(idSet).filter(id => id > 0);
   const session = imageViewerSession.value;
   const sessionFiles = session.mode === 'compare' ? session.files : [];
-  const activeId = Number(fileList.value[selectedItemIndex.value]?.id);
+  const activeId = Number(activeSelectedFile.value?.id);
   const ids = new Set<number>();
   if (activeId > 0 && idSet.has(activeId)) ids.add(activeId);
   for (const file of sessionFiles) {
@@ -11971,7 +12031,7 @@ async function openCaptureMetadataEditor(mode: 'date' | 'gps', singleFile = fals
   const libraryId = libConfig._libraryId;
   openingCaptureEditDialog = true;
   try {
-    const file = fileList.value[selectedItemIndex.value];
+    const file = activeSelectedFile.value;
     const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : isRealFileItem(file) ? [file] : [];
     if (libConfig._libraryId !== libraryId) return;
     if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
@@ -12021,7 +12081,7 @@ function onCaptureMetadataSaved(files: any[], updatedItems: Array<Record<string,
 
 async function openCommentEditor(singleFile = false, field = 'comments') {
   if (showCommentMsgbox.value || !getVisibleEditableMetadataFields(config.infoPanel.fields).length) return;
-  const file = fileList.value[selectedItemIndex.value];
+  const file = activeSelectedFile.value;
   const files = !singleFile && selectMode.value ? await getActionableSelectedItemsForAction() : file ? [file] : [];
   if (!files?.length || (files.length > 1 && !await confirmLargeBatch(files.length))) return;
   metadataFiles.value = files;
@@ -12188,7 +12248,7 @@ watch(isMapView, (active) => {
 });
 
 const handleInfoNavigateFolder = (folderPath: string) => {
-  const targetFile = fileList.value[selectedItemIndex.value];
+  const targetFile = activeSelectedFile.value;
   if (!folderPath || !targetFile?.album_id) return;
   enterAlbumPreviewMode(targetFile, folderPath);
 };
@@ -12345,8 +12405,18 @@ async function resolveGroupedFileIndex(fileId: number): Promise<number | null> {
   return -1;
 }
 
+function findActiveIndexByFileId(fileId: number): number {
+  const targetId = Number(fileId);
+  if (!isSequenceCollapsedView.value) {
+    return fileList.value.findIndex(file => Number(file?.id) === targetId);
+  }
+  return activeFileList.value.findIndex(
+    file => Number(file?.id) === targetId || Boolean(file?._sequence?.fileIds?.includes(targetId))
+  );
+}
+
 async function resolveFileIndexForDedup(fileId: number, rawPrimaryId?: number): Promise<number> {
-  const loadedIndex = fileList.value.findIndex(file => Number(file?.id) === Number(fileId));
+  const loadedIndex = findActiveIndexByFileId(fileId);
   if (loadedIndex !== -1) return loadedIndex;
 
   const position = groupedModeActive.value
@@ -12367,6 +12437,9 @@ async function resolveFileIndexForDedup(fileId: number, rawPrimaryId?: number): 
     await fetchDataRange(position - buffer, position + buffer);
   }
 
+  if (isSequenceCollapsedView.value) {
+    return findActiveIndexByFileId(fileId);
+  }
   return isRealFileItem(fileList.value[position]) ? position : -1;
 }
 
@@ -12698,7 +12771,7 @@ async function patchTagRemoval(fileStates: TagFileState[], removal: TagRemovalCo
     void updateSelectedImage(oldIndex);
     if (!suppressImageViewerSync) void syncSelectionToImageViewer(oldIndex);
   }
-  if (isPendingFileItem(fileList.value[selectedItemIndex.value])) {
+  if (isPendingFileItem(activeSelectedFile.value)) {
     void fetchDataRange(selectedItemIndex.value, selectedItemIndex.value + 1);
   }
   markDedupSourceUpdated(nextRequest);
@@ -12749,7 +12822,7 @@ async function syncTagStates(fileStates: TagFileState[]) {
     file.tags = undefined;
   }
 
-  const activeFile = fileList.value[selectedItemIndex.value];
+  const activeFile = activeSelectedFile.value;
   const activeState = fileStates.find(state => Number(state.file_id) === Number(activeFile?.id));
   if (activeFile && activeState) {
     activeFile.tags = activeState.has_tags ? ((await getTagsForFile(activeFile.id)) || []) : [];
@@ -12987,7 +13060,7 @@ async function openImageViewer(
     imageViewerSession.value = { mode: 'normal' };
   }
 
-  const viewerFiles = isCompareRequest ? options.files! : fileList.value;
+  const viewerFiles = isCompareRequest ? options.files! : activeFileList.value;
   const fileCount = viewerFiles.length;
   const isRealFile = (item: any) => !!item && !item.isPlaceholder && typeof item.id === 'number';
   const getRealFileAt = (targetIndex: number) => {

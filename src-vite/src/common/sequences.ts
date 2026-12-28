@@ -123,6 +123,24 @@ export function formatSequenceDuration(durationSec: number): string {
  * same folder + same filename prefix + continuous counter + consistent capture-time spacing.
  * Returns a collapsed list where each sequence is represented by its first frame with `_sequence`.
  */
+function pickSequenceLeader<T extends Record<string, any>>(orderedFiles: T[]): T {
+  let best = orderedFiles[0];
+  let bestScore = -Infinity;
+  for (const f of orderedFiles) {
+    const culling = Number(f.culling_flag ?? f.cullingFlag ?? 0);
+    const rating = Number(f.rating || 0);
+    const fav = f.is_favorite ? 1 : 0;
+    // Priority: Pick (1) > neutral (0) > Reject (2); then highest rating; then favorite; ties keep earliest frame
+    const pickScore = culling === 1 ? 2 : (culling === 2 ? 0 : 1);
+    const score = pickScore * 100 + rating * 10 + fav;
+    if (score > bestScore) {
+      bestScore = score;
+      best = f;
+    }
+  }
+  return best;
+}
+
 export function collapseSequences<T extends Record<string, any>>(files: T[]): T[] {
   if (!Array.isArray(files) || files.length < MIN_BURST_FRAMES) return files;
 
@@ -160,7 +178,8 @@ export function collapseSequences<T extends Record<string, any>>(files: T[]): T[
       for (const seg of splitRunByTimeSpacing(counterRun)) {
         const orderedFiles = seg.map((s) => s.item);
         const fileIds = orderedFiles.map((f) => Number(f.id));
-        const leaderId = fileIds[0];
+        const leaderItem = pickSequenceLeader(orderedFiles);
+        const leaderId = Number(leaderItem.id);
         const durationSec = Math.max(0, seg[seg.length - 1].ts - seg[0].ts);
         leaderMeta.set(leaderId, {
           id: `${key}:${seg[0].counter}-${seg[seg.length - 1].counter}`,
@@ -199,7 +218,7 @@ export function collapseSequences<T extends Record<string, any>>(files: T[]): T[
     if (emittedLeaders.has(leaderId)) continue;
     emittedLeaders.add(leaderId);
     const meta = leaderMeta.get(leaderId)!;
-    const leaderItem = meta.files[0];
+    const leaderItem = meta.files.find((f) => Number(f.id) === leaderId) ?? meta.files[0];
     result.push({ ...leaderItem, _sequence: meta });
   }
   return result;

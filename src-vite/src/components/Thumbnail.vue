@@ -27,16 +27,28 @@
         @pointerleave="leave"
   >
     <div
-      ref="containerRef"
-      data-thumbnail-container
-      :class="[
-        thumbnailCornerClass,
-        'relative flex items-center justify-center overflow-hidden bg-base-100/70',
-      ]"
+      class="relative flex items-center justify-center"
       :style="layoutStyle"
-      @pointerenter="handlePointerEnter"
-      @pointerleave="handlePointerLeave"
     >
+      <template v-if="file?._sequence">
+        <div
+          :class="[thumbnailCornerClass, 'pointer-events-none absolute top-0 right-0 w-[92%] h-[92%] bg-neutral-500/20 border border-neutral-400/25']"
+        />
+        <div
+          :class="[thumbnailCornerClass, 'pointer-events-none absolute top-[3%] right-[3%] w-[94%] h-[94%] bg-neutral-500/35 border border-neutral-400/35']"
+        />
+      </template>
+      <div
+        ref="containerRef"
+        data-thumbnail-container
+        :class="[
+          thumbnailCornerClass,
+          'z-10 flex items-center justify-center overflow-hidden bg-base-100/70',
+          file?._sequence ? 'absolute bottom-0 left-0 w-[94%] h-[94%] shadow-sm ring-1 ring-neutral-400/30' : 'relative w-full h-full',
+        ]"
+        @pointerenter="handlePointerEnter"
+        @pointerleave="handlePointerLeave"
+      >
       <IconPhoto v-if="!isThumbnailLoaded" class="absolute size-8 text-base-content/25" />
       <!-- image -->
       <img
@@ -234,6 +246,7 @@
           :smallIcon="true"
           @open-change="handleContextMenuOpenChange"
         />
+      </div>
       </div>
     </div>
 
