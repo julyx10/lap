@@ -1374,7 +1374,9 @@
     "satellite": "Satelliet",
     "photo_count": "{count} foto's",
     "no_photos_in_view": "Geen foto's",
-    "photos_in_view": "{count} foto's in dit gebied"
+    "photos_in_view": "{count} foto's in dit gebied",
+    "show_gpx": "GPX-tracks tonen",
+    "hide_gpx": "GPX-tracks verbergen"
   },
   "format": {
     "relative_time": {

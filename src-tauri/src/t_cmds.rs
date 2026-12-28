@@ -272,6 +272,236 @@ pub async fn get_standalone_file_metadata(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct GpxTrackOverlay {
+    pub file_path: String,
+    pub file_name: String,
+    pub name: String,
+    pub segments: Vec<Vec<[f64; 2]>>,
+}
+
+fn parse_gpx_content(content: &str, file_path: &str, file_name: &str) -> Vec<GpxTrackOverlay> {
+    use quick_xml::events::Event;
+    use quick_xml::Reader;
+
+    let mut reader = Reader::from_str(content);
+    reader.config_mut().trim_text(true);
+
+    let mut tracks: Vec<GpxTrackOverlay> = Vec::new();
+    let mut in_trk = false;
+    let mut in_rte = false;
+    let mut in_trkseg = false;
+    let mut in_name = false;
+    let mut current_name = String::new();
+    let mut current_segments: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut current_points: Vec<[f64; 2]> = Vec::new();
+
+    let parse_lat_lon = |e: &quick_xml::events::BytesStart<'_>| -> Option<[f64; 2]> {
+        let mut lat: Option<f64> = None;
+        let mut lon: Option<f64> = None;
+        for attr in e.attributes().flatten() {
+            let key = attr.key.as_ref();
+            if key == b"lat" {
+                lat = std::str::from_utf8(&attr.value).ok()?.trim().parse::<f64>().ok();
+            } else if key == b"lon" {
+                lon = std::str::from_utf8(&attr.value).ok()?.trim().parse::<f64>().ok();
+            }
+        }
+        let (lat, lon) = (lat?, lon?);
+        if lat.is_finite()
+            && lon.is_finite()
+            && (-90.0..=90.0).contains(&lat)
+            && (-180.0..=180.0).contains(&lon)
+        {
+            Some([lat, lon])
+        } else {
+            None
+        }
+    };
+
+    let downsample = |pts: Vec<[f64; 2]>| -> Vec<[f64; 2]> {
+        const MAX_PTS: usize = 2000;
+        if pts.len() <= MAX_PTS {
+            return pts;
+        }
+        let step = (pts.len() - 1) as f64 / (MAX_PTS - 1) as f64;
+        let mut out = Vec::with_capacity(MAX_PTS);
+        for i in 0..MAX_PTS - 1 {
+            out.push(pts[(i as f64 * step).round() as usize]);
+        }
+        if let Some(&last) = pts.last() {
+            out.push(last);
+        }
+        out
+    };
+
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(ref e)) => match e.local_name().as_ref() {
+                b"trk" => {
+                    in_trk = true;
+                    current_name.clear();
+                    current_segments.clear();
+                }
+                b"rte" => {
+                    in_rte = true;
+                    current_name.clear();
+                    current_points.clear();
+                }
+                b"trkseg" if in_trk => {
+                    in_trkseg = true;
+                    current_points.clear();
+                }
+                b"trkpt" if in_trk && in_trkseg => {
+                    if let Some(pt) = parse_lat_lon(e) {
+                        current_points.push(pt);
+                    }
+                }
+                b"rtept" if in_rte => {
+                    if let Some(pt) = parse_lat_lon(e) {
+                        current_points.push(pt);
+                    }
+                }
+                b"name" if (in_trk || in_rte) && !in_trkseg => {
+                    in_name = true;
+                }
+                _ => {}
+            },
+            Ok(Event::Empty(ref e)) => match e.local_name().as_ref() {
+                b"trkpt" if in_trk && in_trkseg => {
+                    if let Some(pt) = parse_lat_lon(e) {
+                        current_points.push(pt);
+                    }
+                }
+                b"rtept" if in_rte => {
+                    if let Some(pt) = parse_lat_lon(e) {
+                        current_points.push(pt);
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Text(e)) if in_name => {
+                if let Ok(text) = e.unescape() {
+                    current_name.push_str(text.trim());
+                }
+            }
+            Ok(Event::End(ref e)) => match e.local_name().as_ref() {
+                b"name" => in_name = false,
+                b"trkseg" if in_trk => {
+                    in_trkseg = false;
+                    if current_points.len() >= 2 {
+                        current_segments.push(downsample(std::mem::take(&mut current_points)));
+                    } else {
+                        current_points.clear();
+                    }
+                }
+                b"trk" if in_trk => {
+                    in_trk = false;
+                    if !current_segments.is_empty() {
+                        let name = if current_name.is_empty() {
+                            file_name.to_string()
+                        } else {
+                            std::mem::take(&mut current_name)
+                        };
+                        tracks.push(GpxTrackOverlay {
+                            file_path: file_path.to_string(),
+                            file_name: file_name.to_string(),
+                            name,
+                            segments: std::mem::take(&mut current_segments),
+                        });
+                    }
+                }
+                b"rte" if in_rte => {
+                    in_rte = false;
+                    if current_points.len() >= 2 {
+                        let name = if current_name.is_empty() {
+                            file_name.to_string()
+                        } else {
+                            std::mem::take(&mut current_name)
+                        };
+                        tracks.push(GpxTrackOverlay {
+                            file_path: file_path.to_string(),
+                            file_name: file_name.to_string(),
+                            name,
+                            segments: vec![downsample(std::mem::take(&mut current_points))],
+                        });
+                    } else {
+                        current_points.clear();
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    tracks
+}
+
+#[tauri::command]
+pub async fn load_gpx_tracks(
+    folder_paths: Vec<String>,
+    include_subfolders: Option<bool>,
+) -> Result<Vec<GpxTrackOverlay>, String> {
+    let recursive = include_subfolders.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut seen = std::collections::HashSet::new();
+        let mut gpx_files: Vec<std::path::PathBuf> = Vec::new();
+        for dir in folder_paths {
+            let root = std::path::PathBuf::from(&dir);
+            if !root.is_dir() {
+                continue;
+            }
+            let walker = walkdir::WalkDir::new(&root)
+                .max_depth(if recursive { 8 } else { 1 })
+                .follow_links(false);
+            for entry in walker.into_iter().flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let is_gpx = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("gpx"));
+                if !is_gpx {
+                    continue;
+                }
+                let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+                if seen.insert(canon) {
+                    gpx_files.push(path.to_path_buf());
+                    if gpx_files.len() >= 50 {
+                        break;
+                    }
+                }
+            }
+            if gpx_files.len() >= 50 {
+                break;
+            }
+        }
+        gpx_files.sort();
+
+        let mut all_tracks = Vec::new();
+        for path in gpx_files {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                let file_path = path.to_string_lossy().into_owned();
+                let file_name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("track.gpx")
+                    .to_string();
+                all_tracks.extend(parse_gpx_content(&content, &file_path, &file_name));
+            }
+        }
+        Ok(all_tracks)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub fn open_main_window(
     app_handle: tauri::AppHandle,

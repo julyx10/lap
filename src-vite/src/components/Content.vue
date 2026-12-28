@@ -169,6 +169,7 @@
           :query-params="mapQueryParams"
           :query-source="currentQuerySource"
           :collection-id="currentCollectionId ?? undefined"
+          :gpx-folders="mapGpxFolders"
           :file-ids="currentSearchFileIds"
           :restore-view="mapTempViewState ?? undefined"
           :selected-file="fileList[selectedItemIndex]"
@@ -4305,6 +4306,20 @@ const mapQueryParams = computed(() => (
     ? currentSmartQueryParams.value
     : currentQueryParams.value
 ));
+const mapGpxFolders = computed(() => {
+  const folder = libConfig.album?.folderPath;
+  if (folder) return [folder];
+  const dirs = new Set<string>();
+  for (const item of fileList.value) {
+    const fp = String(item?.file_path || '');
+    const slash = Math.max(fp.lastIndexOf('/'), fp.lastIndexOf('\\'));
+    if (slash > 0) {
+      dirs.add(fp.slice(0, slash));
+      if (dirs.size >= 20) break;
+    }
+  }
+  return Array.from(dirs);
+});
 const dedupSmartFileIds = ref<number[] | null>(null);
 watch(isMapView, (active) => {
   if (active) mapViewMounted.value = true;

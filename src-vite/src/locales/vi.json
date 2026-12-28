@@ -1374,7 +1374,9 @@
     "satellite": "Vệ tinh",
     "photo_count": "{count} ảnh",
     "no_photos_in_view": "Không có ảnh",
-    "photos_in_view": "{count} ảnh trong khu vực này"
+    "photos_in_view": "{count} ảnh trong khu vực này",
+    "show_gpx": "Hiện tuyến đường GPX",
+    "hide_gpx": "Ẩn tuyến đường GPX"
   },
   "format": {
     "relative_time": {

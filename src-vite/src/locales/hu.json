@@ -1374,7 +1374,9 @@
     "satellite": "Műhold",
     "photo_count": "{count} fotó",
     "no_photos_in_view": "Nincs fotó",
-    "photos_in_view": "{count} fotó ezen a területen"
+    "photos_in_view": "{count} fotó ezen a területen",
+    "show_gpx": "GPX útvonalak megjelenítése",
+    "hide_gpx": "GPX útvonalak elrejtése"
   },
   "format": {
     "relative_time": {

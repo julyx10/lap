@@ -1374,7 +1374,9 @@
     "satellite": "القمر الصناعي",
     "photo_count": "الصور: {count}",
     "no_photos_in_view": "لا توجد صور",
-    "photos_in_view": "الصور في هذه المنطقة: {count}"
+    "photos_in_view": "الصور في هذه المنطقة: {count}",
+    "show_gpx": "إظهار مسارات GPX",
+    "hide_gpx": "إخفاء مسارات GPX"
   },
   "format": {
     "relative_time": {

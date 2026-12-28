@@ -1374,7 +1374,9 @@
     "satellite": "Uydu",
     "photo_count": "{count} fotoğraf",
     "no_photos_in_view": "Fotoğraf yok",
-    "photos_in_view": "Bu alanda {count} fotoğraf"
+    "photos_in_view": "Bu alanda {count} fotoğraf",
+    "show_gpx": "GPX rotalarını göster",
+    "hide_gpx": "GPX rotalarını gizle"
   },
   "format": {
     "relative_time": {

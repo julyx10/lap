@@ -180,6 +180,7 @@ export { default as IconGps } from '@/assets/icons/gps.svg';
 export { default as IconLivePhoto } from '@/assets/icons/live-photo.svg';
 export { default as IconLocation } from '@/assets/icons/map-pin.svg';
 export { default as IconMapCenter } from '@/assets/icons/map-center.svg';
+export { default as IconMapRoute } from '@/assets/icons/map-route.svg';
 export { default as IconMapDefault } from '@/assets/icons/map-default.svg';
 export { default as IconMapOff } from '@/assets/icons/map-off.svg';
 export { default as IconMapSatellite } from '@/assets/icons/map-satellite.svg';

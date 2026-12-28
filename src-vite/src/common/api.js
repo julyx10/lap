@@ -28,6 +28,17 @@ export async function getStandaloneFileMetadata(filePath) {
   return null;
 }
 
+export async function loadGpxTracks(folderPaths, includeSubfolders = true) {
+  try {
+    if (!Array.isArray(folderPaths) || folderPaths.length === 0) return [];
+    const tracks = await invoke('load_gpx_tracks', { folderPaths, includeSubfolders });
+    return Array.isArray(tracks) ? tracks : [];
+  } catch (error) {
+    console.warn('Failed to load GPX tracks:', error);
+  }
+  return [];
+}
+
 export async function openMainWindow() {
   try {
     await invoke('open_main_window');

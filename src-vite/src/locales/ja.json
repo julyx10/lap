@@ -1374,7 +1374,9 @@
     "satellite": "衛星",
     "photo_count": "{count} 枚の写真",
     "no_photos_in_view": "写真はありません",
-    "photos_in_view": "この範囲に {count} 枚の写真"
+    "photos_in_view": "この範囲に {count} 枚の写真",
+    "show_gpx": "GPX トラックを表示",
+    "hide_gpx": "GPX トラックを非表示"
   },
   "format": {
     "relative_time": {

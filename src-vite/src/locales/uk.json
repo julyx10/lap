@@ -1374,7 +1374,9 @@
     "satellite": "Супутник",
     "photo_count": "Фотографій: {count}",
     "no_photos_in_view": "Немає фотографій",
-    "photos_in_view": "Фотографій у цій області: {count}"
+    "photos_in_view": "Фотографій у цій області: {count}",
+    "show_gpx": "Показати GPX-треки",
+    "hide_gpx": "Сховати GPX-треки"
   },
   "format": {
     "relative_time": {

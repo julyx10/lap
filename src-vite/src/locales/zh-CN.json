@@ -1374,7 +1374,9 @@
     "satellite": "卫星",
     "photo_count": "{count} 张照片",
     "no_photos_in_view": "没有照片",
-    "photos_in_view": "此区域内有 {count} 张照片"
+    "photos_in_view": "此区域内有 {count} 张照片",
+    "show_gpx": "显示 GPX 轨迹",
+    "hide_gpx": "隐藏 GPX 轨迹"
   },
   "format": {
     "relative_time": {

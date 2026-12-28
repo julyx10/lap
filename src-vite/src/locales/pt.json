@@ -1374,7 +1374,9 @@
     "satellite": "Satélite",
     "photo_count": "{count} fotos",
     "no_photos_in_view": "Nenhuma foto",
-    "photos_in_view": "{count} fotos nesta área"
+    "photos_in_view": "{count} fotos nesta área",
+    "show_gpx": "Mostrar trilhas GPX",
+    "hide_gpx": "Ocultar trilhas GPX"
   },
   "format": {
     "relative_time": {

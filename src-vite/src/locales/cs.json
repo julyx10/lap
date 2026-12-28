@@ -1374,7 +1374,9 @@
     "satellite": "Satelitní",
     "photo_count": "Fotografií: {count}",
     "no_photos_in_view": "Žádné fotografie",
-    "photos_in_view": "Fotografií v této oblasti: {count}"
+    "photos_in_view": "Fotografií v této oblasti: {count}",
+    "show_gpx": "Zobrazit trasy GPX",
+    "hide_gpx": "Skrýt trasy GPX"
   },
   "format": {
     "relative_time": {

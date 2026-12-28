@@ -276,6 +276,7 @@ async fn main() {
             t_cmds::get_standalone_launch_path,
             t_cmds::list_standalone_directory_files,
             t_cmds::get_standalone_file_metadata,
+            t_cmds::load_gpx_tracks,
             t_cmds::open_main_window,
             t_cmds::get_system_theme,
             t_cmds::get_system_region_locale,
