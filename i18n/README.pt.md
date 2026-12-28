@@ -49,6 +49,7 @@ Instalou pelo tap `julyx10/lap`? Consulte as [instruções de migração](https:
   <img src="../docs/public/screenshots/lap_library.png" alt="Gerenciador local de biblioteca de fotos Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Visualização de mapa do Lap" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Comparação de fotos com histogramas no Lap" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Reconhecimento facial e exibição de idade no Lap" width="900">
 </p>
 
 ## Por que Lap

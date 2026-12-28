@@ -49,6 +49,7 @@ brew install --cask lap
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap 로컬 사진 라이브러리 관리" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap 지도 보기" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Lap 히스토그램을 포함한 사진 비교" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Lap 얼굴 인식 및 나이 표시" width="900">
 </p>
 
 ## 왜 Lap인가요?

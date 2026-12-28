@@ -49,6 +49,7 @@ brew install --cask lap
   <img src="../docs/public/screenshots/lap_library.png" alt="Gestor local de biblioteca de fotos Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Vista de mapa de Lap" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Comparación de fotos con histogramas en Lap" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Reconocimiento facial y visualización de edad en Lap" width="900">
 </p>
 
 ## Por qué elegir Lap

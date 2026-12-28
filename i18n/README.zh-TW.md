@@ -49,6 +49,7 @@ brew install --cask lap
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap 本機相片資料庫管理器" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap 地圖檢視" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Lap 含直方圖的相片比較" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Lap 人臉辨識與年齡顯示" width="900">
 </p>
 
 ## 為什麼選擇 Lap

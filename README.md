@@ -50,6 +50,7 @@ Previously installed via the `julyx10/lap` tap? See the [migration instructions]
   <img src="docs/public/screenshots/lap_library.png" alt="Lap local photo library manager" width="900">
   <img src="docs/public/screenshots/lap_map_view.png" alt="Lap map view" width="900">
   <img src="docs/public/screenshots/lap_compare.png" alt="Photo comparison with histograms in Lap" width="900">
+  <img src="docs/public/screenshots/lap_people.png" alt="People face recognition and age display in Lap" width="900">
 </p>
 
 ## Why Lap

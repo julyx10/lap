@@ -49,6 +49,7 @@ brew install --cask lap
   <img src="../docs/public/screenshots/lap_library.png" alt="Lap 本地照片资料库" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Lap 地图视图" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Lap 带直方图的照片对比" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Lap 人脸识别与年龄显示" width="900">
 </p>
 
 ## 为什么选择 Lap

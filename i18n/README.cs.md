@@ -49,6 +49,7 @@ Instalovali jste přes tap `julyx10/lap`? Viz [pokyny k migraci](https://github.
   <img src="../docs/public/screenshots/lap_library.png" alt="Správce místní knihovny fotografií Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Zobrazení mapy v Lap" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Porovnání fotografií s histogramy v Lap" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Rozpoznávání obličejů a zobrazení věku v Lap" width="900">
 </p>
 
 ## Proč Lap

@@ -49,6 +49,7 @@ A `julyx10/lap` tap segítségével telepítette? Lásd az [átállási útmutat
   <img src="../docs/public/screenshots/lap_library.png" alt="A Lap helyi fotókönyvtár-kezelője" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="A Lap térképnézete" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Fényképek összehasonlítása hisztogramokkal a Lapban" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Arcfelismerés és életkor megjelenítése a Lapban" width="900">
 </p>
 
 ## Miért a Lap?

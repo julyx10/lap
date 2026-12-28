@@ -49,6 +49,7 @@ brew install --cask lap
   <img src="../docs/public/screenshots/lap_library.png" alt="Локальный менеджер фототеки Lap" width="900">
   <img src="../docs/public/screenshots/lap_map_view.png" alt="Просмотр карты в Lap" width="900">
   <img src="../docs/public/screenshots/lap_compare.png" alt="Сравнение фотографий с гистограммами в Lap" width="900">
+  <img src="../docs/public/screenshots/lap_people.png" alt="Распознавание лиц и отображение возраста в Lap" width="900">
 </p>
 
 ## Почему Lap

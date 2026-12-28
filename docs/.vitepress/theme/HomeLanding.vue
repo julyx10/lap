@@ -82,6 +82,14 @@ const showcaseTabs = [
     desc: 'Arrange selected photos into clean grid, justified-mosaic, or picture-pile collages directly from your library.',
     img: withBase('/screenshots/lap_montage.png'),
     alt: 'Lap photo collage maker'
+  },
+  {
+    id: 'people',
+    label: 'People',
+    title: 'On-device face recognition, groups, and age tracking',
+    desc: 'Detect and cluster faces locally, organize people into custom groups, filter out unnamed passersby, and set birthdays to automatically display each person\'s age based on the photo\'s capture date.',
+    img: withBase('/screenshots/lap_people.png'),
+    alt: 'Lap on-device face recognition, people groups, and age display'
   }
 ]
 
