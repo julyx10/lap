@@ -9,7 +9,7 @@
     "frontendDist": "../src-vite/dist"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "macOSPrivateApi": true,
     "windows": [
       {
@@ -26,6 +26,21 @@
       }
     ],
     "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: asset: http://asset.localhost thumb: preview: http://thumb.localhost http://preview.localhost http://127.0.0.1:* https://tile.openstreetmap.org https://server.arcgisonline.com https://*.tianditu.gov.cn",
+        "media-src": "'self' data: blob: asset: http://asset.localhost http://127.0.0.1:*",
+        "connect-src": "'self' data: blob: ipc: http://ipc.localhost asset: http://asset.localhost thumb: preview: http://thumb.localhost http://preview.localhost http://127.0.0.1:*",
+        "font-src": "'self' data:",
+        "worker-src": "'self' blob:",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "frame-src": "'none'",
+        "form-action": "'none'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"],
       "capabilities": [
         "default"
       ],

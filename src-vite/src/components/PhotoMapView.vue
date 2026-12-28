@@ -33,6 +33,7 @@
 </template>
 
 <script setup>
+import { textLabel } from '@/common/textLabel'
 import { MAP_DETAIL_ZOOM, MAP_DETAIL_LIMIT, MAP_MARKER_FADE_MS, MAP_SINGLE_POINT_FIT_ZOOM } from '@/common/constants';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -555,7 +556,7 @@ function renderGpxTracks() {
     for (const seg of track.segments || []) {
       if (!Array.isArray(seg) || seg.length < 2) continue
       L.polyline(seg, { color, weight: 3, opacity: 0.85 })
-        .bindTooltip(label, { sticky: true })
+        .bindTooltip(textLabel(label), { sticky: true })
         .addTo(gpxLayer)
     }
   })
