@@ -52,6 +52,11 @@ unsafe extern "C" {
     fn heif_image_handle_get_width(handle: *const HeifImageHandle) -> c_int;
     fn heif_image_handle_get_height(handle: *const HeifImageHandle) -> c_int;
     fn heif_image_handle_has_alpha_channel(handle: *const HeifImageHandle) -> c_int;
+    fn heif_image_handle_get_raw_color_profile_size(handle: *const HeifImageHandle) -> usize;
+    fn heif_image_handle_get_raw_color_profile(
+        handle: *const HeifImageHandle,
+        out_data: *mut c_void,
+    ) -> HeifError;
 
     fn heif_decode_image(
         handle: *const HeifImageHandle,
@@ -145,7 +150,52 @@ pub fn get_heif_dimensions(file_path: &str) -> Result<(u32, u32), String> {
     }
 }
 
-fn decode_primary_rgb(file_path: &str) -> Result<(Vec<u8>, u32, u32, u32), String> {
+/// Extract the embedded raw ICC color profile from a HEIF image handle, if present.
+unsafe fn read_handle_icc_profile(handle: *const HeifImageHandle) -> Option<Vec<u8>> {
+    let size = unsafe { heif_image_handle_get_raw_color_profile_size(handle) };
+    if size == 0 || size > 16 * 1024 * 1024 {
+        return None;
+    }
+    let mut buf = vec![0u8; size];
+    let err = unsafe {
+        heif_image_handle_get_raw_color_profile(handle, buf.as_mut_ptr() as *mut c_void)
+    };
+    if err.code != 0 {
+        return None;
+    }
+    Some(buf)
+}
+
+/// Insert an ICC profile into a JPEG byte stream as standard APP2 (`ICC_PROFILE\0`) segment(s)
+/// immediately after the SOI (`FF D8`) marker.
+pub(crate) fn embed_icc_profile_in_jpeg(jpeg: Vec<u8>, icc: &[u8]) -> Vec<u8> {
+    if icc.is_empty() || jpeg.len() < 2 || jpeg[0] != 0xFF || jpeg[1] != 0xD8 {
+        return jpeg;
+    }
+    // Each APP2 segment has a 2-byte length + 12-byte "ICC_PROFILE\0" + 2-byte seq/count = 16 bytes overhead.
+    // Max segment payload is 65535 - 16 = 65519 bytes, max 255 chunks.
+    const MAX_CHUNK: usize = 65519;
+    let total_chunks = icc.len().div_ceil(MAX_CHUNK);
+    if total_chunks == 0 || total_chunks > 255 {
+        return jpeg;
+    }
+
+    let mut out = Vec::with_capacity(jpeg.len() + icc.len() + total_chunks * 18);
+    out.extend_from_slice(&jpeg[..2]);
+    for (idx, chunk) in icc.chunks(MAX_CHUNK).enumerate() {
+        let seg_len = (2 + 12 + 2 + chunk.len()) as u16;
+        out.extend_from_slice(&[0xFF, 0xE2]);
+        out.extend_from_slice(&seg_len.to_be_bytes());
+        out.extend_from_slice(b"ICC_PROFILE\0");
+        out.push((idx + 1) as u8);
+        out.push(total_chunks as u8);
+        out.extend_from_slice(chunk);
+    }
+    out.extend_from_slice(&jpeg[2..]);
+    out
+}
+
+fn decode_primary_rgb(file_path: &str) -> Result<(Vec<u8>, u32, u32, u32, Option<Vec<u8>>), String> {
     let c_path = CString::new(file_path).map_err(|_| "Invalid file path".to_string())?;
     unsafe {
         ensure_heif_init();
@@ -179,6 +229,7 @@ fn decode_primary_rgb(file_path: &str) -> Result<(Vec<u8>, u32, u32, u32), Strin
         }
         let _handle_guard = HandleGuard(handle);
 
+        let icc_profile = read_handle_icc_profile(handle);
         let has_alpha = heif_image_handle_has_alpha_channel(handle) != 0;
 
         let mut img: *mut HeifImage = ptr::null_mut();
@@ -234,7 +285,7 @@ fn decode_primary_rgb(file_path: &str) -> Result<(Vec<u8>, u32, u32, u32), Strin
             }
         }
 
-        Ok((out, width, height, width * 3))
+        Ok((out, width, height, width * 3, icc_profile))
     }
 }
 
@@ -244,14 +295,18 @@ pub fn get_heif_thumbnail(
     thumbnail_size: u32,
 ) -> Result<Option<Vec<u8>>, String> {
     match decode_primary_rgb(file_path) {
-        Ok((rgb, width, height, _row_bytes)) => {
+        Ok((rgb, width, height, _row_bytes, icc_profile)) => {
             // Build a DynamicImage to reuse existing orientation + alpha handling logic.
             // libheif decode gives us RGB, no alpha here.
             let img = image::RgbImage::from_raw(width, height, rgb)
                 .ok_or_else(|| "Failed to build RGB image from libheif buffer".to_string())?;
             let dyn_img = DynamicImage::ImageRgb8(img);
             // libheif already applies HEIF geometric transformations (rotation/mirroring/crop).
-            resize_dynamic_image_to_jpeg(dyn_img, 1, thumbnail_size).map(Some)
+            let jpeg = resize_dynamic_image_to_jpeg(dyn_img, 1, thumbnail_size)?;
+            Ok(Some(match icc_profile {
+                Some(icc) => embed_icc_profile_in_jpeg(jpeg, &icc),
+                None => jpeg,
+            }))
         }
         // libde265 fails to decode some iPhone HEVC variants (e.g. multi-tile grids, HDR);
         // fall back to platform decoder (`sips` on macOS), bundled FFmpeg sidecar, or standard image decode.
@@ -265,12 +320,16 @@ pub fn get_heif_preview(
     max_size: u32,
 ) -> Result<Option<Vec<u8>>, String> {
     match decode_primary_rgb(file_path) {
-        Ok((rgb, width, height, _row_bytes)) => {
+        Ok((rgb, width, height, _row_bytes, icc_profile)) => {
             let img = image::RgbImage::from_raw(width, height, rgb)
                 .ok_or_else(|| "Failed to build RGB image from libheif buffer".to_string())?;
             // Preview path: keep it JPEG encoded at up to max_size (same as thumbnail sizing semantics).
             // libheif already applies HEIF geometric transformations (rotation/mirroring/crop).
-            resize_dynamic_image_to_jpeg(DynamicImage::ImageRgb8(img), 1, max_size).map(Some)
+            let jpeg = resize_dynamic_image_to_jpeg(DynamicImage::ImageRgb8(img), 1, max_size)?;
+            Ok(Some(match icc_profile {
+                Some(icc) => embed_icc_profile_in_jpeg(jpeg, &icc),
+                None => jpeg,
+            }))
         }
         Err(_) => heif_fallback(file_path, max_size),
     }
@@ -339,5 +398,18 @@ mod tests {
         let opt = res.unwrap();
         assert!(opt.is_some());
         assert!(!opt.unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_embed_icc_profile_in_jpeg() {
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xD9];
+        let fake_icc = b"TEST_DISPLAY_P3_ICC";
+        let out = embed_icc_profile_in_jpeg(jpeg, fake_icc);
+        assert_eq!(&out[..4], &[0xFF, 0xD8, 0xFF, 0xE2]);
+        assert_eq!(&out[6..18], b"ICC_PROFILE\0");
+        assert_eq!(out[18], 1); // chunk 1
+        assert_eq!(out[19], 1); // of 1
+        assert_eq!(&out[20..20 + fake_icc.len()], fake_icc);
+        assert_eq!(&out[out.len() - 2..], &[0xFF, 0xD9]);
     }
 }
