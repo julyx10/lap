@@ -13548,8 +13548,8 @@ pub(crate) struct PooledConn(
 );
 
 impl PooledConn {
-    fn new(entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
-        let notification = crate::metadata::xmp::writeback::observe_queue(&entry.1);
+    fn new(mut entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
+        let notification = crate::metadata::xmp::writeback::observe_queue(&mut entry.1);
         Self(Some(entry), lease, notification)
     }
 }

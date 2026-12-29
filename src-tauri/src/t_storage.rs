@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 use zip::ZipWriter;
 use zip::read::ZipArchive;
-use zip::write::FileOptions;
+use zip::write::SimpleFileOptions;
 
 use crate::t_config::{self, AppConfig, Library, LibraryState};
 
@@ -412,7 +412,7 @@ pub fn backup_databases(library_ids: &[String], dest_path: &str) -> Result<Backu
             .map_err(|e| format!("Failed to serialize backup info: {}", e))?;
 
         let options =
-            FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("backup-info.json", options)
             .map_err(|e| format!("Failed to write backup-info.json to zip: {}", e))?;
         zip.write_all(info_json.as_bytes())
@@ -423,7 +423,7 @@ pub fn backup_databases(library_ids: &[String], dest_path: &str) -> Result<Backu
             let mut config_file = fs::File::open(&app_config_path)
                 .map_err(|e| format!("Failed to read config file: {}", e))?;
             let options =
-                FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             zip.start_file("app-config.json", options)
                 .map_err(|e| format!("Failed to write app-config.json to zip: {}", e))?;
             std::io::copy(&mut config_file, &mut zip)
@@ -441,7 +441,7 @@ pub fn backup_databases(library_ids: &[String], dest_path: &str) -> Result<Backu
             let mut db_file = fs::File::open(path)
                 .map_err(|e| format!("Failed to read database '{}': {}", lib.name, e))?;
             let options =
-                FileOptions::<'_, ()>::default().compression_method(zip::CompressionMethod::Deflated);
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             zip.start_file(zip_path, options)
                 .map_err(|e| format!("Failed to write {} to zip: {}", zip_path, e))?;
             std::io::copy(&mut db_file, &mut zip)
