@@ -424,6 +424,7 @@ test('thumbnail-only repair clears frontend caches without fetching file info or
   const deps = {
     libConfig: { _libraryId: 'library' }, config: { settings: { thumbnailSize: 512 } },
     fileList: { value: [file] }, selectedItemIndex: { value: 0 },
+    activeSelectedFile: { get value() { return deps.fileList.value[deps.selectedItemIndex.value]; } },
     totalFileSize: { value: 12 }, fileInfoRevision: revision,
     clearCachedThumbnailDataUrl: (...args) => cleared.push(args),
     getFileListThumb: (...args) => loaded.push(args),

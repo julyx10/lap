@@ -85,9 +85,9 @@
             @contextmenu.prevent.stop="$emit('context-menu', $event)"
           />
           <!-- AF areas share the image buffer's layout and outer transition. -->
-          <div v-if="showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
+          <div v-if="!isSlideShow && showAfAreas && !loadError && index === activeImage && imageFilePath[index] === filePath"
             class="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-            <div :style="{ ...getImageStyle(index), pointerEvents: 'none', filter: 'none' }">
+            <div :style="{ ...getImageStyle(index, true), pointerEvents: 'none', filter: 'none' }">
               <div v-for="(region, regionIndex) in afAreas" :key="regionIndex"
                 class="af-area absolute box-border"
                 :class="{ 'af-point': region.width === 0 && region.height === 0 }"
@@ -106,7 +106,7 @@
 
     <!-- Faces Overlay -->
     <div
-      v-if="showFaceOverlay"
+      v-if="!isSlideShow && showFaceOverlay"
       class="absolute inset-0 z-10 w-full h-full pointer-events-none overflow-hidden"
     >
       <FaceOverlay
@@ -529,20 +529,42 @@ const imageTransformTransition = computed(() => {
   return isDraggingNavBox.value ? 'transform 0.2s ease-out' : 'transform 0.3s ease-in-out';
 });
 
-const getImageStyle = (index: number) => ({
-  position: 'absolute',
-  // RAW placeholders and full previews can have different intrinsic sizes.
-  // Use the same layout box as the centering, zoom and rotation calculations.
-  width: `${imageSize.value[index].width}px`,
-  height: `${imageSize.value[index].height}px`,
-  maxWidth: 'none', // Override Tailwind's img max-width: 100%; zoom handles fitting.
-  ...getImageTransform(index),
-  transition: imageTransformTransition.value,
-  willChange: flattenImageLayer.value ? 'auto' : 'transform',
-  backfaceVisibility: flattenImageLayer.value ? undefined : 'hidden',
-  pointerEvents: 'auto',
-  filter: adjustmentStyle.value(index === activeImage.value ? imageSrc.value[activeImage.value] : imageSrc.value[index]),
-});
+const getImageStyle = (index: number, forOverlay = false) => {
+  // During slideshow in fit mode (unrotated), lay out the <img> at viewport size
+  // instead of full natural pixel dimensions scaled down by transform. This avoids
+  // Chromium/WebView2 rasterizing two full-resolution HDR images simultaneously
+  // during fade/slide transitions (which causes black-tile flickering and lag).
+  const rot = ((Number(imageRotate.value[index]) || 0) % 360 + 360) % 360;
+  if (!forOverlay && props.isSlideShow && isZoomFit.value && rot === 0) {
+    return {
+      position: 'absolute' as const,
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      maxWidth: '100%',
+      maxHeight: '100%',
+      objectFit: 'contain' as const,
+      transition: 'none',
+      willChange: 'auto',
+      pointerEvents: 'auto' as const,
+      filter: adjustmentStyle.value(index === activeImage.value ? imageSrc.value[activeImage.value] : imageSrc.value[index]),
+    };
+  }
+  return {
+    position: 'absolute' as const,
+    // RAW placeholders and full previews can have different intrinsic sizes.
+    // Use the same layout box as the centering, zoom and rotation calculations.
+    width: `${imageSize.value[index].width}px`,
+    height: `${imageSize.value[index].height}px`,
+    maxWidth: 'none', // Override Tailwind's img max-width: 100%; zoom handles fitting.
+    ...getImageTransform(index),
+    transition: imageTransformTransition.value,
+    willChange: flattenImageLayer.value ? 'auto' : 'transform',
+    backfaceVisibility: flattenImageLayer.value ? undefined : 'hidden',
+    pointerEvents: 'auto' as const,
+    filter: adjustmentStyle.value(index === activeImage.value ? imageSrc.value[activeImage.value] : imageSrc.value[index]),
+  };
+};
 // loading and error overlays
 const isLoading = ref(false);
 const loadError = ref(false);
@@ -1572,7 +1594,13 @@ watch([
           layout.width,
           layout.height,
         );
-        onImageReady(nextImageIndex);
+        if (props.isSlideShow && typeof loaded.decode === 'function') {
+          loaded.decode().catch(() => {}).finally(() => {
+            if (loadingId === currentLoadingId.value) onImageReady(nextImageIndex);
+          });
+        } else {
+          onImageReady(nextImageIndex);
+        }
       }
       for (const url of rawObjectUrls) {
         if (!imageSrc.value.includes(url)) { URL.revokeObjectURL(url); rawObjectUrls.delete(url); }

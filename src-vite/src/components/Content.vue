@@ -1496,6 +1496,27 @@ const activeFileList = computed(() =>
 const activeSelectedFile = computed(() =>
   activeFileList.value[selectedItemIndex.value]
 );
+watch(() => config.settings.groupSequences, (_next, prev) => {
+  const prevList = (!groupedModeActive.value && Boolean(prev) && tempViewMode.value !== 'sequence')
+    ? collapseSequences(fileList.value)
+    : fileList.value;
+  const prevItem = prevList[selectedItemIndex.value];
+  const nextList = activeFileList.value;
+  if (!nextList.length) {
+    selectedItemIndex.value = -1;
+    return;
+  }
+  if (prevItem?.id != null) {
+    const matchedIndex = nextList.findIndex((item: any) =>
+      item?.id === prevItem.id || item?._sequence?.fileIds?.includes(prevItem.id)
+    );
+    if (matchedIndex >= 0) {
+      selectedItemIndex.value = matchedIndex;
+      return;
+    }
+  }
+  selectedItemIndex.value = Math.max(0, Math.min(selectedItemIndex.value, nextList.length - 1));
+});
 const displayTotalFileCount = computed(() =>
   isSequenceCollapsedView.value ? gridRows.value.length : totalFileCount.value
 );

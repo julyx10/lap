@@ -1814,6 +1814,48 @@ export async function invoke(command, args = {}) {
     );
     return true;
   }
+  if (command === "get_system_theme") {
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+  if (command === "get_geo_i18n" || command === "get_card_labels") return {};
+  if (command === "get_google_takeout_import") return false;
+  if (
+    command === "get_face_action_undo_snapshot" ||
+    command === "get_standalone_launch_path" ||
+    command === "get_standalone_file_metadata"
+  )
+    return null;
+  if (command === "list_standalone_directory_files")
+    return { files: [], currentIndex: 0 };
+  if (
+    [
+      "suggest_tags_for_file",
+      "load_gpx_tracks",
+      "get_person_groups",
+      "get_person_group_memberships",
+      "get_file_faces",
+      "search_person_names",
+    ].includes(command)
+  )
+    return [];
+  if (
+    [
+      "create_person_group",
+      "rename_person_group",
+      "delete_person_group",
+      "reorder_person_groups",
+      "merge_persons",
+      "remove_faces_from_person",
+      "reassign_faces",
+      "add_manual_face",
+      "undo_face_action",
+      "ignore_faces",
+      "open_main_window",
+    ].includes(command)
+  )
+    return true;
   if (
     command.startsWith("set_") ||
     command.startsWith("save_") ||
