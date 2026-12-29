@@ -12,8 +12,8 @@
         "preview": "vitepress preview"
     },
     "devDependencies": {
-        "vitepress": "^1.6.4",
-        "vue": "^3.5.48"
+        "vitepress": "^1.0.0",
+        "vue": "^3.0.0"
     },
     "packageManager": "pnpm@9.0.0"
 }
