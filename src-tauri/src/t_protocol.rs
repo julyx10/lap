@@ -1,4 +1,4 @@
-use tauri::{Builder, Wry};
+use tauri::{Builder, Manager, Wry};
 
 use crate::{t_image, t_sqlite};
 use crate::t_raw_display::{RawDisplayOptions, RawPreviewMode};
@@ -215,7 +215,7 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                 });
             });
         })
-        .register_asynchronous_uri_scheme_protocol("preview", |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("preview", |ctx, request, responder| {
             // URL format: preview://localhost/{library_id}/{file_id}?rawPreviewMode=embedded
             // library_id isolates browser caches and guards stale requests after a library switch
             let path = request.uri().path();
@@ -255,17 +255,58 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     ));
                     return;
                 };
-                let is_raw = crate::t_cmds::classify_standalone_file_type(std::path::Path::new(&file_path)) == Some(3);
+                let canonical_path = match std::fs::canonicalize(&file_path) {
+                    Ok(p) if p.is_file() => p,
+                    _ => {
+                        responder.respond(text_response(
+                            http::StatusCode::NOT_FOUND,
+                            "preview not found",
+                        ));
+                        return;
+                    }
+                };
+                let file_type = crate::t_cmds::classify_standalone_file_type(&canonical_path);
+                let is_raw = match file_type {
+                    Some(3) => true,
+                    Some(1) => false,
+                    _ => {
+                        responder.respond(text_response(
+                            http::StatusCode::FORBIDDEN,
+                            "unsupported standalone file type",
+                        ));
+                        return;
+                    }
+                };
+                let allowed_dir = ctx
+                    .app_handle()
+                    .try_state::<crate::t_cmds::StandaloneLaunchState>()
+                    .and_then(|state| state.0.lock().ok().and_then(|g| g.clone()))
+                    .and_then(|launch_path| {
+                        std::path::Path::new(&launch_path)
+                            .parent()
+                            .and_then(|parent| std::fs::canonicalize(parent).ok())
+                    });
+                if !allowed_dir
+                    .as_ref()
+                    .is_some_and(|dir| canonical_path.starts_with(dir))
+                {
+                    responder.respond(text_response(
+                        http::StatusCode::FORBIDDEN,
+                        "standalone path outside active directory",
+                    ));
+                    return;
+                }
+                let canonical_str = canonical_path.to_string_lossy().into_owned();
                 tauri::async_runtime::spawn(async move {
                     if is_raw {
-                        let response = match t_image::get_raw_preview_cached(&file_path, options, full_size, raw_request).await {
+                        let response = match t_image::get_raw_preview_cached(&canonical_str, options, full_size, raw_request).await {
                             Ok((data, source, unavailable)) => raw_preview_response(data, source, unavailable, ""),
                             Err(_) => text_response(http::StatusCode::NOT_FOUND, "RAW preview not found"),
                         };
                         responder.respond(response);
                         return;
                     }
-                    let response = match t_image::get_file_image_bytes_cached(&file_path, options).await {
+                    let response = match t_image::get_file_image_bytes_cached(&canonical_str, options).await {
                         Ok(data) => image_response(data),
                         Err(_) => text_response(http::StatusCode::NOT_FOUND, "preview not found"),
                     };

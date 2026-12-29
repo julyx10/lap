@@ -271,6 +271,7 @@ function removalFixture(getTagsForFile) {
     markDedupSourceUpdated() {}, getCurrentQueryTimeLine: async () => [], timelineData: ref([]),
     showTaggingDialog: ref(true), syncTagStates: async () => {},
     tauriEmit: (...args) => events.push(args), gridViewRef: ref({ getScrollTop: () => 128 }),
+    activeSelectedFile: { get value() { return state.fileList.value[state.selectedItemIndex.value]; } },
   };
   const start = content.indexOf('async function updateFileHasTags');
   const end = content.indexOf('async function syncTagStates', start);
@@ -613,6 +614,7 @@ test('shared tag menu action respects selection mode and single-file mode', asyn
   const action = content.match(/'tag': (.+),/)[1];
   const deps = { selectMode:ref(true), selectedCount:ref(3), selectedItemIndex:ref(0),
     fileList:ref([{id:101},{id:102},{id:103}]), fileIdsToTag:ref([]), showTaggingDialog:ref(false),
+    activeSelectedFile: { get value() { return deps.fileList.value[deps.selectedItemIndex.value]; } },
     getActionableSelectedItemsForAction:async()=>[{id:101},{id:102},{id:103}], confirmLargeBatch:async()=>true };
   const dispatch = new Function(...Object.keys(deps),ts.transpile(content.slice(start,end),{target:ts.ScriptTarget.ES2022})+`;return ${action};`)(...Object.values(deps));
   await dispatch();

@@ -128,6 +128,7 @@ onMounted(async () => {
   resizeObserver = new ResizeObserver(() => map?.invalidateSize())
   resizeObserver.observe(mapEl.value)
   updateTheme()
+  renderGpxTracks()
   window.addEventListener('keydown', handleMapKeyDown, true)
   if (props.active && isQueryMap.value) {
     await loadPoints(true)
@@ -149,6 +150,7 @@ onBeforeUnmount(() => {
   clusterSources.clear()
   pointRequestToken++
   detailRequestToken++
+  gpxLoadSeq++
   for (const timer of retiringMarkers.values()) clearTimeout(timer)
   for (const frame of fadeFrames) cancelAnimationFrame(frame)
   retiringMarkers.clear()

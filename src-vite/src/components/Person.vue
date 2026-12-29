@@ -962,6 +962,7 @@ onMounted(async () => {
   checkFaceStats();
 
   const [isRunning, progress] = await isFaceIndexing();
+  if (!isPersonMounted) return;
 
   if (isRunning) {
     isIndexing.value = true;
@@ -970,24 +971,39 @@ onMounted(async () => {
     }
   }
 
-  unlistenProgress = await listenFaceIndexProgress((event: any) => {
+  const progressUnlisten = await listenFaceIndexProgress((event: any) => {
     isIndexing.value = true;
     indexProgress.value = event.payload;
   });
+  if (!isPersonMounted) {
+    progressUnlisten();
+    return;
+  }
+  unlistenProgress = progressUnlisten;
 
-  unlistenFinished = await listenFaceIndexFinished((event: any) => {
+  const finishedUnlisten = await listenFaceIndexFinished((event: any) => {
     isIndexing.value = false;
     indexProgress.value = { current: 0, total: 0, faces_found: 0, phase: 'indexing' };
     clusterProgress.value = { phase: '', current: 0, total: 0 };
     loadPersons(true, true);
     checkFaceStats();
   });
+  if (!isPersonMounted) {
+    finishedUnlisten();
+    return;
+  }
+  unlistenFinished = finishedUnlisten;
 
-  unlistenCluster = await listenClusterProgress((event: any) => {
+  const clusterUnlisten = await listenClusterProgress((event: any) => {
     clusterProgress.value = event.payload;
   });
+  if (!isPersonMounted) {
+    clusterUnlisten();
+    return;
+  }
+  unlistenCluster = clusterUnlisten;
 
-  unlistenPeopleChanged = await listenPeopleChanged(() => {
+  const peopleChangedUnlisten = await listenPeopleChanged(() => {
     if (isRenamingPerson.value) return;
     if (peopleChangedTimer) clearTimeout(peopleChangedTimer);
     peopleChangedTimer = setTimeout(() => {
@@ -997,6 +1013,11 @@ onMounted(async () => {
       void checkFaceStats();
     }, 120);
   });
+  if (!isPersonMounted) {
+    peopleChangedUnlisten();
+    return;
+  }
+  unlistenPeopleChanged = peopleChangedUnlisten;
 });
 
 watch(() => config.settings.personSort, () => {
