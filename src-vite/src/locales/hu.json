@@ -403,6 +403,7 @@
     "match_any_hint": "Bármely kijelölt címke egyezése (OR)",
     "exclude": "Kizárás a szűrőből",
     "stop_excluding": "Kizárás megszüntetése",
+    "excluded_count": "{count} kizárva",
     "delete_selected": "Kijelölt címkék eltávolítása",
     "delete_selected_title": "Eltávolítja a(z) {count} kijelölt címkét?",
     "delete_selected_message": "A kijelölt címkék eltávolításra kerülnek. A képek megmaradnak.",

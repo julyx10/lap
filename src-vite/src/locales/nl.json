@@ -403,6 +403,7 @@
     "match_any_hint": "Een van de geselecteerde tags moet overeenkomen (OR)",
     "exclude": "Uitsluiten van filter",
     "stop_excluding": "Niet meer uitsluiten",
+    "excluded_count": "{count} uitgesloten",
     "delete_selected": "Geselecteerde tags verwijderen",
     "delete_selected_title": "{count} geselecteerde tags verwijderen?",
     "delete_selected_message": "Geselecteerde tags worden verwijderd. Afbeeldingen blijven behouden.",

@@ -403,6 +403,7 @@
     "match_any_hint": "N’importe quelle étiquette sélectionnée (OR)",
     "exclude": "Exclure du filtre",
     "stop_excluding": "Ne plus exclure",
+    "excluded_count": "{count} exclu(s)",
     "delete_selected": "Supprimer les étiquettes sélectionnées",
     "delete_selected_title": "Supprimer {count} étiquettes sélectionnées ?",
     "delete_selected_message": "Les étiquettes sélectionnées seront supprimées. Les images seront conservées.",

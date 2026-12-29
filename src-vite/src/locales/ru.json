@@ -403,6 +403,7 @@
     "match_any_hint": "Соответствие любому выбранному тегу (OR)",
     "exclude": "Исключить из фильтра",
     "stop_excluding": "Не исключать",
+    "excluded_count": "Исключено: {count}",
     "delete_selected": "Удалить выбранные теги",
     "delete_selected_title": "Удалить выбранные теги ({count})?",
     "delete_selected_message": "Выбранные теги будут удалены. Изображения сохранятся.",

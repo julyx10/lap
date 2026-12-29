@@ -403,6 +403,7 @@
     "match_any_hint": "符合任一已選標籤 (OR)",
     "exclude": "從篩選中排除",
     "stop_excluding": "取消排除",
+    "excluded_count": "已排除 {count}",
     "delete_selected": "移除所選標籤",
     "delete_selected_title": "移除所選 {count} 個標籤？",
     "delete_selected_message": "所選標籤將被移除，保留照片。",

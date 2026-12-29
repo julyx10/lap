@@ -54,9 +54,9 @@
       />
       <span
         class="min-w-0 flex-1 truncate text-xs tabular-nums text-base-content/70"
-        :title="$t('tag.selected_count', { count: selectedTagIds.length })"
+        :title="filterCountLabel"
       >
-        {{ $t('tag.selected_count', { count: selectedTagIds.length.toLocaleString() }) }}
+        {{ excludedTagIds.length ? `+${selectedTagIds.length} −${excludedTagIds.length}` : filterCountLabel }}
       </span>
       <div class="inline-flex shrink-0 items-center rounded-box bg-base-200/70 p-0.5 border border-base-content/5">
         <button
@@ -95,6 +95,7 @@
           :aria-level="tag.depth + 1"
           :aria-expanded="tag.hasChildren ? expanded(tag.id) : undefined"
           :aria-selected="isTagSelected(tag.id)"
+          :aria-checked="libConfig.tag.multi ? (isTagExcluded(tag.id) ? 'mixed' : isTagSelected(tag.id)) : undefined"
         >
           <div
             :id="`tag-${tag.id}`"
@@ -132,10 +133,13 @@
               />
             </button>
             <span v-else class="size-6 shrink-0" aria-hidden="true" />
-            <input v-if="libConfig.tag.multi" type="checkbox" class="checkbox checkbox-xs mr-1 shrink-0"
-              :class="{ 'checkbox-primary': isTagSelected(tag.id) }"
-              :checked="isTagSelected(tag.id)" :aria-label="tag.path || tag.name"
-              @click.stop="selectTag(tag, $event)" />
+            <!-- The row handles the click: a native toggle cannot cycle through three states. -->
+            <span v-if="libConfig.tag.multi" class="mr-1 flex shrink-0" :title="nextTagStateHint(tag.id)">
+              <input type="checkbox" class="checkbox checkbox-xs pointer-events-none"
+                :class="{ 'checkbox-primary': isTagSelected(tag.id), 'checkbox-error': isTagExcluded(tag.id) }"
+                :checked="isTagSelected(tag.id)" :indeterminate.prop="isTagExcluded(tag.id)"
+                tabindex="-1" aria-hidden="true" />
+            </span>
             <IconTag class="w-5 h-5 pr-1 shrink-0" />
             <TagNameInput
               v-if="editor && tag.id === (editor.id ?? -1)"
@@ -153,20 +157,6 @@
             <span v-if="Number(tag.count) > 0" class="sidebar-item-count">{{
               Number(tag.count).toLocaleString()
             }}</span>
-            <button
-              v-if="libConfig.tag.multi"
-              type="button"
-              class="ml-auto size-6 shrink-0 cursor-pointer rounded-box items-center justify-center text-base leading-none"
-              :class="isTagExcluded(tag.id) ? 'flex bg-error/15 text-error' : 'flex opacity-0 group-hover:opacity-60 hover:opacity-100! focus-visible:opacity-100'"
-              :aria-pressed="isTagExcluded(tag.id)"
-              :aria-label="`${$t(isTagExcluded(tag.id) ? 'tag.stop_excluding' : 'tag.exclude')}: ${tag.path || tag.name}`"
-              :title="$t(isTagExcluded(tag.id) ? 'tag.stop_excluding' : 'tag.exclude')"
-              @pointerdown.stop
-              @keydown.enter.stop
-              @keydown.space.stop
-              @dblclick.stop
-              @click.stop="toggleExcludedTag(libConfig.tag, tag.id)"
-            >-</button>
             <div
               v-if="!editor && !libConfig.tag.multi"
               class="ml-auto"
@@ -280,7 +270,7 @@ import { emit as emitEvent, listen } from "@tauri-apps/api/event";
 import { useI18n } from "vue-i18n";
 import { useToast } from "@/common/toast";
 import { useUIStore } from "@/stores/uiStore";
-import { selectFilterTag, exitTagFilter, enterTagFilter, sameTagFilter, includeTags, toggleExcludedTag } from '@/common/tagFilter';
+import { selectFilterTag, exitTagFilter, enterTagFilter, sameTagFilter, includeTags } from '@/common/tagFilter';
 import { useLibraryChangeRefresh } from "@/composables/useLibraryChangeRefresh";
 import { config, libConfig } from "@/common/config";
 import { SIDEBAR } from "@/common/constants";
@@ -386,6 +376,12 @@ function activateTagPanel() {
   libConfig.activePane = 'main';
 }
 const selectedTagIds = computed<number[]>(() => libConfig.tag.selectedIds || []);
+const excludedTagIds = computed<number[]>(() => libConfig.tag.excludedIds || []);
+const filterCountLabel = computed(() => {
+  const selected = t('tag.selected_count', { count: selectedTagIds.value.length.toLocaleString() });
+  if (!excludedTagIds.value.length) return selected;
+  return `${selected} · ${t('tag.excluded_count', { count: excludedTagIds.value.length.toLocaleString() })}`;
+});
 const visibleRowIds = computed<number[]>(() => rows.value.map(row => row.id));
 const selectedVisibleCount = computed(() => {
   if (!selectedTagIds.value.length || !visibleRowIds.value.length) return 0;
@@ -417,7 +413,11 @@ function toggleMultiFilter() {
   }
 }
 function isTagExcluded(id: number) {
-  return libConfig.tag.multi && (libConfig.tag.excludedIds || []).includes(id);
+  return libConfig.tag.multi && excludedTagIds.value.includes(id);
+}
+function nextTagStateHint(id: number) {
+  if (isTagSelected(id)) return t('tag.exclude');
+  return isTagExcluded(id) ? t('tag.stop_excluding') : undefined;
 }
 function isTagSelected(id: number) {
   return libConfig.tag.multi ? selectedTagIds.value.includes(id) : libConfig.tag.id === id;

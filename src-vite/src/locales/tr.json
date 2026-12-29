@@ -403,6 +403,7 @@
     "match_any_hint": "Seçili herhangi bir etiketle eşleş (OR)",
     "exclude": "Filtreden hariç tut",
     "stop_excluding": "Hariç tutmayı bırak",
+    "excluded_count": "{count} hariç tutuldu",
     "delete_selected": "Seçili etiketleri kaldır",
     "delete_selected_title": "Seçili {count} etiket kaldırılsın mı?",
     "delete_selected_message": "Seçili etiketler kaldırılacak. Görseller korunacaktır.",

@@ -403,6 +403,7 @@
     "match_any_hint": "Shoda libovolného vybraného štítku (OR)",
     "exclude": "Vyloučit z filtru",
     "stop_excluding": "Zrušit vyloučení",
+    "excluded_count": "Vyloučeno {count}",
     "delete_selected": "Odebrat vybrané štítky",
     "delete_selected_title": "Odebrat {count} vybraných štítků?",
     "delete_selected_message": "Vybrané štítky budou odebrány. Obrázky zůstanou zachovány.",

@@ -14,12 +14,20 @@ export function enterTagFilter(state: TagFilterState) {
   state.matchAny = false;
   state.multi = true;
 }
+/** In the multi filter, each click moves a tag from off to included, excluded, then off. */
 export function selectFilterTag(state: TagFilterState, id: number, modifier = false) {
-  if (!state.multi && modifier) enterTagFilter(state);
-  if (state.multi) {
-    const ids = state.selectedIds || [];
-    if (ids.includes(id)) state.selectedIds = ids.filter(value => value !== id);
-    else includeTags(state, [id]);
+  if (!state.multi && modifier) {
+    enterTagFilter(state);
+    includeTags(state, [id]);
+  } else if (state.multi) {
+    const included = state.selectedIds || [];
+    const excluded = state.excludedIds || [];
+    if (included.includes(id)) {
+      state.selectedIds = included.filter(value => value !== id);
+      state.excludedIds = [...excluded, id];
+    } else if (excluded.includes(id)) {
+      state.excludedIds = excluded.filter(value => value !== id);
+    } else includeTags(state, [id]);
   }
   state.id = id;
 }
@@ -36,16 +44,6 @@ export function exitTagFilter(state: TagFilterState) {
 export function includeTags(state: TagFilterState, ids: number[]) {
   state.selectedIds = [...new Set([...(state.selectedIds || []), ...ids])];
   state.excludedIds = (state.excludedIds || []).filter(id => !ids.includes(id));
-}
-
-export function toggleExcludedTag(state: TagFilterState, id: number) {
-  const excluded = state.excludedIds || [];
-  if (excluded.includes(id)) {
-    state.excludedIds = excluded.filter(value => value !== id);
-    return;
-  }
-  state.excludedIds = [...excluded, id];
-  state.selectedIds = (state.selectedIds || []).filter(value => value !== id);
 }
 
 type TagFilterValue = { ids: number[]; any: boolean; exclude?: number[] };
@@ -78,5 +76,5 @@ export function matchesTagFilter(fileTagIds: number[], filter: {
 export function tagFilterTitle(included: string[], excluded: string[], any: boolean): string {
   return [included.join(any ? ' OR ' : ' AND '), ...excluded.map(name => `-${name}`)]
     .filter(Boolean)
-    .join(' ');
+    .join(', ');
 }
