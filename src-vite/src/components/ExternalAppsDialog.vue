@@ -88,11 +88,9 @@
 <script setup lang="ts">
 import { MAX_EXTERNAL_APPS } from '@/common/constants';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
-import { getExternalAppDisplayName } from '@/common/api';
+import { forgetExternalApp, getExternalAppDisplayName, pickExternalApp } from '@/common/api';
 import { config } from '@/common/config';
-import { isMac } from '@/common/utils';
 import { IconAdd, IconChecked, IconExternal, IconRemove } from '@/common/icons';
 import ModalDialog from '@/components/ModalDialog.vue';
 import TButton from '@/components/TButton.vue';
@@ -143,21 +141,16 @@ function handleKeyDown(event: KeyboardEvent) {
 }
 
 async function selectExternalApp(kind: ExternalAppKind) {
-  const result = await openDialog({
-    title: kind === 'image'
+  if (config.externalAppsFor(kind).length >= MAX_EXTERNAL_APPS) return;
+  let result: string | null = null;
+  try {
+    result = await pickExternalApp(kind === 'image'
       ? localeMsg.value.settings.advanced.external_app.external_image_editor
-      : localeMsg.value.settings.advanced.external_app.external_video_app,
-    multiple: false,
-    directory: false,
-    ...(isMac
-      ? {
-          defaultPath: '/Applications',
-          filters: [{ name: 'Applications', extensions: ['app'] }],
-        }
-      : {}),
-  });
-
-  if (!result || Array.isArray(result)) return;
+      : localeMsg.value.settings.advanced.external_app.external_video_app);
+  } catch (error) {
+    console.error('Failed to pick external app:', error);
+  }
+  if (!result) return;
   let displayName = '';
   try {
     displayName = await getExternalAppDisplayName(result);
@@ -182,7 +175,11 @@ function setDefaultExternalApp(kind: ExternalAppKind, id: string) {
 
 function removeExternalApp(kind: ExternalAppKind, id: string) {
   const group = config.settings.externalApps[kind];
+  const path = group.apps.find((app: any) => app.id === id)?.path;
   group.apps = group.apps.filter((app: any) => app.id !== id);
+  const stillUsed = (['image', 'video'] as const).some(other =>
+    config.externalAppsFor(other).some((app: any) => app.path === path));
+  if (path && !stillUsed) void forgetExternalApp(path);
   if (group.defaultId === id) group.defaultId = group.apps[0]?.id || null;
   if (selectedAppId.value === id) selectedAppId.value = group.defaultId || null;
 }

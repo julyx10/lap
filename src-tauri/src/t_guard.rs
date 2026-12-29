@@ -1,5 +1,5 @@
 //! Checks for values the interface sends to commands that open links, launch
-//! programs, preview files or download from the network.
+//! programs or download from the network.
 
 use std::net::IpAddr;
 use std::path::Path;
@@ -45,13 +45,6 @@ pub fn existing_local_path(path: &str) -> Result<(), String> {
     }
 }
 
-pub fn standalone_preview_path(path: &str) -> Result<(), String> {
-    existing_local_path(path)?;
-    crate::t_cmds::classify_standalone_file_type(Path::new(path))
-        .map(|_| ())
-        .ok_or_else(|| "Not a supported media file".to_string())
-}
-
 /// Folders that the operating system launches when asked to "open" them.
 const BUNDLE_EXTENSIONS: [&str; 8] =
     ["app", "bundle", "mpkg", "pkg", "plugin", "prefpane", "saver", "workflow"];
@@ -63,33 +56,66 @@ pub fn reveal_in_parent(path: &Path, is_dir: bool) -> bool {
         })
 }
 
-/// Allow `app_path` if the user approved it before, otherwise ask and remember.
-pub fn approve_app(
-    store: &Path,
-    app_path: &str,
-    ask: impl FnOnce() -> bool,
-) -> Result<(), String> {
-    let mut approved: Vec<String> = std::fs::read(store)
+// External apps configured in Settings. The interface stores its own copy for
+// display, but that copy can be changed by anything running in the interface, so
+// the backend keeps the list that decides what may be launched.
+
+fn read_external_apps(store: &Path) -> Vec<String> {
+    std::fs::read(store)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    if approved.iter().any(|known| known == app_path) {
-        return Ok(());
-    }
-    if !ask() {
-        return Err("Opening with this app was not allowed".to_string());
-    }
-    approved.push(app_path.to_string());
+        .unwrap_or_default()
+}
+
+fn write_external_apps(store: &Path, apps: &[String]) -> Result<(), String> {
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let json = serde_json::to_vec_pretty(&approved).map_err(|e| e.to_string())?;
+    let json = serde_json::to_vec_pretty(apps).map_err(|e| e.to_string())?;
     std::fs::write(store, json).map_err(|e| e.to_string())
+}
+
+/// Carry over apps configured before the backend kept this list. Does nothing
+/// once the list exists, even if it is empty.
+pub fn seed_external_apps(store: &Path, apps: Vec<String>) -> Result<(), String> {
+    if store.exists() {
+        return Ok(());
+    }
+    write_external_apps(store, &apps)
+}
+
+pub fn add_external_app(store: &Path, app_path: &str) -> Result<(), String> {
+    let mut apps = read_external_apps(store);
+    if apps.iter().any(|known| known == app_path) {
+        return Ok(());
+    }
+    apps.push(app_path.to_string());
+    write_external_apps(store, &apps)
+}
+
+pub fn remove_external_app(store: &Path, app_path: &str) -> Result<(), String> {
+    let mut apps = read_external_apps(store);
+    apps.retain(|known| known != app_path);
+    write_external_apps(store, &apps)
+}
+
+pub fn require_external_app(store: &Path, app_path: &str) -> Result<(), String> {
+    if read_external_apps(store).iter().any(|known| known == app_path) {
+        Ok(())
+    } else {
+        Err("This app is not configured in Settings".to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_dir() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("lap-guard-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     #[test]
     fn only_web_and_map_links_are_opened() {
@@ -116,25 +142,14 @@ mod tests {
 
     #[test]
     fn paths_must_be_absolute_and_exist() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("a.jpg");
+        let dir = temp_dir();
+        let file = dir.join("a.jpg");
         std::fs::write(&file, b"x").unwrap();
         assert!(existing_local_path(file.to_str().unwrap()).is_ok());
         for path in ["a.jpg", "--flag", "", "/no/such/file.jpg"] {
             assert!(existing_local_path(path).is_err(), "{path}");
         }
-    }
-
-    #[test]
-    fn standalone_previews_are_limited_to_media_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let image = dir.path().join("a.JPG");
-        let other = dir.path().join("notes.txt");
-        std::fs::write(&image, b"x").unwrap();
-        std::fs::write(&other, b"x").unwrap();
-        assert!(standalone_preview_path(image.to_str().unwrap()).is_ok());
-        assert!(standalone_preview_path(other.to_str().unwrap()).is_err());
-        assert!(standalone_preview_path("a.jpg").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -145,14 +160,33 @@ mod tests {
     }
 
     #[test]
-    fn an_app_runs_only_after_the_user_approves_it_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = dir.path().join("nested").join("apps.json");
-        assert!(approve_app(&store, "/opt/editor", || false).is_err());
-        let mut asked = 0;
-        assert!(approve_app(&store, "/opt/editor", || { asked += 1; true }).is_ok());
-        assert!(approve_app(&store, "/opt/editor", || { asked += 1; false }).is_ok());
-        assert_eq!(asked, 1);
-        assert!(approve_app(&store, "/opt/other", || false).is_err());
+    fn only_apps_configured_through_the_backend_may_run() {
+        let dir = temp_dir();
+        let store = dir.join("nested").join("apps.json");
+        assert!(require_external_app(&store, "/opt/editor").is_err());
+        add_external_app(&store, "/opt/editor").unwrap();
+        add_external_app(&store, "/opt/editor").unwrap();
+        assert!(require_external_app(&store, "/opt/editor").is_ok());
+        assert!(require_external_app(&store, "/opt/other").is_err());
+        remove_external_app(&store, "/opt/editor").unwrap();
+        assert!(require_external_app(&store, "/opt/editor").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn existing_settings_are_carried_over_only_once() {
+        let dir = temp_dir();
+        let store = dir.join("apps.json");
+        seed_external_apps(&store, vec!["/opt/editor".into()]).unwrap();
+        assert!(require_external_app(&store, "/opt/editor").is_ok());
+        seed_external_apps(&store, vec!["/opt/other".into()]).unwrap();
+        assert!(require_external_app(&store, "/opt/other").is_err());
+
+        // Having no apps configured also closes the one-time import.
+        let empty = dir.join("empty.json");
+        seed_external_apps(&empty, vec![]).unwrap();
+        seed_external_apps(&empty, vec!["/opt/other".into()]).unwrap();
+        assert!(require_external_app(&empty, "/opt/other").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

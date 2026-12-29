@@ -593,6 +593,28 @@ export async function openFilesWithApp(filePaths, appPath) {
   }
 }
 
+// let the user pick an external app; the backend only launches apps picked this way
+export async function pickExternalApp(title) {
+  return invoke('pick_external_app', { title });
+}
+
+export async function forgetExternalApp(appPath) {
+  try {
+    await invoke('forget_external_app', { appPath });
+  } catch (error) {
+    console.error('Failed to forget external app:', error);
+  }
+}
+
+// hand over apps configured before the backend kept its own list (first run only)
+export async function seedExternalApps(appPaths) {
+  try {
+    await invoke('seed_external_apps', { appPaths });
+  } catch (error) {
+    console.error('Failed to import external apps:', error);
+  }
+}
+
 // get external app display name from platform metadata
 export async function getExternalAppDisplayName(appPath) {
   try {

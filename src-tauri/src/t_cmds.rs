@@ -2044,43 +2044,63 @@ pub fn get_external_app_display_name(app_path: &str) -> Result<String, String> {
 
 /// open a file with a specific external application
 #[tauri::command]
-pub async fn open_file_with_app(
-    app: tauri::AppHandle,
-    file_path: String,
-    app_path: String,
-) -> Result<(), String> {
-    open_files_with_app(app, vec![file_path], app_path).await
+pub async fn open_file_with_app(file_path: String, app_path: String) -> Result<(), String> {
+    open_files_with_app(vec![file_path], app_path).await
 }
 
 /// open one or more files with a specific external application
 #[tauri::command]
 pub async fn open_files_with_app(
-    app: tauri::AppHandle,
     file_paths: Vec<String>,
     app_path: String,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || launch_with_app(&app, file_paths, &app_path))
+    tauri::async_runtime::spawn_blocking(move || launch_with_app(file_paths, &app_path))
         .await
         .map_err(|e| e.to_string())?
 }
 
-/// The interface chooses `app_path`, so the user confirms each new app in a
-/// native dialog that the interface cannot answer.
-fn confirm_external_app(app: &tauri::AppHandle, app_path: &str) -> bool {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    app.dialog()
-        .message(format!("Allow Lap to open your files with this app?\n\n{}", app_path))
-        .title("Open with external app")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Allow".into(), "Cancel".into()))
-        .blocking_show()
+fn external_apps_store() -> Result<PathBuf, String> {
+    Ok(t_config::get_app_data_dir()?.join("external-apps.json"))
 }
 
-fn launch_with_app(
-    app: &tauri::AppHandle,
-    file_paths: Vec<String>,
-    app_path: &str,
-) -> Result<(), String> {
+/// Let the user choose an external app in a native picker, and allow it to be
+/// launched. This is the only way to add an app after the initial import.
+#[tauri::command]
+pub async fn pick_external_app(
+    window: tauri::WebviewWindow,
+    title: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = window.dialog().file().set_title(title).set_parent(&window);
+        #[cfg(target_os = "macos")]
+        let picker = picker
+            .set_directory("/Applications")
+            .add_filter("Applications", &["app"]);
+        let Some(picked) = picker.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        let path = path.to_string_lossy().into_owned();
+        crate::t_guard::add_external_app(&external_apps_store()?, &path)?;
+        Ok(Some(path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn forget_external_app(app_path: &str) -> Result<(), String> {
+    crate::t_guard::remove_external_app(&external_apps_store()?, app_path)
+}
+
+/// Import the apps that Settings held before the backend kept its own list.
+#[tauri::command]
+pub fn seed_external_apps(app_paths: Vec<String>) -> Result<(), String> {
+    crate::t_guard::seed_external_apps(&external_apps_store()?, app_paths)
+}
+
+fn launch_with_app(file_paths: Vec<String>, app_path: &str) -> Result<(), String> {
     let file_paths: Vec<String> = file_paths.into_iter().filter(|p| !p.is_empty()).collect();
 
     if file_paths.is_empty() || app_path.is_empty() {
@@ -2092,8 +2112,7 @@ fn launch_with_app(
         t_utils::require_local_content(Path::new(path)).map_err(|error| error.to_string())?;
     }
     crate::t_guard::existing_local_path(app_path)?;
-    let approved_apps = t_config::get_app_data_dir()?.join("approved-external-apps.json");
-    crate::t_guard::approve_app(&approved_apps, app_path, || confirm_external_app(app, app_path))?;
+    crate::t_guard::require_external_app(&external_apps_store()?, app_path)?;
 
     #[cfg(target_os = "macos")]
     {
