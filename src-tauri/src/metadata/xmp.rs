@@ -1845,6 +1845,15 @@ fn resolved_name(result: quick_xml::name::ResolveResult<'_>) -> Result<String, S
         }
     }
 }
+/// Character and entity references (`&amp;`, `&#233;`) arrive as their own
+/// events, separate from the surrounding text.
+pub(crate) fn reference_text(reference: &quick_xml::events::BytesRef<'_>) -> Result<String, String> {
+    let name = reference.decode().map_err(|e| e.to_string())?;
+    quick_xml::escape::unescape(&format!("&{name};"))
+        .map(|text| text.into_owned())
+        .map_err(|e| e.to_string())
+}
+
 pub(crate) fn parse_xml(content: &str) -> Result<XmlNode, String> {
     use quick_xml::{events::Event, reader::NsReader};
     if content.len() > MAX_XMP_BYTES {
@@ -1865,7 +1874,7 @@ pub(crate) fn parse_xml(content: &str) -> Result<XmlNode, String> {
                 if nodes > MAX_XML_NODES {
                     return Err("XMP node limit exceeded".into());
                 }
-                let (ns, local) = reader.resolve_element(e.name());
+                let (ns, local) = reader.resolver().resolve_element(e.name());
                 let mut node = XmlNode {
                     uri: resolved_name(ns)?,
                     name: String::from_utf8_lossy(local.as_ref()).into_owned(),
@@ -1884,7 +1893,7 @@ pub(crate) fn parse_xml(content: &str) -> Result<XmlNode, String> {
                     if attr.key.as_ref() == b"xmlns" || attr.key.as_ref().starts_with(b"xmlns:") {
                         continue;
                     }
-                    let (ns, local) = reader.resolve_attribute(attr.key);
+                    let (ns, local) = reader.resolver().resolve_attribute(attr.key);
                     let uri = resolved_name(ns)?;
                     let name = String::from_utf8_lossy(local.as_ref()).into_owned();
                     let text = attr
@@ -1918,8 +1927,12 @@ pub(crate) fn parse_xml(content: &str) -> Result<XmlNode, String> {
                 let node = stack.pop().unwrap();
                 stack.last_mut().unwrap().children.push(node);
             }
-            Event::Text(e) => {
-                let text = e.unescape().map_err(|e| e.to_string())?;
+            Event::Text(_) | Event::GeneralRef(_) => {
+                let text = match &event {
+                    Event::Text(e) => e.decode().map_err(|e| e.to_string())?.into_owned(),
+                    Event::GeneralRef(e) => reference_text(e)?,
+                    _ => unreachable!(),
+                };
                 if stack.len() == 1 && !text.trim().is_empty() {
                     return Err("Text outside XML root".into());
                 }
@@ -2043,7 +2056,8 @@ fn property_text(xml: &str, node: &Node) -> Result<String, String> {
     let mut text = String::new();
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Text(e) => text.push_str(&e.unescape().map_err(|e| e.to_string())?),
+            Event::Text(e) => text.push_str(&e.decode().map_err(|e| e.to_string())?),
+            Event::GeneralRef(e) => text.push_str(&reference_text(&e)?),
             Event::CData(e) => text.push_str(&e.decode().map_err(|e| e.to_string())?),
             Event::Eof => break,
             _ => {}
@@ -2136,7 +2150,7 @@ fn merge_with_capture(
         let end = reader.buffer_position() as usize;
         match event {
             Event::Start(ref e) | Event::Empty(ref e) => {
-                let (ns, local) = reader.resolve_element(e.name());
+                let (ns, local) = reader.resolver().resolve_element(e.name());
                 let mut node = Node {
                     uri: namespace(ns)?,
                     name: String::from_utf8_lossy(local.as_ref()).into(),
@@ -2153,7 +2167,7 @@ fn merge_with_capture(
                 let mut retained_property = false;
                 for a in e.attributes() {
                     let a = a.map_err(|e| e.to_string())?;
-                    let (ns, local) = reader.resolve_attribute(a.key);
+                    let (ns, local) = reader.resolver().resolve_attribute(a.key);
                     let uri = namespace(ns)?;
                     let name = String::from_utf8_lossy(local.as_ref());
                     if uri == NS_RDF && name == "about" {
@@ -2185,7 +2199,7 @@ fn merge_with_capture(
                     filtered.clear_attributes();
                     for a in e.attributes() {
                         let a = a.map_err(|e| e.to_string())?;
-                        let (ns, local) = reader.resolve_attribute(a.key);
+                        let (ns, local) = reader.resolver().resolve_attribute(a.key);
                         let uri = namespace(ns)?;
                         let local_name = String::from_utf8_lossy(local.as_ref());
                         let is_culling = mask & CatalogField::Culling.mask() != 0
@@ -2813,7 +2827,7 @@ fn scan_face_region_nodes(xml: &str) -> Result<Vec<FaceRegionXmlNode>, String> {
         match event {
             Event::Start(ref element) | Event::Empty(ref element) => {
                 let is_empty = matches!(event, Event::Empty(_));
-                let (namespace, local) = reader.resolve_element(element.name());
+                let (namespace, local) = reader.resolver().resolve_element(element.name());
                 let uri = resolved_name(namespace)?;
                 let mut node = FaceRegionXmlNode {
                     uri,
@@ -2830,7 +2844,7 @@ fn scan_face_region_nodes(xml: &str) -> Result<Vec<FaceRegionXmlNode>, String> {
                     {
                         continue;
                     }
-                    let (namespace, local) = reader.resolve_attribute(attribute.key);
+                    let (namespace, local) = reader.resolver().resolve_attribute(attribute.key);
                     let attribute_uri = namespace_name(namespace)?;
                     let attribute_name = String::from_utf8_lossy(local.as_ref()).into_owned();
                     let value = attribute
@@ -2864,8 +2878,13 @@ fn scan_face_region_nodes(xml: &str) -> Result<Vec<FaceRegionXmlNode>, String> {
             }
             Event::Text(element) => {
                 if let Some(&index) = stack.last() {
-                    let text = element.unescape().map_err(|e| e.to_string())?;
+                    let text = element.decode().map_err(|e| e.to_string())?;
                     nodes[index].text.push_str(&text);
+                }
+            }
+            Event::GeneralRef(element) => {
+                if let Some(&index) = stack.last() {
+                    nodes[index].text.push_str(&reference_text(&element)?);
                 }
             }
             Event::CData(element) => {
@@ -6956,5 +6975,42 @@ fn source_property_values(node: &XmlNode) -> Vec<String> {
             .find(|a| a.uri == NS_RDF && a.name == "resource")
             .map(|a| a.text.clone())
             .unwrap_or_else(|| node.value())]
+    }
+}
+
+#[cfg(test)]
+mod reference_text_tests {
+    use super::*;
+
+    const RAW: &str = " Salt &amp; pepper &#233;&#x41; &lt;ok&gt; ";
+    const TEXT: &str = " Salt & pepper éA <ok> ";
+
+    #[test]
+    fn xmp_tree_keeps_character_references() {
+        let root = parse_xml(&format!("<a>{RAW}</a>")).unwrap();
+        assert_eq!(root.children[0].text, TEXT);
+    }
+
+    #[test]
+    fn scalar_property_keeps_character_references() {
+        let xml = format!("<l>{RAW}</l>");
+        let node = Node {
+            uri: "http://ns.adobe.com/xap/1.0/".into(),
+            name: "Label".into(),
+            end: xml.len(),
+            ..Default::default()
+        };
+        assert_eq!(property_text(&xml, &node).unwrap(), TEXT);
+    }
+
+    #[test]
+    fn face_region_scan_keeps_character_references() {
+        let nodes = scan_face_region_nodes(&format!("<a>{RAW}</a>")).unwrap();
+        assert_eq!(nodes[0].text, TEXT);
+    }
+
+    #[test]
+    fn unknown_entities_are_still_rejected() {
+        assert!(parse_xml("<a>&unknown;</a>").is_err());
     }
 }

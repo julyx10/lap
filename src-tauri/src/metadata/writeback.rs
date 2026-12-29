@@ -22,10 +22,11 @@ pub(crate) struct QueueNotification {
 
 /// Hooks only record changes. Notification happens when the pooled connection
 /// is returned, after SQLite has actually finished committing the transaction.
-pub(crate) fn observe_queue(conn: &Connection) -> Arc<QueueNotification> {
+pub(crate) fn observe_queue(conn: &mut Connection) -> Arc<QueueNotification> {
     let changes = Arc::new(QueueNotification::default());
     let updated = changes.clone();
-    conn.update_hook(Some(
+    let registered = conn
+        .update_hook(Some(
         move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
             if table == "axmp_write_queue" {
                 updated.pending.store(true, Ordering::Relaxed);
@@ -33,16 +34,19 @@ pub(crate) fn observe_queue(conn: &Connection) -> Arc<QueueNotification> {
         },
     ));
     let committed = changes.clone();
-    conn.commit_hook(Some(move || {
+    let registered = registered.and(conn.commit_hook(Some(move || {
         if committed.pending.swap(false, Ordering::Relaxed) {
             committed.committed.store(true, Ordering::Relaxed);
         }
         false
-    }));
+    })));
     let rolled_back = changes.clone();
-    conn.rollback_hook(Some(move || {
+    let registered = registered.and(conn.rollback_hook(Some(move || {
         rolled_back.pending.store(false, Ordering::Relaxed);
-    }));
+    })));
+    if let Err(error) = registered {
+        eprintln!("Failed to watch the XMP write queue: {error}");
+    }
     changes
 }
 
@@ -1789,9 +1793,9 @@ mod tests {
 
     #[test]
     fn queue_notifications_follow_commits_and_ignore_imports_and_rollbacks() {
-        let lib = Library::new();
+        let mut lib = Library::new();
         lib.enable();
-        let notification = observe_queue(&lib.conn);
+        let notification = observe_queue(&mut lib.conn);
         {
             let tx = lib.conn.unchecked_transaction().unwrap();
             tx.execute("UPDATE afiles SET rating=1", []).unwrap();

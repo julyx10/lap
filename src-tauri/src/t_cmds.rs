@@ -285,7 +285,6 @@ fn parse_gpx_content(content: &str, file_path: &str, file_name: &str) -> Vec<Gpx
     use quick_xml::Reader;
 
     let mut reader = Reader::from_str(content);
-    reader.config_mut().trim_text(true);
 
     let mut tracks: Vec<GpxTrackOverlay> = Vec::new();
     let mut in_trk = false;
@@ -382,12 +381,20 @@ fn parse_gpx_content(content: &str, file_path: &str, file_name: &str) -> Vec<Gpx
                 _ => {}
             },
             Ok(Event::Text(e)) if in_name => {
-                if let Ok(text) = e.unescape() {
-                    current_name.push_str(text.trim());
+                if let Ok(text) = e.decode() {
+                    current_name.push_str(&text);
+                }
+            }
+            Ok(Event::GeneralRef(e)) if in_name => {
+                if let Ok(text) = crate::metadata::xmp::reference_text(&e) {
+                    current_name.push_str(&text);
                 }
             }
             Ok(Event::End(ref e)) => match e.local_name().as_ref() {
-                b"name" => in_name = false,
+                b"name" => {
+                    in_name = false;
+                    current_name = current_name.trim().to_string();
+                }
                 b"trkseg" if in_trk => {
                     in_trkseg = false;
                     if current_points.len() >= 2 {
@@ -7993,5 +8000,18 @@ mod culling_persistence_tests {
         assert!((super::cosine_similarity_slices(&a, 1.0, &b, 1.0) - 1.0).abs() < 1e-6);
         assert!((super::cosine_similarity_slices(&a, 1.0, &c, 1.0)).abs() < 1e-6);
         assert_eq!(super::cosine_similarity_slices(&a, 0.0, &b, 1.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod gpx_name_tests {
+    use super::*;
+
+    #[test]
+    fn track_names_keep_character_references_and_spaces() {
+        let gpx = "<gpx><trk><name>  Salt &amp; pepper &#233; </name><trkseg>\
+                   <trkpt lat=\"1\" lon=\"2\"/><trkpt lat=\"3\" lon=\"4\"/></trkseg></trk></gpx>";
+        let tracks = parse_gpx_content(gpx, "/a.gpx", "a.gpx");
+        assert_eq!(tracks[0].name, "Salt & pepper é");
     }
 }

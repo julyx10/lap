@@ -252,7 +252,7 @@ fn extended_guid(packet: &[u8]) -> Option<String> {
             Event::Start(e) | Event::Empty(e) => {
                 for attr in e.attributes() {
                     let attr = attr.ok()?;
-                    let (ns, name) = reader.resolve_attribute(attr.key);
+                    let (ns, name) = reader.resolver().resolve_attribute(attr.key);
                     if matches!(ns, ResolveResult::Bound(uri) if uri.as_ref() == NS)
                         && name.as_ref() == b"HasExtendedXMP"
                     {
@@ -265,12 +265,12 @@ fn extended_guid(packet: &[u8]) -> Option<String> {
                         }
                     }
                 }
-                let (ns, name) = reader.resolve_element(e.name());
+                let (ns, name) = reader.resolver().resolve_element(e.name());
                 if is_start
                     && matches!(ns, ResolveResult::Bound(uri) if uri.as_ref() == NS)
                     && name.as_ref() == b"HasExtendedXMP"
                 {
-                    let value = reader.read_text(e.name()).ok()?.trim().to_owned();
+                    let value = reader.read_text(e.name()).ok()?.decode().ok()?.trim().to_owned();
                     if value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
                         return Some(value);
                     }
