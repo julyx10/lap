@@ -33,7 +33,6 @@
 </template>
 
 <script setup>
-import { textLabel } from '@/common/textLabel'
 import { MAP_DETAIL_ZOOM, MAP_DETAIL_LIMIT, MAP_MARKER_FADE_MS, MAP_SINGLE_POINT_FIT_ZOOM } from '@/common/constants';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -544,6 +543,14 @@ function applyTheme(theme, isFallback) {
 const GPX_TRACK_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#dc2626', '#db2777', '#0891b2', '#4f46e5']
 let gpxLayer = null
 let gpxLoadSeq = 0
+
+// Leaflet parses string tooltip content as HTML. Names that come from files must
+// be passed as a node so they are only ever shown as text.
+function textLabel(text) {
+  const node = document.createElement('span')
+  node.textContent = String(text)
+  return node
+}
 
 function renderGpxTracks() {
   if (!map) return
