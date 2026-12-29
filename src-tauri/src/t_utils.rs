@@ -2926,13 +2926,14 @@ pub fn reveal_path(path: &str) -> Result<(), String> {
     if path.trim().is_empty() {
         return Err("Missing path".to_string());
     }
+    crate::t_guard::existing_local_path(path)?;
 
     let is_dir = Path::new(path).is_dir();
 
     #[cfg(target_os = "macos")]
     {
         let mut cmd = Command::new("open");
-        if !is_dir {
+        if crate::t_guard::reveal_in_parent(Path::new(path), is_dir) {
             cmd.arg("-R");
         }
         cmd.arg(path).spawn().map_err(|e| e.to_string())?;

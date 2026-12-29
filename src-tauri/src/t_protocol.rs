@@ -255,6 +255,10 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     ));
                     return;
                 };
+                if crate::t_guard::standalone_preview_path(&file_path).is_err() {
+                    responder.respond(text_response(http::StatusCode::NOT_FOUND, "preview not found"));
+                    return;
+                }
                 let is_raw = crate::t_cmds::classify_standalone_file_type(std::path::Path::new(&file_path)) == Some(3);
                 tauri::async_runtime::spawn(async move {
                     if is_raw {

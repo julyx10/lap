@@ -58,6 +58,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "tauri-utils",
+ "tempfile",
  "tokenizers",
  "tokio",
  "trash",

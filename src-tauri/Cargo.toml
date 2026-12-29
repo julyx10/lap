@@ -105,3 +105,6 @@ windows = { version = "0.61.3", default-features = false, features = ["Win32_Fou
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 devtools = ["tauri/devtools"]
+
+[dev-dependencies]
+tempfile = "3"

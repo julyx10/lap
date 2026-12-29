@@ -25,6 +25,7 @@ mod t_dedup;
 mod t_drag;
 mod t_embedded_jpeg;
 mod t_face;
+mod t_guard;
 mod t_heif;
 mod t_http;
 mod t_affinity;
