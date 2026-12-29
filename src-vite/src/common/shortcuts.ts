@@ -503,7 +503,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
   {
     id: 'view.toggleFaces',
     contexts: ['content', 'media-viewer', 'image-viewer'],
-    defaultBindings: [{ code: 'KeyF', modifiers: ['shift'], label: { mac: '⇧F', windows: 'Shift+F', linux: 'Shift+F' } }],
+    defaultBindings: [{ code: 'KeyF', modifiers: ['alt'], label: { mac: '⌥F', windows: 'Alt+F', linux: 'Alt+F' } }],
   },
   {
     id: 'view.cycleBackground',

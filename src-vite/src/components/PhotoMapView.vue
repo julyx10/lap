@@ -128,6 +128,7 @@ onMounted(async () => {
   resizeObserver = new ResizeObserver(() => map?.invalidateSize())
   resizeObserver.observe(mapEl.value)
   updateTheme()
+  renderGpxTracks()
   window.addEventListener('keydown', handleMapKeyDown, true)
   if (props.active && isQueryMap.value) {
     await loadPoints(true)
@@ -149,6 +150,7 @@ onBeforeUnmount(() => {
   clusterSources.clear()
   pointRequestToken++
   detailRequestToken++
+  gpxLoadSeq++
   for (const timer of retiringMarkers.values()) clearTimeout(timer)
   for (const frame of fadeFrames) cancelAnimationFrame(frame)
   retiringMarkers.clear()
@@ -544,6 +546,14 @@ const GPX_TRACK_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#dc2626',
 let gpxLayer = null
 let gpxLoadSeq = 0
 
+// Leaflet parses string tooltip content as HTML. Names that come from files must
+// be passed as a node so they are only ever shown as text.
+function textLabel(text) {
+  const node = document.createElement('span')
+  node.textContent = String(text)
+  return node
+}
+
 function renderGpxTracks() {
   if (!map) return
   if (!gpxLayer) gpxLayer = L.layerGroup().addTo(map)
@@ -555,7 +565,7 @@ function renderGpxTracks() {
     for (const seg of track.segments || []) {
       if (!Array.isArray(seg) || seg.length < 2) continue
       L.polyline(seg, { color, weight: 3, opacity: 0.85 })
-        .bindTooltip(label, { sticky: true })
+        .bindTooltip(textLabel(label), { sticky: true })
         .addTo(gpxLayer)
     }
   })

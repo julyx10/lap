@@ -5922,8 +5922,17 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
 
     tauri::async_runtime::spawn(async move {
         let _ = tauri::async_runtime::spawn_blocking(move || {
+            struct WorkerActiveGuard;
+            impl Drop for WorkerActiveGuard {
+                fn drop(&mut self) {
+                    EMBEDDING_WORKER_ACTIVE.store(false, Ordering::Release);
+                }
+            }
+
             set_background_thread_qos();
             loop {
+                let _active_guard = WorkerActiveGuard;
+                loop {
                 EMBEDDING_WAKE_REQUESTED.store(false, Ordering::Release);
                 let library_id = EMBEDDING_TARGET_LIBRARY
                     .lock()
@@ -6074,7 +6083,16 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     break;
                 }
             }
-            EMBEDDING_WORKER_ACTIVE.store(false, Ordering::Release);
+                drop(_active_guard);
+                if EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire)
+                    && EMBEDDING_WORKER_ACTIVE
+                        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok()
+                {
+                    continue;
+                }
+                break;
+            }
         })
         .await;
     });

@@ -250,6 +250,8 @@ int lap_jpeg_transform_lossless(const unsigned char *in_data,
 
   jpeg_decompress_struct srcinfo;
   jpeg_compress_struct dstinfo;
+  std::memset(&srcinfo, 0, sizeof(srcinfo));
+  std::memset(&dstinfo, 0, sizeof(dstinfo));
   LapJpegErrorManager jsrcerr;
   LapJpegErrorManager jdsterr;
   std::memset(&jsrcerr, 0, sizeof(jsrcerr));
@@ -260,7 +262,10 @@ int lap_jpeg_transform_lossless(const unsigned char *in_data,
   dstinfo.err = jpeg_std_error(&jdsterr.pub);
   jdsterr.pub.error_exit = lap_jpeg_error_exit;
 
+  volatile bool src_created = false;
+  volatile bool dst_created = false;
   unsigned char *mem_buf = nullptr;
+  unsigned char **volatile mem_buf_ptr = &mem_buf;
   unsigned long mem_size = 0;
 
   if (setjmp(jsrcerr.setjmp_buffer) || setjmp(jdsterr.setjmp_buffer)) {
@@ -269,16 +274,22 @@ int lap_jpeg_transform_lossless(const unsigned char *in_data,
       std::snprintf(err_buf, err_buf_len, "%s",
                     msg[0] ? msg : "libjpeg-turbo lossless transform failed");
     }
-    jpeg_destroy_compress(&dstinfo);
-    jpeg_destroy_decompress(&srcinfo);
-    if (mem_buf) {
-      std::free(mem_buf);
+    if (dst_created) {
+      jpeg_destroy_compress(&dstinfo);
+    }
+    if (src_created) {
+      jpeg_destroy_decompress(&srcinfo);
+    }
+    if (*mem_buf_ptr) {
+      std::free(*mem_buf_ptr);
     }
     return 0;
   }
 
   jpeg_create_decompress(&srcinfo);
+  src_created = true;
   jpeg_create_compress(&dstinfo);
+  dst_created = true;
 
   jpeg_mem_src(&srcinfo, in_data, in_len);
   // Preserve ICC profile (APP2) while stripping EXIF orientation (APP1) so

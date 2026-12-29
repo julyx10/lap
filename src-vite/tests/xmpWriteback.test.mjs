@@ -67,6 +67,7 @@ test('XMP save sends the complete selection and library identity, reporting part
   const values = {
     selectMode: ref(true), selectedFileIds: new Set([10, 20, 30]),
     fileList: ref([{ id: 10 }]), selectedItemIndex: ref(0), libConfig: { _libraryId: 'library-a' },
+    activeSelectedFile: { get value() { return values.fileList.value[values.selectedItemIndex.value]; } },
     saveXmpMetadata: async (...args) => { requests.push(args); return { savedIds: [10, 20], failures: [{ fileId: 30, error: 'read-only' }] }; },
     toast: { success: text => messages.push(text), error: text => messages.push(text) },
     t: (key, { count }) => `${key}:${count}`,
@@ -172,6 +173,7 @@ test('content rename displays the backend reason and keeps the dialog open', asy
   const values = {
     requireCurrentOriginals: async () => true, selectedItemIndex: ref(0),
     fileList: ref([{ id: 1, name: 'photo.jpg', file_path: '/source/photo.jpg' }]),
+    activeSelectedFile: { get value() { return values.fileList.value[values.selectedItemIndex.value]; } },
     renamingFileName: ref({ ext: 'jpg' }), combineFileName,
     renameFile: f.renameFile, renameSingleFile, showRenameMsgbox: ref(true), errorMessage: ref(''),
     localeMsg: ref({ msgbox: { rename_file: { error: 'Rename failed' } } }),
