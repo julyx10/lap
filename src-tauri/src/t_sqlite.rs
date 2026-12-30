@@ -3059,6 +3059,17 @@ pub(crate) struct ExistingScanRow {
     pub(crate) edit_sidecar_stamp: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct PendingEmbeddingRow {
+    pub file_id: i64,
+    pub file_type: i64,
+    pub album_id: Option<i64>,
+    pub name: String,
+    pub thumb_data: Option<Vec<u8>>,
+    pub thumb_key: Option<String>,
+    pub thumb_error_code: Option<i64>,
+}
+
 impl AFile {
     pub fn get_library_visible_counts(id: Option<&str>) -> Result<LibraryVisibleCounts, String> {
         if let Some(id) = id {
@@ -5007,15 +5018,34 @@ impl AFile {
         Ok(count.max(0) as u64)
     }
 
-    pub(crate) fn fetch_pending_embedding_ids(after_id: i64, limit: i64) -> Result<Vec<i64>, String> {
+    pub(crate) fn fetch_pending_embedding_rows(
+        after_id: i64,
+        limit: i64,
+    ) -> Result<Vec<PendingEmbeddingRow>, String> {
         let conn = open_conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id FROM afiles WHERE file_type IN (1, 3) AND embeds IS NULL AND cloud_only = 0 AND id > ?1 ORDER BY id ASC LIMIT ?2",
+                "SELECT a.id, a.file_type, f.album_id, a.name, t.thumb_data, t.thumb_key, t.error_code
+                 FROM afiles a
+                 LEFT JOIN afolders f ON f.id = a.folder_id
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.file_type IN (1, 3) AND a.embeds IS NULL AND a.cloud_only = 0 AND a.id > ?1
+                 ORDER BY a.id ASC
+                 LIMIT ?2",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(params![after_id, limit], |row| row.get::<_, i64>(0))
+            .query_map(params![after_id, limit], |row| {
+                Ok(PendingEmbeddingRow {
+                    file_id: row.get(0)?,
+                    file_type: row.get::<_, Option<i64>>(1)?.unwrap_or(1),
+                    album_id: row.get(2)?,
+                    name: row.get(3)?,
+                    thumb_data: row.get(4)?,
+                    thumb_key: row.get(5)?,
+                    thumb_error_code: row.get(6)?,
+                })
+            })
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
@@ -9063,58 +9093,42 @@ impl AFile {
         Ok(updated)
     }
 
-    /// Generate and persist embeddings for a batch of file IDs using batched ONNX
-    /// vision inference (with automatic single-item fallback) and a single SQLite
-    /// transaction.
-    pub(crate) fn generate_embeddings_batch(
+    /// Run batched vision inference on a preprocessed tensor and persist the
+    /// resulting embeddings in a single SQLite transaction (falling back to
+    /// single-item embedding if batch inference fails).
+    pub(crate) fn run_and_save_prepared_embeddings(
         state: &State<t_ai::AiState>,
-        file_ids: &[i64],
+        ready_ids: &[i64],
+        tensor: Option<ndarray::Array4<f32>>,
+        fallback_ids: &[i64],
     ) -> Result<usize, String> {
-        const OPTIMAL_BATCH: usize = 16;
-        let mut ready: Vec<(i64, Vec<u8>)> = Vec::with_capacity(file_ids.len());
-        let mut fallback_ids: Vec<i64> = Vec::new();
+        let mut to_save: Vec<(i64, Vec<f32>)> = Vec::with_capacity(ready_ids.len());
+        let mut extra_fallbacks: Vec<i64> = Vec::new();
 
-        for &file_id in file_ids {
-            match AThumb::fetch(file_id) {
-                Ok(Some(thumb)) if thumb.thumb_data.is_some() => {
-                    ready.push((file_id, thumb.thumb_data.unwrap()));
-                }
-                _ => fallback_ids.push(file_id),
-            }
-        }
-
-        let mut to_save: Vec<(i64, Vec<f32>)> = Vec::with_capacity(ready.len());
-
-        if !ready.is_empty() {
-            let mut engine = state.0.lock().map_err(|e| e.to_string())?;
-            let batch_result = if ready.len() == OPTIMAL_BATCH {
-                let slices: Vec<&[u8]> = ready.iter().map(|(_, b)| b.as_slice()).collect();
-                match panic::catch_unwind(AssertUnwindSafe(|| {
-                    engine.encode_images_from_bytes_batch(&slices)
-                })) {
-                    Ok(Ok(embeddings)) if embeddings.len() == ready.len() => Some(embeddings),
-                    Ok(Err(error)) => {
-                        eprintln!("Batch embedding fallback to single-item: {error}");
-                        None
-                    }
-                    _ => None,
-                }
-            } else {
-                None
-            };
-
-            if let Some(embeddings) = batch_result {
-                for ((file_id, _), embedding) in ready.into_iter().zip(embeddings.into_iter()) {
-                    to_save.push((file_id, embedding));
-                }
-            } else {
-                for (file_id, thumb_bytes) in ready {
+        if let Some(batch_tensor) = tensor {
+            if !ready_ids.is_empty() {
+                let batch_result = {
+                    let mut engine = state.0.lock().map_err(|e| e.to_string())?;
                     match panic::catch_unwind(AssertUnwindSafe(|| {
-                        engine.encode_image_from_bytes(&thumb_bytes)
+                        engine.run_vision_model_batch(batch_tensor)
                     })) {
-                        Ok(Ok(embedding)) => to_save.push((file_id, embedding)),
-                        _ => fallback_ids.push(file_id),
+                        Ok(Ok(embeddings)) if embeddings.len() >= ready_ids.len() => {
+                            Some(embeddings)
+                        }
+                        Ok(Err(error)) => {
+                            eprintln!("Batch embedding fallback to single-item: {error}");
+                            None
+                        }
+                        _ => None,
                     }
+                };
+
+                if let Some(embeddings) = batch_result {
+                    for (&file_id, embedding) in ready_ids.iter().zip(embeddings.into_iter()) {
+                        to_save.push((file_id, embedding));
+                    }
+                } else {
+                    extra_fallbacks.extend_from_slice(ready_ids);
                 }
             }
         }
@@ -9124,7 +9138,7 @@ impl AFile {
             saved += Self::update_embeddings_batch(&to_save)?;
         }
 
-        for file_id in fallback_ids {
+        for &file_id in fallback_ids.iter().chain(extra_fallbacks.iter()) {
             if Self::generate_embedding(state, file_id).is_ok() {
                 saved += 1;
             }
@@ -9972,6 +9986,31 @@ impl AThumb {
             .filter(|data| matches!(Self::cache_extension(data), Some("jpg" | "png")))
             .map(|data| general_purpose::STANDARD.encode(data));
         Ok(thumb)
+    }
+
+    /// Read raw cached thumbnail bytes for background CLIP embedding without
+    /// querying `AFile::get_file_info` or base64-encoding the payload.
+    pub(crate) fn read_cached_thumb_bytes_for_embedding(
+        library_id: &str,
+        row: &PendingEmbeddingRow,
+    ) -> Option<Vec<u8>> {
+        if row.thumb_error_code == Some(1) {
+            return None;
+        }
+        if let Some(bytes) = row.thumb_data.as_ref().filter(|b| !b.is_empty()) {
+            return Some(bytes.clone());
+        }
+        let key = row.thumb_key.as_deref()?;
+        let album_id = row.album_id?;
+        let extension = if t_image::should_use_png_thumbnail(&row.name) {
+            "png"
+        } else {
+            "jpg"
+        };
+        Self::read_thumb_cache_bytes(library_id, album_id, key, extension)
+            .ok()
+            .flatten()
+            .filter(|b| !b.is_empty())
     }
 
     pub(crate) fn cached_montage_bytes(file_id: i64, path: &str, orientation: i32, options: RawDisplayOptions) -> Option<Vec<u8>> {
@@ -19523,5 +19562,56 @@ mod people_management_tests {
             Some(&false),
             "mid-run disconnect must flip cached accessibility to false"
         );
+    }
+
+    #[test]
+    fn pending_embedding_rows_join_thumbnails_and_read_cache_without_base64() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let album_id: i64 = conn
+            .query_row("SELECT album_id FROM afolders WHERE id = ?1", [folder_id], |r| r.get(0))
+            .unwrap();
+        let library_id = AThumb::get_current_library_id();
+
+        let img_with_cache = add_file(&conn, folder_id, "cached.jpg");
+        let raw_with_blob = add_file(&conn, folder_id, "blob.nef");
+        let cloud_file = add_file(&conn, folder_id, "cloud.jpg");
+        let done_file = add_file(&conn, folder_id, "done.jpg");
+        let raw_no_thumb = add_file(&conn, folder_id, "missing_thumb.nef");
+
+        conn.execute("UPDATE afiles SET file_type = 3 WHERE id IN (?1, ?2)", params![raw_with_blob, raw_no_thumb]).unwrap();
+        conn.execute("UPDATE afiles SET cloud_only = 1 WHERE id = ?1", [cloud_file]).unwrap();
+        conn.execute("UPDATE afiles SET embeds = X'0000803F' WHERE id = ?1", [done_file]).unwrap();
+
+        let cache_bytes = b"\xff\xd8\xff\xe0cached-jpg\xff\xd9".to_vec();
+        let thumb_key = format!("test-embed-cache-{}", img_with_cache);
+        AThumb::write_thumb_cache_bytes(&library_id, album_id, &thumb_key, &cache_bytes).unwrap();
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_data, thumb_key) VALUES (?1, 0, NULL, ?2)",
+            params![img_with_cache, thumb_key],
+        )
+        .unwrap();
+
+        let blob_bytes = b"\xff\xd8\xff\xe0blob-jpg\xff\xd9".to_vec();
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_data, thumb_key) VALUES (?1, 0, ?2, NULL)",
+            params![raw_with_blob, blob_bytes],
+        )
+        .unwrap();
+
+        assert_eq!(AFile::count_pending_embeddings().unwrap(), 3);
+        let rows = AFile::fetch_pending_embedding_rows(0, 256).unwrap();
+        let ids: Vec<i64> = rows.iter().map(|r| r.file_id).collect();
+        assert_eq!(ids, vec![img_with_cache, raw_with_blob, raw_no_thumb]);
+
+        assert_eq!(
+            AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[0]).as_deref(),
+            Some(cache_bytes.as_slice())
+        );
+        assert_eq!(
+            AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[1]).as_deref(),
+            Some(blob_bytes.as_slice())
+        );
+        assert!(AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[2]).is_none());
     }
 }

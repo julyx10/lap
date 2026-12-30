@@ -3,6 +3,7 @@
  * Handles ONNX Runtime sessions and model inference.
  */
 use crate::t_common;
+use fast_image_resize as fir;
 use image::DynamicImage;
 use ndarray::{Array, Array4};
 use ort::{
@@ -17,7 +18,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
@@ -515,30 +516,20 @@ impl AiEngine {
         self.run_vision_model(image_input)
     }
 
-    pub fn encode_images_from_bytes_batch(
+    pub(crate) fn run_vision_model_batch(
         &mut self,
-        images: &[&[u8]],
+        batch_input: Array4<f32>,
     ) -> Result<Vec<Vec<f32>>, String> {
-        if !self.is_loaded() {
-            return Err("AI models not loaded".to_string());
-        }
-        if images.is_empty() {
+        let Some(vision_model) = self.vision_model.as_mut() else {
+            return Err("AI vision model not loaded".to_string());
+        };
+        let batch_size = batch_input.shape()[0];
+        if batch_size == 0 {
             return Ok(Vec::new());
         }
 
-        let batch_size = images.len();
-        let mut batch_input = Array::zeros((batch_size, 3, 224, 224));
-        for (idx, image_bytes) in images.iter().enumerate() {
-            let img = image::load_from_memory(image_bytes)
-                .map_err(|e| format!("Failed to load image {} from memory: {}", idx, e))?;
-            self.preprocess_dynamic_image_into(img, &mut batch_input, idx);
-        }
-
         let image_input_value = Value::from_array(batch_input).map_err(|e| e.to_string())?;
-        let outputs = self
-            .vision_model
-            .as_mut()
-            .unwrap()
+        let outputs = vision_model
             .run(inputs![
                 "pixel_values" => image_input_value,
             ])
@@ -607,35 +598,154 @@ impl AiEngine {
     }
 
     fn preprocess_dynamic_image(&self, img: DynamicImage) -> Result<Array4<f32>, String> {
-        let mut array = Array::zeros((1, 3, 224, 224));
-        self.preprocess_dynamic_image_into(img, &mut array, 0);
-        Ok(array)
+        let mut flat = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_dynamic_image_to_chw(img, &mut flat)?;
+        Array4::from_shape_vec((1, 3, CLIP_IMAGE_SIZE as usize, CLIP_IMAGE_SIZE as usize), flat)
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub(crate) const CLIP_IMAGE_SIZE: u32 = 224;
+const CLIP_PLANE_LEN: usize = (CLIP_IMAGE_SIZE as usize) * (CLIP_IMAGE_SIZE as usize);
+pub(crate) const CLIP_IMAGE_FLOATS: usize = 3 * CLIP_PLANE_LEN;
+
+static CLIP_NORM_LUTS: OnceLock<[[f32; 256]; 3]> = OnceLock::new();
+
+fn clip_norm_luts() -> &'static [[f32; 256]; 3] {
+    CLIP_NORM_LUTS.get_or_init(|| {
+        const MEAN: [f32; 3] = [0.48145466, 0.4578275, 0.40821073];
+        const STD: [f32; 3] = [0.26862954, 0.26130258, 0.27577711];
+        let mut luts = [[0.0f32; 256]; 3];
+        for c in 0..3 {
+            for v in 0..256 {
+                luts[c][v] = (v as f32 / 255.0 - MEAN[c]) / STD[c];
+            }
+        }
+        luts
+    })
+}
+
+fn write_rgb224_to_chw(rgb: &[u8], out_chw: &mut [f32]) {
+    let luts = clip_norm_luts();
+    let r_lut = &luts[0];
+    let g_lut = &luts[1];
+    let b_lut = &luts[2];
+    let (r_plane, rest) = out_chw.split_at_mut(CLIP_PLANE_LEN);
+    let (g_plane, b_plane) = rest.split_at_mut(CLIP_PLANE_LEN);
+    for (i, px) in rgb.chunks_exact(3).take(CLIP_PLANE_LEN).enumerate() {
+        r_plane[i] = r_lut[px[0] as usize];
+        g_plane[i] = g_lut[px[1] as usize];
+        b_plane[i] = b_lut[px[2] as usize];
+    }
+}
+
+/// Resizes `img` to 224x224 with SIMD `fast_image_resize` and writes CLIP-normalized
+/// planar CHW floats directly into `out_chw` (`len >= 3 * 224 * 224`).
+pub(crate) fn preprocess_dynamic_image_to_chw(
+    img: DynamicImage,
+    out_chw: &mut [f32],
+) -> Result<(), String> {
+    if out_chw.len() < CLIP_IMAGE_FLOATS {
+        return Err("CLIP output slice too small".to_string());
+    }
+    let rgb = match img {
+        DynamicImage::ImageRgb8(rgb) => rgb,
+        other => other.into_rgb8(),
+    };
+    let (src_w, src_h) = rgb.dimensions();
+    if src_w == CLIP_IMAGE_SIZE && src_h == CLIP_IMAGE_SIZE {
+        write_rgb224_to_chw(rgb.as_raw(), out_chw);
+        return Ok(());
     }
 
-    fn preprocess_dynamic_image_into(
-        &self,
-        img: DynamicImage,
-        array: &mut Array4<f32>,
-        batch_idx: usize,
-    ) {
-        // resize to 224x224
-        let img = img.resize_exact(224, 224, image::imageops::FilterType::Triangle);
-        let rgb_img = img.to_rgb8();
-
-        // Normalize
-        let mean = [0.48145466, 0.4578275, 0.40821073];
-        let std = [0.26862954, 0.26130258, 0.27577711];
-
-        for (x, y, pixel) in rgb_img.enumerate_pixels() {
-            let r = (pixel[0] as f32 / 255.0 - mean[0]) / std[0];
-            let g = (pixel[1] as f32 / 255.0 - mean[1]) / std[1];
-            let b = (pixel[2] as f32 / 255.0 - mean[2]) / std[2];
-
-            array[[batch_idx, 0, y as usize, x as usize]] = r;
-            array[[batch_idx, 1, y as usize, x as usize]] = g;
-            array[[batch_idx, 2, y as usize, x as usize]] = b;
+    let raw = rgb.into_raw();
+    if let Ok(src_img) = fir::images::Image::from_vec_u8(src_w, src_h, raw, fir::PixelType::U8x3) {
+        let mut dst_img =
+            fir::images::Image::new(CLIP_IMAGE_SIZE, CLIP_IMAGE_SIZE, fir::PixelType::U8x3);
+        let opts = fir::ResizeOptions::new()
+            .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Bilinear));
+        if fir::Resizer::new().resize(&src_img, &mut dst_img, &opts).is_ok() {
+            write_rgb224_to_chw(dst_img.buffer(), out_chw);
+            return Ok(());
+        }
+        // Fallback if SIMD resize fails unexpectedly.
+        if let Some(fallback_rgb) = image::RgbImage::from_raw(src_w, src_h, src_img.into_vec()) {
+            let resized = image::imageops::resize(
+                &fallback_rgb,
+                CLIP_IMAGE_SIZE,
+                CLIP_IMAGE_SIZE,
+                image::imageops::FilterType::Triangle,
+            );
+            write_rgb224_to_chw(resized.as_raw(), out_chw);
+            return Ok(());
         }
     }
+
+    Err("Failed to preprocess image for CLIP vision model".to_string())
+}
+
+pub(crate) fn preprocess_image_bytes_to_chw(
+    image_bytes: &[u8],
+    out_chw: &mut [f32],
+) -> Result<(), String> {
+    let img = image::load_from_memory(image_bytes)
+        .map_err(|e| format!("Failed to load image from memory: {}", e))?;
+    preprocess_dynamic_image_to_chw(img, out_chw)
+}
+
+#[cfg(test)]
+pub(crate) fn preprocess_bytes_batch_parallel(
+    images: &[&[u8]],
+    padded_batch_size: usize,
+) -> Result<Array4<f32>, String> {
+    let batch_slots = padded_batch_size.max(images.len());
+    let mut flat = vec![0.0f32; batch_slots * CLIP_IMAGE_FLOATS];
+    let workers = std::thread::available_parallelism()
+        .map(|n| (n.get() / 2).clamp(2, 8))
+        .unwrap_or(2)
+        .min(images.len().max(1));
+
+    if workers <= 1 || images.len() <= 2 {
+        for (idx, bytes) in images.iter().enumerate() {
+            let slot = &mut flat[idx * CLIP_IMAGE_FLOATS..(idx + 1) * CLIP_IMAGE_FLOATS];
+            preprocess_image_bytes_to_chw(bytes, slot)?;
+        }
+    } else {
+        let active_slice = &mut flat[..images.len() * CLIP_IMAGE_FLOATS];
+        let mut results: Vec<Result<(), String>> = (0..images.len()).map(|_| Ok(())).collect();
+        let chunk_items = images.len().div_ceil(workers);
+        std::thread::scope(|s| {
+            for ((img_chunk, out_chunk), res_chunk) in images
+                .chunks(chunk_items)
+                .zip(active_slice.chunks_mut(chunk_items * CLIP_IMAGE_FLOATS))
+                .zip(results.chunks_mut(chunk_items))
+            {
+                s.spawn(move || {
+                    for ((bytes, slot), res) in img_chunk
+                        .iter()
+                        .zip(out_chunk.chunks_exact_mut(CLIP_IMAGE_FLOATS))
+                        .zip(res_chunk.iter_mut())
+                    {
+                        *res = preprocess_image_bytes_to_chw(bytes, slot);
+                    }
+                });
+            }
+        });
+        for res in results {
+            res?;
+        }
+    }
+
+    Array4::from_shape_vec(
+        (
+            batch_slots,
+            3,
+            CLIP_IMAGE_SIZE as usize,
+            CLIP_IMAGE_SIZE as usize,
+        ),
+        flat,
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub struct AiState(pub Mutex<AiEngine>);
@@ -1236,5 +1346,169 @@ mod download_resume_tests {
         );
         assert!(!path.exists());
         server.await.unwrap();
+    }
+
+    #[test]
+    fn simd_clip_preprocess_matches_reference_normalization() {
+        let mean = [0.48145466f32, 0.4578275, 0.40821073];
+        let std = [0.26862954f32, 0.26130258, 0.27577711];
+
+        // 1. Exact 224x224 match (< 1e-6)
+        let exact_img = image::RgbImage::from_fn(224, 224, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+        });
+        let mut out_exact = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_dynamic_image_to_chw(DynamicImage::ImageRgb8(exact_img.clone()), &mut out_exact)
+            .unwrap();
+        for (x, y, px) in exact_img.enumerate_pixels() {
+            let idx = (y as usize) * 224 + (x as usize);
+            for c in 0..3 {
+                let expected = (px[c] as f32 / 255.0 - mean[c]) / std[c];
+                let actual = out_exact[c * CLIP_PLANE_LEN + idx];
+                assert!(
+                    (actual - expected).abs() < 1e-6,
+                    "mismatch at ({x},{y},c={c}): actual={actual} expected={expected}"
+                );
+            }
+        }
+
+        // 2. Resized 512x341 thumbnail cosine similarity > 0.999 vs reference Triangle resize
+        let big_img = image::RgbImage::from_fn(512, 341, |x, y| {
+            image::Rgb([
+                ((x * 3 + y) % 256) as u8,
+                ((x + y * 5) % 256) as u8,
+                ((x * 2 + y * 2) % 256) as u8,
+            ])
+        });
+        let jpeg = crate::t_jpeg::encode_rgb8(&big_img, 85).unwrap();
+        let ref_img = image::load_from_memory(&jpeg)
+            .unwrap()
+            .resize_exact(224, 224, image::imageops::FilterType::Triangle)
+            .to_rgb8();
+        let mut ref_vec = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        for (x, y, px) in ref_img.enumerate_pixels() {
+            let idx = (y as usize) * 224 + (x as usize);
+            for c in 0..3 {
+                ref_vec[c * CLIP_PLANE_LEN + idx] = (px[c] as f32 / 255.0 - mean[c]) / std[c];
+            }
+        }
+        let mut simd_vec = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_image_bytes_to_chw(&jpeg, &mut simd_vec).unwrap();
+
+        let dot: f64 = ref_vec
+            .iter()
+            .zip(simd_vec.iter())
+            .map(|(a, b)| (*a as f64) * (*b as f64))
+            .sum();
+        let norm_a = ref_vec.iter().map(|a| (*a as f64).powi(2)).sum::<f64>().sqrt();
+        let norm_b = simd_vec.iter().map(|b| (*b as f64).powi(2)).sum::<f64>().sqrt();
+        let cosine = dot / (norm_a * norm_b);
+        assert!(cosine > 0.999, "expected cosine > 0.999, got {cosine}");
+    }
+
+    #[test]
+    fn env_embedding_pipeline_benchmark() {
+        if std::env::var("LAP_TEST_EMBED_BENCH").ok().as_deref() != Some("1") {
+            return;
+        }
+        let model_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("models")
+            .join(t_common::AI_VISION_MODEL);
+        assert!(model_path.exists(), "vision model missing at {:?}", model_path);
+
+        // Generate 256 synthetic 512x341 JPEG thumbnails in RAM
+        let thumbs: Vec<Vec<u8>> = (0..256u32)
+            .map(|i| {
+                let img = image::RgbImage::from_fn(512, 341, |x, y| {
+                    image::Rgb([
+                        ((x + i * 7) % 256) as u8,
+                        ((y + i * 13) % 256) as u8,
+                        (((x ^ y) + i * 3) % 256) as u8,
+                    ])
+                });
+                crate::t_jpeg::encode_rgb8(&img, 85).unwrap()
+            })
+            .collect();
+        let slices: Vec<&[u8]> = thumbs.iter().map(|b| b.as_slice()).collect();
+
+        let session = AiEngine::load_session(&model_path, "vision").unwrap();
+        let mut engine = AiEngine::new();
+        engine.vision_model = Some(session);
+
+        // Warm up GPU plan
+        let warmup = preprocess_bytes_batch_parallel(&slices[..16], 16).unwrap();
+        let _ = engine.run_vision_model_batch(warmup).unwrap();
+
+        // 1. Baseline: legacy serial 1-thread pure-Rust resize_exact + sync batch=16 GPU
+        let mean = [0.48145466f32, 0.4578275, 0.40821073];
+        let std = [0.26862954f32, 0.26130258, 0.27577711];
+        let t_base = std::time::Instant::now();
+        let mut base_prep_ms = 0.0f64;
+        let mut base_gpu_ms = 0.0f64;
+        for chunk in slices.chunks(16) {
+            let tp = std::time::Instant::now();
+            let mut arr = ndarray::Array::zeros((chunk.len(), 3, 224, 224));
+            for (b, bytes) in chunk.iter().enumerate() {
+                let img = image::load_from_memory(bytes)
+                    .unwrap()
+                    .resize_exact(224, 224, image::imageops::FilterType::Triangle)
+                    .to_rgb8();
+                for (x, y, px) in img.enumerate_pixels() {
+                    arr[[b, 0, y as usize, x as usize]] = (px[0] as f32 / 255.0 - mean[0]) / std[0];
+                    arr[[b, 1, y as usize, x as usize]] = (px[1] as f32 / 255.0 - mean[1]) / std[1];
+                    arr[[b, 2, y as usize, x as usize]] = (px[2] as f32 / 255.0 - mean[2]) / std[2];
+                }
+            }
+            base_prep_ms += tp.elapsed().as_secs_f64() * 1000.0;
+            let tg = std::time::Instant::now();
+            let out = engine.run_vision_model_batch(arr).unwrap();
+            assert_eq!(out.len(), chunk.len());
+            base_gpu_ms += tg.elapsed().as_secs_f64() * 1000.0;
+        }
+        let base_s = t_base.elapsed().as_secs_f64();
+        println!(
+            "[BASELINE serial prep + sync batch=16] 256 imgs: {:.3}s ({:.1} img/s) | prep={:.1}ms gpu={:.1}ms",
+            base_s,
+            256.0 / base_s,
+            base_prep_ms,
+            base_gpu_ms
+        );
+
+        // 2. Compare pipelined parallel SIMD+LUT at batch sizes 16, 32, 64
+        for batch_size in [16usize, 32, 64] {
+            // Warm up this batch size once
+            let wu = preprocess_bytes_batch_parallel(&slices[..batch_size], batch_size).unwrap();
+            let _ = engine.run_vision_model_batch(wu).unwrap();
+
+            let t_pipe = std::time::Instant::now();
+            let mut gpu_ms = 0.0f64;
+            let (tx, rx) = std::sync::mpsc::sync_channel::<Array4<f32>>(2);
+            std::thread::scope(|s| {
+                let slices_ref = &slices;
+                s.spawn(move || {
+                    for chunk in slices_ref.chunks(batch_size) {
+                        let arr = preprocess_bytes_batch_parallel(chunk, batch_size).unwrap();
+                        if tx.send(arr).is_err() {
+                            break;
+                        }
+                    }
+                });
+                while let Ok(arr) = rx.recv() {
+                    let tg = std::time::Instant::now();
+                    let out = engine.run_vision_model_batch(arr).unwrap();
+                    assert_eq!(out.len(), batch_size);
+                    gpu_ms += tg.elapsed().as_secs_f64() * 1000.0;
+                }
+            });
+            let pipe_s = t_pipe.elapsed().as_secs_f64();
+            println!(
+                "[OPTIMIZED parallel SIMD+LUT + double-buffered batch={batch_size}] 256 imgs: {:.3}s ({:.1} img/s) | gpu={:.1}ms ({:.1}% GPU busy)",
+                pipe_s,
+                256.0 / pipe_s,
+                gpu_ms,
+                (gpu_ms / (pipe_s * 1000.0)) * 100.0
+            );
+        }
     }
 }
