@@ -843,195 +843,249 @@ pub fn run_face_indexing(
 
         // Init progress
         {
-            let mut progress = progress_token.lock().unwrap();
+            let mut progress = progress_token.lock().unwrap_or_else(|e| e.into_inner());
             progress.total = total_files;
             progress.current = current;
             progress.faces_found = total_faces;
             progress.phase = "indexing".to_string();
         }
 
-        let _ = app_handle.emit(
-            "face_index_progress",
-            serde_json::json!({
-                "current": current,
-                "total": total_files,
-                "faces_found": total_faces,
-                "phase": "indexing"
-            }),
-        );
-
         // 3. Image Processing Loop
         let mut cancelled = false;
-        let db_conn = match t_sqlite::open_conn() {
-            Ok(conn) => conn,
-            Err(e) => {
-                eprintln!("Failed to open DB connection for face indexing: {}", e);
-                let _ = app_handle.emit(
-                    "face_index_finished",
-                    serde_json::json!({
-                        "total_faces": 0,
-                        "total_persons": 0,
-                        "cancelled": false,
-                        "error": e
-                    }),
-                );
-                reset_status();
-                return;
-            }
-        };
+        if !files.is_empty() {
+            let _ = app_handle.emit(
+                "face_index_progress",
+                serde_json::json!({
+                    "current": current,
+                    "total": total_files,
+                    "faces_found": total_faces,
+                    "phase": "indexing"
+                }),
+            );
 
-        for (file_id, file_path, width, height) in files {
-            if *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
-                || crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str())
-            {
-                cancelled = true;
-                break;
-            }
-
-            current += 1;
-
-            // Never run face detection on stale cached thumbnails of files missing on disk.
-            // symlink_metadata succeeds for cloud-only placeholders without downloading them.
-            if matches!(
-                std::fs::symlink_metadata(&file_path),
-                Err(ref err) if err.kind() == std::io::ErrorKind::NotFound
-            ) {
-                continue;
-            }
-
-            // Optimization: Try to use thumbnail first
-            // We need to know if we used a thumbnail to scale the bbox
-            let thumb = crate::t_cmds::with_current_library(&scan_library_id, || {
-                t_sqlite::AThumb::fetch(file_id)
-            });
-            if crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str()) {
-                cancelled = true;
-                break;
-            }
-            // Reading the online-only original would download it; retry once it is local.
-            if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some() && !t.is_stale(&file_path)) && crate::t_utils::is_cloud_only_path(&file_path) {
-                continue;
-            }
-            let mut engine = face_state.0.lock().unwrap_or_else(|e| e.into_inner());
-            let load_original = |engine: &mut FaceEngine| {
-                if !crate::t_utils::content_readable(&file_path) {
-                    return Err("Skipped: the original is not local".to_string());
+            let db_conn = match t_sqlite::open_conn() {
+                Ok(conn) => conn,
+                Err(e) => {
+                    eprintln!("Failed to open DB connection for face indexing: {}", e);
+                    let _ = app_handle.emit(
+                        "face_index_finished",
+                        serde_json::json!({
+                            "total_faces": 0,
+                            "total_persons": 0,
+                            "cancelled": false,
+                            "error": e
+                        }),
+                    );
+                    reset_status();
+                    return;
                 }
-                engine.process_image(&file_path)
-            };
-            let (process_result, used_thumb) = match thumb {
-                Ok(Some(thumb)) if thumb.thumb_data.is_some() && !thumb.is_stale(&file_path) => {
-                    let thumb_bytes = thumb.thumb_data.as_ref().unwrap();
-                    match engine.process_image_from_bytes(thumb_bytes) {
-                        Ok(res) => (Ok(res), true),
-                        Err(_) => (load_original(&mut engine), false),
-                    }
-                }
-                _ => (load_original(&mut engine), false),
             };
 
-            match process_result {
-                Ok((mut faces, (proc_w, proc_h))) => {
-                    // If we used a thumbnail, scale bbox to original size
-                    if used_thumb {
-                        let scale_x = width as f32 / proc_w as f32;
-                        let scale_y = height as f32 / proc_h as f32;
+            let mut album_accessible: std::collections::HashMap<i64, bool> =
+                std::collections::HashMap::new();
+            let mut last_progress_emit = std::time::Instant::now();
 
-                        for face in &mut faces {
-                            face.bbox.x *= scale_x;
-                            face.bbox.y *= scale_y;
-                            face.bbox.width *= scale_x;
-                            face.bbox.height *= scale_y;
-                        }
-                    }
+            for item in files {
+                let file_id = item.file_id;
+                let file_path = item.file_path;
+                let width = item.width;
+                let height = item.height;
 
-                    let has_faces = !faces.is_empty();
-                    let status = if has_faces { 1 } else { 2 };
+                if *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+                    || crate::t_config::current_library_id().ok().as_deref()
+                        != Some(scan_library_id.as_str())
+                {
+                    cancelled = true;
+                    break;
+                }
 
-                    if let Err(e) =
-                        t_sqlite::Face::mark_scanned_with_conn(&db_conn, file_id, status)
-                    {
-                        eprintln!("Failed to mark file {} as scanned: {}", file_id, e);
-                    }
+                current += 1;
 
-                    if has_faces {
-                        for face_data in &faces {
-                            let bbox_json = serde_json::json!({
-                                "x": face_data.bbox.x,
-                                "y": face_data.bbox.y,
-                                "width": face_data.bbox.width,
-                                "height": face_data.bbox.height,
-                                "confidence": face_data.bbox.confidence,
-                            })
-                            .to_string();
-
-                            let quality_score = FaceEngine::quality_score(
-                                face_data.bbox.confidence,
-                                face_data.blur_score,
-                                face_data.bbox.width.min(face_data.bbox.height),
+                let mut should_process = true;
+                // Never run face detection on stale cached thumbnails of files missing on disk.
+                // inspect_album_file checks symlink_metadata without downloading cloud placeholders,
+                // and re-verifies album_path live on NotFound so a mid-run disconnect stays safe.
+                match t_sqlite::inspect_album_file(
+                    &mut album_accessible,
+                    item.album_id,
+                    &item.album_path,
+                    &file_path,
+                ) {
+                    t_sqlite::AlbumFilePresence::Present(_) => {}
+                    t_sqlite::AlbumFilePresence::MissingInAccessibleAlbum => {
+                        if let Err(mark_error) =
+                            t_sqlite::Face::mark_scanned_with_conn(&db_conn, file_id, 2)
+                        {
+                            eprintln!(
+                                "Failed to mark missing file {} as skipped: {}",
+                                file_id, mark_error
                             );
-                            match t_sqlite::Face::add_with_conn(
-                                &db_conn,
-                                file_id,
-                                &bbox_json,
-                                &face_data.embedding,
-                            ) {
-                                Ok(face_id) => {
-                                    if let Err(e) = db_conn.execute(
-                                        "UPDATE faces SET quality_score = ?1, embedding_version = 1
-                                         WHERE id = ?2",
-                                        rusqlite::params![quality_score, face_id],
-                                    ) {
-                                        eprintln!("Failed to store face quality: {}", e);
-                                    }
-                                    total_faces += 1;
+                        }
+                        should_process = false;
+                    }
+                    t_sqlite::AlbumFilePresence::AlbumOffline
+                    | t_sqlite::AlbumFilePresence::TransientError => {
+                        should_process = false;
+                    }
+                }
+
+                if should_process {
+                    // Optimization: Try to use thumbnail first
+                    // We need to know if we used a thumbnail to scale the bbox
+                    let thumb = crate::t_cmds::with_current_library(&scan_library_id, || {
+                        t_sqlite::AThumb::fetch(file_id)
+                    });
+                    if crate::t_config::current_library_id().ok().as_deref()
+                        != Some(scan_library_id.as_str())
+                    {
+                        cancelled = true;
+                        break;
+                    }
+                    // Reading the online-only original would download it; retry once it is local.
+                    let skip_cloud_only = !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some() && !t.is_stale(&file_path))
+                        && crate::t_utils::is_cloud_only_path(&file_path);
+
+                    if !skip_cloud_only {
+                        let mut engine = face_state.0.lock().unwrap_or_else(|e| e.into_inner());
+                        let load_original = |engine: &mut FaceEngine| {
+                            if !crate::t_utils::content_readable(&file_path) {
+                                return Err("Skipped: the original is not local".to_string());
+                            }
+                            engine.process_image(&file_path)
+                        };
+                        let (process_result, used_thumb) = match thumb {
+                            Ok(Some(thumb))
+                                if thumb.thumb_data.is_some() && !thumb.is_stale(&file_path) =>
+                            {
+                                let thumb_bytes = thumb.thumb_data.as_ref().unwrap();
+                                match engine.process_image_from_bytes(thumb_bytes) {
+                                    Ok(res) => (Ok(res), true),
+                                    Err(_) => (load_original(&mut engine), false),
                                 }
-                                Err(e) => eprintln!("Failed to store face: {}", e),
+                            }
+                            _ => (load_original(&mut engine), false),
+                        };
+
+                        match process_result {
+                            Ok((mut faces, (proc_w, proc_h))) => {
+                                // If we used a thumbnail, scale bbox to original size
+                                if used_thumb {
+                                    let scale_x = width as f32 / proc_w as f32;
+                                    let scale_y = height as f32 / proc_h as f32;
+
+                                    for face in &mut faces {
+                                        face.bbox.x *= scale_x;
+                                        face.bbox.y *= scale_y;
+                                        face.bbox.width *= scale_x;
+                                        face.bbox.height *= scale_y;
+                                    }
+                                }
+
+                                let has_faces = !faces.is_empty();
+                                let status = if has_faces { 1 } else { 2 };
+
+                                if let Err(e) =
+                                    t_sqlite::Face::mark_scanned_with_conn(&db_conn, file_id, status)
+                                {
+                                    eprintln!("Failed to mark file {} as scanned: {}", file_id, e);
+                                }
+
+                                if has_faces {
+                                    for face_data in &faces {
+                                        let bbox_json = serde_json::json!({
+                                            "x": face_data.bbox.x,
+                                            "y": face_data.bbox.y,
+                                            "width": face_data.bbox.width,
+                                            "height": face_data.bbox.height,
+                                            "confidence": face_data.bbox.confidence,
+                                        })
+                                        .to_string();
+
+                                        let quality_score = FaceEngine::quality_score(
+                                            face_data.bbox.confidence,
+                                            face_data.blur_score,
+                                            face_data.bbox.width.min(face_data.bbox.height),
+                                        );
+                                        match t_sqlite::Face::add_with_conn(
+                                            &db_conn,
+                                            file_id,
+                                            &bbox_json,
+                                            &face_data.embedding,
+                                        ) {
+                                            Ok(face_id) => {
+                                                if let Err(e) = db_conn.execute(
+                                                    "UPDATE faces SET quality_score = ?1, embedding_version = 1
+                                                     WHERE id = ?2",
+                                                    rusqlite::params![quality_score, face_id],
+                                                ) {
+                                                    eprintln!("Failed to store face quality: {}", e);
+                                                }
+                                                total_faces += 1;
+                                            }
+                                            Err(e) => eprintln!("Failed to store face: {}", e),
+                                        }
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                if crate::t_utils::content_readable(&file_path) {
+                                    eprintln!("Failed to process image {}: {}", file_path, e);
+                                    // Do not retry files the decoder cannot read on every resume.
+                                    // Status 2 means the image was processed without a face result.
+                                    if let Err(mark_error) =
+                                        t_sqlite::Face::mark_scanned_with_conn(&db_conn, file_id, 2)
+                                    {
+                                        eprintln!(
+                                            "Failed to mark unreadable file {} as skipped: {}",
+                                            file_id, mark_error
+                                        );
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                Err(e) => {
-                    if !crate::t_utils::content_readable(&file_path) { continue; }
-                    eprintln!("Failed to process image {}: {}", file_path, e);
-                    // Do not retry files the decoder cannot read on every resume.
-                    // Status 2 means the image was processed without a face result.
-                    if let Err(mark_error) = t_sqlite::Face::mark_scanned_with_conn(&db_conn, file_id, 2) {
-                        eprintln!("Failed to mark unreadable file {} as skipped: {}", file_id, mark_error);
-                    }
-                }
-            }
 
-            // Periodic progress update (every 10 files or at end)
-            if current % 10 == 0 || current == total_files {
+                // Periodic progress update (throttled so fast skip loops never flood IPC)
+                if current == total_files
+                    || (current % 10 == 0
+                        && last_progress_emit.elapsed() >= std::time::Duration::from_millis(100))
                 {
-                    let mut progress = progress_token.lock().unwrap();
-                    progress.current = current;
-                    progress.faces_found = total_faces;
-                }
+                    last_progress_emit = std::time::Instant::now();
+                    {
+                        let mut progress =
+                            progress_token.lock().unwrap_or_else(|e| e.into_inner());
+                        progress.current = current;
+                        progress.faces_found = total_faces;
+                    }
 
-                let _ = app_handle.emit(
-                    "face_index_progress",
-                    serde_json::json!({
-                        "current": current,
-                        "total": total_files,
-                        "faces_found": total_faces,
-                        "phase": "indexing"
-                    }),
-                );
-            }
-            let session_done = current.saturating_sub(initial_processed);
-            if session_done > 0 && (session_done % 100 == 0 || current == total_files) {
-                let elapsed = index_start.elapsed().as_secs_f64();
-                let rate = if elapsed > 0.0 { session_done as f64 / elapsed } else { 0.0 };
-                println!(
-                    "[face-index] progress={}/{} faces={} elapsed={:.1}s ({:.1} img/s)",
-                    current, total_files, total_faces, elapsed, rate
-                );
-            }
-            if current % 20 == 0 {
-                // Give foreground reads and edits a scheduling opportunity.
-                std::thread::yield_now();
+                    let _ = app_handle.emit(
+                        "face_index_progress",
+                        serde_json::json!({
+                            "current": current,
+                            "total": total_files,
+                            "faces_found": total_faces,
+                            "phase": "indexing"
+                        }),
+                    );
+                }
+                let session_done = current.saturating_sub(initial_processed);
+                if session_done > 0 && (session_done % 100 == 0 || current == total_files) {
+                    let elapsed = index_start.elapsed().as_secs_f64();
+                    let rate = if elapsed > 0.0 {
+                        session_done as f64 / elapsed
+                    } else {
+                        0.0
+                    };
+                    println!(
+                        "[face-index] progress={}/{} faces={} elapsed={:.1}s ({:.1} img/s)",
+                        current, total_files, total_faces, elapsed, rate
+                    );
+                }
+                if current % 20 == 0 {
+                    // Give foreground reads and edits a scheduling opportunity.
+                    std::thread::yield_now();
+                }
             }
         }
 

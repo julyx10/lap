@@ -12994,7 +12994,10 @@ impl Face {
         };
 
         let mut album_accessible: HashMap<i64, bool> = HashMap::new();
-        let mut invalidate_files: Vec<(i64, bool)> = Vec::new();
+        // (file_id, next_has_faces, mark_thumb_stale)
+        // Missing/non-image files in accessible albums get has_faces = 2 so they do not
+        // stay permanently "unprocessed", while size-changed existing files get 0 to re-index.
+        let mut invalidate_files: Vec<(i64, i32, bool)> = Vec::new();
         let mut invalidated_file_set: HashSet<i64> = HashSet::new();
 
         for (
@@ -13022,58 +13025,34 @@ impl Face {
                 || height.unwrap_or(0) <= 0
             {
                 if invalidated_file_set.insert(file_id) {
-                    invalidate_files.push((file_id, false));
+                    invalidate_files.push((file_id, 2, false));
                 }
-                continue;
-            }
-
-            let is_accessible = *album_accessible
-                .entry(album_id)
-                .or_insert_with(|| t_utils::directory_accessible(&album_path));
-            if !is_accessible {
                 continue;
             }
 
             let file_path = t_utils::get_file_path(&folder_path, &name);
-            let meta = match std::fs::symlink_metadata(&file_path) {
-                Ok(meta) => {
-                    if meta.file_type().is_symlink() {
-                        match std::fs::metadata(&file_path) {
-                            Ok(target_meta) => target_meta,
-                            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                                if invalidated_file_set.insert(file_id) {
-                                    invalidate_files.push((file_id, false));
-                                }
-                                continue;
-                            }
-                            Err(_) => continue,
-                        }
-                    } else {
-                        meta
-                    }
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let meta = match inspect_album_file(
+                &mut album_accessible,
+                album_id,
+                &album_path,
+                &file_path,
+            ) {
+                AlbumFilePresence::Present(meta) => meta,
+                AlbumFilePresence::MissingInAccessibleAlbum => {
                     if invalidated_file_set.insert(file_id) {
-                        invalidate_files.push((file_id, false));
+                        invalidate_files.push((file_id, 2, false));
                     }
                     continue;
                 }
-                Err(_) => continue,
+                AlbumFilePresence::AlbumOffline | AlbumFilePresence::TransientError => continue,
             };
-
-            if !meta.is_file() {
-                if invalidated_file_set.insert(file_id) {
-                    invalidate_files.push((file_id, false));
-                }
-                continue;
-            }
 
             // Match Relink's identity rule: check byte size (not mtime) so copying
             // an album across drives/NAS preserves existing faces and named people.
             if !cloud_only && !t_utils::is_cloud_only(&meta) {
                 let disk_size = meta.len() as i64;
                 if db_size > 0 && disk_size != db_size && invalidated_file_set.insert(file_id) {
-                    invalidate_files.push((file_id, true));
+                    invalidate_files.push((file_id, 0, true));
                 }
             }
         }
@@ -13104,14 +13083,14 @@ impl Face {
             changed = true;
         }
 
-        for (file_id, mark_thumb_stale) in invalidate_files {
+        for (file_id, next_has_faces, mark_thumb_stale) in invalidate_files {
             let del = tx
                 .execute("DELETE FROM faces WHERE file_id = ?1", params![file_id])
                 .map_err(|e| e.to_string())?;
             let reset = tx
                 .execute(
-                    "UPDATE afiles SET has_faces = 0 WHERE id = ?1 AND COALESCE(has_faces, 0) != 0",
-                    params![file_id],
+                    "UPDATE afiles SET has_faces = ?2 WHERE id = ?1 AND COALESCE(has_faces, 0) != ?2",
+                    params![file_id, next_has_faces],
                 )
                 .map_err(|e| e.to_string())?;
             if mark_thumb_stale {
@@ -13747,28 +13726,42 @@ impl Face {
             .map_err(|e| e.to_string())
     }
 
-    /// Get all image file IDs that haven't been processed for faces yet
-    /// Returns: Vec<(id, file_path, width, height)>
-    pub fn get_unprocessed_image_files() -> Result<Vec<(i64, String, i64, i64)>, String> {
-        let conn = open_conn()?;
-        let query = format!(
-            "SELECT a.id, f.path || '/' || a.name as file_path, a.width, a.height
-             FROM afiles a
-             JOIN afolders f ON a.folder_id = f.id
-             WHERE a.file_type = 1
-               AND (a.has_faces IS NULL OR a.has_faces = 0)
-               AND a.width IS NOT NULL AND a.height IS NOT NULL
-               AND {} AND {}{}
-             ORDER BY a.id",
-            AFile::search_exclusion_condition("f"),
+    fn indexable_image_conditions(folder_alias: &str) -> String {
+        format!(
+            "a.file_type = 1 AND a.width IS NOT NULL AND a.height IS NOT NULL AND a.width > 0 AND a.height > 0 AND {} AND {}{}",
+            AFile::search_exclusion_condition(folder_alias),
             AFile::live_photo_companion_exclusion_condition(),
             AFile::album_filter_sql("a"),
+        )
+    }
+
+    /// Get all image files that haven't been processed for faces yet
+    pub fn get_unprocessed_image_files() -> Result<Vec<UnprocessedImageFile>, String> {
+        let conn = open_conn()?;
+        let query = format!(
+            "SELECT a.id, f.path, a.name, a.width, a.height, f.album_id, al.path
+             FROM afiles a
+             JOIN afolders f ON a.folder_id = f.id
+             JOIN albums al ON al.id = f.album_id
+             WHERE (a.has_faces IS NULL OR a.has_faces = 0)
+               AND {}
+             ORDER BY a.id",
+            Self::indexable_image_conditions("f"),
         );
         let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
 
         let files = stmt
             .query_map([], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                let folder_path: String = row.get(1)?;
+                let name: String = row.get(2)?;
+                Ok(UnprocessedImageFile {
+                    file_id: row.get(0)?,
+                    file_path: t_utils::get_file_path(&folder_path, &name),
+                    width: row.get(3)?,
+                    height: row.get(4)?,
+                    album_id: row.get(5)?,
+                    album_path: row.get(6)?,
+                })
             })
             .map_err(|e| e.to_string())?
             .collect::<Result<Vec<_>, _>>()
@@ -13802,6 +13795,7 @@ impl Face {
     /// Returns (total_images, processed_images, unprocessed_images, total_faces)
     pub fn get_stats_full() -> Result<(usize, usize, usize, usize), String> {
         let conn = open_conn()?;
+        let indexable_conditions = Self::indexable_image_conditions("b");
         let visible_file_conditions = format!(
             "{} AND {} AND {}",
             AFile::album_filter_sql("a"),
@@ -13809,21 +13803,20 @@ impl Face {
             AFile::live_photo_companion_exclusion_condition(),
         );
 
-        let total: i64 = conn
+        let (total, processed): (i64, i64) = conn
             .query_row(
-                &format!("SELECT COUNT(*) FROM afiles a JOIN afolders b ON b.id = a.folder_id WHERE a.file_type = 1{}", visible_file_conditions),
+                &format!(
+                    "SELECT COUNT(*), COALESCE(SUM(CASE WHEN a.has_faces > 0 THEN 1 ELSE 0 END), 0)
+                     FROM afiles a
+                     JOIN afolders b ON b.id = a.folder_id
+                     JOIN albums al ON al.id = b.album_id
+                     WHERE {}",
+                    indexable_conditions
+                ),
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .unwrap_or(0);
-
-        let processed: i64 = conn
-            .query_row(
-                &format!("SELECT COUNT(*) FROM afiles a JOIN afolders b ON b.id = a.folder_id WHERE a.has_faces > 0 AND a.file_type = 1{}", visible_file_conditions),
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
+            .unwrap_or((0, 0));
 
         let faces: i64 = conn
             .query_row(
@@ -13833,7 +13826,7 @@ impl Face {
             )
             .unwrap_or(0);
 
-        let unprocessed = total - processed;
+        let unprocessed = (total - processed).max(0);
 
         Ok((
             total as usize,
@@ -13842,6 +13835,63 @@ impl Face {
             faces as usize,
         ))
     }
+}
+
+pub(crate) enum AlbumFilePresence {
+    Present(std::fs::Metadata),
+    MissingInAccessibleAlbum,
+    AlbumOffline,
+    TransientError,
+}
+
+/// Inspect whether a catalog file exists on disk without hydrating cloud placeholders.
+/// Re-checks `album_path` live when a file appears missing so a mid-run drive/NAS
+/// disconnect flips the cache to offline instead of falsely treating files as deleted.
+pub(crate) fn inspect_album_file(
+    album_accessible: &mut HashMap<i64, bool>,
+    album_id: i64,
+    album_path: &str,
+    file_path: &str,
+) -> AlbumFilePresence {
+    let is_accessible = *album_accessible
+        .entry(album_id)
+        .or_insert_with(|| t_utils::directory_accessible(album_path));
+    if !is_accessible {
+        return AlbumFilePresence::AlbumOffline;
+    }
+
+    let meta = match std::fs::symlink_metadata(file_path) {
+        Ok(meta) if meta.file_type().is_symlink() => match std::fs::metadata(file_path) {
+            Ok(target_meta) => Ok(target_meta),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(true),
+            Err(_) => Err(false),
+        },
+        Ok(meta) => Ok(meta),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(true),
+        Err(_) => Err(false),
+    };
+
+    match meta {
+        Ok(meta) if meta.is_file() => AlbumFilePresence::Present(meta),
+        Ok(_) | Err(true) => {
+            if t_utils::directory_accessible(album_path) {
+                AlbumFilePresence::MissingInAccessibleAlbum
+            } else {
+                album_accessible.insert(album_id, false);
+                AlbumFilePresence::AlbumOffline
+            }
+        }
+        Err(false) => AlbumFilePresence::TransientError,
+    }
+}
+
+pub struct UnprocessedImageFile {
+    pub file_id: i64,
+    pub file_path: String,
+    pub width: i64,
+    pub height: i64,
+    pub album_id: i64,
+    pub album_path: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -18794,8 +18844,16 @@ mod people_management_tests {
         };
         assert_eq!(has_faces(kept_file), 1);
         assert_eq!(has_faces(mtime_only_file), 1, "mtime-only drift must not wipe faces");
-        assert_eq!(has_faces(removed_file), 0);
-        assert_eq!(has_faces(replaced_file), 0);
+        assert_eq!(
+            has_faces(removed_file),
+            2,
+            "missing file in an accessible album must not stay unprocessed"
+        );
+        assert_eq!(
+            has_faces(replaced_file),
+            0,
+            "replaced file on disk must be reset for re-indexing"
+        );
 
         let face_count = |id: i64| -> i64 {
             conn.query_row("SELECT COUNT(*) FROM faces WHERE file_id = ?1", [id], |r| r.get(0))
@@ -18917,5 +18975,75 @@ mod people_management_tests {
         assert_eq!(cover, Some(kept_face));
         assert_eq!(thumb, None);
         assert_eq!(cc, 1);
+    }
+
+    #[test]
+    fn face_stats_and_unprocessed_queue_exclude_zero_or_null_dimensions() {
+        let (_catalog, folder_id, _folder_path) = fixture();
+        let conn = open_conn().unwrap();
+
+        let valid_unprocessed = add_file(&conn, folder_id, "valid-unprocessed.jpg");
+        let valid_scanned = add_file(&conn, folder_id, "valid-scanned.jpg");
+        let zero_dim = add_file(&conn, folder_id, "zero-dim.afdesign");
+        let null_dim = add_file(&conn, folder_id, "null-dim.jpg");
+        conn.execute(
+            "UPDATE afiles SET has_faces = 0 WHERE id IN (?1, ?2, ?3)",
+            params![valid_unprocessed, zero_dim, null_dim],
+        )
+        .unwrap();
+        conn.execute("UPDATE afiles SET has_faces = 2 WHERE id = ?1", [valid_scanned])
+            .unwrap();
+        conn.execute("UPDATE afiles SET width = 0, height = 0 WHERE id = ?1", [zero_dim])
+            .unwrap();
+        conn.execute("UPDATE afiles SET width = NULL, height = NULL WHERE id = ?1", [null_dim])
+            .unwrap();
+
+        let (total, processed, unprocessed, _faces) = Face::get_stats_full().unwrap();
+        let queue = Face::get_unprocessed_image_files().unwrap();
+        assert_eq!((total, processed, unprocessed), (2, 1, 1));
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue[0].file_id, valid_unprocessed);
+    }
+
+    #[test]
+    fn inspect_album_file_rechecks_album_root_on_mid_run_disconnect() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("mid-run-offline", false);
+        let album_id = album.id.unwrap();
+        let folder_path = std::path::PathBuf::from(&folder.path);
+
+        let present_path = folder_path.join("present.jpg");
+        let missing_path = folder_path.join("missing.jpg");
+        let dir_path = folder_path.join("not-a-file");
+        std::fs::write(&present_path, b"bytes").unwrap();
+        std::fs::create_dir_all(&dir_path).unwrap();
+
+        let mut cache: HashMap<i64, bool> = HashMap::new();
+        assert!(matches!(
+            inspect_album_file(&mut cache, album_id, &album.path, &present_path.to_string_lossy()),
+            AlbumFilePresence::Present(_)
+        ));
+        assert_eq!(cache.get(&album_id), Some(&true));
+
+        assert!(matches!(
+            inspect_album_file(&mut cache, album_id, &album.path, &missing_path.to_string_lossy()),
+            AlbumFilePresence::MissingInAccessibleAlbum
+        ));
+        assert!(matches!(
+            inspect_album_file(&mut cache, album_id, &album.path, &dir_path.to_string_lossy()),
+            AlbumFilePresence::MissingInAccessibleAlbum
+        ));
+
+        // Simulate drive/NAS disconnect mid-run while cache still says true.
+        std::fs::remove_dir_all(&album.path).unwrap();
+        assert!(matches!(
+            inspect_album_file(&mut cache, album_id, &album.path, &present_path.to_string_lossy()),
+            AlbumFilePresence::AlbumOffline
+        ));
+        assert_eq!(
+            cache.get(&album_id),
+            Some(&false),
+            "mid-run disconnect must flip cached accessibility to false"
+        );
     }
 }

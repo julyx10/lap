@@ -45,26 +45,52 @@ const facesFound = computed(() => Number(props.indexProgress.faces_found || 0));
 
 const stageLabel = computed(() => {
   if (isClustering.value) return t('face_index.clustering');
+  const total = Number(props.indexProgress.total || 0);
+  const current = Number(props.indexProgress.current || 0);
+  if (!(total > 0)) {
+    return t('face_index.indexing', { current: '', total: '' })
+      .replace(/\s*\/\s*$/, '')
+      .trim();
+  }
+  const safeCurrent = Number.isFinite(current) && current > 0 ? current : 0;
   return t('face_index.indexing', {
-    current: Number(props.indexProgress.current || 0).toLocaleString(),
-    total: Number(props.indexProgress.total || 0).toLocaleString(),
+    current: safeCurrent.toLocaleString(),
+    total: total.toLocaleString(),
   });
 });
 
 const clusterText = computed(() => {
   if (!isClustering.value) return '';
   const { phase, current, total } = props.clusterProgress;
+  const cur = Number(current || 0);
+  const tot = Number(total || 0);
+  const safeCur = Number.isFinite(cur) && cur > 0 ? cur : 0;
   switch (phase) {
     case 'incremental_assign':
-      return t('face_index.cluster_incremental_assign', { current, total });
+      return tot > 0
+        ? t('face_index.cluster_incremental_assign', {
+            current: safeCur.toLocaleString(),
+            total: tot.toLocaleString(),
+          })
+        : '';
     case 'graph':
-      return t('face_index.cluster_graph', { percent: current });
+      return t('face_index.cluster_graph', { percent: safeCur });
     case 'iterate':
-      return t('face_index.cluster_iterate', { current, total });
+      return tot > 0
+        ? t('face_index.cluster_iterate', {
+            current: safeCur.toLocaleString(),
+            total: tot.toLocaleString(),
+          })
+        : '';
     case 'converged':
-      return t('face_index.cluster_converged', { current });
+      return t('face_index.cluster_converged', { current: safeCur });
     case 'assign':
-      return t('face_index.cluster_assign', { current, total });
+      return tot > 0
+        ? t('face_index.cluster_assign', {
+            current: safeCur.toLocaleString(),
+            total: tot.toLocaleString(),
+          })
+        : '';
     case 'thumbnail':
       return t('face_index.cluster_thumbnail');
     default:
