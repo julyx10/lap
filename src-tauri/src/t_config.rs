@@ -439,6 +439,8 @@ pub struct AppConfig {
     pub db_storage_dir: Option<String>,
     #[serde(default)]
     pub thumbnail_cache_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_launch_at: Option<i64>,
     pub current_library_id: String,
     pub libraries: Vec<Library>,
 }
@@ -459,6 +461,7 @@ impl Default for AppConfig {
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
             thumbnail_cache_dir: None,
+            first_launch_at: Some(now),
             current_library_id: "default".to_string(),
             libraries: vec![Library {
                 id: "default".to_string(),
@@ -786,9 +789,36 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,
         thumbnail_cache_dir: None,
+        first_launch_at: None,
         current_library_id,
         libraries,
     })
+}
+
+pub(crate) fn compute_age_bucket(first_launch_at: i64, now: i64) -> &'static str {
+    if first_launch_at <= 0 {
+        return "legacy";
+    }
+    let days = (now - first_launch_at).max(0) / 86_400;
+    match days {
+        0 => "d0",
+        1 => "d1",
+        2..=3 => "d2-3",
+        4..=7 => "d4-7",
+        8..=14 => "d8-14",
+        15..=30 => "d15-30",
+        _ => "d30+",
+    }
+}
+
+/// Return the coarse install-age bucket for anonymous retention analytics.
+/// Legacy configs without `first_launch_at` are reported as `"legacy"`.
+pub fn get_or_init_install_age_bucket() -> &'static str {
+    let now = chrono::Utc::now().timestamp();
+    match load_app_config() {
+        Ok(cfg) => compute_age_bucket(cfg.first_launch_at.unwrap_or(0), now),
+        Err(_) => "unknown",
+    }
 }
 
 /// Add a new library
@@ -1200,5 +1230,21 @@ mod config_update_tests {
         );
         assert!(result.is_err());
         assert!(!saved.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn compute_age_bucket_maps_days_to_expected_buckets() {
+        let now = 1_800_000_000;
+        let day = 86_400;
+        assert_eq!(compute_age_bucket(0, now), "legacy");
+        assert_eq!(compute_age_bucket(-10, now), "legacy");
+        assert_eq!(compute_age_bucket(now + 100, now), "d0");
+        assert_eq!(compute_age_bucket(now, now), "d0");
+        assert_eq!(compute_age_bucket(now - day, now), "d1");
+        assert_eq!(compute_age_bucket(now - 3 * day, now), "d2-3");
+        assert_eq!(compute_age_bucket(now - 7 * day, now), "d4-7");
+        assert_eq!(compute_age_bucket(now - 14 * day, now), "d8-14");
+        assert_eq!(compute_age_bucket(now - 30 * day, now), "d15-30");
+        assert_eq!(compute_age_bucket(now - 31 * day, now), "d30+");
     }
 }

@@ -588,7 +588,9 @@ async fn main() {
                 tauri::RunEvent::Ready => {
                     t_log::info("app", "Application ready");
                     if aptabase_enabled {
-                        let _ = app_handle.track_event("app_started", None);
+                        let age_bucket = t_config::get_or_init_install_age_bucket();
+                        let props = serde_json::json!({ "age_bucket": age_bucket });
+                        let _ = app_handle.track_event("app_started", Some(props));
                     }
                 }
                 tauri::RunEvent::Exit { .. } => {
