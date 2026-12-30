@@ -1035,6 +1035,111 @@ pub struct FolderSubfolderState {
     pub has_subfolders: bool,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct FolderFastSkipInfo {
+    pub(crate) folder_id: i64,
+    pub(crate) modified_at: Option<i64>,
+    pub(crate) inode: Option<i64>,
+    pub(crate) file_count: u64,
+    pub(crate) image_count: u64,
+    pub(crate) video_count: u64,
+    pub(crate) raw_count: u64,
+    pub(crate) total_size: u64,
+    pub(crate) skipped_count: u64,
+    pub(crate) skipped_size: u64,
+    pub(crate) is_clean: bool,
+}
+
+impl FolderFastSkipInfo {
+    /// Preload per-folder fast-skip eligibility and aggregate counts for an album in one SQL query.
+    pub(crate) fn fetch_for_album(
+        conn: &Connection,
+        album_id: i64,
+        thumbnail_size: u32,
+    ) -> Result<HashMap<String, Self>, String> {
+        let sql = "
+            SELECT
+                f.path,
+                f.id,
+                f.modified_at,
+                f.inode,
+                COUNT(a.id) AS file_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 1 THEN 1 ELSE 0 END), 0) AS image_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 2 THEN 1 ELSE 0 END), 0) AS video_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 3 THEN 1 ELSE 0 END), 0) AS raw_count,
+                COALESCE(SUM(CASE WHEN a.size > 0 THEN a.size ELSE 0 END), 0) AS total_size,
+                COALESCE(s.skipped_count, 0) AS skipped_count,
+                COALESCE(s.skipped_size, 0) AS skipped_size,
+                COALESCE(s.failed_count, 0) AS failed_count,
+                COALESCE(SUM(CASE
+                    WHEN a.id IS NOT NULL AND (
+                        a.inode IS NULL
+                        OR a.metadata_pending != 0
+                        OR (a.cloud_only = 0 AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2))
+                        OR (a.cloud_only = 0 AND a.file_type IN (1, 3) AND a.embeds IS NULL)
+                    )
+                    THEN 1 ELSE 0
+                END), 0) AS unclean_files
+            FROM afolders f
+            LEFT JOIN folder_scan_state s
+                ON s.folder_id = f.id AND s.scanner = ?3
+            LEFT JOIN afiles a
+                ON a.folder_id = f.id
+            LEFT JOIN athumbs t
+                ON t.file_id = a.id
+            WHERE f.album_id = ?1
+            GROUP BY f.id
+        ";
+        let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(
+                params![album_id, thumbnail_size as i64, FolderScanState::DIRECTORY_CONTENTS],
+                |row| {
+                    let path: String = row.get(0)?;
+                    let folder_id: i64 = row.get(1)?;
+                    let modified_at: Option<i64> = row.get(2)?;
+                    let inode: Option<i64> = row.get(3)?;
+                    let file_count: i64 = row.get(4)?;
+                    let image_count: i64 = row.get(5)?;
+                    let video_count: i64 = row.get(6)?;
+                    let raw_count: i64 = row.get(7)?;
+                    let total_size: i64 = row.get(8)?;
+                    let skipped_count: i64 = row.get(9)?;
+                    let skipped_size: i64 = row.get(10)?;
+                    let failed_count: i64 = row.get(11)?;
+                    let unclean_files: i64 = row.get(12)?;
+                    let is_clean = modified_at.is_some_and(|m| m > 0)
+                        && failed_count == 0
+                        && unclean_files == 0;
+                    Ok((
+                        path,
+                        Self {
+                            folder_id,
+                            modified_at,
+                            inode,
+                            file_count: file_count.max(0) as u64,
+                            image_count: image_count.max(0) as u64,
+                            video_count: video_count.max(0) as u64,
+                            raw_count: raw_count.max(0) as u64,
+                            total_size: total_size.max(0) as u64,
+                            skipped_count: skipped_count.max(0) as u64,
+                            skipped_size: skipped_size.max(0) as u64,
+                            is_clean,
+                        },
+                    ))
+                },
+            )
+            .map_err(|e| e.to_string())?;
+
+        let mut map = HashMap::new();
+        for row in rows {
+            let (path, info) = row.map_err(|e| e.to_string())?;
+            map.insert(path, info);
+        }
+        Ok(map)
+    }
+}
+
 impl FolderSubfolderState {
     pub fn get_many(paths: &[String]) -> Result<HashMap<String, Self>, String> {
         if paths.is_empty() {
@@ -1922,6 +2027,63 @@ impl FolderScanState {
     }
 
     pub const DEFERRED_ALBUM: &'static str = "deferred_album";
+    pub const ALBUM_FAST_SKIP_SIG: &'static str = "album_fast_skip_sig";
+
+    /// Check whether the last completed album scan used the exact same scan configuration signature.
+    pub fn album_fast_skip_sig_matches(
+        conn: &Connection,
+        album_id: i64,
+        album_path: &str,
+        sig: i64,
+    ) -> Result<bool, String> {
+        let matched: Option<i64> = conn
+            .query_row(
+                "SELECT s.version
+                 FROM folder_scan_state s
+                 JOIN afolders f ON f.id = s.folder_id
+                 WHERE f.album_id = ?1 AND f.path = ?2 AND s.scanner = ?3",
+                params![album_id, album_path, Self::ALBUM_FAST_SKIP_SIG],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        Ok(matched == Some(sig))
+    }
+
+    /// Persist the scan configuration signature after a complete album scan.
+    pub fn save_album_fast_skip_sig(
+        conn: &Connection,
+        album_id: i64,
+        album_path: &str,
+        sig: i64,
+    ) -> Result<(), String> {
+        let folder_id: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM afolders WHERE album_id = ?1 AND path = ?2",
+                params![album_id, album_path],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some(folder_id) = folder_id else {
+            return Ok(());
+        };
+        conn.execute(
+            "INSERT INTO folder_scan_state (folder_id, scanner, version, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(folder_id, scanner) DO UPDATE SET
+                version = excluded.version,
+                updated_at = excluded.updated_at",
+            params![
+                folder_id,
+                Self::ALBUM_FAST_SKIP_SIG,
+                sig,
+                chrono::Utc::now().timestamp_millis()
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 
     pub fn defer_album(album_id: i64, path: &str) -> Result<(), String> {
         let mut conn = open_conn()?;
@@ -4983,6 +5145,43 @@ impl AFile {
                     .join(",");
                 let sql = format!(
                     "UPDATE afiles SET last_scan_time = ? WHERE id IN ({placeholders})"
+                );
+                let mut params_vec: Vec<&dyn ToSql> = Vec::with_capacity(chunk.len() + 1);
+                params_vec.push(&last_scan_time);
+                for id in chunk {
+                    params_vec.push(id);
+                }
+                conn.execute(&sql, params_from_iter(params_vec))
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        match update_res {
+            Ok(()) => conn.execute_batch("COMMIT").map_err(|e| e.to_string()),
+            Err(err) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(err)
+            }
+        }
+    }
+
+    /// Update `last_scan_time` for all files in unchanged folders in a single transaction.
+    pub(crate) fn batch_touch_last_scan_time_by_folders(
+        conn: &Connection,
+        folder_ids: &[i64],
+        last_scan_time: i64,
+    ) -> Result<(), String> {
+        if folder_ids.is_empty() {
+            return Ok(());
+        }
+        conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
+        let update_res = (|| -> Result<(), String> {
+            for chunk in folder_ids.chunks(500) {
+                let placeholders = std::iter::repeat_n("?", chunk.len())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sql = format!(
+                    "UPDATE afiles SET last_scan_time = ? WHERE folder_id IN ({placeholders})"
                 );
                 let mut params_vec: Vec<&dyn ToSql> = Vec::with_capacity(chunk.len() + 1);
                 params_vec.push(&last_scan_time);

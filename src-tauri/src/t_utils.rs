@@ -6364,6 +6364,35 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
     });
 }
 
+fn compute_album_fast_skip_signature(
+    album: &Album,
+    thumbnail_size: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
+) -> i64 {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"lap-album-fast-skip-v1");
+    hasher.update(&album.file_types.to_le_bytes());
+    hasher.update(&album.small_image_filter.to_le_bytes());
+    hasher.update(&thumbnail_size.to_le_bytes());
+    hasher.update(prefer_embedded_raw_thumbnail.cache_tag().as_bytes());
+    hasher.update(&[
+        crate::metadata::xmp::is_xmp_import_enabled() as u8,
+        crate::metadata::google_takeout::is_google_takeout_import_enabled() as u8,
+    ]);
+    for excluded in &album.excluded_folders {
+        hasher.update(b"\0");
+        hasher.update(excluded.as_bytes());
+    }
+    hasher.update(b"\0cache:");
+    if let Ok(cfg) = crate::t_config::load_app_config() {
+        if let Some(dir) = cfg.thumbnail_cache_dir.as_deref() {
+            hasher.update(dir.as_bytes());
+        }
+    }
+    let digest = hasher.finalize();
+    i64::from_le_bytes(digest.as_bytes()[0..8].try_into().unwrap())
+}
+
 pub async fn index_album_worker(
     app_handle: &tauri::AppHandle,
     cancellation_token: Arc<Mutex<HashMap<i64, bool>>>,
@@ -6425,31 +6454,75 @@ pub async fn index_album_worker(
         return Ok(());
     }
 
-    // Never persist a partial pre-count when cancellation interrupts traversal.
-    let counts = count_folder_files_cancellable(&album.path, album.file_types, &album.excluded_folders, album.small_image_filter,
-        || cancellation_token.lock().map(|flags| flags.get(&album_id) == Some(&true)).unwrap_or(true));
-    let Some((_folders, image_count, _image_size, video_count, _video_size, scan_total, scan_total_size)) = counts else {
-        app_handle.emit("index_finished", FinishedPayload {
-            library_id: scan_library_id.clone(),
-            metadata_failed: metadata_failures.count(),
-            album_id,
-            phase: "discovering".to_string(),
-            indexed: previous_indexed,
-            processed: previous_indexed,
-            search_ready: previous_indexed,
-            total: previous_total,
-            search_total: previous_total,
-            skipped: album.skipped_count.unwrap_or(0),
-            skipped_size: album.skipped_size.unwrap_or(0),
-            failed: album.failed_count.unwrap_or(0),
-            failed_size: album.failed_size.unwrap_or(0),
-            scan_total: previous_total,
-            scan_total_size: 0,
-        }).map_err(|e| e.to_string())?;
-        return Ok(());
+    let fast_skip_sig = compute_album_fast_skip_signature(
+        &album,
+        thumbnail_size,
+        prefer_embedded_raw_thumbnail,
+    );
+    let fast_skip_map: HashMap<String, crate::t_sqlite::FolderFastSkipInfo> =
+        if album.last_scan_time.unwrap_or(0) > 0 && skip_file_path.is_none() {
+            crate::t_cmds::with_current_library(&scan_library_id, || {
+                let conn = crate::t_sqlite::open_conn()?;
+                if FolderScanState::album_fast_skip_sig_matches(
+                    &conn,
+                    album_id,
+                    &album.path,
+                    fast_skip_sig,
+                )? {
+                    crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(
+                        &conn,
+                        album_id,
+                        thumbnail_size,
+                    )
+                } else {
+                    Ok(HashMap::new())
+                }
+            })
+            .unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
+
+    // Skip the expensive full-tree pre-count walk when rescanning an already-indexed album
+    // with unchanged scan settings; seed progress totals from the preloaded folder stats.
+    let (total_files, search_total, scan_total, scan_total_size) = if !fast_skip_map.is_empty() {
+        let total_files: u64 = fast_skip_map.values().map(|f| f.file_count).sum();
+        let search_total: u64 = fast_skip_map
+            .values()
+            .map(|f| f.image_count + f.raw_count)
+            .sum();
+        let skipped_count: u64 = fast_skip_map.values().map(|f| f.skipped_count).sum();
+        let total_size: u64 = fast_skip_map
+            .values()
+            .map(|f| f.total_size + f.skipped_size)
+            .sum();
+        (total_files, search_total, total_files + skipped_count, total_size)
+    } else {
+        // Never persist a partial pre-count when cancellation interrupts traversal.
+        let counts = count_folder_files_cancellable(&album.path, album.file_types, &album.excluded_folders, album.small_image_filter,
+            || cancellation_token.lock().map(|flags| flags.get(&album_id) == Some(&true)).unwrap_or(true));
+        let Some((_folders, image_count, _image_size, video_count, _video_size, scan_total, scan_total_size)) = counts else {
+            app_handle.emit("index_finished", FinishedPayload {
+                library_id: scan_library_id.clone(),
+                metadata_failed: metadata_failures.count(),
+                album_id,
+                phase: "discovering".to_string(),
+                indexed: previous_indexed,
+                processed: previous_indexed,
+                search_ready: previous_indexed,
+                total: previous_total,
+                search_total: previous_total,
+                skipped: album.skipped_count.unwrap_or(0),
+                skipped_size: album.skipped_size.unwrap_or(0),
+                failed: album.failed_count.unwrap_or(0),
+                failed_size: album.failed_size.unwrap_or(0),
+                scan_total: previous_total,
+                scan_total_size: 0,
+            }).map_err(|e| e.to_string())?;
+            return Ok(());
+        };
+        (image_count + video_count, image_count, scan_total, scan_total_size)
     };
-    let total_files = image_count + video_count;
-    let search_total = image_count;
 
     // 3. Emit start progress
     let tracker = Arc::new(Mutex::new(ProgressTracker::new(
@@ -6473,6 +6546,8 @@ pub async fn index_album_worker(
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
     let mut folder_id_cache = HashMap::<String, i64>::new();
+    let mut skipped_folder_paths = HashSet::<String>::new();
+    let mut skipped_folder_ids = Vec::<i64>::new();
     let mut pending_batch: Vec<PendingScanItem> = Vec::with_capacity(PHASE1_BATCH_SIZE);
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
     let mut image_indexed: u64 = 0;
@@ -6523,9 +6598,45 @@ pub async fn index_album_worker(
                 .ok()
                 .map(|info| info.inode as i64)
                 .filter(|inode| *inode != 0);
-            crate::t_cmds::with_current_library(&scan_library_id, || {
-                AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
-            })?;
+            let fast_skip_info = fast_skip_map.get(&directory_path);
+            let known_same_inode = fast_skip_info
+                .is_some_and(|info| info.inode.is_some() && info.inode == inode);
+            if !known_same_inode {
+                crate::t_cmds::with_current_library(&scan_library_id, || {
+                    AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
+                })?;
+            }
+            if let Some(info) = fast_skip_info
+                && info.is_clean
+                && modified_at.is_some()
+                && info.modified_at == modified_at
+            {
+                skipped_folder_paths.insert(directory_path.clone());
+                skipped_folder_ids.push(info.folder_id);
+                directory_counts.insert(
+                    directory_path.clone(),
+                    crate::t_sqlite::FolderScanCounts {
+                        skipped_count: info.skipped_count,
+                        skipped_size: info.skipped_size,
+                        failed_count: 0,
+                        failed_size: 0,
+                    },
+                );
+                image_indexed += info.image_count;
+                video_indexed += info.video_count;
+                raw_indexed += info.raw_count;
+                with_progress_tracker(&tracker, |tracker| {
+                    tracker.modify(|snapshot| {
+                        snapshot.discovered += info.file_count;
+                        snapshot.processed += info.file_count;
+                        snapshot.search_ready += info.image_count + info.raw_count;
+                        snapshot.skipped += info.skipped_count;
+                        snapshot.skipped_size += info.skipped_size;
+                        snapshot.current_size += info.total_size + info.skipped_size;
+                    });
+                    tracker.maybe_emit();
+                });
+            }
             let depth = entry.depth();
             directory_state_stack.truncate(depth);
             if let Some(&parent_index) = directory_state_stack.last() {
@@ -6542,8 +6653,11 @@ pub async fn index_album_worker(
         }
 
         if entry.file_type().is_file() {
-            let path_str = entry.path().to_string_lossy().to_string();
             let parent_path = entry.path().parent().unwrap_or(Path::new(&album.path)).to_string_lossy().to_string();
+            if skipped_folder_paths.contains(&parent_path) {
+                continue;
+            }
+            let path_str = entry.path().to_string_lossy().to_string();
             if let Some(ftype) = get_file_type(&path_str) {
                 if !album.allows_file_type(ftype) || skip_excluded_image(&album, &path_str, ftype)?.is_some() { continue; }
                 if skip_file_path.as_deref() == Some(path_str.as_str()) {
@@ -6840,6 +6954,14 @@ pub async fn index_album_worker(
 
         // Delete files that are in DB but not in file system (Mark-and-Sweep)
         if scan_complete {
+            if !skipped_folder_ids.is_empty() {
+                let conn = crate::t_sqlite::open_conn()?;
+                AFile::batch_touch_last_scan_time_by_folders(
+                    &conn,
+                    &skipped_folder_ids,
+                    current_scan_time,
+                )?;
+            }
             if let Err(error) = AFolder::ensure_subfolder_states(album_id, &folder_subfolder_states) {
                 eprintln!(
                     "Failed to persist folder subfolder states for album {}: {}",
@@ -6904,6 +7026,14 @@ pub async fn index_album_worker(
             }
             // Update last scan time only after a complete filesystem traversal.
             let _ = Album::update_last_scan_time(album_id, current_scan_time);
+            if let Ok(conn) = crate::t_sqlite::open_conn() {
+                let _ = FolderScanState::save_album_fast_skip_sig(
+                    &conn,
+                    album_id,
+                    &album.path,
+                    fast_skip_sig,
+                );
+            }
             let _ = Album::update_last_scan_results(
                 album_id,
                 final_snapshot.skipped,
@@ -7897,5 +8027,68 @@ mod phase1_rescan_batch_tests {
             let info = AFile::fetch(folder_id, p.to_str().unwrap()).unwrap().unwrap();
             assert_eq!(info.last_scan_time, Some(3000));
         }
+    }
+
+    #[test]
+    fn folder_fast_skip_eligibility_and_batch_touch_by_folder() {
+        let catalog = Catalog::new();
+        let (album, root_folder) = catalog.album("fast_skip", true);
+        let album_id = album.id.unwrap();
+        let root_id = root_folder.id.unwrap();
+
+        let sub_dir = Path::new(&root_folder.path).join("sub");
+        fs::create_dir_all(&sub_dir).unwrap();
+        let sub_folder = AFolder::add_to_db(album_id, sub_dir.to_str().unwrap()).unwrap();
+        let sub_id = sub_folder.id.unwrap();
+
+        let p_clean = Path::new(&root_folder.path).join("clean.jpg");
+        let p_dirty = sub_dir.join("dirty.jpg");
+        write_tiny_jpeg(&p_clean, [10, 20, 30]);
+        write_tiny_jpeg(&p_dirty, [40, 50, 60]);
+
+        let (f_clean, _) = AFile::add_to_db(root_id, p_clean.to_str().unwrap(), 1, 1000).unwrap();
+        let (f_dirty, _) = AFile::add_to_db(sub_id, p_dirty.to_str().unwrap(), 1, 1000).unwrap();
+        let clean_id = f_clean.id.unwrap();
+
+        let conn = crate::t_sqlite::open_conn().unwrap();
+        // Set valid modified_at on both folders, and complete thumb + embedding only on root_folder.
+        conn.execute("UPDATE afolders SET modified_at = 1700000000 WHERE album_id = ?1", [album_id]).unwrap();
+        conn.execute(
+            "INSERT INTO athumbs(file_id, error_code, thumb_data, thumb_mtime, thumb_size, updated_at)
+             VALUES (?1, 0, x'ffd8ffe0', 1700000000, 512, 1000)",
+            [clean_id],
+        ).unwrap();
+        conn.execute("UPDATE afiles SET embeds = x'01020304' WHERE id = ?1", [clean_id]).unwrap();
+
+        let map = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512).unwrap();
+        let root_info = map.get(&root_folder.path).unwrap();
+        let sub_info = map.get(sub_dir.to_str().unwrap()).unwrap();
+        assert!(root_info.is_clean);
+        assert_eq!(root_info.file_count, 1);
+        assert_eq!(root_info.image_count, 1);
+        assert!(!sub_info.is_clean, "folder with missing thumb/embedding must not fast-skip");
+
+        // Changing thumbnail_size invalidates eligibility.
+        let map_256 = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 256).unwrap();
+        assert!(!map_256.get(&root_folder.path).unwrap().is_clean);
+
+        // Signature persistence & mismatch check.
+        let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default());
+        assert!(!FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
+        FolderScanState::save_album_fast_skip_sig(&conn, album_id, &album.path, sig).unwrap();
+        assert!(FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
+        assert!(!FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig ^ 1).unwrap());
+
+        // Batch touch by folder_id updates only the skipped folder.
+        AFile::batch_touch_last_scan_time_by_folders(&conn, &[root_id], 5000).unwrap();
+        assert_eq!(
+            AFile::fetch(root_id, p_clean.to_str().unwrap()).unwrap().unwrap().last_scan_time,
+            Some(5000)
+        );
+        assert_eq!(
+            AFile::fetch(sub_id, p_dirty.to_str().unwrap()).unwrap().unwrap().last_scan_time,
+            Some(1000)
+        );
+        let _ = f_dirty;
     }
 }
