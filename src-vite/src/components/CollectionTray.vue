@@ -148,15 +148,6 @@
       @ok="confirmDelete"
       @cancel="deleteTarget = null"
     />
-    <MessageBox
-      v-if="clearTarget"
-      :title="$t('collection.clear_confirm_title')"
-      :message="$t('collection.clear_confirm_message', { name: clearTarget.name })"
-      :OkText="$t('collection.clear_confirm_ok')"
-      :cancelText="$t('msgbox.cancel')"
-      @ok="confirmClear"
-      @cancel="clearTarget = null"
-    />
   </section>
 </template>
 
@@ -168,7 +159,7 @@ import { emit as tauriEmit, listen } from '@tauri-apps/api/event';
 import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/uiStore';
 import { config, libConfig } from '@/common/config';
-import { clearCollection, createCollection, deleteCollection as deleteCollectionApi, getCollectionCounts, listCollections, renameCollection, reorderCollections } from '@/common/api';
+import { createCollection, deleteCollection as deleteCollectionApi, getCollectionCounts, listCollections, renameCollection, reorderCollections } from '@/common/api';
 import { useLibraryChangeRefresh } from '@/composables/useLibraryChangeRefresh';
 import { IconAdd, IconRight, IconRename, IconMore, IconCollection, IconRemove, IconDragHandle, IconOrder } from '@/common/icons';
 import { VueDraggable, type DraggableEvent } from 'vue-draggable-plus';
@@ -234,7 +225,6 @@ watch(() => props.expanded, (expanded) => {
 });
 watch(() => libConfig._libraryId, () => { reorderingCollectionId.value = null; });
 const deleteTarget = ref<Collection | null>(null);
-const clearTarget = ref<Collection | null>(null);
 let unlistenCollectionFilesDropped: (() => void) | null = null;
 let unlistenCollectionsChanged: (() => void) | null = null;
 let unlistenContentItemsDragState: (() => void) | null = null;
@@ -396,15 +386,6 @@ async function confirmDelete() {
   await tauriEmit('refresh-content');
 }
 
-async function confirmClear() {
-  const target = clearTarget.value;
-  if (!target) return;
-  clearTarget.value = null;
-  await clearCollection(target.id);
-  await loadCollections(Number(libConfig.collection.selectedId || 0));
-  await tauriEmit('refresh-content');
-}
-
 function openCollectionMenu(collection: Collection, event: MouseEvent) {
   collectionMenus.value[collection.id]?.open(event.clientX, event.clientY);
 }
@@ -428,7 +409,6 @@ function collectionMenuItems(collection: Collection) {
       icon: IconRename,
       action: () => startRename(collection),
     },
-    { label: "-", action: null },
     {
       label: t('menu.album.reorder'),
       icon: IconOrder,
@@ -438,12 +418,9 @@ function collectionMenuItems(collection: Collection) {
     { label: "-", action: null },
     {
       label: t('collection.delete'),
+      danger: true,
       icon: IconRemove,
       action: () => deleteCollection(collection),
-    },
-    {
-      label: t('collection.clear'),
-      action: () => { clearTarget.value = collection; },
     },
   ];
 }

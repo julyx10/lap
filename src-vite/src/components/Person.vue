@@ -607,6 +607,7 @@ function getGroupMenuItems(group: any) {
     {
       label: t('person_group.remove'),
       icon: IconRemove,
+      danger: true,
       action: () => askDeleteGroup(group),
     },
   ];
@@ -749,6 +750,7 @@ const personPanelMenuItems = computed(() => [
   {
     label: localeMsg.value.menu.person.reset_index,
     icon: IconTrash,
+    danger: true,
     action: () => clickResetFaces(),
     disabled: isIndexing.value,
   },
@@ -825,8 +827,9 @@ function getMoreMenuItems(person: any) {
     },
     { label: "-", action: null },
     {
-      label: t('menu.album.remove'),
+      label: t('menu.person.remove'),
       icon: IconRemove,
+      danger: true,
       action: () => {
         deleteTargetPerson.value = person;
         showDeletePersonMsgbox.value = true;

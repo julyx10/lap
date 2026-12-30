@@ -23,7 +23,7 @@
     "default_name": "{index}. gyűjtemény",
     "rename": "Átnevezés",
     "reorder": "Átrendezés",
-    "delete": "Eltávolítás",
+    "delete": "Gyűjtemény eltávolítása",
     "delete_confirm_title": "Gyűjtemény eltávolítása",
     "delete_confirm_message": "Eltávolítja a(z) „{name}” gyűjteményt? A gyűjtemény fájljai megmaradnak.",
     "delete_confirm_ok": "Eltávolítás",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} címke egyezett",
     "suggest_already_selected": "Minden egyező címke már ki van választva",
     "suggest_no_matches": "Nem található egyező címke.",
-    "suggest_multilingual_hint": "Nem angol címkékhez kapcsold be a többnyelvű modellt a Beállítások → Keresés menüben.",
+    "suggest_multilingual_hint": "Nem angol címkékhez kapcsold be a többnyelvű modellt a Beállítások → Keresés menüben",
     "suggest_failed": "Nem sikerült címkéket párosítani. Próbáld újra."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Betöltés...",
     "beta": {
-      "person": "Az arcfelismerés béta állapotú, ezért pontatlan lehet."
+      "person": "Az arcfelismerés béta állapotú, ezért pontatlan lehet"
     },
     "not_found": {
       "albums": "Nincs album",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} fájl a vágólapra másolva",
-      "limit": "Egyszerre legfeljebb {count} fájlt másolhat.",
-      "failed": "A fotó nem másolható. Nem támogatott formátum vagy sérült fájl."
+      "limit": "Egyszerre legfeljebb {count} fájlt másolhat",
+      "failed": "A fotó nem másolható. Nem támogatott formátum vagy sérült fájl"
     },
     "drag_out": {
-      "too_many": "Egyszerre legfeljebb {count} fájl húzható ki. Csökkentsd a kijelölést.",
-      "failed": "Nem sikerült elindítani a húzást. Ellenőrizd, hogy az eredeti fájlok elérhetők-e."
+      "too_many": "Egyszerre legfeljebb {count} fájl húzható ki. Csökkentsd a kijelölést",
+      "failed": "Nem sikerült elindítani a húzást. Ellenőrizd, hogy az eredeti fájlok elérhetők-e"
     },
     "open_external": {
-      "mixed_selection": "Külső szerkesztőhöz csak fotókat vagy csak videókat jelöljön ki.",
-      "no_app": "Nincs külső szerkesztő beállítva. Válasszon egyet a Beállításokban.",
-      "failed": "Nem sikerült megnyitni a külső szerkesztőt."
+      "mixed_selection": "Külső szerkesztőhöz csak fotókat vagy csak videókat jelöljön ki",
+      "no_app": "Nincs külső szerkesztő beállítva. Válasszon egyet a Beállításokban",
+      "failed": "Nem sikerült megnyitni a külső szerkesztőt"
     },
     "save_image": {
       "success": "Fotó mentve",
       "save_as_success": "Fotó mentve új fájlként",
-      "failed": "A fotó nem menthető. Nem támogatott formátum vagy sérült fájl."
+      "failed": "A fotó nem menthető. Nem támogatott formátum vagy sérült fájl"
     },
     "update_image": {
       "success": "Fotó frissítve a fájlból",
-      "failed": "A fotó nem frissíthető a fájlból."
+      "failed": "A fotó nem frissíthető a fájlból"
     },
     "image_viewer": {
       "first_image": "Ez az első fotó",
@@ -785,7 +785,8 @@
       "hide_folder": "Mappa elrejtése",
       "remove": "Eltávolítás",
       "delete_folder": "Mappa törlése",
-      "refresh_folders": "Mappák frissítése"
+      "refresh_folders": "Mappák frissítése",
+      "remove_album": "Album eltávolítása"
     },
     "file": {
       "new_folder": "Új mappa",
@@ -862,9 +863,11 @@
       "birth_year": "Születési év",
       "birth_month": "Születési hónap (opcionális)",
       "birth_month_none": "Nincs beállítva",
-      "clear_birthday": "Törlés"
+      "clear_birthday": "Törlés",
+      "remove": "Személy eltávolítása"
     },
     "tag": {
+      "add_subtag": "Alcímke hozzáadása",
       "rename": "Átnevezés",
       "delete": "Eltávolítás",
       "search": "Címkék keresése",
@@ -1016,7 +1019,7 @@
       "title": "Véglegesen töröl {count} fájlt?",
       "confirm": "{count} fájl törlése",
       "irreversible": "Ez a művelet nem vonható vissza.",
-      "mixed_hint": "Csak a RAW-párokra vonatkozik. A többi kijelölt elem mindig teljesen törlődik."
+      "mixed_hint": "Csak a RAW-párokra vonatkozik. A többi kijelölt elem mindig teljesen törlődik"
     },
     "raw_pair_delete": {
       "scope": "Törlendő RAW-pár fájlok",
@@ -1051,7 +1054,7 @@
       "folder_error": "Nem sikerült véglegesen törölni a mappát."
     },
     "trash_failed": {
-      "hint": "A végleges törléshez használja a {shortcut} billentyűkombinációt külön műveletként.",
+      "hint": "A végleges törléshez használja a {shortcut} billentyűkombinációt külön műveletként",
       "title": "Sikertelen kukába helyezés",
       "folder_partial_warning": "Az előző kísérlet során a tartalom egy része a Lomtárba kerülhetett."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Egyéni",
       "crop_shape_landscape": "Fekvő",
       "crop_shape_portrait": "Álló",
-      "crop_hint": "Indítsa el a körbevágást, majd válasszon képarányt és keretezze a fotót.",
-      "crop_applied_hint": "Körbevágva. Ellenőrzéshez vagy módosításhoz kattintson a Visszaállításra.",
+      "crop_hint": "Indítsa el a körbevágást, majd válasszon képarányt és keretezze a fotót",
+      "crop_applied_hint": "Körbevágva. Ellenőrzéshez vagy módosításhoz kattintson a Visszaállításra",
       "zoom": "Nagyítás",
       "aspect_ratio": "Képarány",
       "zoom_in": "Nagyítás",
@@ -1577,15 +1580,15 @@
       "import_hint": "Kedvencek, értékelések, válogatási jelölők, címkék és leírások importálása vizsgálat és frissítés során, a helyi módosítások megőrzésével",
       "section_xmp": "XMP kísérőfájlok",
       "group_mapping": "Személycsoportok hozzárendelése XMP-kulcsszavakhoz",
-      "group_mapping_hint": "A csoporttagságokat hierarchikus kulcsszavakként írja be, például People{'|'}Család{'|'}Alice, a meglévő kulcsszavak lecserélése nélkül.",
+      "group_mapping_hint": "A csoporttagságokat hierarchikus kulcsszavakként írja be, például People{'|'}Család{'|'}Alice, a meglévő kulcsszavak lecserélése nélkül",
       "group_mapping_saved": "Személycsoport XMP-leképezés mentve",
       "group_mapping_failed": "Nem sikerült frissíteni a személycsoport XMP-leképezését",
       "sidecar_naming": "Új XMP kísérőfájlok elnevezése",
-      "sidecar_naming_hint": "Csak új XMP-fájlokra vonatkozik; a meglévő fájlok megtartják a nevüket.",
+      "sidecar_naming_hint": "Csak új XMP-fájlokra vonatkozik; a meglévő fájlok megtartják a nevüket",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Google Fotók JSON sidecar fájlok olvasása",
-      "google_takeout_hint": "Szkenneléskor pótolja a hiányzó felvételi dátumot, GPS-t, leírást és kedvenceket a Google Takeout JSON fájlokból (csak olvasható)."
+      "google_takeout_hint": "Szkenneléskor pótolja a hiányzó felvételi dátumot, GPS-t, leírást és kedvenceket a Google Takeout JSON fájlokból (csak olvasható)"
     },
     "browse": {
       "show_subfolder_files": "Almappák megjelenítése",
@@ -1681,14 +1684,14 @@
         "Nagyon nagy"
       ],
       "group_sequences": "Sorozat- és timelapse-felvételek csoportosítása",
-      "group_sequences_hint": "Sorozatok, expozíció-sorozatok és timelapse-ek (3+ képkocka) egy kártyába."
+      "group_sequences_hint": "Sorozatok, expozíció-sorozatok és timelapse-ek (3+ képkocka) egy kártyába"
     },
     "image_view": {
       "title": "Néző",
       "section_navigation": "Navigáció",
       "fit_mode": "Illesztési mód",
       "fit_mode_shrink": "Csak kicsinyítés",
-      "fit_mode_hint": "A kis képek 100%-os méretűek maradnak Csak kicsinyítés módban.",
+      "fit_mode_hint": "A kis képek 100%-os méretűek maradnak Csak kicsinyítés módban",
       "show_navigator": "Navigátor megjelenítése",
       "mouse_wheel": "Egérgörgő",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Közepes (ajánlott)",
         "Alacsony (laza)"
       ],
-      "enable_hint": "Keresse meg és csoportosítsa a hasonló arcokat a könyvtárában."
+      "enable_hint": "Keresse meg és csoportosítsa a hasonló arcokat a könyvtárában"
     },
     "about": {
       "title": "Névjegy",
@@ -2019,7 +2022,7 @@
       "title": "Személyek",
       "maintenance": "Karbantartás",
       "reset_index": "Arcképindex visszaállítása",
-      "reset_index_hint": "Minden arcképadat törlése és újraindexelés elölről. Az elnevezett személyek és javítások elvesznek. Csak sérült indexnél használja.",
+      "reset_index_hint": "Minden arcképadat törlése és újraindexelés elölről. Az elnevezett személyek és javítások elvesznek. Csak sérült indexnél használja",
       "reset_index_action": "Arcképindex visszaállítása",
       "reset_index_success": "Arcképindex visszaállítva",
       "reset_index_failed": "Nem sikerült visszaállítani az arcképindexet"

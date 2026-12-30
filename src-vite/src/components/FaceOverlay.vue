@@ -10,6 +10,7 @@
       data-face-hit
       role="button"
       class="absolute pointer-events-auto"
+      :class="hoveredFaceId === item.face.face_id || selectedFaceId === item.face.face_id ? 'z-30' : 'z-10'"
       :style="faceBoxStyle(item.box)"
       @pointerdown.stop
       @mouseenter="setHovered(item.face.face_id)"
@@ -33,6 +34,22 @@
             : '0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.25)',
         }"
       ></div>
+      <button
+        v-if="hoveredFaceId === item.face.face_id || selectedFaceId === item.face.face_id"
+        :ref="(el: any) => setMoreButtonElement(item.face.face_id, el)"
+        data-face-overlay-ui
+        type="button"
+        class="absolute z-30 btn btn-ghost btn-xs btn-square rounded-box border-0 shadow-none bg-base-300/30 text-base-content/70 hover:bg-base-100/30 hover:text-base-content cursor-pointer"
+        :class="item.box.width >= 60 && item.box.height >= 48 ? 'top-1 right-1' : 'top-0 left-full ml-1'"
+        :title="$t('face_overlay.menu')"
+        :aria-label="$t('face_overlay.menu')"
+        @mouseenter="setHovered(item.face.face_id)"
+        @mouseleave="clearHoveredSoon(item.face.face_id)"
+        @pointerdown.stop
+        @click.stop="openFaceMenu(item.face)"
+      >
+        <IconMore class="w-4 h-4" />
+      </button>
     </div>
 
     <template v-for="item in labelItems" :key="'label-' + item.face.face_id">
@@ -55,18 +72,6 @@
           <span v-if="formatFaceAge(item.face)" class="text-[10px] leading-tight text-base-content/60">
             {{ formatFaceAge(item.face) }}
           </span>
-        </button>
-        <button
-          v-if="selectedFaceId === item.face.face_id"
-          ref="moreButtonEl"
-          type="button"
-          class="ml-0.5 btn btn-ghost btn-xs btn-square rounded-box border-0 shadow-none bg-base-300/30 text-base-content/70 hover:bg-base-100/30 hover:text-base-content cursor-pointer"
-          :title="$t('face_overlay.menu')"
-          :aria-label="$t('face_overlay.menu')"
-          @pointerdown.stop
-          @click.stop="openFaceMenu(item.face)"
-        >
-          <IconMore class="w-4 h-4" />
         </button>
       </div>
     </template>
@@ -349,7 +354,14 @@ const composing = ref(false);
 
 const menuEl = ref<HTMLElement | null>(null);
 const menuSize = ref({ width: 0, height: 0 });
-const moreButtonEl = ref<HTMLElement | null>(null);
+const moreButtonElements = new Map<number, HTMLElement>();
+function setMoreButtonElement(faceId: number, el: any) {
+  if (el instanceof HTMLElement) {
+    moreButtonElements.set(faceId, el);
+  } else {
+    moreButtonElements.delete(faceId);
+  }
+}
 const moreButtonBox = ref<{
   left: number;
   top: number;
@@ -761,9 +773,12 @@ function measureElements() {
     const next = { width: rect.width, height: rect.height };
     if (!sameSize(editorSize.value, next)) editorSize.value = next;
   }
-  if (root && moreButtonEl.value) {
+  const activeMoreButtonEl = selectedFaceId.value != null
+    ? moreButtonElements.get(selectedFaceId.value) ?? null
+    : null;
+  if (root && activeMoreButtonEl) {
     const rootRect = root.getBoundingClientRect();
-    const rect = moreButtonEl.value.getBoundingClientRect();
+    const rect = activeMoreButtonEl.getBoundingClientRect();
     const next = {
       left: rect.left - rootRect.left,
       top: rect.top - rootRect.top,

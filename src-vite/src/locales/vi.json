@@ -23,7 +23,7 @@
     "default_name": "Bộ sưu tập {index}",
     "rename": "Đổi tên",
     "reorder": "Sắp xếp lại",
-    "delete": "Gỡ bỏ",
+    "delete": "Xóa bộ sưu tập",
     "delete_confirm_title": "Gỡ bỏ bộ sưu tập",
     "delete_confirm_message": "Gỡ bỏ \"{name}\"? Các tệp trong bộ sưu tập sẽ không bị xóa.",
     "delete_confirm_ok": "Gỡ bỏ",
@@ -431,7 +431,7 @@
     "suggest_matched": "Đã khớp {count} thẻ",
     "suggest_already_selected": "Tất cả thẻ phù hợp đã được chọn",
     "suggest_no_matches": "Không tìm thấy thẻ phù hợp.",
-    "suggest_multilingual_hint": "Bật mô hình đa ngôn ngữ trong Cài đặt → Tìm kiếm để khớp thẻ không phải tiếng Anh.",
+    "suggest_multilingual_hint": "Bật mô hình đa ngôn ngữ trong Cài đặt → Tìm kiếm để khớp thẻ không phải tiếng Anh",
     "suggest_failed": "Không thể khớp thẻ. Vui lòng thử lại."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Đang tải...",
     "beta": {
-      "person": "Tính năng nhận diện khuôn mặt đang ở bản beta và có thể không chính xác."
+      "person": "Tính năng nhận diện khuôn mặt đang ở bản beta và có thể không chính xác"
     },
     "not_found": {
       "albums": "Không tìm thấy album nào",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "Đã sao chép {count} tệp vào bộ nhớ tạm",
-      "limit": "Bạn có thể sao chép tối đa {count} tệp mỗi lần.",
-      "failed": "Không thể sao chép ảnh. Định dạng không được hỗ trợ hoặc tệp bị hỏng."
+      "limit": "Bạn có thể sao chép tối đa {count} tệp mỗi lần",
+      "failed": "Không thể sao chép ảnh. Định dạng không được hỗ trợ hoặc tệp bị hỏng"
     },
     "drag_out": {
-      "too_many": "Bạn chỉ có thể kéo ra tối đa {count} tệp mỗi lần. Hãy chọn ít hơn.",
-      "failed": "Không thể bắt đầu kéo tệp. Hãy kiểm tra các tệp gốc có khả dụng không."
+      "too_many": "Bạn chỉ có thể kéo ra tối đa {count} tệp mỗi lần. Hãy chọn ít hơn",
+      "failed": "Không thể bắt đầu kéo tệp. Hãy kiểm tra các tệp gốc có khả dụng không"
     },
     "open_external": {
-      "mixed_selection": "Chỉ chọn ảnh hoặc chỉ chọn video để mở bằng trình chỉnh sửa bên ngoài.",
-      "no_app": "Chưa đặt trình chỉnh sửa bên ngoài. Hãy chọn một trình trong Cài đặt.",
-      "failed": "Không thể mở trình chỉnh sửa bên ngoài."
+      "mixed_selection": "Chỉ chọn ảnh hoặc chỉ chọn video để mở bằng trình chỉnh sửa bên ngoài",
+      "no_app": "Chưa đặt trình chỉnh sửa bên ngoài. Hãy chọn một trình trong Cài đặt",
+      "failed": "Không thể mở trình chỉnh sửa bên ngoài"
     },
     "save_image": {
       "success": "Đã lưu ảnh",
       "save_as_success": "Đã lưu ảnh thành tệp mới",
-      "failed": "Không thể lưu ảnh. Định dạng không được hỗ trợ hoặc tệp bị hỏng."
+      "failed": "Không thể lưu ảnh. Định dạng không được hỗ trợ hoặc tệp bị hỏng"
     },
     "update_image": {
       "success": "Đã cập nhật ảnh từ tệp",
-      "failed": "Không thể cập nhật ảnh từ tệp."
+      "failed": "Không thể cập nhật ảnh từ tệp"
     },
     "image_viewer": {
       "first_image": "Đây đã là ảnh đầu tiên",
@@ -785,7 +785,8 @@
       "hide_folder": "Ẩn thư mục",
       "remove": "Gỡ bỏ",
       "delete_folder": "Xóa thư mục",
-      "refresh_folders": "Làm mới thư mục"
+      "refresh_folders": "Làm mới thư mục",
+      "remove_album": "Xóa album"
     },
     "file": {
       "new_folder": "Thư mục mới",
@@ -862,9 +863,11 @@
       "birth_year": "Năm sinh",
       "birth_month": "Tháng sinh (tùy chọn)",
       "birth_month_none": "Chưa đặt",
-      "clear_birthday": "Xóa"
+      "clear_birthday": "Xóa",
+      "remove": "Xóa người"
     },
     "tag": {
+      "add_subtag": "Thêm thẻ con",
       "rename": "Đổi tên",
       "delete": "Gỡ bỏ",
       "search": "Tìm thẻ",
@@ -1016,7 +1019,7 @@
       "title": "Xóa vĩnh viễn {count} tệp?",
       "confirm": "Xóa {count} tệp",
       "irreversible": "Không thể hoàn tác thao tác này.",
-      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn."
+      "mixed_hint": "Chỉ áp dụng cho cặp RAW. Các mục đã chọn khác luôn bị xóa hoàn toàn"
     },
     "raw_pair_delete": {
       "scope": "Tệp cặp RAW cần xóa",
@@ -1051,7 +1054,7 @@
       "folder_error": "Không thể xóa vĩnh viễn thư mục."
     },
     "trash_failed": {
-      "hint": "Dùng {shortcut} để xóa vĩnh viễn như một thao tác riêng.",
+      "hint": "Dùng {shortcut} để xóa vĩnh viễn như một thao tác riêng",
       "title": "Không thể chuyển vào thùng rác",
       "folder_partial_warning": "Lần thử trước có thể đã chuyển một phần nội dung vào thùng rác."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Tùy chỉnh",
       "crop_shape_landscape": "Ngang",
       "crop_shape_portrait": "Dọc",
-      "crop_hint": "Bắt đầu chế độ cắt để chọn tỷ lệ khung hình và căn khung ảnh.",
-      "crop_applied_hint": "Đã áp dụng cắt. Nhấp Khôi phục để xem lại hoặc điều chỉnh.",
+      "crop_hint": "Bắt đầu chế độ cắt để chọn tỷ lệ khung hình và căn khung ảnh",
+      "crop_applied_hint": "Đã áp dụng cắt. Nhấp Khôi phục để xem lại hoặc điều chỉnh",
       "zoom": "Thu phóng",
       "aspect_ratio": "Tỷ lệ khung hình",
       "zoom_in": "Phóng to",
@@ -1577,15 +1580,15 @@
       "import_hint": "Nhập mục yêu thích, đánh giá, cờ sàng lọc, thẻ và mô tả khi quét và làm mới, đồng thời giữ nguyên các chỉnh sửa cục bộ",
       "section_xmp": "Tệp XMP",
       "group_mapping": "Ánh xạ các nhóm người tới từ khóa XMP",
-      "group_mapping_hint": "Ghi tư cách thành viên nhóm dưới dạng từ khóa phân cấp, chẳng hạn như People{'|'}Gia đình{'|'}Alice, mà không thay thế các từ khóa hiện có.",
+      "group_mapping_hint": "Ghi tư cách thành viên nhóm dưới dạng từ khóa phân cấp, chẳng hạn như People{'|'}Gia đình{'|'}Alice, mà không thay thế các từ khóa hiện có",
       "group_mapping_saved": "Đã lưu ánh xạ XMP của nhóm người",
       "group_mapping_failed": "Không thể cập nhật ánh xạ XMP của nhóm người",
       "sidecar_naming": "Cách đặt tên tệp XMP mới",
-      "sidecar_naming_hint": "Chỉ dùng cho tệp XMP mới; tệp hiện có giữ nguyên tên.",
+      "sidecar_naming_hint": "Chỉ dùng cho tệp XMP mới; tệp hiện có giữ nguyên tên",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Đọc tệp JSON phụ của Google Photos",
-      "google_takeout_hint": "Khi quét, tự điền ngày chụp, GPS, mô tả và mục yêu thích còn thiếu từ tệp JSON Google Takeout (chỉ đọc)."
+      "google_takeout_hint": "Khi quét, tự điền ngày chụp, GPS, mô tả và mục yêu thích còn thiếu từ tệp JSON Google Takeout (chỉ đọc)"
     },
     "browse": {
       "show_subfolder_files": "Hiện thư mục con",
@@ -1681,14 +1684,14 @@
         "Rất lớn"
       ],
       "group_sequences": "Nhóm ảnh chụp liên tiếp & timelapse",
-      "group_sequences_hint": "Gộp ảnh chụp liên tiếp, bù trừ sáng và timelapse (3+ khung) thành một thẻ."
+      "group_sequences_hint": "Gộp ảnh chụp liên tiếp, bù trừ sáng và timelapse (3+ khung) thành một thẻ"
     },
     "image_view": {
       "title": "Trình xem",
       "section_navigation": "Điều hướng",
       "fit_mode": "Chế độ vừa cửa sổ",
       "fit_mode_shrink": "Chỉ thu nhỏ",
-      "fit_mode_hint": "Ảnh nhỏ vẫn hiển thị ở 100% trong chế độ Chỉ thu nhỏ.",
+      "fit_mode_hint": "Ảnh nhỏ vẫn hiển thị ở 100% trong chế độ Chỉ thu nhỏ",
       "show_navigator": "Hiện bảng điều hướng",
       "mouse_wheel": "Con lăn chuột",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Trung bình (khuyến nghị)",
         "Thấp (nới lỏng)"
       ],
-      "enable_hint": "Tìm và nhóm các khuôn mặt tương tự trong thư viện."
+      "enable_hint": "Tìm và nhóm các khuôn mặt tương tự trong thư viện"
     },
     "about": {
       "title": "Giới thiệu",
@@ -2019,7 +2022,7 @@
       "title": "Mọi người",
       "maintenance": "Bảo trì",
       "reset_index": "Đặt lại chỉ mục khuôn mặt",
-      "reset_index_hint": "Xóa toàn bộ dữ liệu khuôn mặt và lập chỉ mục lại từ đầu. Người đã đặt tên và các chỉnh sửa sẽ bị mất. Chỉ dùng khi chỉ mục bị hỏng.",
+      "reset_index_hint": "Xóa toàn bộ dữ liệu khuôn mặt và lập chỉ mục lại từ đầu. Người đã đặt tên và các chỉnh sửa sẽ bị mất. Chỉ dùng khi chỉ mục bị hỏng",
       "reset_index_action": "Đặt lại chỉ mục khuôn mặt",
       "reset_index_success": "Đã đặt lại chỉ mục khuôn mặt",
       "reset_index_failed": "Không thể đặt lại chỉ mục khuôn mặt"

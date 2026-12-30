@@ -23,7 +23,7 @@
     "default_name": "Collection {index}",
     "rename": "Renommer",
     "reorder": "Réorganiser",
-    "delete": "Supprimer",
+    "delete": "Supprimer la collection",
     "delete_confirm_title": "Supprimer la collection",
     "delete_confirm_message": "Supprimer « {name} » ? Les fichiers de la collection ne seront pas supprimés.",
     "delete_confirm_ok": "Supprimer",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} tag(s) correspondant(s)",
     "suggest_already_selected": "Tous les tags correspondants sont déjà sélectionnés",
     "suggest_no_matches": "Aucun tag correspondant trouvé.",
-    "suggest_multilingual_hint": "Activez le modèle multilingue dans Paramètres → Recherche pour les tags non anglais.",
+    "suggest_multilingual_hint": "Activez le modèle multilingue dans Paramètres → Recherche pour les tags non anglais",
     "suggest_failed": "Échec de la correspondance des tags. Veuillez réessayer."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Chargement...",
     "beta": {
-      "person": "La reconnaissance faciale est en bêta et peut être imprécise."
+      "person": "La reconnaissance faciale est en bêta et peut être imprécise"
     },
     "not_found": {
       "albums": "Aucun album trouvé",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} fichier(s) copié(s) dans le presse-papiers",
-      "limit": "Vous pouvez copier jusqu'à {count} fichiers à la fois.",
-      "failed": "Impossible de copier la photo. Format non pris en charge ou fichier corrompu."
+      "limit": "Vous pouvez copier jusqu'à {count} fichiers à la fois",
+      "failed": "Impossible de copier la photo. Format non pris en charge ou fichier corrompu"
     },
     "drag_out": {
-      "too_many": "Vous pouvez faire glisser au maximum {count} fichiers à la fois. Réduisez la sélection.",
-      "failed": "Impossible de démarrer le glisser-déposer. Vérifiez que les fichiers originaux sont accessibles."
+      "too_many": "Vous pouvez faire glisser au maximum {count} fichiers à la fois. Réduisez la sélection",
+      "failed": "Impossible de démarrer le glisser-déposer. Vérifiez que les fichiers originaux sont accessibles"
     },
     "open_external": {
-      "mixed_selection": "Sélectionnez uniquement des photos ou uniquement des vidéos pour les ouvrir dans un éditeur externe.",
-      "no_app": "Aucun éditeur externe n'est défini. Choisissez-en un dans les Paramètres.",
-      "failed": "Impossible d'ouvrir l'éditeur externe."
+      "mixed_selection": "Sélectionnez uniquement des photos ou uniquement des vidéos pour les ouvrir dans un éditeur externe",
+      "no_app": "Aucun éditeur externe n'est défini. Choisissez-en un dans les Paramètres",
+      "failed": "Impossible d'ouvrir l'éditeur externe"
     },
     "save_image": {
       "success": "Photo enregistrée",
       "save_as_success": "Photo enregistrée comme nouveau fichier",
-      "failed": "Impossible d'enregistrer la photo. Format non pris en charge ou fichier corrompu."
+      "failed": "Impossible d'enregistrer la photo. Format non pris en charge ou fichier corrompu"
     },
     "update_image": {
       "success": "Photo mise à jour",
-      "failed": "Impossible de mettre à jour la photo depuis le fichier."
+      "failed": "Impossible de mettre à jour la photo depuis le fichier"
     },
     "image_viewer": {
       "first_image": "Première photo",
@@ -785,7 +785,8 @@
       "hide_folder": "Masquer le dossier",
       "remove": "Supprimer",
       "delete_folder": "Supprimer le dossier",
-      "refresh_folders": "Actualiser les dossiers"
+      "refresh_folders": "Actualiser les dossiers",
+      "remove_album": "Supprimer l’album"
     },
     "file": {
       "new_folder": "Nouveau dossier",
@@ -862,9 +863,11 @@
       "birth_year": "Année de naissance",
       "birth_month": "Mois de naissance (facultatif)",
       "birth_month_none": "Non défini",
-      "clear_birthday": "Effacer"
+      "clear_birthday": "Effacer",
+      "remove": "Supprimer la personne"
     },
     "tag": {
+      "add_subtag": "Ajouter une sous-étiquette",
       "rename": "Renommer",
       "delete": "Supprimer",
       "search": "Rechercher des étiquettes",
@@ -1016,7 +1019,7 @@
       "title": "Supprimer définitivement {count} fichier ? | Supprimer définitivement {count} fichiers ?",
       "confirm": "Supprimer {count} fichier | Supprimer {count} fichiers",
       "irreversible": "Cette action est irréversible.",
-      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier."
+      "mixed_hint": "S’applique uniquement aux paires RAW. Les autres éléments sélectionnés sont toujours supprimés en entier"
     },
     "raw_pair_delete": {
       "scope": "Fichiers de paires RAW à supprimer",
@@ -1051,7 +1054,7 @@
       "folder_error": "Impossible de supprimer définitivement le dossier."
     },
     "trash_failed": {
-      "hint": "Utilisez {shortcut} pour supprimer définitivement via une action distincte.",
+      "hint": "Utilisez {shortcut} pour supprimer définitivement via une action distincte",
       "title": "Échec du déplacement vers la Corbeille",
       "folder_partial_warning": "La tentative précédente a peut-être déplacé une partie du contenu vers la corbeille."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Perso",
       "crop_shape_landscape": "Paysage",
       "crop_shape_portrait": "Portrait",
-      "crop_hint": "Activez le mode recadrage pour choisir un format et cadrer la photo.",
-      "crop_applied_hint": "Recadrage appliqué. Cliquez sur Restaurer pour le revoir ou l'ajuster.",
+      "crop_hint": "Activez le mode recadrage pour choisir un format et cadrer la photo",
+      "crop_applied_hint": "Recadrage appliqué. Cliquez sur Restaurer pour le revoir ou l'ajuster",
       "zoom": "Zoomer",
       "aspect_ratio": "Ratio",
       "zoom_in": "Zoom avant",
@@ -1577,15 +1580,15 @@
       "import_hint": "Importer les favoris, notes, marqueurs de sélection, étiquettes et descriptions lors des analyses et actualisations, en conservant les modifications locales",
       "section_xmp": "Fichiers XMP",
       "group_mapping": "Mapper des groupes de personnes avec des mots-clés XMP",
-      "group_mapping_hint": "Écrivez les appartenances aux groupes comme des mots-clés hiérarchiques, par exemple People{'|'}Famille{'|'}Alice, sans remplacer les mots-clés existants.",
+      "group_mapping_hint": "Écrivez les appartenances aux groupes comme des mots-clés hiérarchiques, par exemple People{'|'}Famille{'|'}Alice, sans remplacer les mots-clés existants",
       "group_mapping_saved": "Mappage XMP du groupe de personnes enregistré",
       "group_mapping_failed": "Impossible de mettre à jour le mappage XMP du groupe de personnes",
       "sidecar_naming": "Nommage des nouveaux fichiers XMP",
-      "sidecar_naming_hint": "S’applique uniquement aux nouveaux fichiers XMP ; les fichiers existants conservent leur nom.",
+      "sidecar_naming_hint": "S’applique uniquement aux nouveaux fichiers XMP ; les fichiers existants conservent leur nom",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Lire les fichiers JSON Google Photos",
-      "google_takeout_hint": "Lors du scan, complète la date de prise de vue, le GPS, la description et les favoris manquants depuis les JSON Google Takeout (lecture seule)."
+      "google_takeout_hint": "Lors du scan, complète la date de prise de vue, le GPS, la description et les favoris manquants depuis les JSON Google Takeout (lecture seule)"
     },
     "browse": {
       "show_subfolder_files": "Afficher les sous-dossiers",
@@ -1681,14 +1684,14 @@
         "Très grand"
       ],
       "group_sequences": "Regrouper les rafales et timelapses",
-      "group_sequences_hint": "Empiler rafales, bracketings et timelapses (3+ images) en une seule carte."
+      "group_sequences_hint": "Empiler rafales, bracketings et timelapses (3+ images) en une seule carte"
     },
     "image_view": {
       "title": "Visionneuse",
       "section_navigation": "Navigation",
       "fit_mode": "Mode d’ajustement",
       "fit_mode_shrink": "Réduire uniquement",
-      "fit_mode_hint": "Les petites images restent à 100 % en mode « Réduire uniquement ».",
+      "fit_mode_hint": "Les petites images restent à 100 % en mode « Réduire uniquement »",
       "show_navigator": "Afficher le navigateur",
       "mouse_wheel": "Molette",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Moyen",
         "Faible"
       ],
-      "enable_hint": "Trouvez et regroupez les visages similaires de votre bibliothèque."
+      "enable_hint": "Trouvez et regroupez les visages similaires de votre bibliothèque"
     },
     "about": {
       "title": "À propos",
@@ -2019,7 +2022,7 @@
       "title": "Personnes",
       "maintenance": "Entretien",
       "reset_index": "Réinitialiser l’index des visages",
-      "reset_index_hint": "Supprime toutes les données de visages et relance l’indexation. Les personnes nommées et les corrections seront perdues. À utiliser uniquement si l’index est corrompu.",
+      "reset_index_hint": "Supprime toutes les données de visages et relance l’indexation. Les personnes nommées et les corrections seront perdues. À utiliser uniquement si l’index est corrompu",
       "reset_index_action": "Réinitialiser l’index des visages",
       "reset_index_success": "Index des visages réinitialisé",
       "reset_index_failed": "Impossible de réinitialiser l’index des visages"

@@ -38,7 +38,11 @@
                 v-else
                 :class="[
                   'w-full px-2 py-1 flex justify-between text-sm whitespace-nowrap',
-                  item.disabled ? 'text-base-content/30' : 'hover:bg-base-100/30 hover:text-base-content hover:rounded-box cursor-pointer group',
+                  item.disabled
+                    ? 'text-base-content/30'
+                    : item.danger
+                      ? 'text-error/70 hover:bg-error/10 hover:text-error hover:rounded-box cursor-pointer group'
+                      : 'hover:bg-base-100/30 hover:text-base-content hover:rounded-box cursor-pointer group',
                 ]"
                 :aria-disabled="!!item.disabled"
                 @click="handleMainItemClick(index, item, $event)"
@@ -89,7 +93,11 @@
                 v-else
                 :class="[
                   'w-full px-2 py-1 flex justify-between text-sm whitespace-nowrap',
-                  child.disabled ? 'text-base-content/30' : 'hover:bg-base-100/30 hover:text-base-content hover:rounded-box cursor-pointer',
+                  child.disabled
+                    ? 'text-base-content/30'
+                    : child.danger
+                      ? 'text-error hover:bg-error/10 hover:text-error hover:rounded-box cursor-pointer'
+                      : 'hover:bg-base-100/30 hover:text-base-content hover:rounded-box cursor-pointer',
                 ]"
                 :aria-disabled="!!child.disabled"
                 @click="handleLeafClick(child, $event)"

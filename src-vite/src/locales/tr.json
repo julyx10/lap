@@ -23,7 +23,7 @@
     "default_name": "Koleksiyon {index}",
     "rename": "Yeniden adlandır",
     "reorder": "Yeniden sırala",
-    "delete": "Kaldır",
+    "delete": "Koleksiyonu kaldır",
     "delete_confirm_title": "Koleksiyonu kaldır",
     "delete_confirm_message": "\"{name}\" kaldırılsın mı? Koleksiyondaki dosyalar silinmeyecek.",
     "delete_confirm_ok": "Kaldır",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} etiket eşleşti",
     "suggest_already_selected": "Eşleşen tüm etiketler zaten seçili",
     "suggest_no_matches": "Eşleşen etiket bulunamadı.",
-    "suggest_multilingual_hint": "İngilizce dışındaki etiketler için Ayarlar → Arama bölümünden çok dilli modeli etkinleştirin.",
+    "suggest_multilingual_hint": "İngilizce dışındaki etiketler için Ayarlar → Arama bölümünden çok dilli modeli etkinleştirin",
     "suggest_failed": "Etiketler eşleştirilemedi. Tekrar deneyin."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Yükleniyor...",
     "beta": {
-      "person": "Yüz tanıma beta aşamasındadır ve hatalı olabilir."
+      "person": "Yüz tanıma beta aşamasındadır ve hatalı olabilir"
     },
     "not_found": {
       "albums": "Albüm bulunamadı",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} dosya panoya kopyalandı",
-      "limit": "Bir seferde en fazla {count} dosya kopyalayabilirsiniz.",
-      "failed": "Fotoğraf kopyalanamadı. Desteklenmeyen biçim veya bozuk dosya."
+      "limit": "Bir seferde en fazla {count} dosya kopyalayabilirsiniz",
+      "failed": "Fotoğraf kopyalanamadı. Desteklenmeyen biçim veya bozuk dosya"
     },
     "drag_out": {
-      "too_many": "Bir seferde en fazla {count} dosyayı dışarı sürükleyebilirsiniz. Seçiminizi azaltın.",
-      "failed": "Dosya sürüklemesi başlatılamadı. Özgün dosyaların kullanılabilir olduğunu kontrol edin."
+      "too_many": "Bir seferde en fazla {count} dosyayı dışarı sürükleyebilirsiniz. Seçiminizi azaltın",
+      "failed": "Dosya sürüklemesi başlatılamadı. Özgün dosyaların kullanılabilir olduğunu kontrol edin"
     },
     "open_external": {
-      "mixed_selection": "Harici bir düzenleyicide açmak için yalnızca fotoğraf veya yalnızca video seçin.",
-      "no_app": "Harici düzenleyici ayarlanmadı. Ayarlar'dan birini seçin.",
-      "failed": "Harici düzenleyici açılamadı."
+      "mixed_selection": "Harici bir düzenleyicide açmak için yalnızca fotoğraf veya yalnızca video seçin",
+      "no_app": "Harici düzenleyici ayarlanmadı. Ayarlar'dan birini seçin",
+      "failed": "Harici düzenleyici açılamadı"
     },
     "save_image": {
       "success": "Fotoğraf kaydedildi",
       "save_as_success": "Fotoğraf yeni dosya olarak kaydedildi",
-      "failed": "Fotoğraf kaydedilemedi. Desteklenmeyen biçim veya bozuk dosya."
+      "failed": "Fotoğraf kaydedilemedi. Desteklenmeyen biçim veya bozuk dosya"
     },
     "update_image": {
       "success": "Fotoğraf dosyadan güncellendi",
-      "failed": "Fotoğraf dosyadan güncellenemedi."
+      "failed": "Fotoğraf dosyadan güncellenemedi"
     },
     "image_viewer": {
       "first_image": "Zaten ilk fotoğraf",
@@ -785,7 +785,8 @@
       "hide_folder": "Klasörü gizle",
       "remove": "Kaldır",
       "delete_folder": "Klasörü sil",
-      "refresh_folders": "Klasörleri yenile"
+      "refresh_folders": "Klasörleri yenile",
+      "remove_album": "Albümü kaldır"
     },
     "file": {
       "new_folder": "Yeni klasör",
@@ -862,9 +863,11 @@
       "birth_year": "Doğum yılı",
       "birth_month": "Doğum ayı (isteğe bağlı)",
       "birth_month_none": "Ayarlanmadı",
-      "clear_birthday": "Temizle"
+      "clear_birthday": "Temizle",
+      "remove": "Kişiyi kaldır"
     },
     "tag": {
+      "add_subtag": "Alt etiket ekle",
       "rename": "Yeniden adlandır",
       "delete": "Kaldır",
       "search": "Etiketlerde ara",
@@ -1016,7 +1019,7 @@
       "title": "{count} dosya kalıcı olarak silinsin mi?",
       "confirm": "{count} dosyayı sil",
       "irreversible": "Bu işlem geri alınamaz.",
-      "mixed_hint": "Yalnızca RAW çiftleri için geçerlidir. Seçili diğer öğeler her zaman tamamen silinir."
+      "mixed_hint": "Yalnızca RAW çiftleri için geçerlidir. Seçili diğer öğeler her zaman tamamen silinir"
     },
     "raw_pair_delete": {
       "scope": "Silinecek RAW çifti dosyaları",
@@ -1051,7 +1054,7 @@
       "folder_error": "Klasör kalıcı olarak silinemedi."
     },
     "trash_failed": {
-      "hint": "Kalıcı olarak silmek için {shortcut} kısayolunu ayrı bir işlem olarak kullanın.",
+      "hint": "Kalıcı olarak silmek için {shortcut} kısayolunu ayrı bir işlem olarak kullanın",
       "title": "Çöp kutusuna taşıma başarısız",
       "folder_partial_warning": "Önceki deneme bazı içerikleri çöp kutusuna taşımış olabilir."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Özel",
       "crop_shape_landscape": "Yatay",
       "crop_shape_portrait": "Dikey",
-      "crop_hint": "En-boy oranı seçmek ve fotoğrafı çerçevelemek için kırpma modunu başlatın.",
-      "crop_applied_hint": "Kırpma uygulandı. İncelemek veya ayarlamak için Geri Yükle'ye tıklayın.",
+      "crop_hint": "En-boy oranı seçmek ve fotoğrafı çerçevelemek için kırpma modunu başlatın",
+      "crop_applied_hint": "Kırpma uygulandı. İncelemek veya ayarlamak için Geri Yükle'ye tıklayın",
       "zoom": "Yakınlaştırma",
       "aspect_ratio": "En-boy oranı",
       "zoom_in": "Yakınlaştır",
@@ -1577,15 +1580,15 @@
       "import_hint": "Taramalar ve yenilemeler sırasında favorileri, derecelendirmeleri, eleme işaretlerini, etiketleri ve açıklamaları içe aktarır, yerel düzenlemeleri korur",
       "section_xmp": "XMP yan dosyaları",
       "group_mapping": "Kişi gruplarını XMP anahtar kelimeleriyle eşleyin",
-      "group_mapping_hint": "Grup üyeliklerini, mevcut anahtar kelimeleri değiştirmeden People{'|'}Aile{'|'}Alice gibi hiyerarşik anahtar kelimeler olarak yazın.",
+      "group_mapping_hint": "Grup üyeliklerini, mevcut anahtar kelimeleri değiştirmeden People{'|'}Aile{'|'}Alice gibi hiyerarşik anahtar kelimeler olarak yazın",
       "group_mapping_saved": "Kişi grubu XMP eşlemesi kaydedildi",
       "group_mapping_failed": "Kişi grubu XMP eşlemesi güncellenemedi",
       "sidecar_naming": "Yeni XMP yan dosyalarının adlandırılması",
-      "sidecar_naming_hint": "Yalnızca yeni XMP dosyaları için kullanılır; mevcut dosyalar adlarını korur.",
+      "sidecar_naming_hint": "Yalnızca yeni XMP dosyaları için kullanılır; mevcut dosyalar adlarını korur",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Google Fotoğraflar JSON yan dosyalarını oku",
-      "google_takeout_hint": "Tarama sırasında eksik çekim tarihi, GPS, açıklama ve favorileri Google Takeout JSON dosyalarından doldurur (salt okunur)."
+      "google_takeout_hint": "Tarama sırasında eksik çekim tarihi, GPS, açıklama ve favorileri Google Takeout JSON dosyalarından doldurur (salt okunur)"
     },
     "browse": {
       "show_subfolder_files": "Alt klasörleri göster",
@@ -1681,14 +1684,14 @@
         "Ekstra büyük"
       ],
       "group_sequences": "Seri çekim ve timelapse dizilerini grupla",
-      "group_sequences_hint": "Seri çekim, basamaklama ve timelapse (3+ kare) tek kartta gruplanır."
+      "group_sequences_hint": "Seri çekim, basamaklama ve timelapse (3+ kare) tek kartta gruplanır"
     },
     "image_view": {
       "title": "Görüntüleyici",
       "section_navigation": "Gezinme",
       "fit_mode": "Sığdırma modu",
       "fit_mode_shrink": "Yalnızca küçült",
-      "fit_mode_hint": "Yalnızca küçült modunda küçük görseller %100 ölçekte kalır.",
+      "fit_mode_hint": "Yalnızca küçült modunda küçük görseller %100 ölçekte kalır",
       "show_navigator": "Gezgini göster",
       "mouse_wheel": "Fare tekerleği",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Orta (önerilen)",
         "Düşük (gevşek)"
       ],
-      "enable_hint": "Kitaplığınızdaki benzer yüzleri bulun ve gruplayın."
+      "enable_hint": "Kitaplığınızdaki benzer yüzleri bulun ve gruplayın"
     },
     "about": {
       "title": "Hakkında",
@@ -2019,7 +2022,7 @@
       "title": "Kişiler",
       "maintenance": "Bakım",
       "reset_index": "Yüz dizinini sıfırla",
-      "reset_index_hint": "Tüm yüz verilerini silin ve sıfırdan dizinleyin. Adlandırılmış kişiler ve düzeltmeler kaybolur. Yalnızca dizin bozulduysa kullanın.",
+      "reset_index_hint": "Tüm yüz verilerini silin ve sıfırdan dizinleyin. Adlandırılmış kişiler ve düzeltmeler kaybolur. Yalnızca dizin bozulduysa kullanın",
       "reset_index_action": "Yüz dizinini sıfırla",
       "reset_index_success": "Yüz dizini sıfırlandı",
       "reset_index_failed": "Yüz dizini sıfırlanamadı"

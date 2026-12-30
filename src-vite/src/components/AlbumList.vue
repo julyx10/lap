@@ -936,8 +936,9 @@ const getMoreMenuItems = async (album: any) => {
       action: () => {}
     },
     {
-      label: localeMsg.value.menu.album.remove,
+      label: localeMsg.value.menu.album.remove_album,
       icon: IconRemove,
+      danger: true,
       action: () => {
         showRemoveAlbumMsgbox.value = true;
       }

@@ -577,6 +577,7 @@ const libraryMenuItems = (lib: any) => {
     {
       label: t('msgbox.manage_libraries.remove'),
       icon: IconRemove,
+      danger: true,
       disabled: isDefault,
       action: () => confirmDelete(lib),
     },

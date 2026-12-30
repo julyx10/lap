@@ -497,10 +497,12 @@ const getMenuItemsForFolder = async (folder: any) => {
     {
       label: folderDeleteLabel(config.settings.fileDeleteBehavior === 'permanent'),
       icon: IconTrash,
+      danger: true,
       disabled: unavailable || isRoot,
       action: () => { void startDeleteFolder(folder); },
       alternate: config.settings.fileDeleteBehavior === 'permanent' ? undefined : {
         label: folderDeleteLabel(true),
+        danger: true,
         action: () => { void startDeleteFolder(folder, true); },
       },
     },

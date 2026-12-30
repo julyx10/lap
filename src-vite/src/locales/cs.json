@@ -23,7 +23,7 @@
     "default_name": "Kolekce {index}",
     "rename": "Přejmenovat",
     "reorder": "Změnit pořadí",
-    "delete": "Odebrat",
+    "delete": "Odebrat kolekci",
     "delete_confirm_title": "Odebrat kolekci",
     "delete_confirm_message": "Odebrat „{name}“? Soubory kolekce nebudou odstraněny.",
     "delete_confirm_ok": "Odebrat",
@@ -431,7 +431,7 @@
     "suggest_matched": "Nalezeno štítků: {count}",
     "suggest_already_selected": "Všechny odpovídající štítky jsou již vybrány",
     "suggest_no_matches": "Nebyly nalezeny žádné odpovídající štítky.",
-    "suggest_multilingual_hint": "Pro neanglické štítky zapněte vícejazyčný model v Nastavení → Hledání.",
+    "suggest_multilingual_hint": "Pro neanglické štítky zapněte vícejazyčný model v Nastavení → Hledání",
     "suggest_failed": "Nepodařilo se přiřadit štítky. Zkuste to znovu."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Načítání…",
     "beta": {
-      "person": "Rozpoznávání tváří je ve fázi beta a nemusí být přesné."
+      "person": "Rozpoznávání tváří je ve fázi beta a nemusí být přesné"
     },
     "not_found": {
       "albums": "Nebyla nalezena žádná alba",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "Do schránky bylo zkopírováno {count} souborů",
-      "limit": "Najednou můžete zkopírovat nejvýše {count} souborů.",
-      "failed": "Fotografii se nepodařilo zkopírovat. Formát není podporován nebo je soubor poškozen."
+      "limit": "Najednou můžete zkopírovat nejvýše {count} souborů",
+      "failed": "Fotografii se nepodařilo zkopírovat. Formát není podporován nebo je soubor poškozen"
     },
     "drag_out": {
-      "too_many": "Najednou můžete přetáhnout nejvýše {count} souborů. Zmenšete výběr.",
-      "failed": "Přetažení souborů se nepodařilo zahájit. Zkontrolujte, zda jsou původní soubory dostupné."
+      "too_many": "Najednou můžete přetáhnout nejvýše {count} souborů. Zmenšete výběr",
+      "failed": "Přetažení souborů se nepodařilo zahájit. Zkontrolujte, zda jsou původní soubory dostupné"
     },
     "open_external": {
-      "mixed_selection": "Chcete-li soubory otevřít v externím editoru, vyberte pouze fotografie, nebo pouze videa.",
-      "no_app": "Není nastaven externí editor. Vyberte jej v Nastavení.",
-      "failed": "Nepodařilo se otevřít externí editor."
+      "mixed_selection": "Chcete-li soubory otevřít v externím editoru, vyberte pouze fotografie, nebo pouze videa",
+      "no_app": "Není nastaven externí editor. Vyberte jej v Nastavení",
+      "failed": "Nepodařilo se otevřít externí editor"
     },
     "save_image": {
       "success": "Fotografie byla uložena",
       "save_as_success": "Fotografie byla uložena jako nový soubor",
-      "failed": "Fotografii se nepodařilo uložit. Formát není podporován nebo je soubor poškozen."
+      "failed": "Fotografii se nepodařilo uložit. Formát není podporován nebo je soubor poškozen"
     },
     "update_image": {
       "success": "Fotografie byla aktualizována ze zdrojového souboru",
-      "failed": "Fotografii se nepodařilo ze souboru aktualizovat."
+      "failed": "Fotografii se nepodařilo ze souboru aktualizovat"
     },
     "image_viewer": {
       "first_image": "Toto je již první fotografie",
@@ -785,7 +785,8 @@
       "hide_folder": "Skrýt složku",
       "remove": "Odebrat",
       "delete_folder": "Odstranit složku",
-      "refresh_folders": "Aktualizovat složky"
+      "refresh_folders": "Aktualizovat složky",
+      "remove_album": "Odebrat album"
     },
     "file": {
       "new_folder": "Nová složka",
@@ -862,9 +863,11 @@
       "birth_year": "Rok narození",
       "birth_month": "Měsíc narození (volitelné)",
       "birth_month_none": "Nenastaveno",
-      "clear_birthday": "Vymazat"
+      "clear_birthday": "Vymazat",
+      "remove": "Odebrat osobu"
     },
     "tag": {
+      "add_subtag": "Přidat podštítek",
       "rename": "Přejmenovat",
       "delete": "Odebrat",
       "search": "Hledat štítky",
@@ -1016,7 +1019,7 @@
       "title": "Trvale odstranit: {count}?",
       "confirm": "Odstranit: {count}",
       "irreversible": "Tuto akci nelze vrátit zpět.",
-      "mixed_hint": "Platí pouze pro páry RAW. Ostatní vybrané položky se vždy odstraní celé."
+      "mixed_hint": "Platí pouze pro páry RAW. Ostatní vybrané položky se vždy odstraní celé"
     },
     "raw_pair_delete": {
       "scope": "Soubory párů RAW k odstranění",
@@ -1051,7 +1054,7 @@
       "folder_error": "Složku se nepodařilo trvale odstranit."
     },
     "trash_failed": {
-      "hint": "Pro trvalé odstranění použijte {shortcut} jako samostatnou akci.",
+      "hint": "Pro trvalé odstranění použijte {shortcut} jako samostatnou akci",
       "title": "Přesunutí do koše se nezdařilo",
       "folder_partial_warning": "Předchozí pokus mohl část obsahu přesunout do koše."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Vlastní",
       "crop_shape_landscape": "Podélně",
       "crop_shape_portrait": "Portrét",
-      "crop_hint": "Spusťte režim ořezu a vyberte poměr stran a výřez fotografie.",
-      "crop_applied_hint": "Ořez byl použit. Kliknutím na Obnovit jej můžete zkontrolovat nebo upravit.",
+      "crop_hint": "Spusťte režim ořezu a vyberte poměr stran a výřez fotografie",
+      "crop_applied_hint": "Ořez byl použit. Kliknutím na Obnovit jej můžete zkontrolovat nebo upravit",
       "zoom": "Přiblížení",
       "aspect_ratio": "Poměr stran",
       "zoom_in": "Přiblížit",
@@ -1577,15 +1580,15 @@
       "import_hint": "Při skenování a obnovení importovat oblíbené, hodnocení, značky výběru, štítky a popisy. Místní úpravy zůstanou zachovány",
       "section_xmp": "Soubory XMP",
       "group_mapping": "Mapujte skupiny osob na klíčová slova XMP",
-      "group_mapping_hint": "Zapište členství ve skupinách jako hierarchická klíčová slova, například People{'|'}Rodina{'|'}Alice, aniž byste nahradili stávající klíčová slova.",
+      "group_mapping_hint": "Zapište členství ve skupinách jako hierarchická klíčová slova, například People{'|'}Rodina{'|'}Alice, aniž byste nahradili stávající klíčová slova",
       "group_mapping_saved": "Mapování XMP skupiny osob bylo uloženo",
       "group_mapping_failed": "Mapování XMP skupiny osob nelze aktualizovat",
       "sidecar_naming": "Pojmenování nových souborů XMP",
-      "sidecar_naming_hint": "Použije se pouze pro nové soubory XMP; stávající soubory si ponechají svůj název.",
+      "sidecar_naming_hint": "Použije se pouze pro nové soubory XMP; stávající soubory si ponechají svůj název",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Číst soubory JSON z Fotek Google",
-      "google_takeout_hint": "Při skenování doplní chybějící datum pořízení, GPS, popis a oblíbené ze souborů JSON z Google Takeout (pouze pro čtení)."
+      "google_takeout_hint": "Při skenování doplní chybějící datum pořízení, GPS, popis a oblíbené ze souborů JSON z Google Takeout (pouze pro čtení)"
     },
     "browse": {
       "show_subfolder_files": "Zobrazit podsložky",
@@ -1681,14 +1684,14 @@
         "Extra velké"
       ],
       "group_sequences": "Seskupit série a časosběry",
-      "group_sequences_hint": "Sbalit série, bracketing a časosběry (3+ snímků) do jedné karty."
+      "group_sequences_hint": "Sbalit série, bracketing a časosběry (3+ snímků) do jedné karty"
     },
     "image_view": {
       "title": "Prohlížeč",
       "section_navigation": "Navigace",
       "fit_mode": "Režim přizpůsobení",
       "fit_mode_shrink": "Pouze zmenšit",
-      "fit_mode_hint": "V režimu Pouze zmenšit zůstávají malé obrázky na 100 %.",
+      "fit_mode_hint": "V režimu Pouze zmenšit zůstávají malé obrázky na 100 %",
       "show_navigator": "Zobrazit navigátor",
       "mouse_wheel": "Kolečko myši",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Střední (doporučeno)",
         "Nízká (volnější)"
       ],
-      "enable_hint": "Najděte a seskupte podobné tváře ve své knihovně."
+      "enable_hint": "Najděte a seskupte podobné tváře ve své knihovně"
     },
     "about": {
       "title": "O aplikaci",
@@ -2019,7 +2022,7 @@
       "title": "Lidé",
       "maintenance": "Údržba",
       "reset_index": "Obnovit index tváří",
-      "reset_index_hint": "Smazat všechna data tváří a znovu je zaindexovat od začátku. Pojmenované osoby a opravy budou ztraceny. Použijte pouze poškozený index.",
+      "reset_index_hint": "Smazat všechna data tváří a znovu je zaindexovat od začátku. Pojmenované osoby a opravy budou ztraceny. Použijte pouze poškozený index",
       "reset_index_action": "Obnovit index tváří",
       "reset_index_success": "Index tváří obnoven",
       "reset_index_failed": "Nepodařilo se obnovit index tváří"

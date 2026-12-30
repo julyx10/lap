@@ -23,7 +23,7 @@
     "default_name": "收藏 {index}",
     "rename": "重新命名",
     "reorder": "重新排序",
-    "delete": "移除",
+    "delete": "移除合集",
     "delete_confirm_title": "移除集合",
     "delete_confirm_message": "移除「{name}」？集合中的檔案不會被刪除。",
     "delete_confirm_ok": "移除",
@@ -431,7 +431,7 @@
     "suggest_matched": "已匹配 {count} 個標籤",
     "suggest_already_selected": "匹配的標籤均已選取",
     "suggest_no_matches": "未匹配到相關標籤。",
-    "suggest_multilingual_hint": "如需匹配非英文標籤，請在「設定 → 搜尋」中啟用多語言模型。",
+    "suggest_multilingual_hint": "如需匹配非英文標籤，請在「設定 → 搜尋」中啟用多語言模型",
     "suggest_failed": "標籤匹配失敗，請重試。"
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "載入中...",
     "beta": {
-      "person": "人臉辨識尚處測試階段，可能不準確。"
+      "person": "人臉辨識尚處測試階段，可能不準確"
     },
     "not_found": {
       "albums": "找不到相簿",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "已複製 {count} 個檔案到剪貼簿",
-      "limit": "一次最多可複製 {count} 個檔案。",
-      "failed": "無法複製相片。格式不支援或檔案已損毀。"
+      "limit": "一次最多可複製 {count} 個檔案",
+      "failed": "無法複製相片。格式不支援或檔案已損毀"
     },
     "drag_out": {
-      "too_many": "單次最多拖出 {count} 個檔案，請減少選取。",
-      "failed": "無法啟動檔案拖曳，請檢查原始檔案是否可存取。"
+      "too_many": "單次最多拖出 {count} 個檔案，請減少選取",
+      "failed": "無法啟動檔案拖曳，請檢查原始檔案是否可存取"
     },
     "open_external": {
-      "mixed_selection": "請僅選取相片或僅選取影片，才能用外部編輯器開啟。",
-      "no_app": "尚未設定外部編輯器。請在設定中選擇。",
-      "failed": "無法開啟外部編輯器。"
+      "mixed_selection": "請僅選取相片或僅選取影片，才能用外部編輯器開啟",
+      "no_app": "尚未設定外部編輯器。請在設定中選擇",
+      "failed": "無法開啟外部編輯器"
     },
     "save_image": {
       "success": "相片已儲存",
       "save_as_success": "相片已另存為新檔案",
-      "failed": "無法儲存相片。格式不支援或檔案已損毀。"
+      "failed": "無法儲存相片。格式不支援或檔案已損毀"
     },
     "update_image": {
       "success": "已從檔案更新相片",
-      "failed": "無法從檔案更新相片。"
+      "failed": "無法從檔案更新相片"
     },
     "image_viewer": {
       "first_image": "已是第一張相片",
@@ -785,7 +785,8 @@
       "hide_folder": "隱藏資料夾",
       "remove": "移除",
       "delete_folder": "刪除資料夾",
-      "refresh_folders": "重新整理資料夾"
+      "refresh_folders": "重新整理資料夾",
+      "remove_album": "移除相簿"
     },
     "file": {
       "new_folder": "新增資料夾",
@@ -862,9 +863,11 @@
       "birth_year": "出生年份",
       "birth_month": "出生月份（選填）",
       "birth_month_none": "未設定",
-      "clear_birthday": "清除"
+      "clear_birthday": "清除",
+      "remove": "移除人物"
     },
     "tag": {
+      "add_subtag": "新增子標籤",
       "rename": "重新命名",
       "delete": "移除",
       "search": "搜尋標籤",
@@ -1016,7 +1019,7 @@
       "title": "永久刪除 {count} 個檔案？",
       "confirm": "刪除 {count} 個檔案",
       "irreversible": "此操作無法復原。",
-      "mixed_hint": "僅適用於 RAW 配對，其他選取項目一律會完整刪除。"
+      "mixed_hint": "僅適用於 RAW 配對，其他選取項目一律會完整刪除"
     },
     "raw_pair_delete": {
       "scope": "要刪除的 RAW 配對檔案",
@@ -1051,7 +1054,7 @@
       "folder_error": "無法永久刪除資料夾。"
     },
     "trash_failed": {
-      "hint": "如需永久刪除，請另行使用 {shortcut}。",
+      "hint": "如需永久刪除，請另行使用 {shortcut}",
       "title": "移到垃圾桶失敗",
       "folder_partial_warning": "上一次操作可能已將部分內容移至垃圾桶。"
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "自訂",
       "crop_shape_landscape": "横向",
       "crop_shape_portrait": "直向",
-      "crop_hint": "開始裁剪模式以選擇長寬比並構圖。",
-      "crop_applied_hint": "已套用裁剪。按「還原」以檢視或調整。",
+      "crop_hint": "開始裁剪模式以選擇長寬比並構圖",
+      "crop_applied_hint": "已套用裁剪。按「還原」以檢視或調整",
       "zoom": "縮放",
       "aspect_ratio": "長寬比",
       "zoom_in": "放大",
@@ -1577,7 +1580,7 @@
       "import_hint": "掃描和重新整理時匯入收藏、評分、選片標記、標籤和描述，保留本機編輯",
       "section_xmp": "XMP 附屬檔案",
       "group_mapping": "將人物分組對應到 XMP 關鍵字",
-      "group_mapping_hint": "將分組歸屬寫為層級關鍵字，例如 People{'|'}家庭{'|'}Alice，而不覆蓋現有關鍵字。",
+      "group_mapping_hint": "將分組歸屬寫為層級關鍵字，例如 People{'|'}家庭{'|'}Alice，而不覆蓋現有關鍵字",
       "group_mapping_saved": "人物分組 XMP 對應已儲存",
       "group_mapping_failed": "無法更新人物分組 XMP 對應",
       "sidecar_naming": "新建 XMP 附屬檔案命名",
@@ -1585,7 +1588,7 @@
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "讀取 Google Photos JSON 伴隨檔案",
-      "google_takeout_hint": "掃描時從 Google Takeout 匯出的 JSON 檔案中唯讀補齊缺少的拍攝時間、GPS、描述與最愛。"
+      "google_takeout_hint": "掃描時從 Google Takeout 匯出的 JSON 檔案中唯讀補齊缺少的拍攝時間、GPS、描述與最愛"
     },
     "browse": {
       "show_subfolder_files": "顯示子資料夾",
@@ -1681,14 +1684,14 @@
         "特大"
       ],
       "group_sequences": "折疊連拍與縮時序列",
-      "group_sequences_hint": "將連拍、包圍曝光與縮時攝影（3 張以上）折疊為單張卡片。"
+      "group_sequences_hint": "將連拍、包圍曝光與縮時攝影（3 張以上）折疊為單張卡片"
     },
     "image_view": {
       "title": "檢視器",
       "section_navigation": "導覽",
       "fit_mode": "適應模式",
       "fit_mode_shrink": "僅縮小",
-      "fit_mode_hint": "選擇「僅縮小」時，小圖維持 100% 顯示。",
+      "fit_mode_hint": "選擇「僅縮小」時，小圖維持 100% 顯示",
       "show_navigator": "顯示導航器",
       "mouse_wheel": "滑鼠滾輪",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "中（建議）",
         "低（寬鬆）"
       ],
-      "enable_hint": "在照片庫中尋找並合併相似人臉。"
+      "enable_hint": "在照片庫中尋找並合併相似人臉"
     },
     "about": {
       "title": "關於",
@@ -2019,7 +2022,7 @@
       "title": "人物",
       "maintenance": "維護",
       "reset_index": "重設人臉索引",
-      "reset_index_hint": "刪除全部人臉資料並重新建立索引。已命名人物與手動修正都會遺失，請僅在索引損壞時使用。",
+      "reset_index_hint": "刪除全部人臉資料並重新建立索引。已命名人物與手動修正都會遺失，請僅在索引損壞時使用",
       "reset_index_action": "重設人臉索引",
       "reset_index_success": "人臉索引已重設",
       "reset_index_failed": "無法重設人臉索引"

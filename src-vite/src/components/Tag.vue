@@ -564,7 +564,7 @@ async function saveEditor(value: string) {
 function tagMenu(tag: LibraryTag): any[] {
   return [
     {
-      label: t("msgbox.new_tag.title"),
+      label: t("menu.tag.add_subtag"),
       icon: IconTagAdd,
       action: () => clickAddTag(tag.id),
     },
@@ -573,6 +573,7 @@ function tagMenu(tag: LibraryTag): any[] {
     {
       label: t("tag.delete_tag"),
       icon: IconRemove,
+      danger: true,
       action: () => prepareDelete(tag),
     },
   ];

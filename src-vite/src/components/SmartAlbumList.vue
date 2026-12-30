@@ -300,6 +300,7 @@ const getMoreMenuItems = (smartAlbum: any) => [
   {
     label: t('album.smart_edit.delete'),
     icon: IconRemove,
+    danger: true,
     action: () => clickDeleteSmartAlbum(smartAlbum),
   },
 ];

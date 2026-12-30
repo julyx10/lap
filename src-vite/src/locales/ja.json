@@ -23,7 +23,7 @@
     "default_name": "コレクション {index}",
     "rename": "名前を変更",
     "reorder": "並べ替え",
-    "delete": "削除",
+    "delete": "コレクションを削除",
     "delete_confirm_title": "コレクションを削除",
     "delete_confirm_message": "「{name}」を削除しますか？コレクション内のファイルは削除されません。",
     "delete_confirm_ok": "削除",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} 件のタグが一致しました",
     "suggest_already_selected": "一致するタグはすべて選択済みです",
     "suggest_no_matches": "一致するタグが見つかりませんでした。",
-    "suggest_multilingual_hint": "英語以外のタグを一致させるには、「設定 → 検索」で多言語モデルを有効にしてください。",
+    "suggest_multilingual_hint": "英語以外のタグを一致させるには、「設定 → 検索」で多言語モデルを有効にしてください",
     "suggest_failed": "タグの一致に失敗しました。もう一度お試しください。"
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "読み込み中...",
     "beta": {
-      "person": "顔認識はベータ版のため、結果が正確でない場合があります。"
+      "person": "顔認識はベータ版のため、結果が正確でない場合があります"
     },
     "not_found": {
       "albums": "アルバムが見つかりません",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} 件のファイルをクリップボードにコピーしました",
-      "limit": "一度にコピーできるファイルは最大 {count} 件です。",
-      "failed": "写真のコピーに失敗しました。未対応の形式か、ファイルが破損しています。"
+      "limit": "一度にコピーできるファイルは最大 {count} 件です",
+      "failed": "写真のコピーに失敗しました。未対応の形式か、ファイルが破損しています"
     },
     "drag_out": {
-      "too_many": "一度にドラッグできるファイルは最大 {count} 個です。選択数を減らしてください。",
-      "failed": "ファイルのドラッグを開始できませんでした。元のファイルにアクセスできるか確認してください。"
+      "too_many": "一度にドラッグできるファイルは最大 {count} 個です。選択数を減らしてください",
+      "failed": "ファイルのドラッグを開始できませんでした。元のファイルにアクセスできるか確認してください"
     },
     "open_external": {
-      "mixed_selection": "外部エディターで開くには、写真のみ、または動画のみを選択してください。",
-      "no_app": "外部エディターが設定されていません。設定で選択してください。",
-      "failed": "外部エディターを開けませんでした。"
+      "mixed_selection": "外部エディターで開くには、写真のみ、または動画のみを選択してください",
+      "no_app": "外部エディターが設定されていません。設定で選択してください",
+      "failed": "外部エディターを開けませんでした"
     },
     "save_image": {
       "success": "写真を保存しました",
       "save_as_success": "写真を新しいファイルとして保存しました",
-      "failed": "写真の保存に失敗しました。未対応の形式か、ファイルが破損しています。"
+      "failed": "写真の保存に失敗しました。未対応の形式か、ファイルが破損しています"
     },
     "update_image": {
       "success": "写真を更新しました",
-      "failed": "ファイルから写真を更新できませんでした。"
+      "failed": "ファイルから写真を更新できませんでした"
     },
     "image_viewer": {
       "first_image": "最初の写真です",
@@ -785,7 +785,8 @@
       "hide_folder": "フォルダーを非表示",
       "remove": "削除",
       "delete_folder": "フォルダーを削除",
-      "refresh_folders": "フォルダーを更新"
+      "refresh_folders": "フォルダーを更新",
+      "remove_album": "アルバムを削除"
     },
     "file": {
       "new_folder": "新しいフォルダー",
@@ -862,9 +863,11 @@
       "birth_year": "生まれた年",
       "birth_month": "生まれた月（任意）",
       "birth_month_none": "未設定",
-      "clear_birthday": "クリア"
+      "clear_birthday": "クリア",
+      "remove": "人物を削除"
     },
     "tag": {
+      "add_subtag": "サブタグを追加",
       "rename": "名前を変更",
       "delete": "削除",
       "search": "タグを検索",
@@ -1016,7 +1019,7 @@
       "title": "{count} 個のファイルを完全に削除しますか？",
       "confirm": "{count} 個のファイルを削除",
       "irreversible": "この操作は取り消せません。",
-      "mixed_hint": "RAW ペアにのみ適用されます。その他の選択項目は常に完全に削除されます。"
+      "mixed_hint": "RAW ペアにのみ適用されます。その他の選択項目は常に完全に削除されます"
     },
     "raw_pair_delete": {
       "scope": "削除する RAW ペアのファイル",
@@ -1051,7 +1054,7 @@
       "folder_error": "フォルダを完全に削除できませんでした。"
     },
     "trash_failed": {
-      "hint": "永久に削除するには、別の操作として {shortcut} を使用してください。",
+      "hint": "永久に削除するには、別の操作として {shortcut} を使用してください",
       "title": "ゴミ箱への移動に失敗しました",
       "folder_partial_warning": "前の操作で一部の内容がゴミ箱に移動された可能性があります。"
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "カスタム",
       "crop_shape_landscape": "横",
       "crop_shape_portrait": "縦",
-      "crop_hint": "トリミングモードを開始して縦横比を選び、写真を切り取ります。",
-      "crop_applied_hint": "切り抜きが適用されました。「元に戻す」で確認または調整できます。",
+      "crop_hint": "トリミングモードを開始して縦横比を選び、写真を切り取ります",
+      "crop_applied_hint": "切り抜きが適用されました。「元に戻す」で確認または調整できます",
       "zoom": "ズーム",
       "aspect_ratio": "アスペクト比",
       "zoom_in": "拡大",
@@ -1577,15 +1580,15 @@
       "import_hint": "スキャンと情報更新時にお気に入り、評価、選別フラグ、タグ、説明を取り込み、ローカルの編集は保持します",
       "section_xmp": "XMP サイドカー",
       "group_mapping": "人物グループを XMP キーワードにマッピングする",
-      "group_mapping_hint": "グループへの所属を People{'|'}家族{'|'}Alice のような階層キーワードとして書き込みます。既存のキーワードは置き換えません。",
+      "group_mapping_hint": "グループへの所属を People{'|'}家族{'|'}Alice のような階層キーワードとして書き込みます。既存のキーワードは置き換えません",
       "group_mapping_saved": "人物グループの XMP マッピングが保存されました",
       "group_mapping_failed": "人物グループの XMP マッピングを更新できませんでした",
       "sidecar_naming": "新規 XMP サイドカーの命名",
-      "sidecar_naming_hint": "新規 XMP ファイルにのみ適用されます。既存のファイルは現在の名前を維持します。",
+      "sidecar_naming_hint": "新規 XMP ファイルにのみ適用されます。既存のファイルは現在の名前を維持します",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Google フォトの JSON サイドカーを読み込む",
-      "google_takeout_hint": "スキャン時に Google Takeout の JSON サイドカーから未設定の撮影日時・GPS・説明・お気に入りを補完します（読み取り専用）。"
+      "google_takeout_hint": "スキャン時に Google Takeout の JSON サイドカーから未設定の撮影日時・GPS・説明・お気に入りを補完します（読み取り専用）"
     },
     "browse": {
       "show_subfolder_files": "サブフォルダーを表示",
@@ -1681,14 +1684,14 @@
         "特大"
       ],
       "group_sequences": "連写・タイムラプスをグループ化",
-      "group_sequences_hint": "連写・ブラケット・タイムラプス（3枚以上）を1枚のカードにまとめます。"
+      "group_sequences_hint": "連写・ブラケット・タイムラプス（3枚以上）を1枚のカードにまとめます"
     },
     "image_view": {
       "title": "ビューア",
       "section_navigation": "ナビゲーション",
       "fit_mode": "フィットモード",
       "fit_mode_shrink": "縮小のみ",
-      "fit_mode_hint": "「縮小のみ」では、小さい画像は 100% で表示されます。",
+      "fit_mode_hint": "「縮小のみ」では、小さい画像は 100% で表示されます",
       "show_navigator": "ナビゲーターを表示",
       "mouse_wheel": "マウスホイール",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "中",
         "低い"
       ],
-      "enable_hint": "ライブラリ内の似た顔を検索してグループ化します。"
+      "enable_hint": "ライブラリ内の似た顔を検索してグループ化します"
     },
     "about": {
       "title": "情報",
@@ -2019,7 +2022,7 @@
       "title": "人物",
       "maintenance": "メンテナンス",
       "reset_index": "顔インデックスをリセット",
-      "reset_index_hint": "すべての顔データを削除して最初からインデックスを作成します。名前付きの人物と修正内容は失われます。インデックスが破損している場合のみ使用してください。",
+      "reset_index_hint": "すべての顔データを削除して最初からインデックスを作成します。名前付きの人物と修正内容は失われます。インデックスが破損している場合のみ使用してください",
       "reset_index_action": "顔インデックスをリセット",
       "reset_index_success": "顔インデックスをリセットしました",
       "reset_index_failed": "顔インデックスをリセットできませんでした"

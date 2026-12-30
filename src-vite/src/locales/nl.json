@@ -23,7 +23,7 @@
     "default_name": "Collectie {index}",
     "rename": "Wijzig naam",
     "reorder": "Volgorde wijzigen",
-    "delete": "Verwijderen",
+    "delete": "Verzameling verwijderen",
     "delete_confirm_title": "Collectie verwijderen",
     "delete_confirm_message": "\"{name}\" verwijderen? De bestanden in de collectie worden niet verwijderd.",
     "delete_confirm_ok": "Verwijderen",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} tag(s) gevonden",
     "suggest_already_selected": "Alle overeenkomende tags zijn al geselecteerd",
     "suggest_no_matches": "Geen overeenkomende tags gevonden.",
-    "suggest_multilingual_hint": "Schakel het meertalige model in via Instellingen → Zoeken voor niet-Engelse tags.",
+    "suggest_multilingual_hint": "Schakel het meertalige model in via Instellingen → Zoeken voor niet-Engelse tags",
     "suggest_failed": "Kan tags niet koppelen. Probeer het opnieuw."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Laden...",
     "beta": {
-      "person": "Gezichtsherkenning is in bèta en kan onnauwkeurig zijn."
+      "person": "Gezichtsherkenning is in bèta en kan onnauwkeurig zijn"
     },
     "not_found": {
       "albums": "Geen albums gevonden",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} bestand(en) naar klembord gekopieerd",
-      "limit": "Je kunt maximaal {count} bestanden tegelijk kopiëren.",
-      "failed": "Kan foto niet kopiëren. Niet-ondersteund formaat of beschadigd bestand."
+      "limit": "Je kunt maximaal {count} bestanden tegelijk kopiëren",
+      "failed": "Kan foto niet kopiëren. Niet-ondersteund formaat of beschadigd bestand"
     },
     "drag_out": {
-      "too_many": "Je kunt maximaal {count} bestanden tegelijk naar buiten slepen. Verklein de selectie.",
-      "failed": "Kan bestanden niet slepen. Controleer of de oorspronkelijke bestanden beschikbaar zijn."
+      "too_many": "Je kunt maximaal {count} bestanden tegelijk naar buiten slepen. Verklein de selectie",
+      "failed": "Kan bestanden niet slepen. Controleer of de oorspronkelijke bestanden beschikbaar zijn"
     },
     "open_external": {
-      "mixed_selection": "Selecteer alleen foto's of alleen video's om ze in een externe editor te openen.",
-      "no_app": "Er is geen externe editor ingesteld. Kies er een in Instellingen.",
-      "failed": "Kan de externe editor niet openen."
+      "mixed_selection": "Selecteer alleen foto's of alleen video's om ze in een externe editor te openen",
+      "no_app": "Er is geen externe editor ingesteld. Kies er een in Instellingen",
+      "failed": "Kan de externe editor niet openen"
     },
     "save_image": {
       "success": "De foto is opgeslagen",
       "save_as_success": "De foto is opgeslagen als nieuw bestand",
-      "failed": "Kan foto niet opslaan. Niet-ondersteund formaat of beschadigd bestand."
+      "failed": "Kan foto niet opslaan. Niet-ondersteund formaat of beschadigd bestand"
     },
     "update_image": {
       "success": "De foto is bijgewerkt vanuit het bestand",
-      "failed": "Kan foto niet bijwerken vanuit het bestand."
+      "failed": "Kan foto niet bijwerken vanuit het bestand"
     },
     "image_viewer": {
       "first_image": "Dit is de eerste foto",
@@ -785,7 +785,8 @@
       "hide_folder": "Map verbergen",
       "remove": "Verwijderen",
       "delete_folder": "Map verwijderen",
-      "refresh_folders": "Mappen vernieuwen"
+      "refresh_folders": "Mappen vernieuwen",
+      "remove_album": "Album verwijderen"
     },
     "file": {
       "new_folder": "Nieuwe map",
@@ -862,9 +863,11 @@
       "birth_year": "Geboortejaar",
       "birth_month": "Geboortemaand (optioneel)",
       "birth_month_none": "Niet ingesteld",
-      "clear_birthday": "Wissen"
+      "clear_birthday": "Wissen",
+      "remove": "Persoon verwijderen"
     },
     "tag": {
+      "add_subtag": "Subtag toevoegen",
       "rename": "Wijzig naam",
       "delete": "Verwijderen",
       "search": "Tags zoeken",
@@ -1016,7 +1019,7 @@
       "title": "{count} bestand permanent verwijderen? | {count} bestanden permanent verwijderen?",
       "confirm": "{count} bestand verwijderen | {count} bestanden verwijderen",
       "irreversible": "Dit kan niet ongedaan worden gemaakt.",
-      "mixed_hint": "Geldt alleen voor RAW-paren. Andere geselecteerde items worden altijd volledig verwijderd."
+      "mixed_hint": "Geldt alleen voor RAW-paren. Andere geselecteerde items worden altijd volledig verwijderd"
     },
     "raw_pair_delete": {
       "scope": "Te verwijderen RAW-paardbestanden",
@@ -1051,7 +1054,7 @@
       "folder_error": "Kan de map niet definitief verwijderen."
     },
     "trash_failed": {
-      "hint": "Gebruik {shortcut} om afzonderlijk permanent te verwijderen.",
+      "hint": "Gebruik {shortcut} om afzonderlijk permanent te verwijderen",
       "title": "Naar prullenbak mislukt",
       "folder_partial_warning": "Bij de vorige poging is mogelijk een deel van de inhoud naar de prullenbak verplaatst."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Aangepast",
       "crop_shape_landscape": "Liggend",
       "crop_shape_portrait": "Staand",
-      "crop_hint": "Start de bijsnijmodus om een beeldverhouding te kiezen en de foto te kaderen.",
-      "crop_applied_hint": "Bijsnijden toegepast. Klik op Herstellen om het te bekijken of aan te passen.",
+      "crop_hint": "Start de bijsnijmodus om een beeldverhouding te kiezen en de foto te kaderen",
+      "crop_applied_hint": "Bijsnijden toegepast. Klik op Herstellen om het te bekijken of aan te passen",
       "zoom": "Zoomen",
       "aspect_ratio": "Beeldverhouding",
       "zoom_in": "Inzoomen",
@@ -1577,15 +1580,15 @@
       "import_hint": "Importeer favorieten, beoordelingen, schiftmarkeringen, tags en beschrijvingen bij scans en vernieuwingen, met behoud van lokale wijzigingen",
       "section_xmp": "XMP-sidecars",
       "group_mapping": "Wijs persoonsgroepen toe aan XMP-trefwoorden",
-      "group_mapping_hint": "Schrijf groepslidmaatschappen als hiërarchische trefwoorden, zoals People{'|'}Familie{'|'}Alice, zonder bestaande trefwoorden te vervangen.",
+      "group_mapping_hint": "Schrijf groepslidmaatschappen als hiërarchische trefwoorden, zoals People{'|'}Familie{'|'}Alice, zonder bestaande trefwoorden te vervangen",
       "group_mapping_saved": "XMP-toewijzing van persoonsgroepen opgeslagen",
       "group_mapping_failed": "Kan de XMP-toewijzing van de persoonsgroep niet bijwerken",
       "sidecar_naming": "Naamgeving nieuwe XMP-sidecars",
-      "sidecar_naming_hint": "Alleen voor nieuwe XMP-bestanden; bestaande bestanden behouden hun naam.",
+      "sidecar_naming_hint": "Alleen voor nieuwe XMP-bestanden; bestaande bestanden behouden hun naam",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Google Foto's JSON-sidecars lezen",
-      "google_takeout_hint": "Vult tijdens het scannen ontbrekende opnamedatum, GPS, beschrijving en favorieten aan uit Google Takeout JSON-bestanden (alleen-lezen)."
+      "google_takeout_hint": "Vult tijdens het scannen ontbrekende opnamedatum, GPS, beschrijving en favorieten aan uit Google Takeout JSON-bestanden (alleen-lezen)"
     },
     "browse": {
       "show_subfolder_files": "Submappen tonen",
@@ -1681,14 +1684,14 @@
         "Extra groot"
       ],
       "group_sequences": "Burst- en timelapsereeksen groeperen",
-      "group_sequences_hint": "Stapel bursts, brackets en timelapses (3+ frames) in één kaart."
+      "group_sequences_hint": "Stapel bursts, brackets en timelapses (3+ frames) in één kaart"
     },
     "image_view": {
       "title": "Viewer",
       "section_navigation": "Navigatie",
       "fit_mode": "Aanpassingsmodus",
       "fit_mode_shrink": "Alleen verkleinen",
-      "fit_mode_hint": "Kleine afbeeldingen blijven op 100% bij ‘Alleen verkleinen’.",
+      "fit_mode_hint": "Kleine afbeeldingen blijven op 100% bij ‘Alleen verkleinen’",
       "show_navigator": "Navigator tonen",
       "mouse_wheel": "Muiswiel",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Gemiddeld (aanbevolen)",
         "Laag (ruim)"
       ],
-      "enable_hint": "Vind en groepeer vergelijkbare gezichten in je bibliotheek."
+      "enable_hint": "Vind en groepeer vergelijkbare gezichten in je bibliotheek"
     },
     "about": {
       "title": "Over",
@@ -2019,7 +2022,7 @@
       "title": "Personen",
       "maintenance": "Onderhoud",
       "reset_index": "Gezichtsindex resetten",
-      "reset_index_hint": "Verwijder alle gezichtsgegevens en indexeer opnieuw. Benoemde personen en correcties gaan verloren. Gebruik dit alleen als de index beschadigd is.",
+      "reset_index_hint": "Verwijder alle gezichtsgegevens en indexeer opnieuw. Benoemde personen en correcties gaan verloren. Gebruik dit alleen als de index beschadigd is",
       "reset_index_action": "Gezichtsindex resetten",
       "reset_index_success": "Gezichtsindex gereset",
       "reset_index_failed": "Gezichtsindex kon niet worden gereset"

@@ -400,6 +400,15 @@
                 aria-describedby="metadata-auto-write-hint" @change="setXmpAutoWrite" />
             </div>
             <div class="ui-section-row gap-4">
+              <label for="metadata-group-mapping" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.metadata.group_mapping') }}</span>
+                <span id="metadata-group-mapping-hint" class="ui-section-label-desp">{{ $t('settings.metadata.group_mapping_hint') }}</span>
+              </label>
+              <input id="metadata-group-mapping" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="xmpPersonGroupMapping ?? false" :disabled="xmpPersonGroupMapping === null || xmpGroupMappingBusy"
+                aria-describedby="metadata-group-mapping-hint" @change="setXmpGroupMappingFromInput" />
+            </div>
+            <div class="ui-section-row gap-4">
               <label for="metadata-sidecar-naming" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
                 <span>{{ $t('settings.metadata.sidecar_naming') }}</span>
                 <span id="metadata-sidecar-naming-hint" class="ui-section-label-desp">{{ $t('settings.metadata.sidecar_naming_hint') }}</span>
@@ -410,15 +419,6 @@
                 <option value="extension">{{ $t('settings.metadata.sidecar_naming_extension') }}</option>
                 <option value="basename">{{ $t('settings.metadata.sidecar_naming_basename') }}</option>
               </select>
-            </div>
-            <div class="ui-section-row gap-4">
-              <label for="metadata-group-mapping" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
-                <span>{{ $t('settings.metadata.group_mapping') }}</span>
-                <span id="metadata-group-mapping-hint" class="ui-section-label-desp">{{ $t('settings.metadata.group_mapping_hint') }}</span>
-              </label>
-              <input id="metadata-group-mapping" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0"
-                :checked="xmpPersonGroupMapping ?? false" :disabled="xmpPersonGroupMapping === null || xmpGroupMappingBusy"
-                aria-describedby="metadata-group-mapping-hint" @change="setXmpGroupMappingFromInput" />
             </div>
             <div v-if="(xmpStatus && xmpStatus.pending > 0) || xmpError" class="flex flex-col gap-2 pt-2 border-t border-base-content/10">
               <p v-if="xmpStatus" role="status" class="text-xs text-base-content/70">{{ xmpStatus.pending

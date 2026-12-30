@@ -23,7 +23,7 @@
     "default_name": "컬렉션 {index}",
     "rename": "이름 변경",
     "reorder": "순서 변경",
-    "delete": "제거",
+    "delete": "컬렉션 제거",
     "delete_confirm_title": "컬렉션 제거",
     "delete_confirm_message": "\"{name}\"을 제거할까요? 컬렉션의 파일은 삭제되지 않습니다.",
     "delete_confirm_ok": "제거",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count}개의 태그가 일치했습니다",
     "suggest_already_selected": "일치하는 태그가 이미 모두 선택되어 있습니다",
     "suggest_no_matches": "일치하는 태그를 찾지 못했습니다.",
-    "suggest_multilingual_hint": "영어가 아닌 태그를 일치시키려면 설정 → 검색에서 다국어 모델을 활성화하세요.",
+    "suggest_multilingual_hint": "영어가 아닌 태그를 일치시키려면 설정 → 검색에서 다국어 모델을 활성화하세요",
     "suggest_failed": "태그 일치에 실패했습니다. 다시 시도해 주세요."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "로딩 중...",
     "beta": {
-      "person": "얼굴 인식은 베타 기능이며 결과가 정확하지 않을 수 있습니다."
+      "person": "얼굴 인식은 베타 기능이며 결과가 정확하지 않을 수 있습니다"
     },
     "not_found": {
       "albums": "앨범을 찾을 수 없습니다",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count}개 파일을 클립보드에 복사했습니다",
-      "limit": "한 번에 최대 {count}개 파일을 복사할 수 있습니다.",
-      "failed": "사진을 복사하지 못했습니다. 지원되지 않는 형식이거나 파일이 손상되었습니다."
+      "limit": "한 번에 최대 {count}개 파일을 복사할 수 있습니다",
+      "failed": "사진을 복사하지 못했습니다. 지원되지 않는 형식이거나 파일이 손상되었습니다"
     },
     "drag_out": {
-      "too_many": "한 번에 최대 {count}개의 파일을 외부로 드래그할 수 있습니다. 선택을 줄여 주세요.",
-      "failed": "파일 드래그를 시작할 수 없습니다. 원본 파일에 접근할 수 있는지 확인하세요."
+      "too_many": "한 번에 최대 {count}개의 파일을 외부로 드래그할 수 있습니다. 선택을 줄여 주세요",
+      "failed": "파일 드래그를 시작할 수 없습니다. 원본 파일에 접근할 수 있는지 확인하세요"
     },
     "open_external": {
-      "mixed_selection": "외부 편집기에서 열려면 사진만 또는 동영상만 선택하세요.",
-      "no_app": "외부 편집기가 설정되지 않았습니다. 설정에서 선택하세요.",
-      "failed": "외부 편집기를 열지 못했습니다."
+      "mixed_selection": "외부 편집기에서 열려면 사진만 또는 동영상만 선택하세요",
+      "no_app": "외부 편집기가 설정되지 않았습니다. 설정에서 선택하세요",
+      "failed": "외부 편집기를 열지 못했습니다"
     },
     "save_image": {
       "success": "사진 저장됨",
       "save_as_success": "사진이 새 파일로 저장됨",
-      "failed": "사진을 저장하지 못했습니다. 지원되지 않는 형식이거나 파일이 손상되었습니다."
+      "failed": "사진을 저장하지 못했습니다. 지원되지 않는 형식이거나 파일이 손상되었습니다"
     },
     "update_image": {
       "success": "사진 업데이트됨",
-      "failed": "파일에서 사진을 업데이트하지 못했습니다."
+      "failed": "파일에서 사진을 업데이트하지 못했습니다"
     },
     "image_viewer": {
       "first_image": "첫 번째 사진입니다",
@@ -785,7 +785,8 @@
       "hide_folder": "폴더 숨기기",
       "remove": "제거",
       "delete_folder": "폴더 삭제",
-      "refresh_folders": "폴더 새로고침"
+      "refresh_folders": "폴더 새로고침",
+      "remove_album": "앨범 제거"
     },
     "file": {
       "new_folder": "새 폴더",
@@ -862,9 +863,11 @@
       "birth_year": "출생 연도",
       "birth_month": "출생 월 (선택)",
       "birth_month_none": "설정 안 함",
-      "clear_birthday": "지우기"
+      "clear_birthday": "지우기",
+      "remove": "인물 제거"
     },
     "tag": {
+      "add_subtag": "하위 태그 추가",
       "rename": "이름 변경",
       "delete": "제거",
       "search": "태그 검색",
@@ -1016,7 +1019,7 @@
       "title": "파일 {count}개를 영구 삭제하시겠습니까?",
       "confirm": "파일 {count}개 삭제",
       "irreversible": "이 작업은 되돌릴 수 없습니다.",
-      "mixed_hint": "RAW 페어에만 적용됩니다. 다른 선택 항목은 항상 전체가 삭제됩니다."
+      "mixed_hint": "RAW 페어에만 적용됩니다. 다른 선택 항목은 항상 전체가 삭제됩니다"
     },
     "raw_pair_delete": {
       "scope": "삭제할 RAW 페어 파일",
@@ -1051,7 +1054,7 @@
       "folder_error": "폴더를 영구 삭제하지 못했습니다."
     },
     "trash_failed": {
-      "hint": "영구 삭제하려면 별도 작업으로 {shortcut} 단축키를 사용하세요.",
+      "hint": "영구 삭제하려면 별도 작업으로 {shortcut} 단축키를 사용하세요",
       "title": "휴지통으로 이동하지 못했습니다",
       "folder_partial_warning": "이전 시도로 일부 내용이 휴지통으로 이동했을 수 있습니다."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "사용자 지정",
       "crop_shape_landscape": "가로",
       "crop_shape_portrait": "세로",
-      "crop_hint": "자르기 영역을 선택하고 화면 비율을 고른 뒤 사진을 구도에 맞게 조정하세요.",
-      "crop_applied_hint": "자르기가 적용되었습니다. \"복원\"을 눌러 검토하거나 조정할 수 있습니다.",
+      "crop_hint": "자르기 영역을 선택하고 화면 비율을 고른 뒤 사진을 구도에 맞게 조정하세요",
+      "crop_applied_hint": "자르기가 적용되었습니다. \"복원\"을 눌러 검토하거나 조정할 수 있습니다",
       "zoom": "확대/축소",
       "aspect_ratio": "비율",
       "zoom_in": "확대",
@@ -1577,15 +1580,15 @@
       "import_hint": "스캔 및 새로 고침 시 즐겨찾기, 별점, 선별 표시, 태그와 설명을 가져오며 로컬 편집은 유지합니다",
       "section_xmp": "XMP 사이드카",
       "group_mapping": "인물 그룹을 XMP 키워드에 매핑",
-      "group_mapping_hint": "그룹 소속을 People{'|'}가족{'|'}Alice 같은 계층 키워드로 기록하며 기존 키워드는 대체하지 않습니다.",
+      "group_mapping_hint": "그룹 소속을 People{'|'}가족{'|'}Alice 같은 계층 키워드로 기록하며 기존 키워드는 대체하지 않습니다",
       "group_mapping_saved": "인물 그룹 XMP 매핑이 저장되었습니다.",
       "group_mapping_failed": "인물 그룹 XMP 매핑을 업데이트할 수 없습니다.",
       "sidecar_naming": "새 XMP 사이드카 이름 지정",
-      "sidecar_naming_hint": "새 XMP 파일에만 적용됩니다. 기존 파일은 원래 이름을 유지합니다.",
+      "sidecar_naming_hint": "새 XMP 파일에만 적용됩니다. 기존 파일은 원래 이름을 유지합니다",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Google 포토 JSON 사이드카 읽기",
-      "google_takeout_hint": "스캔 시 Google Takeout JSON 사이드카에서 누락된 촬영 날짜, GPS, 설명, 즐겨찾기를 채웁니다(읽기 전용)."
+      "google_takeout_hint": "스캔 시 Google Takeout JSON 사이드카에서 누락된 촬영 날짜, GPS, 설명, 즐겨찾기를 채웁니다(읽기 전용)"
     },
     "browse": {
       "show_subfolder_files": "하위 폴더 표시",
@@ -1681,14 +1684,14 @@
         "아주 크게"
       ],
       "group_sequences": "연사 및 타임랩스 시퀀스 그룹화",
-      "group_sequences_hint": "연사, 브라케팅, 타임랩스(3장 이상)를 한 카드로 묶어 표시합니다."
+      "group_sequences_hint": "연사, 브라케팅, 타임랩스(3장 이상)를 한 카드로 묶어 표시합니다"
     },
     "image_view": {
       "title": "뷰어",
       "section_navigation": "탐색",
       "fit_mode": "맞춤 모드",
       "fit_mode_shrink": "축소만",
-      "fit_mode_hint": "‘축소만’ 모드에서는 작은 이미지가 100%로 표시됩니다.",
+      "fit_mode_hint": "‘축소만’ 모드에서는 작은 이미지가 100%로 표시됩니다",
       "show_navigator": "내비게이터 표시",
       "mouse_wheel": "마우스 휠",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "중간",
         "낮음"
       ],
-      "enable_hint": "라이브러리에서 비슷한 얼굴을 찾아 그룹화합니다."
+      "enable_hint": "라이브러리에서 비슷한 얼굴을 찾아 그룹화합니다"
     },
     "about": {
       "title": "정보",
@@ -2019,7 +2022,7 @@
       "title": "인물",
       "maintenance": "유지 관리",
       "reset_index": "얼굴 인덱스 재설정",
-      "reset_index_hint": "모든 얼굴 데이터를 삭제하고 처음부터 다시 인덱싱합니다. 이름이 지정된 인물과 수정 내용이 사라집니다. 인덱스가 손상된 경우에만 사용하세요.",
+      "reset_index_hint": "모든 얼굴 데이터를 삭제하고 처음부터 다시 인덱싱합니다. 이름이 지정된 인물과 수정 내용이 사라집니다. 인덱스가 손상된 경우에만 사용하세요",
       "reset_index_action": "얼굴 인덱스 재설정",
       "reset_index_success": "얼굴 인덱스가 재설정되었습니다",
       "reset_index_failed": "얼굴 인덱스를 재설정할 수 없습니다"
@@ -2086,7 +2089,7 @@
     "load_failed": "그룹 멤버십을 로드할 수 없습니다.",
     "empty": "아직 그룹이 없습니다.",
     "saved": "그룹이 업데이트되었습니다.",
-    "view_photos_hint": "이 그룹의 모든 사진을 표시하고 인물을 필터링합니다.",
+    "view_photos_hint": "이 그룹의 모든 사진을 표시하고 인물을 필터링합니다",
     "remove": "그룹 제거"
   },
   "sequence": {

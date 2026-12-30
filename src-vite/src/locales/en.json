@@ -23,7 +23,7 @@
     "default_name": "Collection {index}",
     "rename": "Rename",
     "reorder": "Reorder",
-    "delete": "Remove",
+    "delete": "Remove collection",
     "delete_confirm_title": "Remove collection",
     "delete_confirm_message": "Remove \"{name}\"? Files in the collection will not be deleted.",
     "delete_confirm_ok": "Remove",
@@ -40,8 +40,8 @@
     "clear_confirm_ok": "Clear",
     "removed_toast": "{count} item(s) removed from collection",
     "quick_collection": "Quick Collection",
-    "set_quick": "Set as Quick Collection",
-    "unset_quick": "Unset Quick Collection",
+    "set_quick": "Set as quick collection",
+    "unset_quick": "Unset quick collection",
     "quick_not_set": "No Quick Collection set. Use a collection menu to set one.",
     "quick_added": "Added to \"{name}\" collection",
     "quick_added_many": "Added {count} items to \"{name}\" collection",
@@ -431,7 +431,7 @@
     "suggest_matched": "Matched {count} tag(s)",
     "suggest_already_selected": "All matching tags are already selected",
     "suggest_no_matches": "No matching tags found.",
-    "suggest_multilingual_hint": "Enable the Multilingual model in Settings → Search to match non-English tags.",
+    "suggest_multilingual_hint": "Enable the Multilingual model in Settings → Search to match non-English tags",
     "suggest_failed": "Failed to match tags. Try again."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Loading...",
     "beta": {
-      "person": "Face recognition is in beta and may be inaccurate."
+      "person": "Face recognition is in beta and may be inaccurate"
     },
     "not_found": {
       "albums": "No albums found",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} file(s) copied to clipboard",
-      "limit": "You can copy up to {count} files at a time.",
-      "failed": "Failed to copy photo. Unsupported format or corrupted file."
+      "limit": "You can copy up to {count} files at a time",
+      "failed": "Failed to copy photo. Unsupported format or corrupted file"
     },
     "drag_out": {
-      "too_many": "You can drag out at most {count} files at once. Reduce your selection.",
-      "failed": "Could not start file drag. Check that the original files are available."
+      "too_many": "You can drag out at most {count} files at once. Reduce your selection",
+      "failed": "Could not start file drag. Check that the original files are available"
     },
     "open_external": {
-      "mixed_selection": "Select only photos or only videos to open them in an external editor.",
-      "no_app": "No external editor is set. Choose one in Settings.",
-      "failed": "Failed to open the external editor."
+      "mixed_selection": "Select only photos or only videos to open them in an external editor",
+      "no_app": "No external editor is set. Choose one in Settings",
+      "failed": "Failed to open the external editor"
     },
     "save_image": {
       "success": "The photo has been saved",
       "save_as_success": "The photo has been saved as a new file",
-      "failed": "Failed to save photo. Unsupported format or corrupted file."
+      "failed": "Failed to save photo. Unsupported format or corrupted file"
     },
     "update_image": {
       "success": "The photo has been updated from the file",
-      "failed": "Failed to update photo from file."
+      "failed": "Failed to update photo from file"
     },
     "image_viewer": {
       "first_image": "Already the first photo",
@@ -785,7 +785,8 @@
       "hide_folder": "Hide folder",
       "remove": "Remove",
       "delete_folder": "Delete folder",
-      "refresh_folders": "Refresh folders"
+      "refresh_folders": "Refresh folders",
+      "remove_album": "Remove album"
     },
     "file": {
       "new_folder": "New folder",
@@ -815,12 +816,12 @@
       "set_as": "Set as",
       "set_desktop_wallpaper": "Set as desktop wallpaper",
       "show_info": "Show info",
-      "remove_from_collection": "Remove from Collection",
+      "remove_from_collection": "Remove from collection",
       "create_montage": "Create collage...",
-      "save_xmp": "Save Metadata to XMP",
+      "save_xmp": "Save metadata to XMP",
       "xmp_save_success": "Saved XMP metadata for {count} file(s)",
       "xmp_save_failed": "Failed to save XMP for {count} file(s)",
-      "read_xmp": "Read Metadata from XMP",
+      "read_xmp": "Read metadata from XMP",
       "xmp_read_confirm_title": "Read Metadata from XMP",
       "xmp_read_confirm": "Overwrite catalog metadata for {count} selected file(s) with values from their XMP sidecar files?",
       "xmp_read_success": "Read XMP metadata for {count} file(s)",
@@ -862,9 +863,11 @@
       "update_failed": "Could not update person",
       "rename": "Rename",
       "favorite": "Favorite",
-      "unfavorite": "Unfavorite"
+      "unfavorite": "Unfavorite",
+      "remove": "Remove person"
     },
     "tag": {
+      "add_subtag": "Add subtag",
       "rename": "Rename",
       "delete": "Remove",
       "search": "Search tags",
@@ -1016,7 +1019,7 @@
       "title": "Delete {count} file permanently? | Delete {count} files permanently?",
       "confirm": "Delete {count} file | Delete {count} files",
       "irreversible": "This can’t be undone.",
-      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full."
+      "mixed_hint": "Applies to RAW pairs only. Other selected items are always deleted in full"
     },
     "raw_pair_delete": {
       "scope": "RAW pair files to delete",
@@ -1051,7 +1054,7 @@
       "folder_error": "Failed to permanently delete the folder."
     },
     "trash_failed": {
-      "hint": "Use {shortcut} to delete permanently as a separate action.",
+      "hint": "Use {shortcut} to delete permanently as a separate action",
       "title": "Trash failed",
       "folder_partial_warning": "The previous attempt may have moved some contents to trash."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Custom",
       "crop_shape_landscape": "Landscape",
       "crop_shape_portrait": "Portrait",
-      "crop_hint": "Start crop mode to choose an aspect ratio and frame the photo.",
-      "crop_applied_hint": "Crop applied. Click Restore to review or adjust it.",
+      "crop_hint": "Start crop mode to choose an aspect ratio and frame the photo",
+      "crop_applied_hint": "Crop applied. Click Restore to review or adjust it",
       "zoom": "Zoom",
       "aspect_ratio": "Aspect ratio",
       "zoom_in": "Zoom in",
@@ -1577,7 +1580,7 @@
       "import_hint": "Import favorites, ratings, culling flags, tags and descriptions during scans and refreshes, preserving local edits",
       "section_xmp": "XMP sidecars",
       "group_mapping": "Map person groups to XMP keywords",
-      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People{'|'}Family{'|'}Alice without replacing existing keywords.",
+      "group_mapping_hint": "Write group memberships as hierarchical keywords such as People{'|'}Family{'|'}Alice without replacing existing keywords",
       "group_mapping_saved": "Person group XMP mapping saved",
       "group_mapping_failed": "Could not update person group XMP mapping",
       "sidecar_naming": "New XMP sidecar naming",
@@ -1585,7 +1588,7 @@
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Read Google Photos JSON sidecars",
-      "google_takeout_hint": "During scan, fill missing capture date, GPS, description, and favorites from Google Takeout JSON sidecars (read-only)."
+      "google_takeout_hint": "During scan, fill missing capture date, GPS, description, and favorites from Google Takeout JSON sidecars (read-only)"
     },
     "browse": {
       "show_subfolder_files": "Show subfolders",
@@ -1681,14 +1684,14 @@
         "Extra large"
       ],
       "group_sequences": "Group burst & timelapse sequences",
-      "group_sequences_hint": "Stack bursts, brackets, and timelapses (3+ frames) into one card."
+      "group_sequences_hint": "Stack bursts, brackets, and timelapses (3+ frames) into one card"
     },
     "image_view": {
       "title": "Viewer",
       "section_navigation": "Navigation",
       "fit_mode": "Fit mode",
       "fit_mode_shrink": "Shrink only",
-      "fit_mode_hint": "Small images stay at 100% in Shrink only.",
+      "fit_mode_hint": "Small images stay at 100% in Shrink only",
       "show_navigator": "Show navigator",
       "mouse_wheel": "Mouse wheel",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Medium (Recommended)",
         "Low (Loose)"
       ],
-      "enable_hint": "Find and group similar faces in your library."
+      "enable_hint": "Find and group similar faces in your library"
     },
     "about": {
       "title": "About",
@@ -2019,7 +2022,7 @@
       "title": "People",
       "maintenance": "Maintenance",
       "reset_index": "Reset Face Index",
-      "reset_index_hint": "Delete all face data and index from scratch. Named people and corrections will be lost. Use this only if the index is corrupted.",
+      "reset_index_hint": "Delete all face data and index from scratch. Named people and corrections will be lost. Use this only if the index is corrupted",
       "reset_index_action": "Reset Face Index",
       "reset_index_success": "Face index reset",
       "reset_index_failed": "Could not reset face index"

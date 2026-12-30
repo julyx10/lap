@@ -23,7 +23,7 @@
     "default_name": "Coleção {index}",
     "rename": "Renomear",
     "reorder": "Reordenar",
-    "delete": "Remover",
+    "delete": "Remover coleção",
     "delete_confirm_title": "Remover coleção",
     "delete_confirm_message": "Remover \"{name}\"? Os arquivos na coleção não serão excluídos.",
     "delete_confirm_ok": "Remover",
@@ -431,7 +431,7 @@
     "suggest_matched": "{count} tag(s) correspondente(s)",
     "suggest_already_selected": "Todas as tags correspondentes já estão selecionadas",
     "suggest_no_matches": "Nenhuma tag correspondente encontrada.",
-    "suggest_multilingual_hint": "Ative o modelo multilíngue em Configurações → Pesquisa para tags fora do inglês.",
+    "suggest_multilingual_hint": "Ative o modelo multilíngue em Configurações → Pesquisa para tags fora do inglês",
     "suggest_failed": "Falha ao corresponder tags. Tente novamente."
   },
   "subject": {
@@ -680,7 +680,7 @@
   "tooltip": {
     "loading": "Carregando...",
     "beta": {
-      "person": "O reconhecimento facial está em beta e pode não ser preciso."
+      "person": "O reconhecimento facial está em beta e pode não ser preciso"
     },
     "not_found": {
       "albums": "Nenhum álbum encontrado",
@@ -722,26 +722,26 @@
     },
     "copy_image": {
       "success": "{count} arquivo(s) copiado(s) para a área de transferência",
-      "limit": "Você pode copiar até {count} arquivos por vez.",
-      "failed": "Falha ao copiar a foto. Formato não suportado ou arquivo corrompido."
+      "limit": "Você pode copiar até {count} arquivos por vez",
+      "failed": "Falha ao copiar a foto. Formato não suportado ou arquivo corrompido"
     },
     "drag_out": {
-      "too_many": "Pode arrastar para fora até {count} ficheiros de cada vez. Reduza a seleção.",
-      "failed": "Não foi possível iniciar o arrasto. Verifique se os arquivos originais estão disponíveis."
+      "too_many": "Pode arrastar para fora até {count} ficheiros de cada vez. Reduza a seleção",
+      "failed": "Não foi possível iniciar o arrasto. Verifique se os arquivos originais estão disponíveis"
     },
     "open_external": {
-      "mixed_selection": "Selecione apenas fotos ou apenas vídeos para abri-los em um editor externo.",
-      "no_app": "Nenhum editor externo definido. Escolha um em Ajustes.",
-      "failed": "Não foi possível abrir o editor externo."
+      "mixed_selection": "Selecione apenas fotos ou apenas vídeos para abri-los em um editor externo",
+      "no_app": "Nenhum editor externo definido. Escolha um em Ajustes",
+      "failed": "Não foi possível abrir o editor externo"
     },
     "save_image": {
       "success": "Foto salva",
       "save_as_success": "Foto salva como novo arquivo",
-      "failed": "Falha ao salvar a foto. Formato não suportado ou arquivo corrompido."
+      "failed": "Falha ao salvar a foto. Formato não suportado ou arquivo corrompido"
     },
     "update_image": {
       "success": "Foto atualizada",
-      "failed": "Falha ao atualizar a foto a partir do arquivo."
+      "failed": "Falha ao atualizar a foto a partir do arquivo"
     },
     "image_viewer": {
       "first_image": "Primeira foto",
@@ -785,7 +785,8 @@
       "hide_folder": "Ocultar pasta",
       "remove": "Remover",
       "delete_folder": "Excluir pasta",
-      "refresh_folders": "Atualizar pastas"
+      "refresh_folders": "Atualizar pastas",
+      "remove_album": "Remover álbum"
     },
     "file": {
       "new_folder": "Nova pasta",
@@ -862,9 +863,11 @@
       "birth_year": "Ano de nascimento",
       "birth_month": "Mês de nascimento (opcional)",
       "birth_month_none": "Não definido",
-      "clear_birthday": "Limpar"
+      "clear_birthday": "Limpar",
+      "remove": "Remover pessoa"
     },
     "tag": {
+      "add_subtag": "Adicionar subetiqueta",
       "rename": "Renomear",
       "delete": "Remover",
       "search": "Pesquisar etiquetas",
@@ -1016,7 +1019,7 @@
       "title": "Excluir {count} arquivo permanentemente? | Excluir {count} arquivos permanentemente?",
       "confirm": "Excluir {count} arquivo | Excluir {count} arquivos",
       "irreversible": "Esta ação não pode ser desfeita.",
-      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo."
+      "mixed_hint": "Aplica-se apenas a pares RAW. Os demais itens selecionados são sempre excluídos por completo"
     },
     "raw_pair_delete": {
       "scope": "Arquivos de pares RAW a excluir",
@@ -1051,7 +1054,7 @@
       "folder_error": "Falha ao excluir permanentemente a pasta."
     },
     "trash_failed": {
-      "hint": "Use {shortcut} para excluir permanentemente como uma ação separada.",
+      "hint": "Use {shortcut} para excluir permanentemente como uma ação separada",
       "title": "Falha ao mover para a lixeira",
       "folder_partial_warning": "A tentativa anterior pode ter movido parte do conteúdo para a lixeira."
     },
@@ -1134,8 +1137,8 @@
       "crop_shape_custom": "Personalizado",
       "crop_shape_landscape": "Paisagem",
       "crop_shape_portrait": "Retrato",
-      "crop_hint": "Inicie o modo de corte para escolher uma proporção e enquadrar a foto.",
-      "crop_applied_hint": "Corte aplicado. Clique em Restaurar para revisar ou ajustar.",
+      "crop_hint": "Inicie o modo de corte para escolher uma proporção e enquadrar a foto",
+      "crop_applied_hint": "Corte aplicado. Clique em Restaurar para revisar ou ajustar",
       "zoom": "Zoom",
       "aspect_ratio": "Proporção",
       "zoom_in": "Ampliar",
@@ -1577,15 +1580,15 @@
       "import_hint": "Importar favoritos, avaliações, marcações de seleção, etiquetas e descrições durante verificações e atualizações, preservando as edições locais",
       "section_xmp": "Arquivos XMP",
       "group_mapping": "Mapeie grupos de pessoas para palavras-chave XMP",
-      "group_mapping_hint": "Escreva as associações aos grupos como palavras-chave hierárquicas, por exemplo People{'|'}Família{'|'}Alice, sem substituir as palavras-chave existentes.",
+      "group_mapping_hint": "Escreva as associações aos grupos como palavras-chave hierárquicas, por exemplo People{'|'}Família{'|'}Alice, sem substituir as palavras-chave existentes",
       "group_mapping_saved": "Mapeamento XMP do grupo de pessoas salvo",
       "group_mapping_failed": "Não foi possível atualizar o mapeamento XMP do grupo de pessoas",
       "sidecar_naming": "Nomeação dos novos arquivos XMP",
-      "sidecar_naming_hint": "Usado apenas para novos arquivos XMP; os arquivos existentes mantêm o nome.",
+      "sidecar_naming_hint": "Usado apenas para novos arquivos XMP; os arquivos existentes mantêm o nome",
       "sidecar_naming_extension": "photo.ext.xmp",
       "sidecar_naming_basename": "photo.xmp",
       "google_takeout": "Ler arquivos JSON do Google Fotos",
-      "google_takeout_hint": "Durante a varredura, preenche data de captura, GPS, descrição e favoritos ausentes dos arquivos JSON do Google Takeout (somente leitura)."
+      "google_takeout_hint": "Durante a varredura, preenche data de captura, GPS, descrição e favoritos ausentes dos arquivos JSON do Google Takeout (somente leitura)"
     },
     "browse": {
       "show_subfolder_files": "Mostrar subpastas",
@@ -1681,14 +1684,14 @@
         "Extra grande"
       ],
       "group_sequences": "Agrupar rajadas e sequências timelapse",
-      "group_sequences_hint": "Empilhar rajadas, brackets e timelapses (3+ quadros) em um cartão."
+      "group_sequences_hint": "Empilhar rajadas, brackets e timelapses (3+ quadros) em um cartão"
     },
     "image_view": {
       "title": "Visualizador",
       "section_navigation": "Navegação",
       "fit_mode": "Modo de ajuste",
       "fit_mode_shrink": "Apenas reduzir",
-      "fit_mode_hint": "As imagens pequenas mantêm-se a 100% no modo «Apenas reduzir».",
+      "fit_mode_hint": "As imagens pequenas mantêm-se a 100% no modo «Apenas reduzir»",
       "show_navigator": "Mostrar navegador",
       "mouse_wheel": "Roda do mouse",
       "mouse_wheel_options": [
@@ -1976,7 +1979,7 @@
         "Médio",
         "Baixo"
       ],
-      "enable_hint": "Encontre e agrupe rostos semelhantes na sua biblioteca."
+      "enable_hint": "Encontre e agrupe rostos semelhantes na sua biblioteca"
     },
     "about": {
       "title": "Sobre",
@@ -2019,7 +2022,7 @@
       "title": "Pessoas",
       "maintenance": "Manutenção",
       "reset_index": "Redefinir índice de rostos",
-      "reset_index_hint": "Exclua todos os dados de rostos e reconstrua o índice do zero. Pessoas nomeadas e correções serão perdidas. Use apenas se o índice estiver corrompido.",
+      "reset_index_hint": "Exclua todos os dados de rostos e reconstrua o índice do zero. Pessoas nomeadas e correções serão perdidas. Use apenas se o índice estiver corrompido",
       "reset_index_action": "Redefinir índice de rostos",
       "reset_index_success": "Índice de rostos redefinido",
       "reset_index_failed": "Não foi possível redefinir o índice de rostos"
