@@ -131,34 +131,22 @@ int lap_jpeg_encode_rgb8(const unsigned char *rgb_data, unsigned int width,
   return 1;
 }
 
-int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
-                         unsigned int target_height, unsigned int *out_width,
-                         unsigned int *out_height, unsigned char **out_data,
-                         char *err_buf, size_t err_buf_len) {
-  if (!file_path || !out_width || !out_height || !out_data) {
+int lap_jpeg_decode_memory_rgb8(const unsigned char *in_data,
+                                unsigned long in_len,
+                                unsigned int target_width,
+                                unsigned int target_height,
+                                unsigned int *out_width,
+                                unsigned int *out_height,
+                                unsigned char **out_data, char *err_buf,
+                                size_t err_buf_len) {
+  if (!in_data || in_len == 0 || !out_width || !out_height || !out_data) {
     if (err_buf && err_buf_len > 0) {
-      std::snprintf(err_buf, err_buf_len, "Invalid JPEG decode arguments");
+      std::snprintf(err_buf, err_buf_len, "Invalid JPEG memory decode arguments");
     }
     return 0;
   }
 
-  // Initialize early to prevent leak in setjmp handler
   *out_data = nullptr;
-
-  std::vector<unsigned char> file_data;
-  if (!lap_read_file(file_path, file_data)) {
-    if (err_buf && err_buf_len > 0) {
-      std::snprintf(err_buf, err_buf_len, "Could not open file: %s", file_path);
-    }
-    return 0;
-  }
-
-  if (file_data.empty()) {
-    if (err_buf && err_buf_len > 0) {
-      std::snprintf(err_buf, err_buf_len, "File is empty: %s", file_path);
-    }
-    return 0;
-  }
 
   jpeg_decompress_struct cinfo;
   std::memset(&cinfo, 0, sizeof(cinfo));
@@ -180,8 +168,7 @@ int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
   }
 
   jpeg_create_decompress(&cinfo);
-  jpeg_mem_src(&cinfo, file_data.data(),
-               static_cast<unsigned long>(file_data.size()));
+  jpeg_mem_src(&cinfo, in_data, in_len);
   jpeg_read_header(&cinfo, TRUE);
 
   // Calculate scaling factor (libjpeg supports 1/1, 1/2, 1/4, 1/8)
@@ -222,6 +209,40 @@ int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
   jpeg_finish_decompress(&cinfo);
   jpeg_destroy_decompress(&cinfo);
   return 1;
+}
+
+int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
+                         unsigned int target_height, unsigned int *out_width,
+                         unsigned int *out_height, unsigned char **out_data,
+                         char *err_buf, size_t err_buf_len) {
+  if (!file_path || !out_width || !out_height || !out_data) {
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "Invalid JPEG decode arguments");
+    }
+    return 0;
+  }
+
+  *out_data = nullptr;
+
+  std::vector<unsigned char> file_data;
+  if (!lap_read_file(file_path, file_data)) {
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "Could not open file: %s", file_path);
+    }
+    return 0;
+  }
+
+  if (file_data.empty()) {
+    if (err_buf && err_buf_len > 0) {
+      std::snprintf(err_buf, err_buf_len, "File is empty: %s", file_path);
+    }
+    return 0;
+  }
+
+  return lap_jpeg_decode_memory_rgb8(
+      file_data.data(), static_cast<unsigned long>(file_data.size()),
+      target_width, target_height, out_width, out_height, out_data, err_buf,
+      err_buf_len);
 }
 
 int lap_jpeg_transform_lossless(const unsigned char *in_data,

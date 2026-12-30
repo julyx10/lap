@@ -5304,9 +5304,8 @@ impl ProcessingBudget {
         let logical_cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let total_budget = ((logical_cores as f64) * 0.5).floor().clamp(1.0, 6.0) as usize;
-        let heavy_budget = if logical_cores <= 8 { 1 } else { 2 }.min(total_budget);
-        let normal_budget = total_budget.saturating_sub(heavy_budget).max(1);
+        let normal_budget = ((logical_cores * 3) / 4).clamp(4, 12);
+        let heavy_budget = (logical_cores / 2).clamp(2, 8);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),
@@ -5525,9 +5524,15 @@ fn should_use_heavy_lane(
     file_size: u64,
     width: u32,
     height: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
 ) -> bool {
-    if file_type == 2 || file_type == 3 {
+    if file_type == 2 {
         return true;
+    }
+    if file_type == 3 {
+        // Embedded RAW thumbnails stream only the small preview JPEG and DCT-scale
+        // via libjpeg-turbo without unpacking or demosaicing RAW sensor data.
+        return !prefer_embedded_raw_thumbnail.embedded();
     }
 
     if crate::t_image::is_ffmpeg_backed_image_path(file_path) {
@@ -5556,7 +5561,7 @@ const PHASE1_BATCH_SIZE: usize = 64;
 
 fn phase1_worker_count() -> usize {
     std::thread::available_parallelism()
-        .map(|n| (n.get() / 3).clamp(2, 4))
+        .map(|n| (n.get() / 2).clamp(2, 8))
         .unwrap_or(2)
 }
 
@@ -5974,7 +5979,14 @@ fn build_outcome_from_parts(
             thumbnail_size,
             prefer_embedded_raw_thumbnail,
             file_size: clamped_size,
-            is_heavy: should_use_heavy_lane(ftype, path_str, clamped_size, width, height),
+            is_heavy: should_use_heavy_lane(
+                ftype,
+                path_str,
+                clamped_size,
+                width,
+                height,
+                prefer_embedded_raw_thumbnail,
+            ),
             processed_already_ready: thumbnail_ready,
             force_regenerate: needs_thumbnail_regeneration,
         })
@@ -6505,6 +6517,7 @@ fn index_single_file(
                                 file.size.max(0) as u64,
                                 file.width.unwrap_or(0),
                                 file.height.unwrap_or(0),
+                                prefer_embedded_raw_thumbnail,
                             ),
                             processed_already_ready: thumbnail_ready,
                             force_regenerate: needs_thumbnail_regeneration,
@@ -8278,6 +8291,39 @@ mod relink_comparison_tests {
         let hit = geocoder.search((35.6895, 139.6917)).expect("should find Tokyo");
         assert_eq!(hit.record.cc, "JP");
         assert!(!hit.record.name.is_empty());
+    }
+
+    #[test]
+    fn embedded_raw_thumbnails_use_normal_lane_even_for_high_megapixel_files() {
+        let embedded = crate::t_raw_display::RawDisplayOptions::default();
+        let rendered = crate::t_raw_display::RawDisplayOptions::rendered_bright();
+        // 45MP 60MB Nikon NEF in Embedded mode -> normal lane (`false`).
+        assert!(!should_use_heavy_lane(
+            3,
+            "DSC_0001.NEF",
+            60 * 1024 * 1024,
+            8256,
+            5504,
+            embedded
+        ));
+        // Same NEF in Rendered/Brightened demosaic mode -> heavy lane (`true`).
+        assert!(should_use_heavy_lane(
+            3,
+            "DSC_0001.NEF",
+            60 * 1024 * 1024,
+            8256,
+            5504,
+            rendered
+        ));
+        // Videos always stay on heavy lane.
+        assert!(should_use_heavy_lane(
+            2,
+            "clip.mp4",
+            5 * 1024 * 1024,
+            1920,
+            1080,
+            embedded
+        ));
     }
 }
 

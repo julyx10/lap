@@ -166,7 +166,12 @@ fn thumb_background_tasks() -> &'static Mutex<HashSet<String>> {
 
 pub(crate) fn thumb_background_generation_permits() -> Arc<Semaphore> {
     THUMB_BACKGROUND_GENERATION_PERMITS
-        .get_or_init(|| Arc::new(Semaphore::new(MAX_BACKGROUND_THUMB_GENERATIONS)))
+        .get_or_init(|| {
+            let permits = std::thread::available_parallelism()
+                .map(|n| (n.get() / 2).clamp(MAX_BACKGROUND_THUMB_GENERATIONS, 8))
+                .unwrap_or(MAX_BACKGROUND_THUMB_GENERATIONS);
+            Arc::new(Semaphore::new(permits))
+        })
         .clone()
 }
 
@@ -10693,22 +10698,8 @@ impl AThumb {
                 Err(error) => return Ok((false, Some(error))),
             };
             let error = if needed {
-                match Self::get_or_create_thumb_locked(
-                    file_id,
-                    file.file_path.as_deref().unwrap_or_default(),
-                    file.file_type.unwrap_or(0),
-                    file.e_orientation.unwrap_or(1) as i32,
-                    size,
-                    options,
-                    true,
-                    file.duration.map(|d| d as u64),
-                    None,
-                    false,
-                ) {
-                    Ok(Some(thumb)) if thumb.error_code != 1 => None,
-                    Ok(_) => Some("Thumbnail generation failed".into()),
-                    Err(error) => Some(error),
-                }
+                let file_path = file.file_path.as_deref().unwrap_or_default();
+                Self::store_scanned_thumb(&file, file_id, file_path, size, options).err()
             } else {
                 None
             };
@@ -10838,6 +10829,100 @@ impl AThumb {
             seek,
             force_jpeg,
         )
+    }
+
+    /// Generate and persist a cache-backed thumbnail without reading back or base64-encoding
+    /// the cached output (used by background album scan tasks that only need completion status).
+    fn store_scanned_thumb(
+        file: &AFile,
+        file_id: i64,
+        file_path: &str,
+        size: u32,
+        options: RawDisplayOptions,
+    ) -> Result<(), String> {
+        let before_meta = fs::metadata(file_path).map_err(|e| e.to_string())?;
+        if !before_meta.is_file() || t_utils::is_cloud_only(&before_meta) {
+            return Ok(());
+        }
+        let before_sig = (before_meta.len(), before_meta.modified().ok());
+        let source_mtime = before_meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64);
+
+        let library_id = Self::get_current_library_id();
+        let file_type = file.file_type.unwrap_or(0);
+        let orientation = file.e_orientation.unwrap_or(1) as i32;
+        let duration = file.duration.map(|d| d as u64);
+
+        let mut athumb = match Self::new_for_library(
+            file_id,
+            file_path,
+            file_type,
+            orientation,
+            size,
+            options,
+            &library_id,
+            duration,
+            None,
+            false,
+        ) {
+            Ok(Some(athumb)) => athumb,
+            _ => Self {
+                id: None,
+                file_id,
+                error_code: 1,
+                thumb_data: None,
+                thumb_key: None,
+                thumb_mtime: source_mtime,
+                thumb_size: Some(size as i64),
+                updated_at: Some(Self::now_ts()),
+                thumb_data_base64: None,
+                edit_version_id: None,
+            },
+        };
+
+        let after_meta = fs::metadata(file_path).map_err(|e| e.to_string())?;
+        if (after_meta.len(), after_meta.modified().ok()) != before_sig {
+            return Err("Source changed during thumbnail generation".into());
+        }
+
+        if athumb.error_code == 1 {
+            remember_refresh_failure(
+                refresh_failure_key("thumbnail", file_id),
+                Self::failure_version(file_id, file_path, size, orientation, options),
+                "Thumbnail generation failed".into(),
+                false,
+            );
+            if Self::fetch_record(file_id)?.is_some_and(|(old, _)| old.error_code == 0) {
+                return Err("Thumbnail generation failed".into());
+            }
+            athumb.insert()?;
+            return Err("Thumbnail generation failed".into());
+        }
+
+        if athumb.error_code == 0 {
+            if let Ok(mut failures) = REFRESH_FAILURES
+                .get_or_init(|| Mutex::new(HashMap::new()))
+                .lock()
+            {
+                failures.remove(&refresh_failure_key("thumbnail", file_id));
+            }
+            if let (Some(data), Some(key)) = (athumb.thumb_data.as_ref(), athumb.thumb_key.as_ref())
+            {
+                let album_id = match file.album_id {
+                    Some(id) => id,
+                    None => Self::get_file_album_id(file_id)?
+                        .ok_or_else(|| format!("Album not found for thumbnail file: {}", file_id))?,
+                };
+                Self::write_thumb_cache_bytes(&library_id, album_id, key, data)?;
+                athumb.thumb_data = None;
+            }
+        }
+
+        athumb.insert()?;
+        Ok(())
     }
 
     /// delete a thumbnail from db
