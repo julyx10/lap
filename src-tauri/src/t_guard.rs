@@ -46,9 +46,11 @@ pub fn existing_local_path(path: &str) -> Result<(), String> {
 }
 
 /// Folders that the operating system launches when asked to "open" them.
+#[cfg(any(target_os = "macos", test))]
 const BUNDLE_EXTENSIONS: [&str; 8] =
     ["app", "bundle", "mpkg", "pkg", "plugin", "prefpane", "saver", "workflow"];
 
+#[cfg(any(target_os = "macos", test))]
 pub fn reveal_in_parent(path: &Path, is_dir: bool) -> bool {
     !is_dir
         || path.extension().and_then(|e| e.to_str()).is_some_and(|extension| {

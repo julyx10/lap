@@ -10,7 +10,9 @@
  * author:  julyx10
  * date:    2024-08-08
  */
-use tauri::{Emitter, Manager};
+#[cfg(target_os = "macos")]
+use tauri::Emitter;
+use tauri::Manager;
 use tauri_plugin_aptabase::EventTracker;
 
 mod metadata;
