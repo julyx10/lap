@@ -1824,7 +1824,8 @@ export async function invoke(command, args = {}) {
   if (
     command === "get_face_action_undo_snapshot" ||
     command === "get_standalone_launch_path" ||
-    command === "get_standalone_file_metadata"
+    command === "get_standalone_file_metadata" ||
+    command === "pick_external_app"
   )
     return null;
   if (command === "list_standalone_directory_files")
@@ -1853,6 +1854,8 @@ export async function invoke(command, args = {}) {
       "undo_face_action",
       "ignore_faces",
       "open_main_window",
+      "forget_external_app",
+      "seed_external_apps",
     ].includes(command)
   )
     return true;
