@@ -158,7 +158,7 @@ impl FaceEngine {
             #[cfg(target_os = "windows")]
             {
                 let hw_result = Session::builder()
-                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level1))
                     .and_then(|b| b.with_intra_threads(4))
                     .and_then(|b| b.with_memory_pattern(false))
                     .and_then(|b| {

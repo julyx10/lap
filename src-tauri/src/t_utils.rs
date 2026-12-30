@@ -1617,6 +1617,7 @@ fn fallback_external_app_name(app_path: &str) -> String {
     normalize_external_app_name(fallback)
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn command_stdout(mut command: Command) -> Option<String> {
     let output = command.output().ok()?;
     if !output.status.success() {
