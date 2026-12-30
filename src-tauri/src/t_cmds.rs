@@ -1892,6 +1892,7 @@ pub async fn reveal_path(path: String) -> Result<(), String> {
 /// open an external URL or app-specific deep link
 #[tauri::command]
 pub fn open_external_url(url: &str) -> Result<(), String> {
+    crate::t_guard::external_url(url)?;
     opener::open(url).map_err(|e| e.to_string())
 }
 
@@ -2043,13 +2044,63 @@ pub fn get_external_app_display_name(app_path: &str) -> Result<String, String> {
 
 /// open a file with a specific external application
 #[tauri::command]
-pub fn open_file_with_app(file_path: &str, app_path: &str) -> Result<(), String> {
-    open_files_with_app(vec![file_path.to_string()], app_path)
+pub async fn open_file_with_app(file_path: String, app_path: String) -> Result<(), String> {
+    open_files_with_app(vec![file_path], app_path).await
 }
 
 /// open one or more files with a specific external application
 #[tauri::command]
-pub fn open_files_with_app(file_paths: Vec<String>, app_path: &str) -> Result<(), String> {
+pub async fn open_files_with_app(
+    file_paths: Vec<String>,
+    app_path: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || launch_with_app(file_paths, &app_path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn external_apps_store() -> Result<PathBuf, String> {
+    Ok(t_config::get_app_data_dir()?.join("external-apps.json"))
+}
+
+/// Let the user choose an external app in a native picker, and allow it to be
+/// launched. This is the only way to add an app after the initial import.
+#[tauri::command]
+pub async fn pick_external_app(
+    window: tauri::WebviewWindow,
+    title: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = window.dialog().file().set_title(title).set_parent(&window);
+        #[cfg(target_os = "macos")]
+        let picker = picker
+            .set_directory("/Applications")
+            .add_filter("Applications", &["app"]);
+        let Some(picked) = picker.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        let path = path.to_string_lossy().into_owned();
+        crate::t_guard::add_external_app(&external_apps_store()?, &path)?;
+        Ok(Some(path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn forget_external_app(app_path: &str) -> Result<(), String> {
+    crate::t_guard::remove_external_app(&external_apps_store()?, app_path)
+}
+
+/// Import the apps that Settings held before the backend kept its own list.
+#[tauri::command]
+pub fn seed_external_apps(app_paths: Vec<String>) -> Result<(), String> {
+    crate::t_guard::seed_external_apps(&external_apps_store()?, app_paths)
+}
+
+fn launch_with_app(file_paths: Vec<String>, app_path: &str) -> Result<(), String> {
     let file_paths: Vec<String> = file_paths.into_iter().filter(|p| !p.is_empty()).collect();
 
     if file_paths.is_empty() || app_path.is_empty() {
@@ -2057,8 +2108,11 @@ pub fn open_files_with_app(file_paths: Vec<String>, app_path: &str) -> Result<()
     }
 
     for path in &file_paths {
+        crate::t_guard::existing_local_path(path)?;
         t_utils::require_local_content(Path::new(path)).map_err(|error| error.to_string())?;
     }
+    crate::t_guard::existing_local_path(app_path)?;
+    crate::t_guard::require_external_app(&external_apps_store()?, app_path)?;
 
     #[cfg(target_os = "macos")]
     {
@@ -3764,6 +3818,47 @@ pub fn get_drag_payload() -> DragPayload {
     }
 }
 
+const MAX_DOWNLOAD_BYTES: usize = 512 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 10;
+
+/// GET that checks the address of every redirect hop, and connects only to the
+/// addresses it checked.
+async fn guarded_get(url: &str) -> Result<reqwest::Response, String> {
+    let mut url = crate::t_guard::download_url(url)?;
+    for _ in 0..=MAX_REDIRECTS {
+        let host = url.host_str().ok_or_else(|| "URL has no host".to_string())?.to_string();
+        let port = url.port_or_known_default().unwrap_or(443);
+        let bare_host = host.trim_start_matches('[').trim_end_matches(']').to_string();
+        let addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host((bare_host, port))
+            .await
+            .map_err(|e| format!("Failed to download image: {}", e))?
+            .collect();
+        if addresses.iter().any(|a| crate::t_guard::blocked_download_ip(a.ip())) {
+            return Err("Downloads from this computer or link-local addresses are blocked".to_string());
+        }
+        let response = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .resolve_to_addrs(&host, &addresses)
+            .build()
+            .map_err(|e| e.to_string())?
+            .get(url.clone())
+            .send()
+            .await
+            .map_err(|e| format!("Failed to download image: {}", e))?;
+        if !response.status().is_redirection() {
+            return Ok(response);
+        }
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| "Redirect without a destination".to_string())?;
+        let next = url.join(location).map_err(|e| e.to_string())?;
+        url = crate::t_guard::download_url(next.as_str())?;
+    }
+    Err("Too many redirects".to_string())
+}
+
 async fn import_url_inner(
     url: &str,
     folder_id: i64,
@@ -3773,9 +3868,7 @@ async fn import_url_inner(
     with_current_library(&library_id, || {
         validate_import_destination(folder_id, &folder_path)
     })?;
-    let response = reqwest::get(url)
-        .await
-        .map_err(|e| format!("Failed to download image: {}", e))?;
+    let mut response = guarded_get(url).await?;
 
     // Reject HTTP error statuses
     let status = response.status();
@@ -3807,10 +3900,17 @@ async fn import_url_inner(
         .or_else(|| filename_from_url(response.url().as_str()))
         .or_else(|| filename_from_url(url));
 
-    let bytes = response
-        .bytes()
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+        .map_err(|e| format!("Failed to read response: {}", e))?
+    {
+        if bytes.len() + chunk.len() > MAX_DOWNLOAD_BYTES {
+            return Err("Image is too large to download".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
 
     let dest_folder = folder_path.clone();
     tauri::async_runtime::spawn_blocking(move || {

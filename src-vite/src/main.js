@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { message } from '@tauri-apps/plugin-dialog'
 import { initializeOriginalMedia } from '@/common/utils'
-import { getSystemRegionLocale } from '@/common/api'
+import { getSystemRegionLocale, seedExternalApps } from '@/common/api'
 import router from '@/common/router'
 import App from '@/App.vue'
 import { normalizeStatusBarFields } from '@/common/statusBarFields'
@@ -25,6 +25,7 @@ const pinia = createPinia()
 pinia.use(piniaPersistedState)
 app.use(pinia) // Use Pinia
 const config = useConfigStore() // Use the config store
+void seedExternalApps(['image', 'video'].flatMap(kind => config.externalAppsFor(kind).map(app => app.path)))
 const currentWindowLabel = getCurrentWebviewWindow().label
 const isMainWindow = currentWindowLabel === 'main'
 const isSettingsWindow = currentWindowLabel === 'settings'
