@@ -545,8 +545,8 @@ pub async fn get_video_thumbnail(
     };
     let ffmpeg_threads = thumbnail_ffmpeg_threads().to_string();
     let filter = format!(
-        "scale=w={}:h={}:force_original_aspect_ratio=decrease",
-        thumbnail_size, thumbnail_size
+        "scale=w='min({0},iw)':h='min({0},ih)':force_original_aspect_ratio=decrease",
+        thumbnail_size
     );
 
     let primary_strategy = probe

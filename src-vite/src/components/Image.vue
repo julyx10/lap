@@ -1582,7 +1582,7 @@ watch([
         const nextImageIndex = activeIndex ^ 1;
         scale.value[nextImageIndex] = 1;
         position.value[nextImageIndex] = { x: 0, y: 0 };
-        const layout = isRawPreview || activeEditVersion.value
+        const layout = usesBackendPreview
           ? getCompatibleLayout(loaded.naturalWidth, loaded.naturalHeight, props.imageWidth, props.imageHeight)
           : { width: loaded.naturalWidth, height: loaded.naturalHeight };
         setImageSlot(
