@@ -801,7 +801,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
-import { sameTagFilter } from '@/common/tagFilter';
+import { matchesTagFilter, sameTagFilter, tagFilterTitle } from '@/common/tagFilter';
 import { subtreeIds, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
 import { createThumbnailScheduler } from '@/common/thumbnailScheduler';
@@ -4357,7 +4357,7 @@ const currentQueryParams = ref({
   rating: -1,
   cullingFlag: -1,
   tagId: 0,
-  tagFilter: null as { ids: number[]; any: boolean } | null,
+  tagFilter: null as { ids: number[]; any: boolean; exclude?: number[] } | null,
   personId: 0,
   personGroupId: 0,
 });
@@ -7756,7 +7756,7 @@ watch(
     personGroupName: libConfig.person.groupName,
     calendar: [config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date],
     tagId: libConfig.tag.id,
-    tagFilter: [libConfig.tag.multi, libConfig.tag.matchAny, libConfig.tag.selectedIds],
+    tagFilter: [libConfig.tag.multi, libConfig.tag.matchAny, libConfig.tag.selectedIds, libConfig.tag.excludedIds],
     location: [libConfig.location.cc, libConfig.location.admin1, libConfig.location.name],
     camera: [config.camera.isCamera, libConfig.camera.make, libConfig.camera.model, (libConfig.camera as any).lensMake, (libConfig.camera as any).lensModel],
   }),
@@ -7799,7 +7799,7 @@ watch(
     libConfig.person.groupId,                                                         // person group
     libConfig.person.groupName,                                                       // person group title
     config.calendar.view, libConfig.calendar.year, libConfig.calendar.month, libConfig.calendar.date, // calendar
-    libConfig.tag.id, libConfig.tag.activateTick, libConfig.tag.multi, libConfig.tag.matchAny, JSON.stringify(libConfig.tag.selectedIds || []), // tag
+    libConfig.tag.id, libConfig.tag.activateTick, libConfig.tag.multi, libConfig.tag.matchAny, JSON.stringify(libConfig.tag.selectedIds || []), JSON.stringify(libConfig.tag.excludedIds || []), // tag
     libConfig.location.cc, libConfig.location.admin1, libConfig.location.name,                               // location
     libConfig.camera.make, libConfig.camera.model,                                    // camera 
     config.camera.isCamera, (libConfig.camera as any).lensMake, (libConfig.camera as any).lensModel, // lens
@@ -8839,7 +8839,7 @@ async function getFileList(
     rating = -1,
     cullingFlag = -1,
     tagId = 0,
-    tagFilter = null as { ids: number[]; any: boolean } | null,
+    tagFilter = null as { ids: number[]; any: boolean; exclude?: number[] } | null,
     personId = 0,
     personGroupId = 0,
     gpsMinLat = null,
@@ -9867,25 +9867,27 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
     const multi = !!libConfig.tag.multi;
     const ids = multi ? [...(libConfig.tag.selectedIds || [])] : (libConfig.tag.id ? [libConfig.tag.id] : []);
     const any = !!libConfig.tag.matchAny;
-    if (!ids.length) {
+    const exclude = multi ? [...(libConfig.tag.excludedIds || [])] : [];
+    if (!ids.length && !exclude.length) {
       activeTagBreadcrumbs.value = [];
       contentTitle.value = multi ? localeMsg.value.tag.title : '';
       if (multi) {
         restoreViewFocus(['tags', any ? 'any' : 'all']);
-        getFileList({ tagFilter: { ids: [], any } }, requestId);
+        getFileList({ tagFilter: { ids: [], any, exclude } }, requestId);
       }
       else showEmptyContent(requestId);
     } else if (multi) {
-      Promise.all(ids.map(id => getTagName(id))).then(names => {
+      const label = (list: number[]) => Promise.all(list.map(id => getTagName(id))).then(names => names
+        .filter(Boolean)
+        .map(name => tagBreadcrumbSegments({ path: String(name) }).join(' / ')));
+      Promise.all([label(ids), label(exclude)]).then(([included, excluded]) => {
         if (requestId !== currentContentRequestId) return;
         activeTagBreadcrumbs.value = [];
-        contentTitle.value = names
-          .filter(Boolean)
-          .map(name => tagBreadcrumbSegments({ path: String(name) }).join(' / '))
-          .join(any ? ' OR ' : ' AND ');
+        contentTitle.value = tagFilterTitle(included, excluded, any);
         const sortedIds = [...ids].map(Number).sort((a, b) => a - b);
-        restoreViewFocus(['tags', any ? 'any' : 'all', ...sortedIds]);
-        getFileList({ tagFilter: { ids, any } }, requestId);
+        const excludedKey = exclude.length ? ['not', ...[...exclude].map(Number).sort((a, b) => a - b)] : [];
+        restoreViewFocus(['tags', any ? 'any' : 'all', ...sortedIds, ...excludedKey]);
+        getFileList({ tagFilter: { ids, any, exclude } }, requestId);
       });
     } else {
       getAllTags(0).then(async allTags => {
@@ -12669,7 +12671,7 @@ async function updateSelectedImage(index: number) {
 type TagFileState = { file_id: number; has_tags: boolean };
 type TagRemovalContext = {
   library: string; tagId: number; branch: Set<number>;
-  filter?: { ids: number[]; any: boolean; branches: number[][] };
+  filter?: { ids: number[]; any: boolean; branches: number[][]; exclude?: number[]; excludeBranches?: number[][] };
 };
 
 function isTagRemovalView({ library, tagId, filter }: TagRemovalContext) {
@@ -12677,7 +12679,7 @@ function isTagRemovalView({ library, tagId, filter }: TagRemovalContext) {
     || currentQuerySource.value !== 'query') return false;
   if (filter) return libConfig.tag.multi
     && sameTagFilter(filter, currentQueryParams.value.tagFilter)
-    && sameTagFilter(filter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny) });
+    && sameTagFilter(filter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny), exclude: libConfig.tag.excludedIds });
   return !libConfig.tag.multi && Number(currentQueryParams.value.tagId) === tagId
     && Number(libConfig.tag.id) === tagId;
 }
@@ -12687,11 +12689,13 @@ async function handleInlineTagsChanged(states: TagFileState[], context: TagRemov
   if (!context.add) {
     if (libConfig.tag.multi) {
       const filter = { ids: [...libConfig.tag.selectedIds].map(Number),
-        any: Boolean(libConfig.tag.matchAny), branches: [] as number[][] };
+        any: Boolean(libConfig.tag.matchAny), branches: [] as number[][],
+        exclude: [...(libConfig.tag.excludedIds || [])].map(Number), excludeBranches: [] as number[][] };
       const tags = await getAllTags();
       if (context.library !== libConfig._libraryId) return;
       if (Array.isArray(tags)) {
         filter.branches = filter.ids.map(id => [...subtreeIds(tags, id)]);
+        filter.excludeBranches = filter.exclude.map(id => [...subtreeIds(tags, id)]);
         context = { ...context, filter };
       }
     }
@@ -12729,7 +12733,7 @@ async function updateFileHasTags(fileStates: TagFileState[], removal?: TagRemova
     showTaggingDialog.value = false;
     void tauriEmit('tags-changed', patched && removal
       ? { ...(source ? { source } : {}), library: removal.library, ...(removal.filter
-        ? { patchedTagFilter: { ids: removal.filter.ids, any: removal.filter.any } }
+        ? { patchedTagFilter: { ids: removal.filter.ids, any: removal.filter.any, exclude: removal.filter.exclude } }
         : { patchedTagId: removal.tagId }) }
       : source ? { source } : undefined);
   }
@@ -12749,13 +12753,12 @@ async function patchTagRemoval(fileStates: TagFileState[], removal: TagRemovalCo
   // Bound the serial membership lookups for large selections.
   if (fileStates.filter(state => state.has_tags).length > 24) return false;
   const removed = new Set<number>();
-  const branches = removal.filter?.branches.map(ids => new Set(ids));
   for (const file of affected) {
     const tags = states.get(file.id)?.has_tags ? await getTagsForFile(file.id) : [];
     if (!Array.isArray(tags) || !isCurrent()) return false;
     const matches = (branch: Set<number>) => tags.some(tag => branch.has(Number(tag.id)));
-    const remains = branches
-      ? branches.length > 0 && (removal.filter!.any ? branches.some(matches) : branches.every(matches))
+    const remains = removal.filter
+      ? matchesTagFilter(tags.map(tag => Number(tag.id)), removal.filter)
       : matches(removal.branch);
     if (!remains) removed.add(file.id);
   }

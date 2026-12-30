@@ -54,9 +54,9 @@
       />
       <span
         class="min-w-0 flex-1 truncate text-xs tabular-nums text-base-content/70"
-        :title="$t('tag.selected_count', { count: selectedTagIds.length })"
+        :title="filterCountLabel"
       >
-        {{ $t('tag.selected_count', { count: selectedTagIds.length.toLocaleString() }) }}
+        {{ excludedTagIds.length ? `+${selectedTagIds.length} −${excludedTagIds.length}` : filterCountLabel }}
       </span>
       <div class="inline-flex shrink-0 items-center rounded-box bg-base-200/70 p-0.5 border border-base-content/5">
         <button
@@ -95,6 +95,7 @@
           :aria-level="tag.depth + 1"
           :aria-expanded="tag.hasChildren ? expanded(tag.id) : undefined"
           :aria-selected="isTagSelected(tag.id)"
+          :aria-checked="libConfig.tag.multi ? (isTagExcluded(tag.id) ? 'mixed' : isTagSelected(tag.id)) : undefined"
         >
           <div
             :id="`tag-${tag.id}`"
@@ -132,10 +133,13 @@
               />
             </button>
             <span v-else class="size-6 shrink-0" aria-hidden="true" />
-            <input v-if="libConfig.tag.multi" type="checkbox" class="checkbox checkbox-xs mr-1 shrink-0"
-              :class="{ 'checkbox-primary': isTagSelected(tag.id) }"
-              :checked="isTagSelected(tag.id)" :aria-label="tag.path || tag.name"
-              @click.stop="selectTag(tag, $event)" />
+            <!-- The row handles the click: a native toggle cannot cycle through three states. -->
+            <span v-if="libConfig.tag.multi" class="mr-1 flex shrink-0" :title="nextTagStateHint(tag.id)">
+              <input type="checkbox" class="checkbox checkbox-xs pointer-events-none"
+                :class="{ 'checkbox-primary': isTagSelected(tag.id), 'checkbox-error': isTagExcluded(tag.id) }"
+                :checked="isTagSelected(tag.id)" :indeterminate.prop="isTagExcluded(tag.id)"
+                tabindex="-1" aria-hidden="true" />
+            </span>
             <IconTag class="w-5 h-5 pr-1 shrink-0" />
             <TagNameInput
               v-if="editor && tag.id === (editor.id ?? -1)"
@@ -147,7 +151,7 @@
               @cancel="cancelEditor"
               @clear-error="error = ''"
             />
-            <span v-else class="sidebar-item-label">{{
+            <span v-else class="sidebar-item-label" :class="{ 'line-through': isTagExcluded(tag.id) }">{{
               search ? tag.path : tag.name
             }}</span>
             <span v-if="Number(tag.count) > 0" class="sidebar-item-count">{{
@@ -266,7 +270,7 @@ import { emit as emitEvent, listen } from "@tauri-apps/api/event";
 import { useI18n } from "vue-i18n";
 import { useToast } from "@/common/toast";
 import { useUIStore } from "@/stores/uiStore";
-import { selectFilterTag, exitTagFilter, enterTagFilter, sameTagFilter } from '@/common/tagFilter';
+import { selectFilterTag, exitTagFilter, enterTagFilter, sameTagFilter, includeTags } from '@/common/tagFilter';
 import { useLibraryChangeRefresh } from "@/composables/useLibraryChangeRefresh";
 import { config, libConfig } from "@/common/config";
 import { SIDEBAR } from "@/common/constants";
@@ -372,6 +376,12 @@ function activateTagPanel() {
   libConfig.activePane = 'main';
 }
 const selectedTagIds = computed<number[]>(() => libConfig.tag.selectedIds || []);
+const excludedTagIds = computed<number[]>(() => libConfig.tag.excludedIds || []);
+const filterCountLabel = computed(() => {
+  const selected = t('tag.selected_count', { count: selectedTagIds.value.length.toLocaleString() });
+  if (!excludedTagIds.value.length) return selected;
+  return `${selected} · ${t('tag.excluded_count', { count: excludedTagIds.value.length.toLocaleString() })}`;
+});
 const visibleRowIds = computed<number[]>(() => rows.value.map(row => row.id));
 const selectedVisibleCount = computed(() => {
   if (!selectedTagIds.value.length || !visibleRowIds.value.length) return 0;
@@ -391,9 +401,7 @@ function toggleSelectAllVisible() {
   if (allVisibleSelected.value) {
     libConfig.tag.selectedIds = selectedTagIds.value.filter(id => !visible.has(id));
   } else {
-    const next = new Set(selectedTagIds.value);
-    for (const id of visibleRowIds.value) next.add(id);
-    libConfig.tag.selectedIds = [...next];
+    includeTags(libConfig.tag, visibleRowIds.value);
   }
 }
 function toggleMultiFilter() {
@@ -403,6 +411,13 @@ function toggleMultiFilter() {
     enterTagFilter(libConfig.tag);
     lastSelectedTagId = libConfig.tag.id ?? null;
   }
+}
+function isTagExcluded(id: number) {
+  return libConfig.tag.multi && excludedTagIds.value.includes(id);
+}
+function nextTagStateHint(id: number) {
+  if (isTagSelected(id)) return t('tag.exclude');
+  return isTagExcluded(id) ? t('tag.stop_excluding') : undefined;
 }
 function isTagSelected(id: number) {
   return libConfig.tag.multi ? selectedTagIds.value.includes(id) : libConfig.tag.id === id;
@@ -415,7 +430,7 @@ function tagRowClass(id: number) {
   const isChecked = selectedTagIds.value.includes(id);
   return [
     isCurrent ? 'bg-base-100 hover:bg-base-100' : 'hover:bg-base-100/30',
-    isChecked ? 'text-primary' : (isCurrent ? '' : 'hover:text-base-content'),
+    isTagExcluded(id) ? 'text-error' : isChecked ? 'text-primary' : (isCurrent ? '' : 'hover:text-base-content'),
   ];
 }
 async function exitMultiFilter() {
@@ -452,9 +467,7 @@ function selectTag(tag: LibraryTag, event?: MouseEvent) {
     const end = visibleRowIds.value.indexOf(tag.id);
     if (start >= 0 && end >= 0) {
       const range = visibleRowIds.value.slice(Math.min(start, end), Math.max(start, end) + 1);
-      const next = new Set(selectedTagIds.value);
-      for (const id of range) next.add(id);
-      libConfig.tag.selectedIds = [...next];
+      includeTags(libConfig.tag, range);
       libConfig.tag.id = tag.id;
       lastSelectedTagId = tag.id;
       return;
@@ -781,6 +794,7 @@ async function load() {
     const validIds = new Set(tags.value.map(tag => tag.id));
     if (libConfig.tag.previousId != null && !validIds.has(libConfig.tag.previousId)) libConfig.tag.previousId = null;
     libConfig.tag.selectedIds = (libConfig.tag.selectedIds || []).filter((id: number) => validIds.has(id));
+    libConfig.tag.excludedIds = (libConfig.tag.excludedIds || []).filter((id: number) => validIds.has(id));
     if (!tags.value.some((tag) => tag.id === libConfig.tag.id))
       libConfig.tag.id = libConfig.tag.multi ? null : (tags.value[0]?.id ?? null);
     if (!tags.value.length && libConfig.tag.multi)
@@ -801,7 +815,8 @@ onMounted(async () => {
       if (event.payload?.source === tagsChangeSource) return;
       const library = libConfig._libraryId;
       const deletedIds = event.payload?.library === library ? event.payload?.deletedTagIds : undefined;
-      const filterIds = libConfig.tag.multi ? libConfig.tag.selectedIds : [libConfig.tag.id];
+      const filterIds = libConfig.tag.multi
+        ? [...libConfig.tag.selectedIds, ...(libConfig.tag.excludedIds || [])] : [libConfig.tag.id];
       const affectsView = !deletedIds || filterIds.some(id => {
         if (id == null) return false;
         const branch = subtreeIds(tags.value, Number(id));
@@ -810,7 +825,7 @@ onMounted(async () => {
       await load();
       if (!disposed && library === libConfig._libraryId && affectsView && config.main.sidebarIndex === SIDEBAR.TAG
         && !(event.payload?.library === libConfig._libraryId && (libConfig.tag.multi
-          ? sameTagFilter(event.payload?.patchedTagFilter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny) })
+          ? sameTagFilter(event.payload?.patchedTagFilter, { ids: libConfig.tag.selectedIds, any: Boolean(libConfig.tag.matchAny), exclude: libConfig.tag.excludedIds })
           : event.payload?.patchedTagId === Number(libConfig.tag.id))))
         libConfig.tag.activateTick++;
     },

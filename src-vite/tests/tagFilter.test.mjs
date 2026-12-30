@@ -4,12 +4,14 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const source = fs.readFileSync(new URL('../src/common/tagFilter.ts', import.meta.url), 'utf8');
 const js = ts.transpile(source.replace(/export /g, ''), {target:ts.ScriptTarget.ES2022});
-const {selectFilterTag, exitTagFilter, enterTagFilter} = new Function(`${js};return {selectFilterTag,exitTagFilter,enterTagFilter};`)();
+const names = 'selectFilterTag,exitTagFilter,enterTagFilter,includeTags,sameTagFilter,matchesTagFilter,tagFilterTitle';
+const {selectFilterTag, exitTagFilter, enterTagFilter,  includeTags, sameTagFilter, matchesTagFilter, tagFilterTitle} =
+ new Function(`${js};return {${names}};`)();
 test('modifier enters AND mode and keeps the existing tag', () => {
  const state={id:1,multi:false,selectedIds:[],matchAny:true};
  selectFilterTag(state,2,true);
- assert.deepEqual(state,{id:2,multi:true,selectedIds:[1,2],matchAny:false,previousId:1});
- selectFilterTag(state,1); assert.deepEqual(state.selectedIds,[2]);
+ assert.deepEqual(state,{id:2,multi:true,selectedIds:[1,2],excludedIds:[],matchAny:false,previousId:1});
+ selectFilterTag(state,1); assert.deepEqual(state.selectedIds,[2]); assert.deepEqual(state.excludedIds,[1]);
  selectFilterTag(state,2); assert.deepEqual(state.selectedIds,[]);
  exitTagFilter(state); assert.equal(state.id,1);assert.equal(state.multi,false);
 });
@@ -84,4 +86,74 @@ test('Tag pointer and focus activation enable Escape after leaving content', asy
   ui,lib,{main:{sidebarIndex:1}},{TAG:1},{value:null},{querySelector:()=>null,fullscreenElement:null},{value:''},{value:null},()=>{exited=true;});
  await handle({key:'Escape',defaultPrevented:false,preventDefault(){}});
  assert.equal(exited,true);
+});
+
+const multiState = () => ({id:1,multi:true,selectedIds:[1,2],excludedIds:[],matchAny:false,previousId:1});
+
+test('clicking a tag cycles off, included, excluded, off', () => {
+ const state=multiState();
+ selectFilterTag(state,3);
+ assert.deepEqual(state.selectedIds,[1,2,3]);assert.deepEqual(state.excludedIds,[]);
+ selectFilterTag(state,3);
+ assert.deepEqual(state.selectedIds,[1,2]);assert.deepEqual(state.excludedIds,[3]);
+ selectFilterTag(state,3);
+ assert.deepEqual(state.selectedIds,[1,2]);assert.deepEqual(state.excludedIds,[]);
+});
+
+test('modifier-clicking the current tag starts the filter with it included', () => {
+ const state={id:4,multi:false,selectedIds:[],matchAny:false};
+ selectFilterTag(state,4,true);
+ assert.equal(state.multi,true);
+ assert.deepEqual(state.selectedIds,[4]);assert.deepEqual(state.excludedIds,[]);
+});
+
+test('including a range turns excluded tags into included ones', () => {
+ const state={...multiState(),selectedIds:[],excludedIds:[1,2]};
+ includeTags(state,[2,4]);
+ assert.deepEqual(state.selectedIds,[2,4]);assert.deepEqual(state.excludedIds,[1]);
+});
+
+test('leaving or entering the multi filter drops exclusions', () => {
+ const state={...multiState(),excludedIds:[2]};
+ exitTagFilter(state);
+ assert.deepEqual(state.excludedIds,[]);
+ state.excludedIds=[5];enterTagFilter(state);
+ assert.deepEqual(state.excludedIds,[]);
+});
+
+test('the tag row shows the three states and has no separate exclude button', () => {
+ const source=fs.readFileSync(new URL('../src/components/Tag.vue',import.meta.url),'utf8');
+ assert.match(source, /:indeterminate\.prop="isTagExcluded\(tag\.id\)"/);
+ assert.match(source, /tag\.excluded_count/);
+ assert.doesNotMatch(source, />-<\/button>/);
+});
+
+test('every language has the excluded count', () => {
+ const dir=new URL('../src/locales/',import.meta.url);
+ for (const file of fs.readdirSync(dir).filter(name=>name.endsWith('.json')))
+  assert.match(JSON.parse(fs.readFileSync(new URL(file,dir),'utf8')).tag.excluded_count||'',/\{count\}/,file);
+});
+
+test('filter equality includes the exclusions', () => {
+ const base={ids:[1],any:false};
+ assert.equal(sameTagFilter({...base,exclude:[2,3]},{...base,exclude:[3,2]}),true);
+ assert.equal(sameTagFilter({...base,exclude:[]},base),true);
+ assert.equal(sameTagFilter({...base,exclude:[2]},base),false);
+});
+
+test('membership honours include mode and exclusions', () => {
+ const b=(...ids)=>ids.map(id=>new Set([id]));
+ assert.equal(matchesTagFilter([1],{any:false,branches:b(1),excludeBranches:b(2)}),true);
+ assert.equal(matchesTagFilter([1,2],{any:false,branches:b(1),excludeBranches:b(2)}),false);
+ assert.equal(matchesTagFilter([1],{any:false,branches:b(1,3),excludeBranches:[]}),false);
+ assert.equal(matchesTagFilter([1],{any:true,branches:b(1,3),excludeBranches:[]}),true);
+ assert.equal(matchesTagFilter([],{any:false,branches:[],excludeBranches:b(2)}),true);
+ assert.equal(matchesTagFilter([],{any:false,branches:[],excludeBranches:[]}),false);
+});
+
+test('the view title marks excluded tags with a minus', () => {
+ assert.equal(tagFilterTitle(['sky','sea'],['clouds'],false),'sky AND sea, -clouds');
+ assert.equal(tagFilterTitle(['sky'],['clouds'],false),'sky, -clouds');
+ assert.equal(tagFilterTitle(['sky','sea'],[],true),'sky OR sea');
+ assert.equal(tagFilterTitle([],['clouds','rain'],false),'-clouds, -rain');
 });
