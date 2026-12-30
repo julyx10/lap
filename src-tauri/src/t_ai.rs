@@ -240,7 +240,10 @@ impl AiEngine {
             #[cfg(target_os = "windows")]
             {
                 let hw_result = Session::builder()
-                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+                    // Level3 enables MatMulIntegerToFloatFusion, which crashes in
+                    // onnxruntime::CheckMatMulLargeTensors (0xc0000005) on quantized
+                    // CLIP models with DirectML in ort 2.0.0-rc.10.
+                    .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level1))
                     .and_then(|b| b.with_intra_threads(AI_INTRA_THREADS))
                     .and_then(|b| b.with_memory_pattern(false))
                     .and_then(|b| {
