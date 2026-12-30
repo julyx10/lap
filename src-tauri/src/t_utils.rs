@@ -5242,6 +5242,7 @@ struct ThumbnailTask {
 
 struct FileIndexOutcome {
     excluded: bool,
+    updated: bool,
     task: Option<ThumbnailTask>,
     processed_immediately: bool,
     search_ready_immediately: bool,
@@ -5473,6 +5474,7 @@ fn build_file_index_outcome(
     if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
         return Some(FileIndexOutcome {
             excluded: true,
+            updated: false,
             task: None,
             processed_immediately: false,
             search_ready_immediately: false,
@@ -5521,6 +5523,7 @@ fn build_file_index_outcome(
 
         Some(FileIndexOutcome {
             excluded: false,
+            updated: false,
             task,
             processed_immediately,
             search_ready_immediately,
@@ -5737,11 +5740,12 @@ fn index_single_file(
         };
 
         if let Some(folder_id) = folder_id {
-            if let Ok((file, _)) =
+            if let Ok((file, status)) =
                 crate::t_sqlite::AFile::add_to_db(folder_id, path_str, ftype, last_scan_time)
             {
+                let updated = status == 2;
                 if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
-                    return Some(FileIndexOutcome { excluded: true, task: None,
+                    return Some(FileIndexOutcome { excluded: true, updated, task: None,
                         processed_immediately: false, search_ready_immediately: false });
                 }
                 if let Some(file_id) = file.id {
@@ -5787,6 +5791,7 @@ fn index_single_file(
 
                     return Some(FileIndexOutcome {
                         excluded: false,
+                        updated,
                         task,
                         processed_immediately,
                         search_ready_immediately,
@@ -6213,6 +6218,7 @@ pub async fn index_album_worker(
     let mut image_indexed: u64 = 0;
     let mut raw_indexed: u64 = 0;
     let mut video_indexed: u64 = 0;
+    let mut has_updated_files = false;
     let phase1_start = std::time::Instant::now();
     for entry in WalkDir::new(&album.path)
         .into_iter()
@@ -6364,6 +6370,9 @@ pub async fn index_album_worker(
                     };
                     for (item, outcome_opt) in batch_outcomes {
                         if let Some(outcome) = outcome_opt {
+                            if outcome.updated {
+                                has_updated_files = true;
+                            }
                             if !outcome.excluded {
                                 match item.ftype {
                                     1 => image_indexed += 1,
@@ -6464,6 +6473,9 @@ pub async fn index_album_worker(
         {
             for (item, outcome_opt) in batch_outcomes {
                 if let Some(outcome) = outcome_opt {
+                    if outcome.updated {
+                        has_updated_files = true;
+                    }
                     if !outcome.excluded {
                         match item.ftype {
                             1 => image_indexed += 1,
@@ -6574,12 +6586,16 @@ pub async fn index_album_worker(
                     album_id, error
                 );
             }
-            if let Err(error) = AFolder::delete_unseen_in_album(
+            let deleted_folders = match AFolder::delete_unseen_in_album(
                 album_id,
                 &folder_subfolder_states,
             ) {
-                eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
-            }
+                Ok(count) => count,
+                Err(error) => {
+                    eprintln!("Failed to remove stale folders from album {}: {}", album_id, error);
+                    0
+                }
+            };
 
             let folders = AFolder::get_in_album(album_id)?;
             if let Err(error) = FolderScanState::save_counts(folders.iter()
@@ -6591,6 +6607,9 @@ pub async fn index_album_worker(
             let deleted_count = AFile::delete_unseen_in_album(album_id, current_scan_time).unwrap_or(0);
             if deleted_count > 0 {
                 println!("Deleted {} stale records from DB.", deleted_count);
+            }
+            if deleted_folders > 0 || deleted_count > 0 || has_updated_files {
+                let _ = app_handle.emit("people-changed", ());
             }
 
             if let Err(error) = pair_live_photos_after_album_index(album_id) {

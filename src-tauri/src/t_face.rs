@@ -765,6 +765,49 @@ pub fn run_face_indexing(
             }
         }
 
+        // 1b. Validate existing faces and reconcile people before scanning new files
+        let reconcile_library = scan_library_id.clone();
+        let reconcile_cancel = cancel_token.clone();
+        let reconcile_expected_lib = scan_library_id.clone();
+        match tauri::async_runtime::spawn_blocking(move || {
+            crate::t_cmds::with_current_library(&reconcile_library, || {
+                t_sqlite::Face::reconcile_existing_faces_cancellable(|| {
+                    *reconcile_cancel.lock().unwrap_or_else(|e| e.into_inner())
+                        || crate::t_config::current_library_id().ok().as_deref()
+                            != Some(reconcile_expected_lib.as_str())
+                })
+            })
+        })
+        .await
+        {
+            Ok(Ok(true)) => {
+                let _ = app_handle.emit("people-changed", ());
+            }
+            Ok(Ok(false)) => {}
+            Ok(Err(e)) => {
+                eprintln!("Failed to reconcile existing faces: {}", e);
+            }
+            Err(e) => {
+                eprintln!("Face reconciliation task failed: {}", e);
+            }
+        }
+
+        if *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
+            || crate::t_config::current_library_id().ok().as_deref()
+                != Some(scan_library_id.as_str())
+        {
+            let _ = app_handle.emit(
+                "face_index_finished",
+                serde_json::json!({
+                    "total_faces": 0,
+                    "total_persons": 0,
+                    "cancelled": true
+                }),
+            );
+            reset_status();
+            return;
+        }
+
         // 2. Preparation (Get files and stats)
         let (processed_count, existing_faces_count) = match t_sqlite::Face::get_stats() {
             Ok(s) => s,
@@ -847,6 +890,15 @@ pub fn run_face_indexing(
 
             current += 1;
 
+            // Never run face detection on stale cached thumbnails of files missing on disk.
+            // symlink_metadata succeeds for cloud-only placeholders without downloading them.
+            if matches!(
+                std::fs::symlink_metadata(&file_path),
+                Err(ref err) if err.kind() == std::io::ErrorKind::NotFound
+            ) {
+                continue;
+            }
+
             // Optimization: Try to use thumbnail first
             // We need to know if we used a thumbnail to scale the bbox
             let thumb = crate::t_cmds::with_current_library(&scan_library_id, || {
@@ -857,7 +909,7 @@ pub fn run_face_indexing(
                 break;
             }
             // Reading the online-only original would download it; retry once it is local.
-            if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some()) && crate::t_utils::is_cloud_only_path(&file_path) {
+            if !matches!(&thumb, Ok(Some(t)) if t.thumb_data.is_some() && !t.is_stale(&file_path)) && crate::t_utils::is_cloud_only_path(&file_path) {
                 continue;
             }
             let mut engine = face_state.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -868,7 +920,7 @@ pub fn run_face_indexing(
                 engine.process_image(&file_path)
             };
             let (process_result, used_thumb) = match thumb {
-                Ok(Some(thumb)) if thumb.thumb_data.is_some() => {
+                Ok(Some(thumb)) if thumb.thumb_data.is_some() && !thumb.is_stale(&file_path) => {
                     let thumb_bytes = thumb.thumb_data.as_ref().unwrap();
                     match engine.process_image_from_bytes(thumb_bytes) {
                         Ok(res) => (Ok(res), true),

@@ -694,11 +694,15 @@ impl Album {
 
     /// delete an album from the db
     pub fn delete_from_db(id: i64) -> Result<usize, String> {
-        let conn = open_conn()?;
-        let result = conn
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let affected_persons = person_ids_for_album_on(&tx, id)?;
+        let result = tx
             .execute("DELETE FROM albums WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
-        cleanup_empty_unnamed_on(&conn)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
+        tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(result)
     }
 
@@ -1574,7 +1578,9 @@ impl AFolder {
             rows.filter_map(|row| row.ok()).collect()
         };
 
+        let mut affected_persons = HashSet::new();
         for folder_id in destination_folder_ids {
+            affected_persons.extend(person_ids_for_folder_on(&tx, folder_id)?);
             tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
@@ -1600,8 +1606,9 @@ impl AFolder {
                 ],
         )
             .map_err(|e| e.to_string())?;
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(result)
     }
 
@@ -1620,7 +1627,9 @@ impl AFolder {
                 .map_err(|e| e.to_string())?;
             rows.filter_map(|row| row.ok()).collect()
         };
+        let mut affected_persons = HashSet::new();
         for folder_id in destination_folder_ids {
+            affected_persons.extend(person_ids_for_folder_on(&tx, folder_id)?);
             tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
@@ -1647,8 +1656,9 @@ impl AFolder {
             ],
         )
         .map_err(|e| e.to_string())?;
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Self::fetch(folder_path)?
             .ok_or_else(|| format!("Copied folder missing from DB: {}", folder_path))
     }
@@ -1673,7 +1683,9 @@ impl AFolder {
         };
 
         // Delete all files in those folders
+        let mut affected_persons = HashSet::new();
         for folder_id in &folder_ids {
+            affected_persons.extend(person_ids_for_folder_on(&tx, *folder_id)?);
             tx.execute(
                 "DELETE FROM afiles WHERE folder_id = ?1",
                 params![folder_id],
@@ -1690,8 +1702,9 @@ impl AFolder {
         )
             .map_err(|e| e.to_string())?;
 
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(result)
     }
 
@@ -4004,6 +4017,7 @@ impl AFile {
     pub fn delete(id: i64) -> Result<usize, String> {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let affected_persons = person_ids_for_file_on(&tx, id)?;
         tx.execute(
             "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL WHERE live_photo_video_id = ?1",
             params![id],
@@ -4014,8 +4028,9 @@ impl AFile {
         let result = tx
             .execute("DELETE FROM afiles WHERE id = ?1", params![id])
             .map_err(|e| e.to_string())?;
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(result)
     }
 
@@ -4027,6 +4042,10 @@ impl AFile {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         let mut deleted = 0;
+        let mut affected_persons = HashSet::new();
+        for &id in ids {
+            affected_persons.extend(person_ids_for_file_on(&tx, id)?);
+        }
         {
             let mut thumb_stmt = tx
                 .prepare_cached("DELETE FROM athumbs WHERE file_id = ?1")
@@ -4044,8 +4063,9 @@ impl AFile {
                 deleted += file_stmt.execute(params![id]).map_err(|e| e.to_string())?;
             }
         }
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(deleted)
     }
 
@@ -4072,6 +4092,10 @@ impl AFile {
             "afiles",
             &["media_subtype", "live_photo_video_id"],
         )?;
+        let mut affected_persons = HashSet::new();
+        for &replaced_file_id in replaced_file_ids {
+            affected_persons.extend(person_ids_for_file_on(&tx, replaced_file_id)?);
+        }
         {
             let mut unpair_stmt = if has_pair_cols {
                 Some(
@@ -4142,8 +4166,9 @@ impl AFile {
             }
         }
 
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(updated)
     }
 
@@ -5676,11 +5701,22 @@ impl AFile {
             }
         }
 
-        let content_changed = old_file_info.size != new_file_info.size
+        let size_changed = old_file_info.size != new_file_info.size;
+        let content_changed = size_changed
             || old_file_info.modified_at != new_file_info.modified_at;
-        if content_changed || old_file_info.width != new_file_info.width || old_file_info.height != new_file_info.height
-            || old_file_info.e_orientation != new_file_info.e_orientation {
+        let geometry_changed = old_file_info.width != new_file_info.width
+            || old_file_info.height != new_file_info.height
+            || old_file_info.e_orientation != new_file_info.e_orientation;
+        if content_changed || geometry_changed {
             AThumb::mark_stale(file_id)?;
+        }
+        // Match Relink's file identity rule: only invalidate faces when size or
+        // geometry changes, so timestamp-only drift on cross-drive copies preserves
+        // existing face assignments and names.
+        if size_changed || geometry_changed {
+            if let Err(error) = Face::invalidate_for_file(file_id) {
+                eprintln!("Failed to invalidate faces for updated file {file_id}: {error}");
+            }
         }
         if content_changed { Self::update_column(file_id, "embeds", &Option::<Vec<u8>>::None)?; }
         Ok((Self::get_file_info(file_id)?, import_error))
@@ -6429,15 +6465,19 @@ impl AFile {
     pub fn delete_unseen_in_album(album_id: i64, current_scan_time: i64) -> Result<usize, String> {
         let mut conn = open_conn()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let scan_predicate = Self::album_scan_predicate("a");
+        let affected_persons =
+            person_ids_for_unseen_in_album_on(&tx, album_id, current_scan_time, &scan_predicate)?;
         let query = format!("DELETE FROM afiles AS a
-            WHERE last_scan_time < ?1
+            WHERE COALESCE(last_scan_time, 0) < ?1
             AND folder_id IN (SELECT id FROM afolders WHERE album_id = ?2)
-            AND {}", Self::album_scan_predicate("a"));
+            AND {}", scan_predicate);
         let result = tx
             .execute(&query, params![current_scan_time, album_id])
             .map_err(|e| e.to_string())?;
-        cleanup_empty_unnamed_on(&tx)?;
+        let needs_thumbnail = reconcile_affected_persons_on(&tx, &affected_persons)?;
         tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
         Ok(result)
     }
 
@@ -9777,7 +9817,7 @@ impl AThumb {
         self.thumb_key.as_deref() != Some(key.as_str())
     }
 
-    fn is_stale(&self, file_path: &str) -> bool {
+    pub(crate) fn is_stale(&self, file_path: &str) -> bool {
         // Scan/refresh checks the requested thumbnail size separately.
         let current_mtime = Self::get_source_mtime(file_path);
         match (self.thumb_mtime, current_mtime) {
@@ -11168,13 +11208,346 @@ fn cleanup_empty_unnamed_on(conn: &Connection) -> Result<usize, String> {
     if !has_persons || !has_faces {
         return Ok(0);
     }
-    conn.execute(
+    let has_is_ignored = crate::metadata::xmp::table_has_columns(conn, "faces", &["is_ignored"])
+        .unwrap_or(false);
+    let sql = if has_is_ignored {
         "DELETE FROM persons
          WHERE is_named = 0
-           AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)",
-        [],
+           AND NOT EXISTS (
+               SELECT 1 FROM faces f
+               WHERE f.person_id = persons.id AND f.is_ignored = 0
+           )"
+    } else {
+        "DELETE FROM persons
+         WHERE is_named = 0
+           AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.person_id = persons.id)"
+    };
+    conn.execute(sql, []).map_err(|e| e.to_string())
+}
+
+fn table_exists_on(conn: &Connection, table: &str) -> bool {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [table],
+        |row| row.get::<_, i64>(0),
     )
-    .map_err(|e| e.to_string())
+    .unwrap_or(0)
+        != 0
+}
+
+fn person_ids_for_file_on(conn: &Connection, file_id: i64) -> Result<HashSet<i64>, String> {
+    if !table_exists_on(conn, "faces") {
+        return Ok(HashSet::new());
+    }
+    let mut stmt = conn
+        .prepare_cached("SELECT DISTINCT person_id FROM faces WHERE file_id = ?1 AND person_id IS NOT NULL")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([file_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashSet<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+fn person_ids_for_folder_on(conn: &Connection, folder_id: i64) -> Result<HashSet<i64>, String> {
+    if !table_exists_on(conn, "faces") {
+        return Ok(HashSet::new());
+    }
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT DISTINCT f.person_id
+             FROM faces f
+             JOIN afiles a ON a.id = f.file_id
+             WHERE a.folder_id = ?1 AND f.person_id IS NOT NULL",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([folder_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashSet<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+fn person_ids_for_album_on(conn: &Connection, album_id: i64) -> Result<HashSet<i64>, String> {
+    if !table_exists_on(conn, "faces") {
+        return Ok(HashSet::new());
+    }
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT DISTINCT f.person_id
+             FROM faces f
+             JOIN afiles a ON a.id = f.file_id
+             JOIN afolders fd ON fd.id = a.folder_id
+             WHERE fd.album_id = ?1 AND f.person_id IS NOT NULL",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([album_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashSet<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+fn person_ids_for_unseen_in_album_on(
+    conn: &Connection,
+    album_id: i64,
+    current_scan_time: i64,
+    scan_predicate: &str,
+) -> Result<HashSet<i64>, String> {
+    if !table_exists_on(conn, "faces") {
+        return Ok(HashSet::new());
+    }
+    let query = format!(
+        "SELECT DISTINCT f.person_id
+         FROM faces f
+         JOIN afiles a ON a.id = f.file_id
+         WHERE COALESCE(a.last_scan_time, 0) < ?1
+           AND a.folder_id IN (SELECT id FROM afolders WHERE album_id = ?2)
+           AND {}
+           AND f.person_id IS NOT NULL",
+        scan_predicate
+    );
+    let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![current_scan_time, album_id], |row| row.get::<_, i64>(0))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<HashSet<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+/// Reconcile only the specific `persons` rows affected by a file/folder/album
+/// deletion or face invalidation. Avoids full-table scans when deleting items
+/// that have no assigned faces.
+fn reconcile_affected_persons_on(
+    conn: &Connection,
+    affected_person_ids: &HashSet<i64>,
+) -> Result<Vec<i64>, String> {
+    if affected_person_ids.is_empty()
+        || !table_exists_on(conn, "persons")
+        || !table_exists_on(conn, "faces")
+    {
+        return Ok(Vec::new());
+    }
+
+    let has_person_cols = crate::metadata::xmp::table_has_columns(
+        conn,
+        "persons",
+        &["is_named", "cover_face_id", "thumbnail", "centroid", "centroid_count", "updated_at"],
+    )
+    .unwrap_or(false);
+    let has_face_cols = crate::metadata::xmp::table_has_columns(
+        conn,
+        "faces",
+        &["id", "file_id", "person_id", "is_ignored", "embedding", "bbox", "quality_score"],
+    )
+    .unwrap_or(false);
+    if !has_person_cols || !has_face_cols {
+        cleanup_empty_unnamed_on(conn)?;
+        return Ok(Vec::new());
+    }
+
+    let now = people_now();
+    let mut needs_thumbnail = Vec::new();
+    for &person_id in affected_person_ids {
+        let Some((is_named, cover_face_id)) = conn
+            .query_row(
+                "SELECT is_named, cover_face_id FROM persons WHERE id = ?1",
+                [person_id],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+        else {
+            continue;
+        };
+
+        let has_remaining_face = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM faces WHERE person_id = ?1 AND is_ignored = 0)",
+                [person_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|e| e.to_string())?
+            != 0;
+
+        if !has_remaining_face {
+            if is_named == 0 {
+                conn.execute("DELETE FROM persons WHERE id = ?1", [person_id])
+                    .map_err(|e| e.to_string())?;
+            } else {
+                conn.execute(
+                    "UPDATE persons
+                     SET cover_face_id = NULL, thumbnail = NULL,
+                         centroid = NULL, centroid_count = 0, updated_at = ?1
+                     WHERE id = ?2",
+                    params![now, person_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            continue;
+        }
+
+        recompute_person_centroid_on(conn, person_id)?;
+        let cover_valid = match cover_face_id {
+            Some(fid) => {
+                conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM faces
+                     WHERE id = ?1 AND person_id = ?2 AND is_ignored = 0)",
+                    params![fid, person_id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .map_err(|e| e.to_string())?
+                    != 0
+            }
+            None => false,
+        };
+        if !cover_valid {
+            let best = best_cover_face_on(conn, person_id)?;
+            conn.execute(
+                "UPDATE persons SET cover_face_id = ?1, thumbnail = NULL, updated_at = ?2
+                 WHERE id = ?3",
+                params![best, now, person_id],
+            )
+            .map_err(|e| e.to_string())?;
+            if best.is_some() {
+                needs_thumbnail.push(person_id);
+            }
+        }
+    }
+
+    Ok(needs_thumbnail)
+}
+
+/// Full-table reconciliation of `persons` used during `Face::reconcile_existing_faces`.
+/// Cleans empty unnamed people, recomputes stale centroids, clears cached covers
+/// and thumbnails on empty named people, and backfills/reselects covers (including
+/// auto-clustered people whose `cover_face_id` was previously `NULL`).
+fn reconcile_persons_with_changes_on(conn: &Connection) -> Result<(Vec<i64>, bool), String> {
+    if !table_exists_on(conn, "persons") || !table_exists_on(conn, "faces") {
+        return Ok((Vec::new(), false));
+    }
+
+    let mut changed = cleanup_empty_unnamed_on(conn)? > 0;
+
+    let has_person_cols = crate::metadata::xmp::table_has_columns(
+        conn,
+        "persons",
+        &["cover_face_id", "thumbnail", "centroid", "centroid_count", "updated_at"],
+    )
+    .unwrap_or(false);
+    let has_face_cols = crate::metadata::xmp::table_has_columns(
+        conn,
+        "faces",
+        &["id", "file_id", "person_id", "is_ignored", "embedding", "bbox", "quality_score"],
+    )
+    .unwrap_or(false);
+    if !has_person_cols || !has_face_cols {
+        return Ok((Vec::new(), changed));
+    }
+
+    let stale_centroid_ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id
+                 FROM persons p
+                 WHERE p.centroid_count != (
+                     SELECT COUNT(*) FROM faces f
+                     WHERE f.person_id = p.id
+                       AND f.is_ignored = 0
+                       AND f.embedding IS NOT NULL
+                 )
+                    OR (p.centroid IS NOT NULL AND NOT EXISTS (
+                        SELECT 1 FROM faces f
+                        WHERE f.person_id = p.id
+                          AND f.is_ignored = 0
+                          AND f.embedding IS NOT NULL
+                    ))",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?
+    };
+    if !stale_centroid_ids.is_empty() {
+        changed = true;
+    }
+    for person_id in stale_centroid_ids {
+        recompute_person_centroid_on(conn, person_id)?;
+    }
+
+    let now = people_now();
+    let cleared_empty_covers = conn
+        .execute(
+            "UPDATE persons
+             SET cover_face_id = NULL, thumbnail = NULL, updated_at = ?1
+             WHERE (cover_face_id IS NOT NULL OR thumbnail IS NOT NULL)
+               AND NOT EXISTS (
+                   SELECT 1 FROM faces f
+                   WHERE f.person_id = persons.id AND f.is_ignored = 0
+               )",
+            params![now],
+        )
+        .map_err(|e| e.to_string())?;
+    if cleared_empty_covers > 0 {
+        changed = true;
+    }
+
+    // Reselect covers when cover_face_id points to a deleted/invalid face OR
+    // is NULL (which auto-clustered people previously left unset even after
+    // caching a thumbnail, hiding deleted-cover staleness).
+    let stale_cover_ids: Vec<i64> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT p.id
+                 FROM persons p
+                 WHERE (
+                     p.cover_face_id IS NOT NULL
+                     AND NOT EXISTS (
+                         SELECT 1 FROM faces f
+                         WHERE f.id = p.cover_face_id
+                           AND f.person_id = p.id
+                           AND f.is_ignored = 0
+                     )
+                 ) OR (
+                     p.cover_face_id IS NULL
+                     AND EXISTS (
+                         SELECT 1 FROM faces f
+                         WHERE f.person_id = p.id AND f.is_ignored = 0
+                     )
+                 )",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?
+    };
+
+    let mut needs_thumbnail = Vec::with_capacity(stale_cover_ids.len());
+    for person_id in stale_cover_ids {
+        changed = true;
+        let best = best_cover_face_on(conn, person_id)?;
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1, thumbnail = NULL, updated_at = ?2
+             WHERE id = ?3",
+            params![best, now, person_id],
+        )
+        .map_err(|e| e.to_string())?;
+        if best.is_some() {
+            needs_thumbnail.push(person_id);
+        }
+    }
+
+    Ok((needs_thumbnail, changed))
+}
+
+fn refresh_person_thumbnails(person_ids: Vec<i64>) {
+    for person_id in person_ids {
+        let _ = Person::update_thumbnail(person_id);
+    }
 }
 
 /// Re-pick a cover if it was one of the faces that left the person, or if
@@ -11518,33 +11891,38 @@ impl Person {
     /// Optimized: single query, no runtime image processing
     pub fn get_all(sort: i64) -> Result<Vec<Self>, String> {
         let conn = open_conn()?;
+        let visible_file_conditions = format!(
+            "{} AND {} AND {}",
+            AFile::album_filter_sql("a"),
+            AFile::search_exclusion_condition("b"),
+            AFile::live_photo_companion_exclusion_condition(),
+        );
 
-        // Single query with JOIN for count, directly fetch pre-stored thumbnail
-        let query = "
-            SELECT p.id, p.name, COUNT(f.id) as count, p.thumbnail,
-                   p.is_named, p.is_hidden, p.is_pinned, p.birth_date,
-                   COALESCE((SELECT group_concat(name, char(31)) FROM (
-                       SELECT g.name FROM person_group_members m
-                       JOIN person_groups g ON g.id = m.group_id
-                       WHERE m.person_id = p.id ORDER BY g.sort_order ASC, g.id ASC
-                   )), '')
-            FROM persons p
-            LEFT JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
-            GROUP BY p.id
-            ORDER BY {order_clause}
-        ";
+        // Single query with JOIN for visible face count, directly fetch pre-stored thumbnail
         let order_clause = match sort {
             1 => "p.is_pinned DESC, p.name DESC",
             2 => "p.is_pinned DESC, count ASC, p.name ASC",
             3 => "p.is_pinned DESC, count DESC, p.name ASC",
-            _ => "p.name ASC",
+            _ => "p.is_pinned DESC, p.name ASC",
         };
-        let order_clause = if sort == 0 {
-            "p.is_pinned DESC, p.name ASC"
-        } else {
-            order_clause
-        };
-        let query = query.replace("{order_clause}", order_clause);
+        let query = format!(
+            "SELECT p.id, p.name, COUNT(DISTINCT a.id) as count, p.thumbnail,
+                    p.is_named, p.is_hidden, p.is_pinned, p.birth_date,
+                    COALESCE((SELECT group_concat(name, char(31)) FROM (
+                        SELECT g.name FROM person_group_members m
+                        JOIN person_groups g ON g.id = m.group_id
+                        WHERE m.person_id = p.id ORDER BY g.sort_order ASC, g.id ASC
+                    )), '')
+             FROM persons p
+             JOIN faces f ON f.person_id = p.id AND f.is_ignored = 0
+             JOIN afiles a ON a.id = f.file_id
+             JOIN afolders b ON b.id = a.folder_id
+             WHERE 1 = 1{}
+             GROUP BY p.id
+             ORDER BY {}",
+            visible_file_conditions,
+            order_clause,
+        );
         let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
 
         let persons_iter = stmt
@@ -11613,11 +11991,12 @@ impl Person {
             .map_err(|e| e.to_string())?
             .flatten();
 
-        let generated = Self::generate_thumbnail(&conn, person_id, cover_face_id)?;
+        let resolved_cover = cover_face_id.or_else(|| best_cover_face_on(&conn, person_id).ok().flatten());
+        let generated = Self::generate_thumbnail(&conn, person_id, resolved_cover)?;
         if let Some(data) = &generated {
             let _ = conn.execute(
-                "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
-                params![data, person_id],
+                "UPDATE persons SET thumbnail = ?1, cover_face_id = COALESCE(cover_face_id, ?2) WHERE id = ?3",
+                params![data, resolved_cover, person_id],
             );
         }
         Ok(generated.map(|data| general_purpose::STANDARD.encode(data)))
@@ -12002,13 +12381,16 @@ impl Person {
             .map_err(|e| e.to_string())?
             .flatten();
 
+        // Resolve cover_face_id if unset so future cover invalidations track which face owns the thumbnail.
+        let resolved_cover = cover_face_id.or_else(|| best_cover_face_on(&conn, person_id).ok().flatten());
+
         // Generate thumbnail
-        let thumbnail = Self::generate_thumbnail(&conn, person_id, cover_face_id)?;
+        let thumbnail = Self::generate_thumbnail(&conn, person_id, resolved_cover)?;
 
         // Update in database
         conn.execute(
-            "UPDATE persons SET thumbnail = ?1 WHERE id = ?2",
-            params![thumbnail, person_id],
+            "UPDATE persons SET thumbnail = ?1, cover_face_id = COALESCE(cover_face_id, ?2) WHERE id = ?3",
+            params![thumbnail, resolved_cover, person_id],
         )
         .map_err(|e| e.to_string())?;
 
@@ -12513,6 +12895,287 @@ impl Face {
             )
             .map_err(|e| e.to_string())?;
         Ok(count > 0)
+    }
+
+    /// Invalidate cached faces for a single file whose size or geometry changed,
+    /// resetting `has_faces = 0` so the next face indexing pass re-detects it and
+    /// reconciling only the affected people.
+    pub fn invalidate_for_file(file_id: i64) -> Result<bool, String> {
+        let mut conn = open_conn()?;
+        let has_faces_table = table_exists_on(&conn, "faces");
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let affected_persons = if has_faces_table {
+            person_ids_for_file_on(&tx, file_id)?
+        } else {
+            HashSet::new()
+        };
+        let deleted_faces = if has_faces_table {
+            tx.execute("DELETE FROM faces WHERE file_id = ?1", params![file_id])
+                .map_err(|e| e.to_string())?
+        } else {
+            0
+        };
+        let reset_flag = if crate::metadata::xmp::table_has_columns(&tx, "afiles", &["has_faces"])
+            .unwrap_or(false)
+        {
+            tx.execute(
+                "UPDATE afiles SET has_faces = 0 WHERE id = ?1 AND COALESCE(has_faces, 0) != 0",
+                params![file_id],
+            )
+            .map_err(|e| e.to_string())?
+        } else {
+            0
+        };
+        let needs_thumbnail = if deleted_faces > 0 {
+            reconcile_affected_persons_on(&tx, &affected_persons)?
+        } else {
+            Vec::new()
+        };
+        tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
+        Ok(deleted_faces > 0 || reset_flag > 0)
+    }
+
+    /// Validate existing faces and reconcile people before starting face indexing.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn reconcile_existing_faces() -> Result<bool, String> {
+        Self::reconcile_existing_faces_cancellable(|| false)
+    }
+
+    /// Validate existing faces and reconcile people before starting face indexing,
+    /// checking `is_cancelled` periodically so large/NAS libraries stay responsive.
+    /// Removes orphaned faces, faces belonging to missing or size-changed files in
+    /// accessible albums, and malformed/out-of-bounds face boxes, then repairs
+    /// affected `persons` covers, thumbnails, and centroids.
+    pub fn reconcile_existing_faces_cancellable<C>(is_cancelled: C) -> Result<bool, String>
+    where
+        C: Fn() -> bool,
+    {
+        if is_cancelled() {
+            return Ok(false);
+        }
+
+        // Phase 1: Inspect only files that actually have face rows, outside any write lock.
+        let candidate_files = {
+            let conn = open_conn()?;
+            if !table_exists_on(&conn, "faces") {
+                return Ok(false);
+            }
+
+            let mut stmt = conn
+                .prepare(
+                    "SELECT a.id, f.path, a.name, COALESCE(a.size, 0),
+                            a.width, a.height, a.file_type, COALESCE(a.cloud_only, 0),
+                            f.album_id, al.path
+                     FROM afiles a
+                     JOIN afolders f ON f.id = a.folder_id
+                     JOIN albums al ON al.id = f.album_id
+                     WHERE EXISTS (SELECT 1 FROM faces fc WHERE fc.file_id = a.id)",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                        row.get::<_, Option<i64>>(5)?,
+                        row.get::<_, Option<i64>>(6)?,
+                        row.get::<_, i64>(7)? != 0,
+                        row.get::<_, i64>(8)?,
+                        row.get::<_, String>(9)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
+        };
+
+        let mut album_accessible: HashMap<i64, bool> = HashMap::new();
+        let mut invalidate_files: Vec<(i64, bool)> = Vec::new();
+        let mut invalidated_file_set: HashSet<i64> = HashSet::new();
+
+        for (
+            idx,
+            (
+                file_id,
+                folder_path,
+                name,
+                db_size,
+                width,
+                height,
+                file_type,
+                cloud_only,
+                album_id,
+                album_path,
+            ),
+        ) in candidate_files.into_iter().enumerate()
+        {
+            if idx % 256 == 0 && is_cancelled() {
+                return Ok(false);
+            }
+
+            if file_type != Some(1)
+                || width.unwrap_or(0) <= 0
+                || height.unwrap_or(0) <= 0
+            {
+                if invalidated_file_set.insert(file_id) {
+                    invalidate_files.push((file_id, false));
+                }
+                continue;
+            }
+
+            let is_accessible = *album_accessible
+                .entry(album_id)
+                .or_insert_with(|| t_utils::directory_accessible(&album_path));
+            if !is_accessible {
+                continue;
+            }
+
+            let file_path = t_utils::get_file_path(&folder_path, &name);
+            let meta = match std::fs::symlink_metadata(&file_path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() {
+                        match std::fs::metadata(&file_path) {
+                            Ok(target_meta) => target_meta,
+                            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                                if invalidated_file_set.insert(file_id) {
+                                    invalidate_files.push((file_id, false));
+                                }
+                                continue;
+                            }
+                            Err(_) => continue,
+                        }
+                    } else {
+                        meta
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    if invalidated_file_set.insert(file_id) {
+                        invalidate_files.push((file_id, false));
+                    }
+                    continue;
+                }
+                Err(_) => continue,
+            };
+
+            if !meta.is_file() {
+                if invalidated_file_set.insert(file_id) {
+                    invalidate_files.push((file_id, false));
+                }
+                continue;
+            }
+
+            // Match Relink's identity rule: check byte size (not mtime) so copying
+            // an album across drives/NAS preserves existing faces and named people.
+            if !cloud_only && !t_utils::is_cloud_only(&meta) {
+                let disk_size = meta.len() as i64;
+                if db_size > 0 && disk_size != db_size && invalidated_file_set.insert(file_id) {
+                    invalidate_files.push((file_id, true));
+                }
+            }
+        }
+
+        if is_cancelled() {
+            return Ok(false);
+        }
+
+        // Phase 2: Apply cleanups and reconcile people atomically.
+        let mut conn = open_conn()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let mut changed = false;
+
+        let orphan_deleted = tx
+            .execute(
+                "DELETE FROM faces
+                 WHERE NOT EXISTS (
+                     SELECT 1
+                     FROM afiles a
+                     JOIN afolders f ON f.id = a.folder_id
+                     JOIN albums al ON al.id = f.album_id
+                     WHERE a.id = faces.file_id
+                 )",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        if orphan_deleted > 0 {
+            changed = true;
+        }
+
+        for (file_id, mark_thumb_stale) in invalidate_files {
+            let del = tx
+                .execute("DELETE FROM faces WHERE file_id = ?1", params![file_id])
+                .map_err(|e| e.to_string())?;
+            let reset = tx
+                .execute(
+                    "UPDATE afiles SET has_faces = 0 WHERE id = ?1 AND COALESCE(has_faces, 0) != 0",
+                    params![file_id],
+                )
+                .map_err(|e| e.to_string())?;
+            if mark_thumb_stale {
+                let _ = AThumb::mark_stale_on(&tx, file_id);
+            }
+            if del > 0 || reset > 0 {
+                changed = true;
+            }
+        }
+
+        // Remove malformed or completely out-of-bounds face boxes in SQL without
+        // loading every face row into memory.
+        let invalid_bbox_deleted = tx
+            .execute(
+                "DELETE FROM faces
+                 WHERE EXISTS (
+                     SELECT 1 FROM afiles a
+                     WHERE a.id = faces.file_id
+                       AND (
+                           faces.bbox IS NULL
+                           OR json_valid(faces.bbox) = 0
+                           OR typeof(json_extract(faces.bbox, '$.x')) NOT IN ('integer', 'real')
+                           OR typeof(json_extract(faces.bbox, '$.y')) NOT IN ('integer', 'real')
+                           OR typeof(json_extract(faces.bbox, '$.width')) NOT IN ('integer', 'real')
+                           OR typeof(json_extract(faces.bbox, '$.height')) NOT IN ('integer', 'real')
+                           OR json_extract(faces.bbox, '$.width') <= 0
+                           OR json_extract(faces.bbox, '$.height') <= 0
+                           OR json_extract(faces.bbox, '$.x') >= a.width
+                           OR json_extract(faces.bbox, '$.y') >= a.height
+                           OR (json_extract(faces.bbox, '$.x') + json_extract(faces.bbox, '$.width')) <= 0
+                           OR (json_extract(faces.bbox, '$.y') + json_extract(faces.bbox, '$.height')) <= 0
+                       )
+                 )",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        if invalid_bbox_deleted > 0 {
+            changed = true;
+        }
+
+        let reset_empty_scanned = tx
+            .execute(
+                "UPDATE afiles SET has_faces = 0
+                 WHERE has_faces = 1
+                   AND NOT EXISTS (SELECT 1 FROM faces f WHERE f.file_id = afiles.id)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        if reset_empty_scanned > 0 {
+            changed = true;
+        }
+
+        let (needs_thumbnail, persons_changed) = reconcile_persons_with_changes_on(&tx)?;
+        if persons_changed {
+            changed = true;
+        }
+
+        if is_cancelled() {
+            return Ok(false);
+        }
+
+        tx.commit().map_err(|e| e.to_string())?;
+        refresh_person_thumbnails(needs_thumbnail);
+        Ok(changed)
     }
 
     /// Reset all face data: delete all faces and persons
@@ -18034,5 +18697,225 @@ mod people_management_tests {
             PersonGroup::memberships(&[unnamed]).unwrap()[0].group_ids,
             vec![family.id]
         );
+    }
+
+    #[test]
+    fn reconcile_existing_faces_removes_missing_and_modified_files_and_repairs_persons() {
+        let (_catalog, folder_id, folder_path) = fixture();
+        let conn = open_conn().unwrap();
+
+        let kept_path = folder_path.join("kept.jpg");
+        let mtime_only_path = folder_path.join("mtime-only.jpg");
+        let removed_path = folder_path.join("removed.jpg");
+        let replaced_path = folder_path.join("replaced.jpg");
+        std::fs::write(&kept_path, b"kept-image-bytes").unwrap();
+        std::fs::write(&mtime_only_path, b"copied-same-size").unwrap();
+        std::fs::write(&removed_path, b"removed-image-bytes").unwrap();
+        std::fs::write(&replaced_path, b"old-bytes").unwrap();
+
+        let sync_stat = |file_id: i64, path: &std::path::Path| {
+            let meta = std::fs::metadata(path).unwrap();
+            let mtime = t_utils::systemtime_to_timestamp(meta.modified().ok());
+            conn.execute(
+                "UPDATE afiles SET size = ?1, modified_at = ?2 WHERE id = ?3",
+                params![meta.len() as i64, mtime, file_id],
+            )
+            .unwrap();
+        };
+
+        let kept_file = add_file(&conn, folder_id, "kept.jpg");
+        let mtime_only_file = add_file(&conn, folder_id, "mtime-only.jpg");
+        let removed_file = add_file(&conn, folder_id, "removed.jpg");
+        let replaced_file = add_file(&conn, folder_id, "replaced.jpg");
+        sync_stat(kept_file, &kept_path);
+        sync_stat(mtime_only_file, &mtime_only_path);
+        sync_stat(removed_file, &removed_path);
+        sync_stat(replaced_file, &replaced_path);
+        // Simulate timestamp drift from copying to another drive/NAS (same byte size).
+        conn.execute("UPDATE afiles SET modified_at = 1 WHERE id = ?1", [mtime_only_file])
+            .unwrap();
+
+        let emb_a = vec![1.0f32, 0.0, 0.0, 0.0];
+        let emb_b = vec![0.0f32, 1.0, 0.0, 0.0];
+        let emb_c = vec![0.0f32, 0.0, 1.0, 0.0];
+
+        let alice = add_person(&conn, Some("Alice"), true, false, false);
+        let auto_cluster = add_person(&conn, None, false, false, false);
+        let gone = add_person(&conn, Some("Gone"), true, false, false);
+        let unnamed = add_person(&conn, None, false, false, false);
+
+        let alice_kept = add_face(&conn, kept_file, Some(&emb_a), Some(alice), 1, 0.8);
+        let alice_removed = add_face(&conn, removed_file, Some(&emb_a), Some(alice), 1, 0.9);
+        // Auto-clustered person with cover_face_id = NULL but stale thumbnail cached.
+        let auto_kept = add_face(&conn, mtime_only_file, Some(&emb_a), Some(auto_cluster), 0, 0.7);
+        let _auto_removed = add_face(&conn, removed_file, Some(&emb_a), Some(auto_cluster), 0, 0.95);
+        let gone_face = add_face(&conn, removed_file, Some(&emb_b), Some(gone), 1, 0.9);
+        let _unnamed_face = add_face(&conn, replaced_file, Some(&emb_c), Some(unnamed), 0, 0.9);
+        // Out-of-bounds bbox on kept_file should be pruned by SQL validation.
+        conn.execute(
+            "INSERT INTO faces (file_id, bbox, embedding, person_id, created_at, assignment_source, is_ignored, embedding_version, quality_score)
+             VALUES (?1, ?2, NULL, NULL, 0, 0, 0, 1, 0.0)",
+            params![kept_file, r#"{"x":500.0,"y":500.0,"width":20.0,"height":20.0,"confidence":0.9}"#],
+        )
+        .unwrap();
+
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1, thumbnail = X'FFD8FFD9', centroid = ?2, centroid_count = 2 WHERE id = ?3",
+            params![alice_removed, face_embedding_bytes(&emb_a), alice],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE persons SET cover_face_id = NULL, thumbnail = X'FFD8FFD9', centroid = ?1, centroid_count = 2 WHERE id = ?2",
+            params![face_embedding_bytes(&emb_a), auto_cluster],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1, thumbnail = X'FFD8FFD9', centroid = ?2, centroid_count = 1 WHERE id = ?3",
+            params![gone_face, face_embedding_bytes(&emb_b), gone],
+        )
+        .unwrap();
+
+        // Simulate files deleted/replaced after an album relink or external edit.
+        std::fs::remove_file(&removed_path).unwrap();
+        std::fs::write(&replaced_path, b"brand-new-larger-image-content").unwrap();
+
+        // Cancellation before starting leaves everything untouched.
+        assert!(!Face::reconcile_existing_faces_cancellable(|| true).unwrap());
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM faces WHERE file_id = ?1", [removed_file], |r| r.get::<_, i64>(0)).unwrap(),
+            3
+        );
+
+        assert!(Face::reconcile_existing_faces().unwrap());
+
+        let has_faces = |id: i64| -> i64 {
+            conn.query_row("SELECT has_faces FROM afiles WHERE id = ?1", [id], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(has_faces(kept_file), 1);
+        assert_eq!(has_faces(mtime_only_file), 1, "mtime-only drift must not wipe faces");
+        assert_eq!(has_faces(removed_file), 0);
+        assert_eq!(has_faces(replaced_file), 0);
+
+        let face_count = |id: i64| -> i64 {
+            conn.query_row("SELECT COUNT(*) FROM faces WHERE file_id = ?1", [id], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(face_count(kept_file), 1, "out-of-bounds bbox must be removed");
+        assert_eq!(face_count(mtime_only_file), 1);
+        assert_eq!(face_count(removed_file), 0);
+        assert_eq!(face_count(replaced_file), 0);
+
+        // Alice survives with reselected cover and updated centroid count.
+        let (alice_cover, alice_cc): (Option<i64>, i64) = conn
+            .query_row(
+                "SELECT cover_face_id, centroid_count FROM persons WHERE id = ?1",
+                [alice],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((alice_cover, alice_cc), (Some(alice_kept), 1));
+
+        // Auto-clustered person with previously NULL cover_face_id gets cover backfilled and stale thumb cleared.
+        let (auto_cover, auto_thumb, auto_cc): (Option<i64>, Option<Vec<u8>>, i64) = conn
+            .query_row(
+                "SELECT cover_face_id, thumbnail, centroid_count FROM persons WHERE id = ?1",
+                [auto_cluster],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((auto_cover, auto_thumb, auto_cc), (Some(auto_kept), None, 1));
+
+        // Named person with 0 remaining faces has cover, thumbnail, and centroid cleared,
+        // and no longer appears in Person::get_all.
+        let (gone_cover, gone_thumb, gone_centroid, gone_cc): (
+            Option<i64>,
+            Option<Vec<u8>>,
+            Option<Vec<u8>>,
+            i64,
+        ) = conn
+            .query_row(
+                "SELECT cover_face_id, thumbnail, centroid, centroid_count FROM persons WHERE id = ?1",
+                [gone],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!((gone_cover, gone_thumb, gone_centroid, gone_cc), (None, None, None, 0));
+
+        // Unnamed person with 0 remaining faces is deleted.
+        let unnamed_exists: i64 = conn
+            .query_row("SELECT COUNT(*) FROM persons WHERE id = ?1", [unnamed], |r| r.get(0))
+            .unwrap();
+        assert_eq!(unnamed_exists, 0);
+
+        let all_persons = Person::get_all(0).unwrap();
+        assert_eq!(all_persons.len(), 2);
+        assert!(all_persons.iter().any(|p| p.id == alice));
+        assert!(all_persons.iter().any(|p| p.id == auto_cluster));
+    }
+
+    #[test]
+    fn reconcile_existing_faces_preserves_faces_for_offline_album() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("offline", false);
+        let folder_id = folder.id.unwrap();
+        let conn = open_conn().unwrap();
+        let file = add_file(&conn, folder_id, "missing-because-offline.jpg");
+        let person = add_person(&conn, Some("OfflinePerson"), true, false, false);
+        let face_id = add_face(&conn, file, None, Some(person), 1, 0.9);
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1 WHERE id = ?2",
+            params![face_id, person],
+        )
+        .unwrap();
+
+        // Take the album root offline.
+        std::fs::remove_dir_all(&album.path).unwrap();
+
+        assert!(!Face::reconcile_existing_faces().unwrap());
+        let still_there: i64 = conn
+            .query_row("SELECT COUNT(*) FROM faces WHERE id = ?1", [face_id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(still_there, 1);
+    }
+
+    #[test]
+    fn delete_unseen_in_album_reconciles_person_cover_centroid_and_thumbnail() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("relink-sweep", false);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+        let conn = open_conn().unwrap();
+
+        let kept_file = add_file(&conn, folder_id, "kept.jpg");
+        let stale_file = add_file(&conn, folder_id, "stale.jpg");
+        conn.execute("UPDATE afiles SET last_scan_time = 200 WHERE id = ?1", [kept_file])
+            .unwrap();
+        conn.execute("UPDATE afiles SET last_scan_time = 100 WHERE id = ?1", [stale_file])
+            .unwrap();
+
+        let emb = vec![1.0f32, 0.0, 0.0, 0.0];
+        let person = add_person(&conn, Some("Bob"), true, false, false);
+        let kept_face = add_face(&conn, kept_file, Some(&emb), Some(person), 1, 0.7);
+        let stale_face = add_face(&conn, stale_file, Some(&emb), Some(person), 1, 0.95);
+        conn.execute(
+            "UPDATE persons SET cover_face_id = ?1, thumbnail = X'FFD8FFD9', centroid = ?2, centroid_count = 2 WHERE id = ?3",
+            params![stale_face, face_embedding_bytes(&emb), person],
+        )
+        .unwrap();
+
+        let deleted = AFile::delete_unseen_in_album(album_id, 200).unwrap();
+        assert_eq!(deleted, 1);
+
+        let (cover, thumb, cc): (Option<i64>, Option<Vec<u8>>, i64) = conn
+            .query_row(
+                "SELECT cover_face_id, thumbnail, centroid_count FROM persons WHERE id = ?1",
+                [person],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(cover, Some(kept_face));
+        assert_eq!(thumb, None);
+        assert_eq!(cc, 1);
     }
 }
