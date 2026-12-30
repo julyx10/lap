@@ -2865,6 +2865,38 @@ pub(crate) struct ExtractedNewFile {
     pub(crate) is_cloud_stub: bool,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct ExistingScanThumb {
+    pub(crate) error_code: i32,
+    pub(crate) thumb_key: Option<String>,
+    pub(crate) thumb_mtime: Option<i64>,
+    pub(crate) thumb_size: Option<i64>,
+    pub(crate) has_blob: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ExistingScanRow {
+    pub(crate) id: i64,
+    pub(crate) size: i64,
+    pub(crate) modified_at: Option<i64>,
+    pub(crate) inode: Option<i64>,
+    pub(crate) width: Option<u32>,
+    pub(crate) height: Option<u32>,
+    pub(crate) e_orientation: Option<u32>,
+    pub(crate) e_date_time: Option<String>,
+    pub(crate) comments: Option<String>,
+    pub(crate) motion_photo_offset: Option<i64>,
+    pub(crate) cloud_only: bool,
+    pub(crate) metadata_pending: bool,
+    pub(crate) has_embedding: bool,
+    pub(crate) paired_jpeg: Option<(i64, String)>,
+    pub(crate) thumb: Option<ExistingScanThumb>,
+    pub(crate) xmp_fingerprint: Option<String>,
+    pub(crate) xmp_dirty: i64,
+    pub(crate) edit_active: Option<String>,
+    pub(crate) edit_sidecar_stamp: Option<String>,
+}
+
 impl AFile {
     pub fn get_library_visible_counts(id: Option<&str>) -> Result<LibraryVisibleCounts, String> {
         if let Some(id) = id {
@@ -4826,8 +4858,149 @@ impl AFile {
         rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
+    #[cfg(test)]
     pub(crate) fn is_file_in_db(folder_id: i64, file_path: &str) -> Result<bool, String> {
         Ok(Self::fetch_id(folder_id, file_path)?.is_some())
+    }
+
+    /// Batch-fetch lightweight catalog, thumbnail, and sidecar state for a Phase 1 scan chunk.
+    /// Returns `None` at positions whose `(folder_id, name)` is not yet in `afiles`.
+    pub(crate) fn fetch_existing_scan_rows(
+        conn: &Connection,
+        lookups: &[(i64, String)],
+    ) -> Result<Vec<Option<ExistingScanRow>>, String> {
+        if lookups.is_empty() {
+            return Ok(Vec::new());
+        }
+        let values_sql = std::iter::repeat_n("(?, ?, ?)", lookups.len())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "WITH lookup(idx, folder_id, name) AS (VALUES {values_sql})
+             SELECT lookup.idx,
+                    a.id, a.size, a.modified_at, a.inode, a.width, a.height,
+                    a.e_orientation, a.e_date_time, a.comments, a.motion_photo_offset,
+                    a.cloud_only, a.metadata_pending,
+                    CASE WHEN a.embeds IS NOT NULL THEN 1 ELSE 0 END,
+                    lpv.id, lpf.path, lpv.name,
+                    t.id, t.error_code, t.thumb_key, t.thumb_mtime, t.thumb_size,
+                    COALESCE(length(t.thumb_data), 0) > 0,
+                    xi.fingerprint, COALESCE(xi.dirty, 0),
+                    ed.active, ed.sidecar_stamp
+             FROM lookup
+             JOIN afiles a ON a.folder_id = lookup.folder_id AND a.name = lookup.name
+             LEFT JOIN athumbs t ON t.file_id = a.id
+             LEFT JOIN axmp_imports xi ON xi.file_id = a.id
+             LEFT JOIN aimage_edits ed ON ed.file_id = a.id
+             LEFT JOIN afiles lpv ON a.live_photo_video_id = lpv.id
+                 AND a.media_subtype = 'raw_jpeg_pair' AND lpv.file_type = 1
+             LEFT JOIN afolders lpf ON lpv.folder_id = lpf.id"
+        );
+        let mut params_vec: Vec<&dyn ToSql> = Vec::with_capacity(lookups.len() * 3);
+        let indices: Vec<i64> = (0..lookups.len() as i64).collect();
+        for (i, (folder_id, name)) in lookups.iter().enumerate() {
+            params_vec.push(&indices[i]);
+            params_vec.push(folder_id);
+            params_vec.push(name);
+        }
+
+        let mut out = vec![None; lookups.len()];
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_from_iter(params_vec), |row| {
+                let idx = row.get::<_, i64>(0)? as usize;
+                let paired_id = row.get::<_, Option<i64>>(14)?;
+                let paired_folder = row.get::<_, Option<String>>(15)?;
+                let paired_name = row.get::<_, Option<String>>(16)?;
+                let paired_jpeg = match (paired_id, paired_folder, paired_name) {
+                    (Some(id), Some(folder), Some(name)) => {
+                        Some((id, t_utils::get_file_path(&folder, &name)))
+                    }
+                    _ => None,
+                };
+                let thumb_id = row.get::<_, Option<i64>>(17)?;
+                let thumb = if thumb_id.is_some() {
+                    Some(ExistingScanThumb {
+                        error_code: row.get::<_, Option<i32>>(18)?.unwrap_or(0),
+                        thumb_key: row.get(19)?,
+                        thumb_mtime: row.get(20)?,
+                        thumb_size: row.get(21)?,
+                        has_blob: row.get::<_, Option<bool>>(22)?.unwrap_or(false),
+                    })
+                } else {
+                    None
+                };
+                Ok((
+                    idx,
+                    ExistingScanRow {
+                        id: row.get(1)?,
+                        size: row.get(2)?,
+                        modified_at: row.get(3)?,
+                        inode: row.get(4)?,
+                        width: row.get(5)?,
+                        height: row.get(6)?,
+                        e_orientation: row.get(7)?,
+                        e_date_time: row.get(8)?,
+                        comments: row.get(9)?,
+                        motion_photo_offset: row.get(10)?,
+                        cloud_only: row.get(11)?,
+                        metadata_pending: row.get(12)?,
+                        has_embedding: row.get(13)?,
+                        paired_jpeg,
+                        thumb,
+                        xmp_fingerprint: row.get(23)?,
+                        xmp_dirty: row.get(24)?,
+                        edit_active: row.get(25)?,
+                        edit_sidecar_stamp: row.get(26)?,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+
+        for row in rows {
+            let (idx, scan_row) = row.map_err(|e| e.to_string())?;
+            if idx < out.len() {
+                out[idx] = Some(scan_row);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Update `last_scan_time` for unchanged existing files in a single transaction.
+    pub(crate) fn batch_touch_last_scan_time(
+        conn: &Connection,
+        file_ids: &[i64],
+        last_scan_time: i64,
+    ) -> Result<(), String> {
+        if file_ids.is_empty() {
+            return Ok(());
+        }
+        conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
+        let update_res = (|| -> Result<(), String> {
+            for chunk in file_ids.chunks(500) {
+                let placeholders = std::iter::repeat_n("?", chunk.len())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let sql = format!(
+                    "UPDATE afiles SET last_scan_time = ? WHERE id IN ({placeholders})"
+                );
+                let mut params_vec: Vec<&dyn ToSql> = Vec::with_capacity(chunk.len() + 1);
+                params_vec.push(&last_scan_time);
+                for id in chunk {
+                    params_vec.push(id);
+                }
+                conn.execute(&sql, params_from_iter(params_vec))
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        match update_res {
+            Ok(()) => conn.execute_batch("COMMIT").map_err(|e| e.to_string()),
+            Err(err) => {
+                let _ = conn.execute_batch("ROLLBACK");
+                Err(err)
+            }
+        }
     }
 
     /// Pure read-only metadata extraction for a brand-new file during Phase 1 scan.
@@ -9063,6 +9236,26 @@ impl AThumb {
         orientation: i32,
         raw_thumbnail_source: Option<RawDisplayOptions>,
     ) -> String {
+        Self::build_thumb_key_with_companion(
+            library_id,
+            file_id,
+            thumbnail_size,
+            source_mtime,
+            orientation,
+            raw_thumbnail_source,
+            None,
+        )
+    }
+
+    fn build_thumb_key_with_companion(
+        library_id: &str,
+        file_id: i64,
+        thumbnail_size: u32,
+        source_mtime: Option<i64>,
+        orientation: i32,
+        raw_thumbnail_source: Option<RawDisplayOptions>,
+        companion_override: Option<Option<(i64, &str)>>,
+    ) -> String {
         let mut hasher = blake3::Hasher::new();
         hasher.update(b"lap-thumb-v1");
         hasher.update(library_id.as_bytes());
@@ -9073,14 +9266,31 @@ impl AThumb {
         hasher.update(&source_mtime.unwrap_or_default().to_le_bytes());
         if let Some(prefer_embedded) = raw_thumbnail_source {
             hasher.update(prefer_embedded.cache_tag().as_bytes());
-            if let Some(companion) = crate::t_raw_display::paired_file(file_id, prefer_embedded) {
-                hasher.update(&companion.id.unwrap_or_default().to_le_bytes());
-                if let Some(path) = companion.file_path.as_deref() {
-                    hasher.update(path.as_bytes());
-                    if let Ok(metadata) = fs::metadata(path) {
-                        hasher.update(&metadata.len().to_le_bytes());
-                        let modified = metadata.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
-                        hasher.update(&modified.map(|time| time.as_nanos()).unwrap_or_default().to_le_bytes());
+            let hash_companion = |hasher: &mut blake3::Hasher, comp_id: i64, path: &str| {
+                hasher.update(&comp_id.to_le_bytes());
+                hasher.update(path.as_bytes());
+                if let Ok(metadata) = fs::metadata(path) {
+                    hasher.update(&metadata.len().to_le_bytes());
+                    let modified = metadata.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+                    hasher.update(&modified.map(|time| time.as_nanos()).unwrap_or_default().to_le_bytes());
+                }
+            };
+            match companion_override {
+                Some(paired) => {
+                    if prefer_embedded.prefer_pair
+                        && let Some((comp_id, path)) = paired.filter(|(_, p)| Path::new(p).is_file())
+                    {
+                        hash_companion(&mut hasher, comp_id, path);
+                    }
+                }
+                None => {
+                    if let Some(companion) = crate::t_raw_display::paired_file(file_id, prefer_embedded) {
+                        let comp_id = companion.id.unwrap_or_default();
+                        if let Some(path) = companion.file_path.as_deref() {
+                            hash_companion(&mut hasher, comp_id, path);
+                        } else {
+                            hasher.update(&comp_id.to_le_bytes());
+                        }
                     }
                 }
             }
@@ -9719,6 +9929,75 @@ impl AThumb {
             return Ok(true);
         }
         Ok(!thumb.cache_file_present(file, &Self::get_current_library_id(), has_blob)?)
+    }
+
+    /// Evaluate thumbnail staleness for an already-fetched Phase 1 scan row without
+    /// extra SQLite queries or redundant `fs::metadata` stats on the media file.
+    pub(crate) fn existing_scan_needs_refresh(
+        row: &ExistingScanRow,
+        album_id: i64,
+        album_accessible: bool,
+        library_id: &str,
+        file_type: i64,
+        thumb_source_mtime: Option<i64>,
+        content_is_readable: bool,
+        size: u32,
+        options: RawDisplayOptions,
+        cache_access_ok: bool,
+    ) -> Result<bool, String> {
+        if !album_accessible || !content_is_readable {
+            return Ok(false);
+        }
+        let Some(thumb) = &row.thumb else {
+            return Ok(true);
+        };
+        if thumb.error_code != 0 {
+            return Ok(true);
+        }
+        match (thumb.thumb_mtime, thumb_source_mtime) {
+            (Some(cached_mtime), Some(source_mtime)) if cached_mtime != source_mtime => {
+                return Ok(true);
+            }
+            (None, Some(_)) => return Ok(true),
+            _ => {}
+        }
+        if thumb.thumb_size != Some(size as i64) {
+            return Ok(true);
+        }
+        if file_type == 3 {
+            let companion_override = row
+                .paired_jpeg
+                .as_ref()
+                .map(|(id, path)| (*id, path.as_str()));
+            let expected_key = Self::build_thumb_key_with_companion(
+                library_id,
+                row.id,
+                thumb.thumb_size.unwrap_or(512).max(1) as u32,
+                thumb_source_mtime,
+                row.e_orientation.unwrap_or(1) as i32,
+                Some(options),
+                Some(companion_override),
+            );
+            if thumb.thumb_key.as_deref() != Some(expected_key.as_str()) {
+                return Ok(true);
+            }
+        }
+        if thumb.has_blob {
+            return Ok(false);
+        }
+        if !cache_access_ok {
+            return Ok(true);
+        }
+        let Some(key) = thumb.thumb_key.as_deref() else {
+            return Ok(true);
+        };
+        for ext in Self::CACHE_EXTENSIONS {
+            let path = Self::get_thumb_cache_path_for_key(library_id, album_id, key, ext)?;
+            if Self::cache_path_present(&path)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub fn fetch(file_id: i64) -> Result<Option<Self>, String> {

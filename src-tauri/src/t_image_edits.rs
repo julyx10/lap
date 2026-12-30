@@ -108,6 +108,16 @@ fn revision(text: Option<&str>) -> String {
     blake3::hash(text.unwrap_or_default().as_bytes()).to_hex().to_string()
 }
 
+fn source_revision_from_metadata(metadata: &fs::Metadata) -> Result<String, String> {
+    let modified = metadata
+        .modified()
+        .map_err(|e| format!("Failed to read file modified time for cache: {e}"))?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("Invalid file modified time for cache: {e}"))?
+        .as_millis();
+    Ok(format!("{}:{modified}", metadata.len()))
+}
+
 fn source_revision(path: &str) -> Result<String, String> {
     let (size, modified) = t_image::get_file_signature(path)?;
     Ok(format!("{size}:{modified}"))
@@ -202,9 +212,48 @@ pub(crate) fn initialize(conn: &Connection) -> Result<(), String> {
     )").map_err(|e| e.to_string())
 }
 
+fn format_sidecar_stamp(path: &Path, metadata: &fs::Metadata) -> Result<String, String> {
+    Ok(format!("{path:?}:{}:{:?}", metadata.len(), metadata.modified().map_err(|e| e.to_string())?))
+}
+
 fn sidecar_stamp(path: &Path) -> Result<String, String> {
     let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
-    Ok(format!("{path:?}:{}:{:?}", metadata.len(), metadata.modified().map_err(|e| e.to_string())?))
+    format_sidecar_stamp(path, &metadata)
+}
+
+pub(crate) fn sidecar_is_unchanged(
+    file_type: i64,
+    media_meta: &fs::Metadata,
+    sidecar: Option<&Path>,
+    sidecar_meta: Option<&fs::Metadata>,
+    existing_active: Option<&str>,
+    existing_stamp: Option<&str>,
+) -> bool {
+    if !matches!(file_type, 1 | 3) {
+        return true;
+    }
+    let stamp = match (sidecar, sidecar_meta) {
+        (Some(path), Some(meta)) => match format_sidecar_stamp(path, meta) {
+            Ok(stamp) => Some(stamp),
+            Err(_) => return false,
+        },
+        (None, _) => None,
+        (Some(_), None) => return false,
+    };
+    if sidecar.is_none() && existing_stamp.is_none() {
+        return true;
+    }
+    if stamp.as_deref() != existing_stamp {
+        return false;
+    }
+    let Some(active_json) = existing_active else {
+        return true;
+    };
+    let Ok(active) = serde_json::from_str::<ActiveEdit>(active_json) else {
+        return false;
+    };
+    source_revision_from_metadata(media_meta).ok().as_deref()
+        == Some(active.verified_revision.as_str())
 }
 
 fn index_state(conn: &Connection, file_id: i64, state: &EditState, verified: String, fingerprint: &str, stamp: Option<&str>) -> Result<(), String> {

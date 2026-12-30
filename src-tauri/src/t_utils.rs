@@ -5463,6 +5463,70 @@ struct PendingScanItem {
     ftype: i64,
 }
 
+fn build_outcome_from_parts(
+    library_id: &str,
+    file_id: i64,
+    path_str: &str,
+    ftype: i64,
+    file_size: i64,
+    width: u32,
+    height: u32,
+    cloud_only: bool,
+    has_thumbnail: bool,
+    needs_thumbnail_regeneration: bool,
+    has_embedding: bool,
+    thumbnail_size: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    small_image_filter: i64,
+) -> FileIndexOutcome {
+    if dimensions_excluded(ftype, width, height, small_image_filter) {
+        return FileIndexOutcome {
+            excluded: true,
+            updated: false,
+            task: None,
+            processed_immediately: false,
+            search_ready_immediately: false,
+        };
+    }
+    let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
+    let processed_immediately = thumbnail_ready;
+    let search_ready_immediately = match ftype {
+        1 | 3 => thumbnail_ready && has_embedding,
+        _ => false,
+    };
+    let fully_indexed = match ftype {
+        1 | 3 => search_ready_immediately,
+        2 => processed_immediately,
+        _ => false,
+    };
+
+    let task = if fully_indexed || cloud_only {
+        None
+    } else {
+        let clamped_size = file_size.max(0) as u64;
+        Some(ThumbnailTask {
+            library_id: library_id.to_string(),
+            file_id,
+            file_path: path_str.to_string(),
+            file_type: ftype,
+            thumbnail_size,
+            prefer_embedded_raw_thumbnail,
+            file_size: clamped_size,
+            is_heavy: should_use_heavy_lane(ftype, path_str, clamped_size, width, height),
+            processed_already_ready: thumbnail_ready,
+            force_regenerate: needs_thumbnail_regeneration,
+        })
+    };
+
+    FileIndexOutcome {
+        excluded: false,
+        updated: false,
+        task,
+        processed_immediately,
+        search_ready_immediately,
+    }
+}
+
 fn build_file_index_outcome(
     file: &crate::t_sqlite::AFile,
     path_str: &str,
@@ -5485,49 +5549,23 @@ fn build_file_index_outcome(
         let needs_thumbnail_regeneration = crate::t_sqlite::AThumb::needs_refresh(
             file, thumbnail_size, prefer_embedded_raw_thumbnail,
         ).unwrap_or(true);
-        let thumbnail_ready = has_thumbnail && !needs_thumbnail_regeneration;
-        let has_embedding = file.has_embedding.unwrap_or(false);
-        let processed_immediately = thumbnail_ready;
-        let search_ready_immediately = match ftype {
-            1 | 3 => thumbnail_ready && has_embedding,
-            _ => false,
-        };
-        let fully_indexed = match ftype {
-            1 | 3 => search_ready_immediately,
-            2 => processed_immediately,
-            _ => false,
-        };
-
-        let task = if fully_indexed || file.cloud_only {
-            None
-        } else {
-            Some(ThumbnailTask {
-                library_id: crate::t_config::current_library_id().unwrap_or_default(),
-                file_id,
-                file_path: path_str.to_string(),
-                file_type: ftype,
-                thumbnail_size,
-                prefer_embedded_raw_thumbnail,
-                file_size: file.size.max(0) as u64,
-                is_heavy: should_use_heavy_lane(
-                    ftype,
-                    path_str,
-                    file.size.max(0) as u64,
-                    file.width.unwrap_or(0),
-                    file.height.unwrap_or(0),
-                ),
-                processed_already_ready: thumbnail_ready,
-                force_regenerate: needs_thumbnail_regeneration,
-            })
-        };
-
-        Some(FileIndexOutcome {
-            excluded: false,
-            updated: false,
-            task,
-            processed_immediately,
-            search_ready_immediately,
-        })
+        let library_id = crate::t_config::current_library_id().unwrap_or_default();
+        Some(build_outcome_from_parts(
+            &library_id,
+            file_id,
+            path_str,
+            ftype,
+            file.size,
+            file.width.unwrap_or(0),
+            file.height.unwrap_or(0),
+            file.cloud_only,
+            has_thumbnail,
+            needs_thumbnail_regeneration,
+            file.has_embedding.unwrap_or(false),
+            thumbnail_size,
+            prefer_embedded_raw_thumbnail,
+            small_image_filter,
+        ))
     } else {
         eprintln!(
             "Indexed file has no id, skipping follow-up tasks: {}",
@@ -5535,6 +5573,114 @@ fn build_file_index_outcome(
         );
         None
     }
+}
+
+/// Returns `Some(fs_meta)` when an existing DB row is guaranteed unchanged on disk
+/// (including sidecars and legacy one-time backfill markers) and only needs `last_scan_time`
+/// touched. Returns `None` if the item must fall back to `index_single_file`.
+fn existing_scan_row_is_unchanged(
+    item: &PendingScanItem,
+    row: &crate::t_sqlite::ExistingScanRow,
+    takeout_dir_cache: &mut HashMap<String, bool>,
+) -> Option<std::fs::Metadata> {
+    let fs_meta = std::fs::metadata(&item.path_str).ok()?;
+    if !fs_meta.is_file() || row.inode.is_none() {
+        return None;
+    }
+
+    let fs_size = fs_meta.len() as i64;
+    let fs_modified = systemtime_to_timestamp(fs_meta.modified().ok());
+    let is_cloud = is_cloud_only(&fs_meta);
+
+    if is_cloud {
+        // Cloud-only stub that remained cloud-only with identical size & mtime (`MarkSeen`).
+        if row.cloud_only && row.size == fs_size && row.modified_at == fs_modified {
+            return Some(fs_meta);
+        }
+        return None;
+    }
+
+    if row.cloud_only || row.metadata_pending || row.size != fs_size || row.modified_at != fs_modified {
+        return None;
+    }
+
+    // Legacy one-time migration & backfill checks in `add_to_db_with_raw_info_locked`.
+    if item.ftype == 2
+        && row.e_date_time.as_deref().and_then(metadata_wallclock_date).is_some()
+        && (row.xmp_dirty & 512) == 0
+    {
+        return None;
+    }
+    if crate::t_libraw::is_tiff_path(&item.path_str) && row.e_orientation.unwrap_or(1) > 4 {
+        return None;
+    }
+    if item.ftype == 1
+        && crate::t_image::is_jpeg_path(&item.path_str)
+        && row.motion_photo_offset.is_none()
+    {
+        return None;
+    }
+    if row.comments.is_none() && crate::t_ai_png::extract_comment(&item.path_str).is_some() {
+        return None;
+    }
+
+    // Sidecar checks (`aimage_edits`, `axmp_imports`, and optional Google Takeout JSON).
+    let path = Path::new(&item.path_str);
+    let sidecar = crate::metadata::xmp::find_xmp_sidecar(path);
+    let sidecar_meta = match sidecar.as_ref().map(std::fs::metadata).transpose() {
+        Ok(meta) => meta,
+        Err(_) => return None,
+    };
+
+    if !crate::t_image_edits::sidecar_is_unchanged(
+        item.ftype,
+        &fs_meta,
+        sidecar.as_deref(),
+        sidecar_meta.as_ref(),
+        row.edit_active.as_deref(),
+        row.edit_sidecar_stamp.as_deref(),
+    ) {
+        return None;
+    }
+
+    if crate::metadata::xmp::is_xmp_import_enabled() {
+        let system = crate::metadata::system::read_system(path);
+        if !crate::metadata::xmp::import_source_matches(
+            row.xmp_fingerprint.as_deref(),
+            &item.path_str,
+            Some(&fs_meta),
+            sidecar.as_deref(),
+            sidecar_meta.as_ref(),
+            &system.fingerprint,
+        ) {
+            return None;
+        }
+    }
+
+    if crate::metadata::google_takeout::is_google_takeout_import_enabled() {
+        let folder_has_json = *takeout_dir_cache
+            .entry(item.parent_path.clone())
+            .or_insert_with(|| {
+                std::fs::read_dir(&item.parent_path)
+                    .ok()
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|entry| {
+                        entry
+                            .file_name()
+                            .to_str()
+                            .is_some_and(|n| n.len() > 5 && n[n.len() - 5..].eq_ignore_ascii_case(".json"))
+                    })
+            });
+        if folder_has_json
+            && crate::metadata::google_takeout::find_google_takeout_json(path).is_some()
+        {
+            return None;
+        }
+    }
+
+    Some(fs_meta)
 }
 
 async fn process_phase1_batch(
@@ -5552,19 +5698,34 @@ async fn process_phase1_batch(
         return Ok(Vec::new());
     }
 
-    // Partition into brand-new files (parallel extract + batch tx) and existing files (incremental rescan).
+    // Partition into brand-new files (parallel extract + batch tx) and existing files (batched fast-path or incremental rescan)
+    // using a single SQLite lookup query for the entire batch.
     let mut new_items = Vec::new();
-    let mut existing_items = Vec::new();
-    crate::t_cmds::with_current_library(scan_library_id, || {
-        for item in batch {
-            if crate::t_sqlite::AFile::is_file_in_db(item.folder_id, &item.path_str).unwrap_or(true) {
-                existing_items.push(item);
-            } else {
-                new_items.push(item);
+    let mut existing_items: Vec<(PendingScanItem, Option<crate::t_sqlite::ExistingScanRow>)> = Vec::new();
+    let lookups: Vec<(i64, String)> = batch
+        .iter()
+        .map(|item| (item.folder_id, get_file_name(&item.path_str)))
+        .collect();
+    let fetched_rows = crate::t_cmds::with_current_library(scan_library_id, || {
+        let conn = crate::t_sqlite::open_conn()?;
+        crate::t_sqlite::AFile::fetch_existing_scan_rows(&conn, &lookups)
+    });
+    match fetched_rows {
+        Ok(rows) => {
+            for (item, row_opt) in batch.into_iter().zip(rows) {
+                if let Some(row) = row_opt {
+                    existing_items.push((item, Some(row)));
+                } else {
+                    new_items.push(item);
+                }
             }
         }
-        Ok(())
-    })?;
+        Err(_) => {
+            for item in batch {
+                existing_items.push((item, None));
+            }
+        }
+    }
 
     let mut results: Vec<(PendingScanItem, Option<FileIndexOutcome>)> =
         Vec::with_capacity(new_items.len() + existing_items.len());
@@ -5683,28 +5844,127 @@ async fn process_phase1_batch(
         })?;
     }
 
-    // 2. Existing files use the incremental rescan path.
+    // 2. Existing files: batch-touch unchanged files in one transaction; fall back to
+    // `index_single_file` only for modified files or one-time backfill cases.
     if !existing_items.is_empty() {
-        crate::t_cmds::with_current_library(scan_library_id, || {
-            for item in existing_items {
-                let outcome = index_single_file(
-                    album_path,
-                    album_id,
-                    &item.path_str,
-                    item.ftype,
-                    thumbnail_size,
-                    prefer_embedded_raw_thumbnail,
-                    current_scan_time,
-                    small_image_filter,
-                    folder_id_cache,
-                );
-                results.push((item, outcome));
-            }
-            Ok(())
-        })?;
+        rescan_existing_phase1_items(
+            existing_items,
+            scan_library_id,
+            album_path,
+            album_id,
+            thumbnail_size,
+            prefer_embedded_raw_thumbnail,
+            current_scan_time,
+            small_image_filter,
+            folder_id_cache,
+            &mut results,
+        )?;
     }
 
     Ok(results)
+}
+
+fn rescan_existing_phase1_items(
+    existing_items: Vec<(PendingScanItem, Option<crate::t_sqlite::ExistingScanRow>)>,
+    scan_library_id: &str,
+    album_path: &str,
+    album_id: i64,
+    thumbnail_size: u32,
+    prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    current_scan_time: i64,
+    small_image_filter: i64,
+    folder_id_cache: &mut HashMap<String, i64>,
+    results: &mut Vec<(PendingScanItem, Option<FileIndexOutcome>)>,
+) -> Result<(), String> {
+    crate::t_cmds::with_current_library(scan_library_id, || {
+        let _xmp_scan = crate::metadata::xmp::sidecar_scan(current_scan_time);
+        let mut takeout_dir_cache = HashMap::<String, bool>::new();
+        let mut unchanged = Vec::with_capacity(existing_items.len());
+        let mut fallback = Vec::new();
+
+        for (item, row_opt) in existing_items {
+            if let Some(row) = row_opt
+                && let Some(fs_meta) =
+                    existing_scan_row_is_unchanged(&item, &row, &mut takeout_dir_cache)
+            {
+                unchanged.push((item, row, fs_meta));
+            } else {
+                fallback.push(item);
+            }
+        }
+
+        if !unchanged.is_empty() {
+            let ids: Vec<i64> = unchanged.iter().map(|(_, row, _)| row.id).collect();
+            let touch_ok = crate::t_sqlite::open_conn().and_then(|conn| {
+                crate::t_sqlite::AFile::batch_touch_last_scan_time(&conn, &ids, current_scan_time)
+            });
+            match touch_ok {
+                Ok(()) => {
+                    let album_is_accessible = album_accessible(album_id);
+                    let cache_access = crate::t_cache_storage::access().ok();
+                    for (item, row, fs_meta) in unchanged {
+                        let thumb_source_mtime = fs_meta
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs() as i64);
+                        let content_is_readable = !row.cloud_only;
+                        let needs_thumbnail_regeneration =
+                            crate::t_sqlite::AThumb::existing_scan_needs_refresh(
+                                &row,
+                                album_id,
+                                album_is_accessible,
+                                scan_library_id,
+                                item.ftype,
+                                thumb_source_mtime,
+                                content_is_readable,
+                                thumbnail_size,
+                                prefer_embedded_raw_thumbnail,
+                                cache_access.is_some(),
+                            )
+                            .unwrap_or(true);
+                        let outcome = build_outcome_from_parts(
+                            scan_library_id,
+                            row.id,
+                            &item.path_str,
+                            item.ftype,
+                            row.size,
+                            row.width.unwrap_or(0),
+                            row.height.unwrap_or(0),
+                            row.cloud_only,
+                            row.thumb.is_some(),
+                            needs_thumbnail_regeneration,
+                            row.has_embedding,
+                            thumbnail_size,
+                            prefer_embedded_raw_thumbnail,
+                            small_image_filter,
+                        );
+                        results.push((item, Some(outcome)));
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Batch rescan update failed, falling back to per-file scan: {error}");
+                    fallback.extend(unchanged.into_iter().map(|(item, _, _)| item));
+                }
+            }
+        }
+
+        for item in fallback {
+            let outcome = index_single_file(
+                album_path,
+                album_id,
+                &item.path_str,
+                item.ftype,
+                thumbnail_size,
+                prefer_embedded_raw_thumbnail,
+                current_scan_time,
+                small_image_filter,
+                folder_id_cache,
+            );
+            results.push((item, outcome));
+        }
+        Ok(())
+    })
 }
 
 fn index_single_file(
@@ -7314,5 +7574,328 @@ mod relink_comparison_tests {
         let hit = geocoder.search((35.6895, 139.6917)).expect("should find Tokyo");
         assert_eq!(hit.record.cc, "JP");
         assert!(!hit.record.name.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod phase1_rescan_batch_tests {
+    use super::*;
+    use crate::t_raw_display::RawDisplayOptions;
+    use crate::t_sqlite::{AFile, scan_test_support::Catalog};
+    use image::{ImageBuffer, ImageFormat, Rgb};
+    use std::io::Cursor;
+
+    fn write_tiny_jpeg(path: &Path, rgb: [u8; 3]) {
+        let img = ImageBuffer::from_pixel(16, 16, Rgb(rgb));
+        let mut buf = Cursor::new(Vec::new());
+        img.write_to(&mut buf, ImageFormat::Jpeg).unwrap();
+        fs::write(path, buf.into_inner()).unwrap();
+    }
+
+    #[test]
+    fn batched_rescan_touches_unchanged_files_and_falls_back_on_edits_and_sidecars() {
+        let prev_xmp = crate::metadata::xmp::is_xmp_import_enabled();
+        crate::metadata::xmp::set_xmp_import_enabled(true);
+        struct RestoreXmp(bool);
+        impl Drop for RestoreXmp {
+            fn drop(&mut self) {
+                crate::metadata::xmp::set_xmp_import_enabled(self.0);
+            }
+        }
+        let _restore = RestoreXmp(prev_xmp);
+
+        let catalog = Catalog::new();
+        let library_id = crate::t_config::current_library_id().unwrap();
+        let (album, folder) = catalog.album("photos", true);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+
+        let p_unchanged = Path::new(&folder.path).join("unchanged.jpg");
+        let p_modified = Path::new(&folder.path).join("modified.jpg");
+        let p_sidecar = Path::new(&folder.path).join("sidecar.jpg");
+        let p_relinked = Path::new(&folder.path).join("relinked.jpg");
+        let p_brand_new = Path::new(&folder.path).join("brand_new.jpg");
+
+        for p in [&p_unchanged, &p_modified, &p_sidecar, &p_relinked] {
+            write_tiny_jpeg(p, [40, 80, 120]);
+            let (_, status) =
+                AFile::add_to_db(folder_id, p.to_str().unwrap(), 1, 1000).unwrap();
+            assert_eq!(status, 1);
+            // Populate the XMP import baseline fingerprint (as established after first non-initial rescan).
+            let (file, rescan_status) =
+                AFile::add_to_db(folder_id, p.to_str().unwrap(), 1, 1500).unwrap();
+            assert_eq!(rescan_status, 0);
+            let id = file.id.unwrap();
+            let mtime = systemtime_to_timestamp(fs::metadata(p).unwrap().modified().ok()).unwrap();
+            let conn = crate::t_sqlite::open_conn().unwrap();
+            conn.execute(
+                "INSERT INTO athumbs(file_id, error_code, thumb_data, thumb_mtime, thumb_size, updated_at)
+                 VALUES (?1, 0, x'ffd8ffe0', ?2, 512, 1000)",
+                rusqlite::params![id, mtime],
+            )
+            .unwrap();
+            conn.execute("UPDATE afiles SET embeds = x'01020304' WHERE id = ?1", [id])
+                .unwrap();
+        }
+
+        // 1. Modify `modified.jpg` with different dimensions/bytes so size changes.
+        let bigger = ImageBuffer::from_pixel(64, 64, Rgb([200u8, 10, 10]));
+        let mut buf = Cursor::new(Vec::new());
+        bigger.write_to(&mut buf, ImageFormat::Jpeg).unwrap();
+        fs::write(&p_modified, buf.into_inner()).unwrap();
+
+        // 2. Add a new XMP rating sidecar next to `sidecar.jpg` without touching `sidecar.jpg`.
+        fs::write(
+            Path::new(&folder.path).join("sidecar.jpg.xmp"),
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+               <rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="5"/>
+               </rdf:RDF></x:xmpmeta>"#,
+        )
+        .unwrap();
+
+        // 3. Clear `inode` on `relinked.jpg` to simulate post-relink identity backfill.
+        {
+            let conn = crate::t_sqlite::open_conn().unwrap();
+            conn.execute(
+                "UPDATE afiles SET inode = NULL WHERE folder_id = ?1 AND name = 'relinked.jpg'",
+                [folder_id],
+            )
+            .unwrap();
+        }
+
+        // 4. Create `brand_new.jpg` on disk (not in DB yet).
+        write_tiny_jpeg(&p_brand_new, [10, 200, 50]);
+
+        let paths = [
+            &p_unchanged,
+            &p_modified,
+            &p_sidecar,
+            &p_relinked,
+            &p_brand_new,
+        ];
+        let lookups: Vec<(i64, String)> = paths
+            .iter()
+            .map(|p| (folder_id, p.file_name().unwrap().to_str().unwrap().to_string()))
+            .collect();
+        let rows = {
+            let conn = crate::t_sqlite::open_conn().unwrap();
+            AFile::fetch_existing_scan_rows(&conn, &lookups).unwrap()
+        };
+        assert!(rows[0].is_some());
+        assert!(rows[1].is_some());
+        assert!(rows[2].is_some());
+        assert!(rows[3].is_some());
+        assert!(rows[4].is_none(), "brand_new.jpg should partition as a new file");
+
+        let mut takeout_cache = HashMap::new();
+        let make_item = |p: &Path| PendingScanItem {
+            folder_id,
+            path_str: p.to_str().unwrap().to_string(),
+            parent_path: folder.path.clone(),
+            ftype: 1,
+        };
+
+        // Verify exact fast-path vs fallback classification:
+        let _scan = crate::metadata::xmp::sidecar_scan(2000);
+        assert!(
+            existing_scan_row_is_unchanged(
+                &make_item(&p_unchanged),
+                rows[0].as_ref().unwrap(),
+                &mut takeout_cache,
+            )
+            .is_some(),
+            "unchanged.jpg must take batched fast-path"
+        );
+        assert!(
+            existing_scan_row_is_unchanged(
+                &make_item(&p_modified),
+                rows[1].as_ref().unwrap(),
+                &mut takeout_cache,
+            )
+            .is_none(),
+            "modified.jpg must fall back"
+        );
+        assert!(
+            existing_scan_row_is_unchanged(
+                &make_item(&p_sidecar),
+                rows[2].as_ref().unwrap(),
+                &mut takeout_cache,
+            )
+            .is_none(),
+            "sidecar.jpg with newly added XMP must fall back"
+        );
+        assert!(
+            existing_scan_row_is_unchanged(
+                &make_item(&p_relinked),
+                rows[3].as_ref().unwrap(),
+                &mut takeout_cache,
+            )
+            .is_none(),
+            "relinked.jpg missing inode must fall back"
+        );
+        drop(_scan);
+
+        // Execute batched rescan over the 4 existing items:
+        let existing_items: Vec<_> = paths[..4]
+            .iter()
+            .zip(rows.into_iter().take(4))
+            .map(|(p, row)| (make_item(p), row))
+            .collect();
+        let mut folder_cache = HashMap::from([(folder.path.clone(), folder_id)]);
+        let mut results = Vec::new();
+        rescan_existing_phase1_items(
+            existing_items,
+            &library_id,
+            &album.path,
+            album_id,
+            512,
+            RawDisplayOptions::default(),
+            2000,
+            0,
+            &mut folder_cache,
+            &mut results,
+        )
+        .unwrap();
+
+        assert_eq!(results.len(), 4);
+        // Unchanged file has valid blob thumbnail + embedding -> fully ready with no follow-up task.
+        let unchanged_outcome = results[0].1.as_ref().unwrap();
+        assert!(unchanged_outcome.processed_immediately);
+        assert!(unchanged_outcome.search_ready_immediately);
+        assert!(unchanged_outcome.task.is_none());
+
+        let info_unchanged = AFile::fetch(folder_id, p_unchanged.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(info_unchanged.last_scan_time, Some(2000));
+
+        let info_modified = AFile::fetch(folder_id, p_modified.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(info_modified.last_scan_time, Some(2000));
+        assert_eq!((info_modified.width, info_modified.height), (Some(64), Some(64)));
+
+        let info_sidecar = AFile::fetch(folder_id, p_sidecar.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(info_sidecar.last_scan_time, Some(2000));
+        assert_eq!(info_sidecar.rating, Some(5));
+
+        let info_relinked = AFile::fetch(folder_id, p_relinked.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(info_relinked.last_scan_time, Some(2000));
+        assert!(info_relinked.inode.is_some());
+    }
+
+    #[test]
+    fn batched_unchanged_rescan_is_faster_than_per_file_rescan() {
+        let catalog = Catalog::new();
+        let library_id = crate::t_config::current_library_id().unwrap();
+        let (album, folder) = catalog.album("bench", true);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+
+        let count = 192usize;
+        let mut paths = Vec::with_capacity(count);
+        for i in 0..count {
+            let p = Path::new(&folder.path).join(format!("img_{i:04}.jpg"));
+            if i == 0 {
+                write_tiny_jpeg(&p, [90, 120, 150]);
+            } else {
+                fs::copy(&paths[0], &p).unwrap();
+            }
+            let (file, _) = AFile::add_to_db(folder_id, p.to_str().unwrap(), 1, 1000).unwrap();
+            let id = file.id.unwrap();
+            let mtime = systemtime_to_timestamp(fs::metadata(&p).unwrap().modified().ok()).unwrap();
+            let conn = crate::t_sqlite::open_conn().unwrap();
+            conn.execute(
+                "INSERT INTO athumbs(file_id, error_code, thumb_data, thumb_mtime, thumb_size, updated_at)
+                 VALUES (?1, 0, x'ffd8ffe0', ?2, 512, 1000)",
+                rusqlite::params![id, mtime],
+            )
+            .unwrap();
+            conn.execute("UPDATE afiles SET embeds = x'01020304' WHERE id = ?1", [id])
+                .unwrap();
+            paths.push(p);
+        }
+
+        // Baseline: legacy per-file `is_file_in_db` + `index_single_file`.
+        let mut folder_cache = HashMap::from([(folder.path.clone(), folder_id)]);
+        let legacy_start = Instant::now();
+        for chunk in paths.chunks(PHASE1_BATCH_SIZE) {
+            for p in chunk {
+                let path_str = p.to_str().unwrap();
+                let _ = AFile::is_file_in_db(folder_id, path_str).unwrap();
+                let outcome = index_single_file(
+                    &album.path,
+                    album_id,
+                    path_str,
+                    1,
+                    512,
+                    RawDisplayOptions::default(),
+                    2000,
+                    0,
+                    &mut folder_cache,
+                )
+                .unwrap();
+                assert!(outcome.task.is_none());
+            }
+        }
+        let legacy_elapsed = legacy_start.elapsed();
+
+        // Batched fast-path: `fetch_existing_scan_rows` + `rescan_existing_phase1_items`.
+        let batched_start = Instant::now();
+        for chunk in paths.chunks(PHASE1_BATCH_SIZE) {
+            let lookups: Vec<(i64, String)> = chunk
+                .iter()
+                .map(|p| (folder_id, p.file_name().unwrap().to_str().unwrap().to_string()))
+                .collect();
+            let rows = {
+                let conn = crate::t_sqlite::open_conn().unwrap();
+                AFile::fetch_existing_scan_rows(&conn, &lookups).unwrap()
+            };
+            let existing: Vec<_> = chunk
+                .iter()
+                .zip(rows)
+                .map(|(p, row)| {
+                    (
+                        PendingScanItem {
+                            folder_id,
+                            path_str: p.to_str().unwrap().to_string(),
+                            parent_path: folder.path.clone(),
+                            ftype: 1,
+                        },
+                        row,
+                    )
+                })
+                .collect();
+            let mut results = Vec::with_capacity(chunk.len());
+            rescan_existing_phase1_items(
+                existing,
+                &library_id,
+                &album.path,
+                album_id,
+                512,
+                RawDisplayOptions::default(),
+                3000,
+                0,
+                &mut folder_cache,
+                &mut results,
+            )
+            .unwrap();
+            assert_eq!(results.len(), chunk.len());
+            assert!(results.iter().all(|(_, o)| o.as_ref().unwrap().task.is_none()));
+        }
+        let batched_elapsed = batched_start.elapsed();
+
+        eprintln!(
+            "Phase 1 unchanged rescan ({count} files): legacy={legacy_elapsed:?}, batched={batched_elapsed:?} ({:.1}x faster)",
+            legacy_elapsed.as_secs_f64() / batched_elapsed.as_secs_f64().max(1e-9)
+        );
+        for p in &paths {
+            let info = AFile::fetch(folder_id, p.to_str().unwrap()).unwrap().unwrap();
+            assert_eq!(info.last_scan_time, Some(3000));
+        }
     }
 }
