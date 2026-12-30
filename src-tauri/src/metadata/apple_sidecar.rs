@@ -681,10 +681,9 @@ pub(crate) fn apple_content_identifier_from_bytes(buf: &[u8]) -> Option<String> 
 }
 
 pub(crate) fn apple_content_identifiers_from_bytes(buf: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(&buf);
     let mut identifiers = Vec::new();
     for marker in super::schema::APPLE_CONTENT_IDENTIFIER_MARKERS {
-        if let Some(identifier) = identifier_after_marker(&text, marker) {
+        if let Some(identifier) = identifier_after_marker_bytes(buf, marker.as_bytes()) {
             identifiers.push(identifier);
         }
     }
@@ -692,7 +691,27 @@ pub(crate) fn apple_content_identifiers_from_bytes(buf: &[u8]) -> Vec<String> {
     // Some Photos-exported HEIC files keep the identifier in an HEIF metadata
     // item without the XMP property name as a plain-text neighbour. The caller
     // only accepts this value when it exactly matches the filename-paired MOV.
-    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
+    // Scan raw bytes directly for contiguous ASCII token runs of length >= 32
+    // instead of converting the entire binary buffer with `from_utf8_lossy`.
+    let mut i = 0usize;
+    let len = buf.len();
+    while i < len {
+        while i < len && !is_identifier_token_byte(buf[i]) {
+            i += 1;
+        }
+        let start = i;
+        while i < len && is_identifier_token_byte(buf[i]) {
+            i += 1;
+        }
+        let token_len = i - start;
+        if token_len < 32 {
+            continue;
+        }
+        // SAFETY: every byte in `buf[start..i]` passed `is_identifier_token_byte`,
+        // which only accepts ASCII bytes.
+        let Ok(token) = std::str::from_utf8(&buf[start..i]) else {
+            continue;
+        };
         let mut add_identifier = |identifier: &str| {
             if looks_like_content_identifier(identifier)
                 && !identifiers
@@ -706,21 +725,57 @@ pub(crate) fn apple_content_identifiers_from_bytes(buf: &[u8]) -> Vec<String> {
 
         // HEIF item payloads can prefix the UUID with a non-metadata byte
         // that still decodes as ASCII. Search the token for an embedded UUID.
-        for start in 0..token.len().saturating_sub(35) {
-            add_identifier(&token[start..start + 36]);
+        for offset in 0..token.len().saturating_sub(35) {
+            add_identifier(&token[offset..offset + 36]);
         }
     }
     identifiers
 }
 
-fn identifier_after_marker(text: &str, marker: &str) -> Option<String> {
-    let marker_offset = text.find(marker)? + marker.len();
-    let value_area = text.get(marker_offset..)?;
+#[inline]
+fn is_identifier_token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    let first = *needle.first()?;
+    let nlen = needle.len();
+    if haystack.len() < nlen {
+        return None;
+    }
+    let last = haystack.len() - nlen;
+    let mut i = 0usize;
+    while i <= last {
+        if haystack[i] == first && &haystack[i..i + nlen] == needle {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn identifier_after_marker_bytes(buf: &[u8], marker: &[u8]) -> Option<String> {
+    let marker_offset = find_bytes(buf, marker)? + marker.len();
+    let value_area = buf.get(marker_offset..)?;
     let value_area = &value_area[..value_area.len().min(256)];
-    value_area
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .find(|token| looks_like_content_identifier(token))
-        .map(str::to_string)
+    let mut i = 0usize;
+    while i < value_area.len() {
+        while i < value_area.len() && !is_identifier_token_byte(value_area[i]) {
+            i += 1;
+        }
+        let start = i;
+        while i < value_area.len() && is_identifier_token_byte(value_area[i]) {
+            i += 1;
+        }
+        if i - start >= 32 {
+            if let Ok(token) = std::str::from_utf8(&value_area[start..i]) {
+                if looks_like_content_identifier(token) {
+                    return Some(token.to_string());
+                }
+            }
+        }
+    }
+    None
 }
 
 pub(crate) fn looks_like_content_identifier(value: &str) -> bool {
@@ -777,5 +832,29 @@ mod tests {
         cache.record(&[imported.clone(), imported.clone()]);
         assert_eq!(cache.paths(&directory.join("NEW.JPG")), vec![imported]);
         assert_eq!(cache.0.len(), 1);
+    }
+
+    #[test]
+    fn byte_level_apple_content_identifier_scan_handles_markers_and_binary_prefixes() {
+        let uuid_a = "12345678-9ABC-DEF0-1234-56789ABCDEF0";
+        let uuid_b = "abcdef01-2345-6789-abcd-ef0123456789";
+        let mut buf = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x80, 0xFE, 0x00];
+        buf.extend_from_slice(b"com.apple.quicktime.content.identifier=");
+        buf.extend_from_slice(uuid_a.as_bytes());
+        buf.extend_from_slice(&[0x00, 0xFF, 0xC3, 0x28]);
+        // Bare embedded UUID prefixed by a stray ASCII byte, plus a duplicate in lowercase.
+        buf.extend_from_slice(b"Z");
+        buf.extend_from_slice(uuid_b.as_bytes());
+        buf.extend_from_slice(b" ");
+        buf.extend_from_slice(uuid_a.to_ascii_lowercase().as_bytes());
+        // Non-hex ASCII noise >= 32 bytes must be ignored.
+        buf.extend_from_slice(b" this_is_a_long_non_hex_ascii_identifier_string_12345");
+
+        let found = apple_content_identifiers_from_bytes(&buf);
+        assert_eq!(found, vec![uuid_a.to_string(), uuid_b.to_string()]);
+        assert_eq!(
+            apple_content_identifier_from_bytes(&buf).as_deref(),
+            Some(uuid_a)
+        );
     }
 }

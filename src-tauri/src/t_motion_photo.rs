@@ -59,25 +59,56 @@ pub fn detect_motion_photo(path: &Path) -> Option<u64> {
     if size < MIN_FILE_SIZE {
         return None;
     }
+    let mut f = fs::File::open(path).ok()?;
+    detect_motion_photo_from_open_file(path, &mut f, size, None)
+}
+
+/// Same as [`detect_motion_photo`], reusing an already-open file handle, known
+/// file size, and optional pre-read header prefix to avoid redundant `stat` and
+/// `File::open` calls during scanning.
+pub fn detect_motion_photo_from_open_file(
+    path: &Path,
+    file: &mut fs::File,
+    size: u64,
+    header: Option<&[u8]>,
+) -> Option<u64> {
+    if size < MIN_FILE_SIZE {
+        return None;
+    }
 
     // Fast reject: a plain JPEG ends with EOI (`FF D9`). A motion photo has
     // appended MP4 bytes, so its last two bytes are the end of `mdat`, not EOI.
     let mut tail = [0u8; 2];
-    {
-        let mut f = fs::File::open(path).ok()?;
-        f.seek(SeekFrom::End(-2)).ok()?;
-        f.read_exact(&mut tail).ok()?;
-    }
+    file.seek(SeekFrom::End(-2)).ok()?;
+    file.read_exact(&mut tail).ok()?;
     if tail == [0xFF, 0xD9] {
         return None;
     }
 
-    // Bounded header read first: XMP (the authoritative offset) is near the
-    // start of the file, so most motion photos resolve without a full read.
-    if let Some(header) = read_prefix(path, XMP_HEADER_READ_SIZE) {
-        if let Some(offset) = find_xmp_video_offset(&header, size as usize) {
-            if is_mp4_at_offset(path, offset as u64) && size - offset as u64 >= MIN_VIDEO_SIZE {
+    // Check pre-read header first for the authoritative XMP offset.
+    if let Some(hdr) = header {
+        if let Some(offset) = find_xmp_video_offset(hdr, size as usize) {
+            if is_mp4_at_offset_in_file(file, offset as u64)
+                && size - offset as u64 >= MIN_VIDEO_SIZE
+            {
                 return Some(offset as u64);
+            }
+        }
+    }
+
+    // Bounded header read next: XMP (the authoritative offset) is near the
+    // start of the file, so most motion photos resolve without a full read.
+    let need_larger_prefix = header.map_or(true, |hdr| {
+        hdr.len() < XMP_HEADER_READ_SIZE && (hdr.len() as u64) < size
+    });
+    if need_larger_prefix {
+        if let Some(prefix) = read_prefix_from_file(file, XMP_HEADER_READ_SIZE) {
+            if let Some(offset) = find_xmp_video_offset(&prefix, size as usize) {
+                if is_mp4_at_offset_in_file(file, offset as u64)
+                    && size - offset as u64 >= MIN_VIDEO_SIZE
+                {
+                    return Some(offset as u64);
+                }
             }
         }
     }
@@ -92,13 +123,40 @@ pub fn detect_motion_photo(path: &Path) -> Option<u64> {
     Some(offset)
 }
 
-/// Read up to `max` bytes from the start of `path`.
-fn read_prefix(path: &Path, max: usize) -> Option<Vec<u8>> {
-    let mut f = fs::File::open(path).ok()?;
+/// Read up to `max` bytes from the start of an already-open file.
+fn read_prefix_from_file(file: &mut fs::File, max: usize) -> Option<Vec<u8>> {
+    file.seek(SeekFrom::Start(0)).ok()?;
     let mut buf = vec![0u8; max];
-    let n = f.read(&mut buf).ok()?;
-    buf.truncate(n);
+    let mut total = 0usize;
+    while total < max {
+        match file.read(&mut buf[total..]) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    buf.truncate(total);
     Some(buf)
+}
+
+/// Returns true if `offset` points at a valid MP4 `ftyp` box in an open file.
+fn is_mp4_at_offset_in_file(file: &mut fs::File, offset: u64) -> bool {
+    if file.seek(SeekFrom::Start(offset)).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 12];
+    let mut total = 0usize;
+    while total < buf.len() {
+        match file.read(&mut buf[total..]) {
+            Ok(0) => return false,
+            Ok(n) => total += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return false,
+        }
+    }
+    let box_size = u32::from_be_bytes(buf[0..4].try_into().unwrap());
+    box_size >= 16 && &buf[4..8] == b"ftyp" && is_mp4_brand(&buf[8..12])
 }
 
 /// Returns true if `offset` points at a valid MP4 `ftyp` box in `path`.
@@ -107,15 +165,7 @@ pub fn is_mp4_at_offset(path: &Path, offset: u64) -> bool {
         Ok(f) => f,
         Err(_) => return false,
     };
-    if f.seek(SeekFrom::Start(offset)).is_err() {
-        return false;
-    }
-    let mut buf = [0u8; 12];
-    if f.read(&mut buf).map(|n| n < 12).unwrap_or(true) {
-        return false;
-    }
-    let box_size = u32::from_be_bytes(buf[0..4].try_into().unwrap());
-    box_size >= 16 && &buf[4..8] == b"ftyp" && is_mp4_brand(&buf[8..12])
+    is_mp4_at_offset_in_file(&mut f, offset)
 }
 
 fn find_video_offset(data: &[u8]) -> Option<u64> {
@@ -395,5 +445,57 @@ mod tests {
         data.extend_from_slice(b"ftypmp42");
         data.extend_from_slice(&[0u8; 16]);
         assert_eq!(find_video_offset(&data), Some(offset));
+    }
+
+    #[test]
+    fn detect_from_open_file_matches_path_api_for_plain_and_motion_jpegs() {
+        let dir = std::env::temp_dir().join(format!("lap-mp-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        // Plain JPEG >= 64 KiB ending in EOI (`FF D9`).
+        let plain_path = dir.join("plain.jpg");
+        let mut plain = vec![0u8; 70 * 1024];
+        plain[0] = 0xFF;
+        plain[1] = 0xD8;
+        let len = plain.len();
+        plain[len - 2] = 0xFF;
+        plain[len - 1] = 0xD9;
+        fs::write(&plain_path, &plain).unwrap();
+
+        let mut f = fs::File::open(&plain_path).unwrap();
+        assert_eq!(detect_motion_photo(&plain_path), None);
+        assert_eq!(
+            detect_motion_photo_from_open_file(&plain_path, &mut f, plain.len() as u64, Some(&plain[..4096])),
+            None
+        );
+
+        // Synthetic Motion Photo with XMP ItemLength inside the 128 KiB header.
+        let mp_path = dir.join("motion.jpg");
+        let mut video = vec![0u8; 2048];
+        video[0..4].copy_from_slice(&20u32.to_be_bytes());
+        video[4..12].copy_from_slice(b"ftypisom");
+        let xmp = format!(
+            "<Item:Item Item:Semantic=\"MotionPhoto\" Item:Length=\"{}\"/>",
+            video.len()
+        );
+        let mut mp = vec![0xFF, 0xD8];
+        mp.extend_from_slice(xmp.as_bytes());
+        mp.resize(68 * 1024, 0u8);
+        mp.extend_from_slice(&[0xFF, 0xD9]);
+        let expected_offset = mp.len() as u64;
+        mp.extend_from_slice(&video);
+        fs::write(&mp_path, &mp).unwrap();
+
+        let mut f_mp = fs::File::open(&mp_path).unwrap();
+        let header_slice = &mp[..mp.len().min(128 * 1024)];
+        assert_eq!(detect_motion_photo(&mp_path), Some(expected_offset));
+        assert_eq!(
+            detect_motion_photo_from_open_file(&mp_path, &mut f_mp, mp.len() as u64, Some(header_slice)),
+            Some(expected_offset)
+        );
+
+        drop(f);
+        drop(f_mp);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

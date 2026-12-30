@@ -117,6 +117,33 @@ fn format_little_exif_shutter_speed(value: f64) -> Option<String> {
     }
 }
 
+/// Quick probing of image dimensions from an already-read header buffer when
+/// possible, avoiding redundant `stat` and `File::open` calls during scanning.
+/// Falls back to [`get_image_dimensions`] for formats requiring specialized
+/// decoders or when dimensions lie past `header`.
+pub fn get_image_dimensions_from_header(
+    file_path: &str,
+    header: &[u8],
+) -> Result<(u32, u32), String> {
+    if crate::t_affinity::is_affinity_path(file_path) {
+        return Ok((0, 0));
+    }
+    if !t_jxl::is_jxl_path(file_path)
+        && !is_ffmpeg_backed_image_path(file_path)
+        && !is_heic_path(file_path)
+        && !crate::t_libraw::is_tiff_path(file_path)
+    {
+        if let Ok(Ok(dimensions)) = panic::catch_unwind(|| imagesize::blob_size(header)) {
+            let width = dimensions.width as u32;
+            let height = dimensions.height as u32;
+            if width > 0 && height > 0 {
+                return Ok((width, height));
+            }
+        }
+    }
+    get_image_dimensions(file_path)
+}
+
 /// Quick probing of image dimensions without loading the entire file
 pub fn get_image_dimensions(file_path: &str) -> Result<(u32, u32), String> {
     if t_utils::is_cloud_only_path(file_path) {
@@ -2524,5 +2551,16 @@ mod offline_preview_tests {
             .lock()
             .unwrap()
             .retain(|entry| entry.0 != path);
+    }
+
+    #[test]
+    fn get_image_dimensions_from_header_resolves_standard_jpeg_without_disk_io() {
+        let pixels = image::RgbImage::new(37, 23);
+        let jpeg = crate::t_jpeg::encode_rgb8(&pixels, 85).unwrap();
+        let nonexistent = format!("/lap-test-no-disk-read/{}.jpg", uuid::Uuid::new_v4());
+        assert_eq!(
+            get_image_dimensions_from_header(&nonexistent, &jpeg).unwrap(),
+            (37, 23)
+        );
     }
 }

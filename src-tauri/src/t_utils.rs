@@ -1138,15 +1138,37 @@ pub struct FileInfo {
 }
 
 impl FileInfo {
-    /// Get file info from a folder/file path (on Windows)
+    /// Get file info from a folder/file path.
     pub fn new(file_path: &str) -> Result<Self, String> {
         // Convert the string path into a Path object
         let path = Path::new(file_path);
         let metadata = fs::metadata(path).map_err(|e| e.to_string())?;
+        Ok(Self::from_metadata_and_file(file_path, &metadata, None))
+    }
 
-        let inode = file_id(path).unwrap_or(0);
+    /// Build `FileInfo` from already-fetched `fs::Metadata` and an optional
+    /// open `fs::File` handle. Reuses `metadata.ino()` on Unix and
+    /// `GetFileInformationByHandle` on Windows to avoid redundant `stat` and
+    /// `CreateFileW` calls during directory scanning.
+    pub fn from_metadata_and_file(
+        file_path: &str,
+        metadata: &fs::Metadata,
+        open_file: Option<&fs::File>,
+    ) -> Self {
+        #[cfg(unix)]
+        let inode = {
+            let _ = open_file;
+            use std::os::unix::fs::MetadataExt;
+            metadata.ino()
+        };
 
-        Ok(FileInfo {
+        #[cfg(windows)]
+        let inode = open_file
+            .and_then(file_id_from_file)
+            .or_else(|| file_id(Path::new(file_path)))
+            .unwrap_or(0);
+
+        FileInfo {
             file_path: file_path.to_string(),
             file_name: get_file_name(file_path),
             file_type: metadata.file_type().is_dir().then(|| "dir".to_string()),
@@ -1154,15 +1176,24 @@ impl FileInfo {
             modified: systemtime_to_timestamp(metadata.modified().ok()),
             file_size: metadata.len() as i64,
             inode,
-        })
+        }
     }
 }
 
 /// Return a stable filesystem identifier for rename detection.
-#[cfg(unix)]
-fn file_id(path: &Path) -> Option<u64> {
-    use std::os::unix::fs::MetadataExt;
-    fs::metadata(path).ok().map(|m| m.ino())
+#[cfg(windows)]
+fn file_id_from_file(file: &fs::File) -> Option<u64> {
+    use std::os::windows::io::AsRawHandle;
+    use win32_imports::*;
+
+    let handle = file.as_raw_handle() as HANDLE;
+    unsafe {
+        let mut info = core::mem::zeroed::<BY_HANDLE_FILE_INFORMATION>();
+        if GetFileInformationByHandle(handle, &mut info) == 0 {
+            return None;
+        }
+        Some(((info.nFileIndexHigh as u64) << 32) | (info.nFileIndexLow as u64))
+    }
 }
 
 #[cfg(windows)]
@@ -8090,5 +8121,31 @@ mod phase1_rescan_batch_tests {
             Some(1000)
         );
         let _ = f_dirty;
+    }
+
+    #[test]
+    fn file_info_from_metadata_and_file_matches_new() {
+        let dir = std::env::temp_dir().join(format!("lap-fileinfo-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sample.jpg");
+        fs::write(&path, b"sample-bytes-12345").unwrap();
+        let path_str = path.to_string_lossy().to_string();
+
+        let baseline = FileInfo::new(&path_str).unwrap();
+        let meta = fs::metadata(&path).unwrap();
+        let file = fs::File::open(&path).unwrap();
+        let from_open = FileInfo::from_metadata_and_file(&path_str, &meta, Some(&file));
+        let from_meta = FileInfo::from_metadata_and_file(&path_str, &meta, None);
+
+        for candidate in [&from_open, &from_meta] {
+            assert_eq!(candidate.file_name, baseline.file_name);
+            assert_eq!(candidate.file_type, baseline.file_type);
+            assert_eq!(candidate.file_size, baseline.file_size);
+            assert_eq!(candidate.modified, baseline.modified);
+            assert_eq!(candidate.inode, baseline.inode);
+        }
+
+        drop(file);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

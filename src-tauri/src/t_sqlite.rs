@@ -3154,7 +3154,18 @@ impl AFile {
 
     /// Catalog entry for an online-only file, built from its directory entry alone.
     fn cloud_stub(folder_id: i64, file_path: &str, file_type: i64, last_scan_time: i64) -> Result<Self, String> {
-        let info = t_utils::FileInfo::new(file_path)?;
+        let metadata = std::fs::metadata(file_path).map_err(|e| e.to_string())?;
+        Self::cloud_stub_with_metadata(folder_id, file_path, file_type, last_scan_time, &metadata)
+    }
+
+    fn cloud_stub_with_metadata(
+        folder_id: i64,
+        file_path: &str,
+        file_type: i64,
+        last_scan_time: i64,
+        metadata: &std::fs::Metadata,
+    ) -> Result<Self, String> {
+        let info = t_utils::FileInfo::from_metadata_and_file(file_path, metadata, None);
         Ok(Self {
             folder_id,
             name_pinyin: Some(t_utils::natural_sort_key(&info.file_name.to_lowercase())),
@@ -3190,14 +3201,67 @@ impl AFile {
     }
 
     fn new_with_raw_info(folder_id: i64, file_path: &str, file_type: i64, raw_info: Option<t_libraw::RawInfo>) -> Result<Self, String> {
-        Self::new_with_raw_info_and_status(folder_id, file_path, file_type, raw_info).map(|(file, _)| file)
+        Self::new_with_raw_info_and_status_with_metadata(folder_id, file_path, file_type, raw_info, None).map(|(file, _)| file)
     }
 
     fn new_with_raw_info_and_status(folder_id: i64, file_path: &str, file_type: i64, raw_info: Option<t_libraw::RawInfo>) -> Result<(Self, bool), String> {
+        Self::new_with_raw_info_and_status_with_metadata(folder_id, file_path, file_type, raw_info, None)
+    }
+
+    fn read_header_prefix(file: &mut std::fs::File, file_size: u64) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let target = (file_size as usize).min(128 * 1024);
+        let mut buf = vec![0u8; target];
+        let mut total = 0usize;
+        while total < target {
+            match file.read(&mut buf[total..]) {
+                Ok(0) => break,
+                Ok(n) => total += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return None,
+            }
+        }
+        buf.truncate(total);
+        Some(buf)
+    }
+
+    fn new_with_raw_info_and_status_with_metadata(
+        folder_id: i64,
+        file_path: &str,
+        file_type: i64,
+        raw_info: Option<t_libraw::RawInfo>,
+        pre_metadata: Option<&std::fs::Metadata>,
+    ) -> Result<(Self, bool), String> {
+        let owned_metadata;
+        let fs_metadata = match pre_metadata {
+            Some(meta) => meta,
+            None => {
+                owned_metadata = std::fs::metadata(file_path).map_err(|e| e.to_string())?;
+                &owned_metadata
+            }
+        };
+
         let raw_info = if file_type == 3 {
             raw_info.or_else(|| t_libraw::get_raw_info(file_path).ok())
         } else { None };
-        let file_info = t_utils::FileInfo::new(file_path)?;
+
+        // Open image/RAW files once and pre-read up to 128 KiB so FileInfo (Windows
+        // file index), Motion Photo EOI detection, dimension probing, EXIF, and
+        // embedded metadata all share the single handle + header buffer without
+        // redundant `stat`, `File::open`, or full-file `mmap` calls.
+        let (mut open_file, file_header) = if file_type == 1 || file_type == 3 {
+            match std::fs::File::open(file_path) {
+                Ok(mut f) => {
+                    let hdr = Self::read_header_prefix(&mut f, fs_metadata.len());
+                    (Some(f), hdr)
+                }
+                Err(_) => (None, None),
+            }
+        } else {
+            (None, None)
+        };
+        let file_info =
+            t_utils::FileInfo::from_metadata_and_file(file_path, fs_metadata, open_file.as_ref());
 
         // get dimensions and duration based on file type
         let (mut width, mut height, mut duration) = (0u32, 0u32, 0u64);
@@ -3238,19 +3302,6 @@ impl AFile {
         let mut media_subtype: Option<String> = None;
         let mut motion_photo_offset: Option<i64> = None;
 
-        // Pre-read file header once for images (saves 3-4 redundant File::open per file).
-        let file_header: Option<Vec<u8>> = if file_type == 1 || file_type == 3 {
-            std::fs::File::open(file_path).ok().and_then(|mut f| {
-                use std::io::Read;
-                let mut buf = vec![0u8; 128 * 1024];
-                f.read(&mut buf).ok().map(|n| {
-                    buf.truncate(n);
-                    buf
-                })
-            })
-        } else {
-            None
-        };
         let file_header_deref = file_header.as_deref();
 
         if file_type == 1
@@ -3265,6 +3316,7 @@ impl AFile {
             )
         {
             content_identifier = file_header_deref
+                .map(Self::metadata_scan_slice)
                 .and_then(crate::metadata::apple_sidecar::apple_content_identifier_from_bytes);
         }
 
@@ -3274,7 +3326,17 @@ impl AFile {
             // NULL is reserved for JPEGs indexed before Motion Photo support, so a
             // later rescan can detect them once.
             motion_photo_offset = Some(0);
-            if let Some(offset) = crate::t_motion_photo::detect_motion_photo(Path::new(file_path)) {
+            let detected_offset = if let Some(ref mut f) = open_file {
+                crate::t_motion_photo::detect_motion_photo_from_open_file(
+                    Path::new(file_path),
+                    f,
+                    fs_metadata.len(),
+                    file_header_deref,
+                )
+            } else {
+                crate::t_motion_photo::detect_motion_photo(Path::new(file_path))
+            };
+            if let Some(offset) = detected_offset {
                 media_subtype = Some("motion_photo".to_string());
                 motion_photo_offset = Some(offset as i64);
             }
@@ -3282,7 +3344,11 @@ impl AFile {
 
         match file_type {
             1 => {
-                let (w, h) = t_image::get_image_dimensions(file_path)?;
+                let (w, h) = if let Some(hdr) = file_header_deref {
+                    t_image::get_image_dimensions_from_header(file_path, hdr)?
+                } else {
+                    t_image::get_image_dimensions(file_path)?
+                };
                 width = w;
                 height = h;
             }
@@ -3323,7 +3389,12 @@ impl AFile {
         };
 
         let (deep, embedded_read_ok) = if matches!(file_type, 1 | 2 | 3) {
-            match crate::metadata::embedded::try_read(Path::new(file_path)) {
+            match crate::metadata::embedded::try_read_with_header(
+                Path::new(file_path),
+                Some(fs_metadata),
+                file_header_deref,
+                open_file.as_ref(),
+            ) {
                 Ok(meta) => (meta, true),
                 Err(_) => (Default::default(), false),
             }
@@ -3926,51 +3997,100 @@ impl AFile {
         }
     }
 
+    /// Returns the exclusive end offset of JPEG pre-scan metadata segments
+    /// (stopping at SOS `0xFFDA` or EOI `0xFFD9`) when `data` is a JPEG whose
+    /// header fits inside `data`, or `data.len()` otherwise.
+    fn metadata_scan_slice(data: &[u8]) -> &[u8] {
+        if let Some((_, sos_end)) = crate::metadata::embedded::jpeg_header_status(data) {
+            &data[..sos_end]
+        } else {
+            data
+        }
+    }
+
+    fn find_4byte_pattern(data: &[u8], start: usize, end: usize, target: [u8; 4]) -> Option<usize> {
+        let limit = end.min(data.len()).saturating_sub(11);
+        let b0 = target[0];
+        let b1 = target[1];
+        let b2 = target[2];
+        let b3 = target[3];
+        let mut i = start;
+        while i < limit {
+            if data[i] == b0
+                && data[i + 1] == b1
+                && data[i + 2] == b2
+                && data[i + 3] == b3
+            {
+                return Some(i);
+            }
+            i += 1;
+        }
+        None
+    }
+
     fn find_tiff_base(data: &[u8]) -> Option<usize> {
-        data.windows(4).position(|w| w == b"II\x2a\x00" || w == b"MM\x00\x2a")
+        let scan = Self::metadata_scan_slice(data);
+        let mut i = 0usize;
+        let limit = scan.len().saturating_sub(3);
+        while i < limit {
+            let b = scan[i];
+            if (b == b'I' && scan[i + 1] == b'I' && scan[i + 2] == 0x2a && scan[i + 3] == 0x00)
+                || (b == b'M' && scan[i + 1] == b'M' && scan[i + 2] == 0x00 && scan[i + 3] == 0x2a)
+            {
+                return Some(i);
+            }
+            i += 1;
+        }
+        None
     }
 
     fn scrape_ascii_from_tag(data: &[u8], tiff_base: Option<usize>, tag_id: u16) -> Option<String> {
         let tiff_base = tiff_base?;
+        let scan = Self::metadata_scan_slice(data);
+        if tiff_base + 8 > scan.len() {
+            return None;
+        }
 
-        let target_le = [(tag_id & 0xFF) as u8, (tag_id >> 8) as u8, 0x02, 0x00];
-        let target_be = [(tag_id >> 8) as u8, (tag_id & 0xFF) as u8, 0x00, 0x02];
+        let is_le = scan[tiff_base] == b'I';
+        let target = if is_le {
+            [(tag_id & 0xFF) as u8, (tag_id >> 8) as u8, 0x02, 0x00]
+        } else {
+            [(tag_id >> 8) as u8, (tag_id & 0xFF) as u8, 0x00, 0x02]
+        };
 
-        for (is_le, target) in [(true, target_le), (false, target_be)] {
-            if let Some(pos) = data.windows(12).position(|w| w.starts_with(&target)) {
-                let count = if is_le {
-                    u32::from_le_bytes(data[pos + 4..pos + 8].try_into().ok()?)
+        if let Some(pos) = Self::find_4byte_pattern(scan, tiff_base + 8, scan.len(), target) {
+            let count = if is_le {
+                u32::from_le_bytes(scan[pos + 4..pos + 8].try_into().ok()?)
+            } else {
+                u32::from_be_bytes(scan[pos + 4..pos + 8].try_into().ok()?)
+            } as usize;
+
+            if count > 1 && count < 256 {
+                let mut start = if is_le {
+                    u32::from_le_bytes(scan[pos + 8..pos + 12].try_into().ok()?)
                 } else {
-                    u32::from_be_bytes(data[pos + 4..pos + 8].try_into().ok()?)
+                    u32::from_be_bytes(scan[pos + 8..pos + 12].try_into().ok()?)
                 } as usize;
 
-                if count > 1 && count < 256 {
-                    let mut start = if is_le {
-                        u32::from_le_bytes(data[pos + 8..pos + 12].try_into().ok()?)
-                    } else {
-                        u32::from_be_bytes(data[pos + 8..pos + 12].try_into().ok()?)
-                    } as usize;
+                // If count <= 4, the value is stored directly in the offset field
+                if count <= 4 {
+                    start = pos + 8;
+                } else {
+                    // Offset is relative to TIFF header start
+                    start += tiff_base;
+                }
 
-                    // If count <= 4, the value is stored directly in the offset field
-                    if count <= 4 {
-                        start = pos + 8;
-                    } else {
-                        // Offset is relative to TIFF header start
-                        start += tiff_base;
-                    }
-
-                    if start + count <= data.len() {
-                        let bytes = &data[start..start + (count - 1).min(count)]; // Skip null terminator
-                        let s = String::from_utf8_lossy(bytes)
-                            .trim()
-                            .trim_matches('\0')
-                            .trim()
-                            .to_string();
-                        if !s.is_empty()
-                            && s.chars().all(|c| c.is_ascii_graphic() || c.is_whitespace())
-                        {
-                            return Some(s);
-                        }
+                if start + count <= data.len() {
+                    let bytes = &data[start..start + (count - 1).min(count)]; // Skip null terminator
+                    let s = String::from_utf8_lossy(bytes)
+                        .trim()
+                        .trim_matches('\0')
+                        .trim()
+                        .to_string();
+                    if !s.is_empty()
+                        && s.chars().all(|c| c.is_ascii_graphic() || c.is_whitespace())
+                    {
+                        return Some(s);
                     }
                 }
             }
@@ -3980,15 +4100,16 @@ impl AFile {
 
     /// Helper to scrape U16 values (like Orientation) from raw bytes
     fn scrape_u16_from_tag(data: &[u8], tag_id: u16) -> Option<u16> {
+        let scan = Self::metadata_scan_slice(data);
         let target_le = [(tag_id & 0xFF) as u8, (tag_id >> 8) as u8, 0x03, 0x00];
         let target_be = [(tag_id >> 8) as u8, (tag_id & 0xFF) as u8, 0x00, 0x03];
 
         for (is_le, target) in [(true, target_le), (false, target_be)] {
-            if let Some(pos) = data.windows(12).position(|w| w.starts_with(&target)) {
+            if let Some(pos) = Self::find_4byte_pattern(scan, 0, scan.len(), target) {
                 let val = if is_le {
-                    u16::from_le_bytes(data[pos + 8..pos + 10].try_into().ok()?)
+                    u16::from_le_bytes(scan[pos + 8..pos + 10].try_into().ok()?)
                 } else {
-                    u16::from_be_bytes(data[pos + 8..pos + 10].try_into().ok()?)
+                    u16::from_be_bytes(scan[pos + 8..pos + 10].try_into().ok()?)
                 };
                 return Some(val);
             }
@@ -5217,12 +5338,25 @@ impl AFile {
                 file_path: file_path.to_string(),
                 file_type,
                 last_scan_time,
-                file: Self::cloud_stub(folder_id, file_path, file_type, last_scan_time)?,
+                file: Self::cloud_stub_with_metadata(
+                    folder_id,
+                    file_path,
+                    file_type,
+                    last_scan_time,
+                    &metadata,
+                )?,
                 embedded_text: None,
                 is_cloud_stub: true,
             });
         }
-        let mut new_file_struct = Self::new_with_raw_info(folder_id, file_path, file_type, None)?;
+        let mut new_file_struct = Self::new_with_raw_info_and_status_with_metadata(
+            folder_id,
+            file_path,
+            file_type,
+            None,
+            Some(&metadata),
+        )
+        .map(|(file, _)| file)?;
         new_file_struct.last_scan_time = Some(last_scan_time);
         // Keep source text fields on `new_file_struct` so the batch INSERT writes
         // them directly into `afiles`, allowing InitialScan to skip per-file XMP
