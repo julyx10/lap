@@ -43,6 +43,8 @@ mod t_menu;
 mod t_migration;
 mod t_montage;
 mod t_tags;
+#[cfg(target_os = "linux")]
+mod t_touchpad_pinch;
 mod t_motion_photo;
 mod t_pasteboard;
 mod t_protocol;
@@ -96,6 +98,11 @@ async fn main() {
             })
             .build(),
     );
+
+    // WebKitGTK zooms the whole page on a touchpad pinch; route it to the
+    // viewer's own zoom instead (see t_touchpad_pinch.rs).
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(t_touchpad_pinch::plugin());
 
     let standalone_launch_path = std::env::args()
         .skip(1)

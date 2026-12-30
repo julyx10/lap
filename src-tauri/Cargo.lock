@@ -18,6 +18,7 @@ dependencies = [
  "exiftool-rs",
  "fast_image_resize",
  "flate2",
+ "gtk",
  "hnsw_rs",
  "http",
  "image",
