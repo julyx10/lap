@@ -6682,7 +6682,6 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                 let ai_state: State<crate::t_ai::AiState> = app_handle.state();
                 let embedding_start = Instant::now();
                 let mut done: u64 = 0;
-                let mut last_id: i64 = 0;
                 let mut last_emit = Instant::now();
                 let mut switched = false;
                 let _ = app_handle.emit(
@@ -6695,48 +6694,229 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     },
                 );
 
-                'library_loop: loop {
-                    if EMBEDDING_TARGET_LIBRARY
-                        .lock()
-                        .map(|g| *g != library_id)
-                        .unwrap_or(false)
-                    {
-                        switched = true;
-                        break;
-                    }
-                    let batch = match crate::t_cmds::with_current_library(&library_id, || {
-                        crate::t_sqlite::AFile::fetch_pending_embedding_ids(last_id, 100)
-                    }) {
-                        Ok(ids) if !ids.is_empty() => ids,
-                        Ok(_) => break,
-                        Err(error) => {
-                            eprintln!("Failed to fetch pending embedding ids: {error}");
-                            break;
-                        }
-                    };
+                // Double-buffered producer/consumer pipeline:
+                // Producer fetches 256-row pages in a single SQLite JOIN query, reads
+                // local cached thumbnails and SIMD-resizes/normalizes chunks of 16 in
+                // parallel across CPU workers into fixed-shape NCHW tensors while the
+                // consumer runs vision_model inference on the GPU/NPU and commits batches.
+                const EMBEDDING_BATCH_SIZE: usize = 16;
+                const EMBEDDING_DB_PAGE_SIZE: i64 = 256;
 
-                    for chunk in batch.chunks(16) {
+                struct PreparedEmbeddingBatch {
+                    ready_ids: Vec<i64>,
+                    tensor: Option<ndarray::Array4<f32>>,
+                    fallback_ids: Vec<i64>,
+                    processed_rows: u64,
+                }
+
+                let stop_producer = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let (tx, rx) = std::sync::mpsc::sync_channel::<PreparedEmbeddingBatch>(2);
+
+                std::thread::scope(|scope| {
+                    let producer_lib = library_id.clone();
+                    let producer_stop = stop_producer.clone();
+                    scope.spawn(move || {
+                        set_background_thread_qos();
+                        let workers = std::thread::available_parallelism()
+                            .map(|n| (n.get() / 2).clamp(2, 8))
+                            .unwrap_or(2);
+                        let mut last_id: i64 = 0;
+
+                        'producer_loop: loop {
+                            if producer_stop.load(Ordering::Acquire)
+                                || EMBEDDING_TARGET_LIBRARY
+                                    .lock()
+                                    .map(|g| *g != producer_lib)
+                                    .unwrap_or(false)
+                            {
+                                break;
+                            }
+
+                            let page = match crate::t_cmds::with_current_library(&producer_lib, || {
+                                crate::t_sqlite::AFile::fetch_pending_embedding_rows(
+                                    last_id,
+                                    EMBEDDING_DB_PAGE_SIZE,
+                                )
+                            }) {
+                                Ok(rows) if !rows.is_empty() => rows,
+                                Ok(_) => break,
+                                Err(error) => {
+                                    eprintln!("Failed to fetch pending embedding rows: {error}");
+                                    break;
+                                }
+                            };
+
+                            for chunk in page.chunks(EMBEDDING_BATCH_SIZE) {
+                                if producer_stop.load(Ordering::Acquire)
+                                    || EMBEDDING_TARGET_LIBRARY
+                                        .lock()
+                                        .map(|g| *g != producer_lib)
+                                        .unwrap_or(false)
+                                {
+                                    break 'producer_loop;
+                                }
+                                if let Some(last_row) = chunk.last() {
+                                    last_id = last_row.file_id;
+                                }
+
+                                // Read cached thumbnails (or decode unthumbnailed non-RAW originals
+                                // via libjpeg-turbo DCT downscaling) & preprocess to 224x224 CHW
+                                // floats in parallel so both cached and newly scanned images feed
+                                // the batched GPU pipeline instead of falling back to serial 1-by-1
+                                // `image::open` inference.
+                                let chunk_len = chunk.len();
+                                let mut slot_planes: Vec<Option<Vec<f32>>> = vec![None; chunk_len];
+                                let active_workers = workers.min(chunk_len.max(1));
+                                let per_worker = chunk_len.div_ceil(active_workers);
+                                let lib_ref = producer_lib.as_str();
+                                std::thread::scope(|inner| {
+                                    for (row_slice, out_slice) in chunk
+                                        .chunks(per_worker)
+                                        .zip(slot_planes.chunks_mut(per_worker))
+                                    {
+                                        inner.spawn(move || {
+                                            for (row, slot) in
+                                                row_slice.iter().zip(out_slice.iter_mut())
+                                            {
+                                                let mut chw =
+                                                    vec![0.0f32; crate::t_ai::CLIP_IMAGE_FLOATS];
+                                                let mut prepared = false;
+                                                if let Some(bytes) =
+                                                    crate::t_sqlite::AThumb::read_cached_thumb_bytes_for_embedding(
+                                                        lib_ref,
+                                                        row,
+                                                    )
+                                                {
+                                                    prepared = matches!(
+                                                        std::panic::catch_unwind(
+                                                            std::panic::AssertUnwindSafe(|| {
+                                                                crate::t_ai::preprocess_image_bytes_to_chw(
+                                                                    &bytes,
+                                                                    &mut chw,
+                                                                )
+                                                            })
+                                                        ),
+                                                        Ok(Ok(()))
+                                                    );
+                                                }
+                                                if !prepared && row.file_type == 1 {
+                                                    if let Some(folder_path) =
+                                                        row.folder_path.as_deref()
+                                                    {
+                                                        let full_path =
+                                                            Path::new(folder_path).join(&row.name);
+                                                        let full_path_str =
+                                                            full_path.to_string_lossy();
+                                                        if !is_cloud_only_path(&full_path_str)
+                                                            && content_readable(&full_path_str)
+                                                        {
+                                                            prepared = matches!(
+                                                                std::panic::catch_unwind(
+                                                                    std::panic::AssertUnwindSafe(|| {
+                                                                        crate::t_ai::preprocess_original_image_to_chw(
+                                                                            &full_path,
+                                                                            &mut chw,
+                                                                        )
+                                                                    })
+                                                                ),
+                                                                Ok(Ok(()))
+                                                            );
+                                                        }
+                                                    }
+                                                }
+                                                if prepared {
+                                                    *slot = Some(chw);
+                                                }
+                                            }
+                                        });
+                                    }
+                                });
+
+                                let mut ready_ids = Vec::with_capacity(chunk_len);
+                                let mut ready_planes: Vec<Vec<f32>> = Vec::with_capacity(chunk_len);
+                                let mut fallback_ids = Vec::new();
+                                for (row, maybe_plane) in chunk.iter().zip(slot_planes.into_iter()) {
+                                    if let Some(plane) = maybe_plane {
+                                        ready_ids.push(row.file_id);
+                                        ready_planes.push(plane);
+                                    } else if row.file_type != 3 && row.folder_path.is_none() {
+                                        fallback_ids.push(row.file_id);
+                                    }
+                                }
+
+                                let tensor = if ready_planes.is_empty() {
+                                    None
+                                } else {
+                                    // Pad multi-item partial batches to EMBEDDING_BATCH_SIZE (16) so
+                                    // DirectML/CoreML reuse their compiled fixed-shape execution plan.
+                                    let padded_slots = if ready_planes.len() >= 2 {
+                                        EMBEDDING_BATCH_SIZE
+                                    } else {
+                                        1
+                                    };
+                                    let mut flat =
+                                        vec![0.0f32; padded_slots * crate::t_ai::CLIP_IMAGE_FLOATS];
+                                    for (idx, plane) in ready_planes.into_iter().enumerate() {
+                                        let start = idx * crate::t_ai::CLIP_IMAGE_FLOATS;
+                                        flat[start..start + crate::t_ai::CLIP_IMAGE_FLOATS]
+                                            .copy_from_slice(&plane);
+                                    }
+                                    ndarray::Array4::from_shape_vec(
+                                        (
+                                            padded_slots,
+                                            3,
+                                            crate::t_ai::CLIP_IMAGE_SIZE as usize,
+                                            crate::t_ai::CLIP_IMAGE_SIZE as usize,
+                                        ),
+                                        flat,
+                                    )
+                                    .ok()
+                                };
+
+                                if tx
+                                    .send(PreparedEmbeddingBatch {
+                                        ready_ids,
+                                        tensor,
+                                        fallback_ids,
+                                        processed_rows: chunk_len as u64,
+                                    })
+                                    .is_err()
+                                {
+                                    break 'producer_loop;
+                                }
+                            }
+                        }
+                    });
+
+                    while let Ok(prepared) = rx.recv() {
                         if EMBEDDING_TARGET_LIBRARY
                             .lock()
                             .map(|g| *g != library_id)
                             .unwrap_or(false)
                         {
+                            stop_producer.store(true, Ordering::Release);
                             switched = true;
-                            break 'library_loop;
-                        }
-                        if let Some(&id) = chunk.last() {
-                            last_id = id;
+                            break;
                         }
                         if let Err(error) = crate::t_cmds::with_current_library(&library_id, || {
-                            crate::t_sqlite::AFile::generate_embeddings_batch(&ai_state, chunk)
+                            crate::t_sqlite::AFile::run_and_save_prepared_embeddings(
+                                &ai_state,
+                                &prepared.ready_ids,
+                                prepared.tensor,
+                                &prepared.fallback_ids,
+                            )
                         }) {
                             eprintln!("Failed to generate background embedding batch: {error}");
                         }
                         let prev_hundred = done / 100;
-                        done = (done + chunk.len() as u64).min(total);
+                        done = (done + prepared.processed_rows).min(total);
                         if done / 100 > prev_hundred {
                             let elapsed = embedding_start.elapsed().as_secs_f64();
-                            let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
+                            let rate = if elapsed > 0.0 {
+                                done as f64 / elapsed
+                            } else {
+                                0.0
+                            };
                             println!(
                                 "[embedding] progress={}/{} elapsed={:.1}s ({:.1} img/s)",
                                 done, total, elapsed, rate
@@ -6755,7 +6935,9 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                             last_emit = Instant::now();
                         }
                     }
-                }
+                    stop_producer.store(true, Ordering::Release);
+                    drop(rx);
+                });
 
                 if !switched {
                     let elapsed = embedding_start.elapsed().as_secs_f64();
