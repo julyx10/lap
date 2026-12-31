@@ -264,6 +264,7 @@ fn build_libraw() {
     let mut build = cc::Build::new();
     build
         .cpp(true)
+        .opt_level(3)
         .cargo_metadata(false)
         .include(&libraw_source)
         .warnings(false)
@@ -304,6 +305,7 @@ fn build_libraw() {
     // processes libjpeg after liblap_libraw_shim, which references jpeg).
     let mut shim = cc::Build::new();
     shim.cpp(true)
+        .opt_level(3)
         .cargo_metadata(false)
         .include(&libraw_source)
         .include(libraw_source.join("libraw"))
@@ -341,6 +343,7 @@ fn build_libraw() {
         if transupp_c.exists() {
             let mut transupp = cc::Build::new();
             transupp
+                .opt_level(3)
                 .cargo_metadata(false)
                 .warnings(false)
                 .file(&transupp_c)
