@@ -8248,9 +8248,9 @@ const getCurrentQueryFilePosition = async (fileId: number) => {
   return getQueryFilePosition(currentQueryParams.value, fileId);
 };
 
-async function fetchDataRange(start: number, end: number, reverse = false) {
+async function fetchDataRange(start: number, end: number, reverse = false, awaitThumbs = true) {
   if (groupedModeActive.value) {
-    return fetchGroupedRowsRange(start, end, reverse);
+    return fetchGroupedRowsRange(start, end, reverse, awaitThumbs);
   }
 
   const requestId = currentContentRequestId;
@@ -8348,10 +8348,15 @@ async function fetchDataRange(start: number, end: number, reverse = false) {
             }
             // Trigger layout update as soon as metadata is available
             scheduleLayoutRefresh();
-            // Fetch thumbnails for these files; await so the phase completes only when images are ready
+            // Fetch thumbnails for these files; optionally await for prefetch phase ordering
             if (filesToFetch.length > 0) {
               if (reverse) filesToFetch.reverse();
-              await getFileListThumb(filesToFetch);
+              const thumbPromise = getFileListThumb(filesToFetch);
+              if (awaitThumbs) {
+                await thumbPromise;
+              } else {
+                void thumbPromise;
+              }
             }
           }
         })
@@ -8373,7 +8378,7 @@ async function fetchDataRange(start: number, end: number, reverse = false) {
   }
 }
 
-async function fetchGroupedRowsRange(start: number, end: number, reverse = false) {
+async function fetchGroupedRowsRange(start: number, end: number, reverse = false, awaitThumbs = true) {
   const requestId = currentContentRequestId;
 
   start = Math.max(0, start);
@@ -8412,7 +8417,12 @@ async function fetchGroupedRowsRange(start: number, end: number, reverse = false
         scheduleLayoutRefresh();
         if (filesToFetch.length > 0) {
           if (reverse) filesToFetch.reverse();
-          await getFileListThumb(filesToFetch);
+          const thumbPromise = getFileListThumb(filesToFetch);
+          if (awaitThumbs) {
+            await thumbPromise;
+          } else {
+            void thumbPromise;
+          }
         }
       })
       .catch(err => {
@@ -8756,6 +8766,46 @@ async function getSelectedItemsForClipboard(showError = true) {
 // Track last visible range to avoid redundant fetches
 let lastVisibleRange = { start: -1, end: -1 };
 let visibleRangeSeqId = 0;
+let viewportMetadataInFlight = false;
+let queuedVisibleRange: { startIndex: number; endIndex: number; requestId: number; seqId: number } | null = null;
+let scrollSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dispatchVisibleRangeFetch(startIndex: number, endIndex: number, requestId: number, seqId: number) {
+  if (requestId !== currentContentRequestId || seqId !== visibleRangeSeqId) return;
+  if (viewportMetadataInFlight) {
+    queuedVisibleRange = { startIndex, endIndex, requestId, seqId };
+    return;
+  }
+
+  const buffer = Math.max(40, Math.min(visibleItemCount.value, 120));
+  viewportMetadataInFlight = true;
+
+  // Phase 1: populate visible metadata immediately without waiting for thumbnail IPC,
+  // so fast scrollbar jumps never pile up behind intermediate pages.
+  fetchDataRange(startIndex, endIndex + 1, false, false)
+    .finally(() => {
+      viewportMetadataInFlight = false;
+      const next = queuedVisibleRange;
+      queuedVisibleRange = null;
+      if (next && next.requestId === currentContentRequestId && next.seqId === visibleRangeSeqId) {
+        dispatchVisibleRangeFetch(next.startIndex, next.endIndex, next.requestId, next.seqId);
+      }
+    })
+    .then(() => {
+      if (requestId !== currentContentRequestId || seqId !== visibleRangeSeqId) return;
+      fetchMissingVisibleThumbnails(startIndex, endIndex).then(() => {
+        if (requestId !== currentContentRequestId || seqId !== visibleRangeSeqId) return;
+
+        // Phase 2: below viewport (most likely scroll direction)
+        fetchDataRange(endIndex + 1, endIndex + 1 + buffer).then(() => {
+          if (requestId !== currentContentRequestId || seqId !== visibleRangeSeqId) return;
+
+          // Phase 3: above viewport (least likely, reverse: load closest to viewport first)
+          fetchDataRange(Math.max(0, startIndex - buffer), startIndex, true);
+        });
+      });
+    });
+}
 
 async function fetchMissingVisibleThumbnails(startIndex: number, endIndex: number) {
   const rows = groupedModeActive.value || isSequenceCollapsedView.value
@@ -8783,7 +8833,8 @@ function handleVisibleRangeUpdate({ startIndex, endIndex }: { startIndex: number
     return;
   }
   deferredVisibleRange = null;
-  const unchanged = lastVisibleRange.start === startIndex && lastVisibleRange.end === endIndex;
+  const prevStart = lastVisibleRange.start;
+  const unchanged = prevStart === startIndex && lastVisibleRange.end === endIndex;
   lastVisibleRange = { start: startIndex, end: endIndex };
   refreshThumbnailViewport();
   // Skip if the range hasn't changed significantly
@@ -8792,25 +8843,39 @@ function handleVisibleRangeUpdate({ startIndex, endIndex }: { startIndex: number
     return;
   }
 
-  const buffer = Math.max(40, Math.min(visibleItemCount.value, 120));
+  const requestId = currentContentRequestId;
   const seqId = ++visibleRangeSeqId;
+  if (scrollSettleTimer) {
+    clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = null;
+  }
 
-  // Phase 1: viewport thumbnails first (immediately visible)
-  fetchDataRange(startIndex, endIndex + 1).then(() => {
-    if (seqId !== visibleRangeSeqId) return;
-    fetchMissingVisibleThumbnails(startIndex, endIndex).then(() => {
-      if (seqId !== visibleRangeSeqId) return;
+  const jumpDistance = prevStart >= 0 ? Math.abs(startIndex - prevStart) : 0;
+  const fastJumpThreshold = Math.max(48, Math.round(visibleItemCount.value * 1.5));
+  if (jumpDistance > fastJumpThreshold) {
+    // Coalesce rapid multi-page scrollbar drags so we only fetch the landing viewport.
+    queuedVisibleRange = { startIndex, endIndex, requestId, seqId };
+    scrollSettleTimer = setTimeout(() => {
+      scrollSettleTimer = null;
+      const pending = queuedVisibleRange;
+      if (pending && pending.seqId === visibleRangeSeqId && !viewportMetadataInFlight) {
+        queuedVisibleRange = null;
+        dispatchVisibleRangeFetch(pending.startIndex, pending.endIndex, pending.requestId, pending.seqId);
+      }
+    }, 24);
+    return;
+  }
 
-      // Phase 2: below viewport (most likely scroll direction)
-      fetchDataRange(endIndex + 1, endIndex + 1 + buffer).then(() => {
-        if (seqId !== visibleRangeSeqId) return;
-
-        // Phase 3: above viewport (least likely, reverse: load closest to viewport first)
-        fetchDataRange(Math.max(0, startIndex - buffer), startIndex, true);
-      });
-    });
-  });
+  dispatchVisibleRangeFetch(startIndex, endIndex, requestId, seqId);
 }
+
+onBeforeUnmount(() => {
+  queuedVisibleRange = null;
+  if (scrollSettleTimer) {
+    clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = null;
+  }
+});
 
 // get file list 
 async function getFileList(

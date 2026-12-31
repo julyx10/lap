@@ -2262,6 +2262,17 @@ pub async fn get_query_time_line(params: QueryParams) -> Result<Vec<ATimeLine>, 
         .map_err(|e| format!("Error while getting query timeline: {}", e))
 }
 
+async fn run_blocking_query<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let library = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || with_current_library(&library, f))
+        .await
+        .map_err(|e| format!("Failed to join query task: {}", e))?
+}
+
 /// get query file
 #[tauri::command]
 pub async fn get_query_files(
@@ -2269,15 +2280,21 @@ pub async fn get_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting query files: {}", e))
+    run_blocking_query(move || {
+        AFile::get_query_files(&params, offset, limit)
+            .map_err(|e| format!("Error while getting query files: {}", e))
+    })
+    .await
 }
 
 /// Get file metadata for a bounded set of IDs without traversing a virtualized query.
 #[tauri::command]
 pub async fn get_files_by_ids(file_ids: Vec<i64>) -> Result<Vec<AFile>, String> {
-    AFile::get_files_by_ids(&file_ids)
-        .map_err(|e| format!("Error while getting files by IDs: {}", e))
+    run_blocking_query(move || {
+        AFile::get_files_by_ids(&file_ids)
+            .map_err(|e| format!("Error while getting files by IDs: {}", e))
+    })
+    .await
 }
 
 /// Get grouped render rows for a normal query.
@@ -2288,16 +2305,22 @@ pub async fn get_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting grouped query rows: {}", e))
+    run_blocking_query(move || {
+        AFile::get_grouped_query_rows(&params, offset, limit)
+            .map_err(|e| format!("Error while getting grouped query rows: {}", e))
+    })
+    .await
 }
 
 /// Get all file ids in one group for a normal query.
 /// Used by the group header checkbox so selecting a group is not limited to loaded rows.
 #[tauri::command]
 pub async fn get_group_file_ids(params: QueryParams, group_id: String) -> Result<Vec<i64>, String> {
-    AFile::get_group_file_ids(&params, &group_id)
-        .map_err(|e| format!("Error while getting group file ids: {}", e))
+    run_blocking_query(move || {
+        AFile::get_group_file_ids(&params, &group_id)
+            .map_err(|e| format!("Error while getting group file ids: {}", e))
+    })
+    .await
 }
 
 /// Get a file's index in the flattened grouped query result.
@@ -2306,16 +2329,22 @@ pub async fn get_grouped_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_grouped_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting grouped file position: {}", e))
+    run_blocking_query(move || {
+        AFile::get_grouped_file_position(&params, file_id)
+            .map_err(|e| format!("Error while getting grouped file position: {}", e))
+    })
+    .await
 }
 
 /// Get all file ids in the current normal query.
 /// Used by Select All to support large virtualized result sets without loading every file object.
 #[tauri::command]
 pub async fn get_query_file_ids(params: QueryParams) -> Result<Vec<i64>, String> {
-    AFile::get_query_file_ids(&params)
-        .map_err(|e| format!("Error while getting query file ids: {}", e))
+    run_blocking_query(move || {
+        AFile::get_query_file_ids(&params)
+            .map_err(|e| format!("Error while getting query file ids: {}", e))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -2331,8 +2360,11 @@ pub async fn get_query_file_position(
     params: QueryParams,
     file_id: i64,
 ) -> Result<Option<i64>, String> {
-    AFile::get_query_file_position(&params, file_id)
-        .map_err(|e| format!("Error while getting query file position: {}", e))
+    run_blocking_query(move || {
+        AFile::get_query_file_position(&params, file_id)
+            .map_err(|e| format!("Error while getting query file position: {}", e))
+    })
+    .await
 }
 
 // collection
@@ -2494,8 +2526,11 @@ pub async fn get_smart_query_files(
     offset: i64,
     limit: i64,
 ) -> Result<Vec<AFile>, String> {
-    AFile::get_smart_query_files(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart query files: {}", e))
+    run_blocking_query(move || {
+        AFile::get_smart_query_files(&params, offset, limit)
+            .map_err(|e| format!("Error while getting smart query files: {}", e))
+    })
+    .await
 }
 
 /// Get grouped render rows for a smart query.
@@ -2506,8 +2541,11 @@ pub async fn get_smart_grouped_query_rows(
     offset: i64,
     limit: i64,
 ) -> Result<GroupedQueryResult, String> {
-    AFile::get_smart_grouped_query_rows(&params, offset, limit)
-        .map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
+    run_blocking_query(move || {
+        AFile::get_smart_grouped_query_rows(&params, offset, limit)
+            .map_err(|e| format!("Error while getting smart grouped query rows: {}", e))
+    })
+    .await
 }
 
 /// Get all file ids in one group for a smart query.
@@ -6035,7 +6073,7 @@ pub async fn get_file_thumbs(
                         continue;
                     }
                 }
-                if t_utils::content_readable(path) {
+                if !file.cloud_only {
                     AThumb::schedule_background_generation_for_library(
                         app_handle.clone(),
                         request.file_id,
