@@ -3064,6 +3064,7 @@ pub(crate) struct PendingEmbeddingRow {
     pub file_id: i64,
     pub file_type: i64,
     pub album_id: Option<i64>,
+    pub folder_path: Option<String>,
     pub name: String,
     pub thumb_data: Option<Vec<u8>>,
     pub thumb_key: Option<String>,
@@ -5010,7 +5011,15 @@ impl AFile {
         let conn = open_conn()?;
         let count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM afiles WHERE file_type IN (1, 3) AND embeds IS NULL AND cloud_only = 0",
+                "SELECT COUNT(*)
+                 FROM afiles a
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.embeds IS NULL
+                   AND a.cloud_only = 0
+                   AND (
+                       a.file_type = 1
+                       OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
+                   )",
                 [],
                 |row| row.get(0),
             )
@@ -5025,11 +5034,17 @@ impl AFile {
         let conn = open_conn()?;
         let mut stmt = conn
             .prepare(
-                "SELECT a.id, a.file_type, f.album_id, a.name, t.thumb_data, t.thumb_key, t.error_code
+                "SELECT a.id, a.file_type, f.album_id, f.path, a.name, t.thumb_data, t.thumb_key, t.error_code
                  FROM afiles a
                  LEFT JOIN afolders f ON f.id = a.folder_id
                  LEFT JOIN athumbs t ON t.file_id = a.id
-                 WHERE a.file_type IN (1, 3) AND a.embeds IS NULL AND a.cloud_only = 0 AND a.id > ?1
+                 WHERE a.embeds IS NULL
+                   AND a.cloud_only = 0
+                   AND (
+                       a.file_type = 1
+                       OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
+                   )
+                   AND a.id > ?1
                  ORDER BY a.id ASC
                  LIMIT ?2",
             )
@@ -5040,10 +5055,11 @@ impl AFile {
                     file_id: row.get(0)?,
                     file_type: row.get::<_, Option<i64>>(1)?.unwrap_or(1),
                     album_id: row.get(2)?,
-                    name: row.get(3)?,
-                    thumb_data: row.get(4)?,
-                    thumb_key: row.get(5)?,
-                    thumb_error_code: row.get(6)?,
+                    folder_path: row.get(3)?,
+                    name: row.get(4)?,
+                    thumb_data: row.get(5)?,
+                    thumb_key: row.get(6)?,
+                    thumb_error_code: row.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -19574,12 +19590,18 @@ mod people_management_tests {
         let library_id = AThumb::get_current_library_id();
 
         let img_with_cache = add_file(&conn, folder_id, "cached.jpg");
+        let img_no_thumb = add_file(&conn, folder_id, "unthumbnailed.jpg");
         let raw_with_blob = add_file(&conn, folder_id, "blob.nef");
         let cloud_file = add_file(&conn, folder_id, "cloud.jpg");
         let done_file = add_file(&conn, folder_id, "done.jpg");
         let raw_no_thumb = add_file(&conn, folder_id, "missing_thumb.nef");
+        let raw_err_thumb = add_file(&conn, folder_id, "error_thumb.nef");
 
-        conn.execute("UPDATE afiles SET file_type = 3 WHERE id IN (?1, ?2)", params![raw_with_blob, raw_no_thumb]).unwrap();
+        conn.execute(
+            "UPDATE afiles SET file_type = 3 WHERE id IN (?1, ?2, ?3)",
+            params![raw_with_blob, raw_no_thumb, raw_err_thumb],
+        )
+        .unwrap();
         conn.execute("UPDATE afiles SET cloud_only = 1 WHERE id = ?1", [cloud_file]).unwrap();
         conn.execute("UPDATE afiles SET embeds = X'0000803F' WHERE id = ?1", [done_file]).unwrap();
 
@@ -19598,20 +19620,27 @@ mod people_management_tests {
             params![raw_with_blob, blob_bytes],
         )
         .unwrap();
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_data, thumb_key) VALUES (?1, 1, NULL, NULL)",
+            params![raw_err_thumb],
+        )
+        .unwrap();
 
+        // RAWs without a valid thumbnail are excluded so sweeps don't waste work or inflate totals.
         assert_eq!(AFile::count_pending_embeddings().unwrap(), 3);
         let rows = AFile::fetch_pending_embedding_rows(0, 256).unwrap();
         let ids: Vec<i64> = rows.iter().map(|r| r.file_id).collect();
-        assert_eq!(ids, vec![img_with_cache, raw_with_blob, raw_no_thumb]);
+        assert_eq!(ids, vec![img_with_cache, img_no_thumb, raw_with_blob]);
+        assert!(rows[1].folder_path.is_some());
 
         assert_eq!(
             AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[0]).as_deref(),
             Some(cache_bytes.as_slice())
         );
+        assert!(AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[1]).is_none());
         assert_eq!(
-            AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[1]).as_deref(),
+            AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[2]).as_deref(),
             Some(blob_bytes.as_slice())
         );
-        assert!(AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[2]).is_none());
     }
 }

@@ -593,8 +593,10 @@ impl AiEngine {
     }
 
     fn preprocess_image(&self, path: &str) -> Result<Array4<f32>, String> {
-        let img = image::open(path).map_err(|e| format!("Failed to open image: {}", e))?;
-        self.preprocess_dynamic_image(img)
+        let mut flat = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_original_image_to_chw(Path::new(path), &mut flat)?;
+        Array4::from_shape_vec((1, 3, CLIP_IMAGE_SIZE as usize, CLIP_IMAGE_SIZE as usize), flat)
+            .map_err(|e| e.to_string())
     }
 
     fn preprocess_dynamic_image(&self, img: DynamicImage) -> Result<Array4<f32>, String> {
@@ -639,26 +641,25 @@ fn write_rgb224_to_chw(rgb: &[u8], out_chw: &mut [f32]) {
     }
 }
 
-/// Resizes `img` to 224x224 with SIMD `fast_image_resize` and writes CLIP-normalized
-/// planar CHW floats directly into `out_chw` (`len >= 3 * 224 * 224`).
-pub(crate) fn preprocess_dynamic_image_to_chw(
-    img: DynamicImage,
+/// Resizes an RGB8 buffer to 224x224 with SIMD `fast_image_resize` and writes
+/// CLIP-normalized planar CHW floats directly into `out_chw` (`len >= 3 * 224 * 224`).
+pub(crate) fn preprocess_rgb8_to_chw(
+    raw: Vec<u8>,
+    src_w: u32,
+    src_h: u32,
     out_chw: &mut [f32],
 ) -> Result<(), String> {
     if out_chw.len() < CLIP_IMAGE_FLOATS {
         return Err("CLIP output slice too small".to_string());
     }
-    let rgb = match img {
-        DynamicImage::ImageRgb8(rgb) => rgb,
-        other => other.into_rgb8(),
-    };
-    let (src_w, src_h) = rgb.dimensions();
+    if src_w == 0 || src_h == 0 || raw.len() < (src_w as usize) * (src_h as usize) * 3 {
+        return Err("Invalid RGB8 image dimensions for CLIP preprocessing".to_string());
+    }
     if src_w == CLIP_IMAGE_SIZE && src_h == CLIP_IMAGE_SIZE {
-        write_rgb224_to_chw(rgb.as_raw(), out_chw);
+        write_rgb224_to_chw(&raw, out_chw);
         return Ok(());
     }
 
-    let raw = rgb.into_raw();
     if let Ok(src_img) = fir::images::Image::from_vec_u8(src_w, src_h, raw, fir::PixelType::U8x3) {
         let mut dst_img =
             fir::images::Image::new(CLIP_IMAGE_SIZE, CLIP_IMAGE_SIZE, fir::PixelType::U8x3);
@@ -684,12 +685,46 @@ pub(crate) fn preprocess_dynamic_image_to_chw(
     Err("Failed to preprocess image for CLIP vision model".to_string())
 }
 
+/// Resizes `img` to 224x224 with SIMD `fast_image_resize` and writes CLIP-normalized
+/// planar CHW floats directly into `out_chw` (`len >= 3 * 224 * 224`).
+pub(crate) fn preprocess_dynamic_image_to_chw(
+    img: DynamicImage,
+    out_chw: &mut [f32],
+) -> Result<(), String> {
+    let rgb = match img {
+        DynamicImage::ImageRgb8(rgb) => rgb,
+        other => other.into_rgb8(),
+    };
+    let (src_w, src_h) = rgb.dimensions();
+    preprocess_rgb8_to_chw(rgb.into_raw(), src_w, src_h, out_chw)
+}
+
 pub(crate) fn preprocess_image_bytes_to_chw(
     image_bytes: &[u8],
     out_chw: &mut [f32],
 ) -> Result<(), String> {
     let img = image::load_from_memory(image_bytes)
         .map_err(|e| format!("Failed to load image from memory: {}", e))?;
+    preprocess_dynamic_image_to_chw(img, out_chw)
+}
+
+/// Decodes an original on-disk image for CLIP inference without requiring a cached
+/// thumbnail. Uses libjpeg-turbo DCT downscaling (up to 1/8) for JPEGs before
+/// SIMD-resizing to 224x224 CHW, falling back to `image::open` for other formats.
+pub(crate) fn preprocess_original_image_to_chw(
+    path: &Path,
+    out_chw: &mut [f32],
+) -> Result<(), String> {
+    if let Some(path_str) = path.to_str() {
+        if crate::t_image::is_jpeg_path(path_str) {
+            if let Ok((rgb, w, h)) =
+                crate::t_jpeg::decode_rgb8_scaled(path_str, CLIP_IMAGE_SIZE, CLIP_IMAGE_SIZE)
+            {
+                return preprocess_rgb8_to_chw(rgb, w, h, out_chw);
+            }
+        }
+    }
+    let img = image::open(path).map_err(|e| format!("Failed to open image: {}", e))?;
     preprocess_dynamic_image_to_chw(img, out_chw)
 }
 
@@ -1407,6 +1442,62 @@ mod download_resume_tests {
     }
 
     #[test]
+    fn original_image_preprocess_uses_turbo_jpeg_and_png_fallback() {
+        let dir = std::env::temp_dir().join(format!(
+            "lap-orig-clip-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Large 2048x1365 JPEG so libjpeg-turbo exercises 1/4 or 1/8 DCT scaling.
+        let big_img = image::RgbImage::from_fn(2048, 1365, |x, y| {
+            image::Rgb([
+                ((x / 8) % 256) as u8,
+                ((y / 6) % 256) as u8,
+                (((x + y) / 14) % 256) as u8,
+            ])
+        });
+        let jpg_path = dir.join("sample.jpg");
+        let jpg_bytes = crate::t_jpeg::encode_rgb8(&big_img, 90).unwrap();
+        std::fs::write(&jpg_path, &jpg_bytes).unwrap();
+
+        let mut turbo_vec = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_original_image_to_chw(&jpg_path, &mut turbo_vec).unwrap();
+
+        let mut ref_vec = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_dynamic_image_to_chw(DynamicImage::ImageRgb8(big_img), &mut ref_vec).unwrap();
+
+        let dot: f64 = ref_vec
+            .iter()
+            .zip(turbo_vec.iter())
+            .map(|(a, b)| (*a as f64) * (*b as f64))
+            .sum();
+        let norm_a = ref_vec.iter().map(|a| (*a as f64).powi(2)).sum::<f64>().sqrt();
+        let norm_b = turbo_vec.iter().map(|b| (*b as f64).powi(2)).sum::<f64>().sqrt();
+        let cosine = dot / (norm_a * norm_b);
+        assert!(
+            cosine > 0.995,
+            "expected DCT-scaled JPEG cosine > 0.995 vs full decode, got {cosine}"
+        );
+
+        // Non-JPEG (PNG) path falls back cleanly to `image::open`.
+        let png_path = dir.join("sample.png");
+        let small_png = image::RgbImage::from_fn(300, 200, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
+        });
+        small_png.save(&png_path).unwrap();
+        let mut png_vec = vec![0.0f32; CLIP_IMAGE_FLOATS];
+        preprocess_original_image_to_chw(&png_path, &mut png_vec).unwrap();
+        assert!(png_vec.iter().any(|&v| v.abs() > 0.01));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn env_embedding_pipeline_benchmark() {
         if std::env::var("LAP_TEST_EMBED_BENCH").ok().as_deref() != Some("1") {
             return;
@@ -1509,6 +1600,91 @@ mod download_resume_tests {
                 gpu_ms,
                 (gpu_ms / (pipe_s * 1000.0)) * 100.0
             );
+        }
+
+        // 3. Optional unthumbnailed full-res JPEG benchmark when LAP_TEST_EMBED_ORIG_DIR is set.
+        if let Ok(orig_dir) = std::env::var("LAP_TEST_EMBED_ORIG_DIR") {
+            let mut jpegs: Vec<PathBuf> = std::fs::read_dir(&orig_dir)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && p.to_str().is_some_and(crate::t_image::is_jpeg_path))
+                .collect();
+            jpegs.sort();
+            jpegs.truncate(32);
+            if jpegs.len() >= 16 {
+                let n = (jpegs.len() / 16) * 16;
+                let jpegs = &jpegs[..n];
+
+                // Baseline: serial image::open + Triangle resize + batch=1 GPU (legacy fallback_ids path)
+                let t_legacy = std::time::Instant::now();
+                for path in jpegs {
+                    let img = image::open(path)
+                        .unwrap()
+                        .resize_exact(224, 224, image::imageops::FilterType::Triangle)
+                        .to_rgb8();
+                    let mut arr = ndarray::Array::zeros((1, 3, 224, 224));
+                    for (x, y, px) in img.enumerate_pixels() {
+                        arr[[0, 0, y as usize, x as usize]] =
+                            (px[0] as f32 / 255.0 - mean[0]) / std[0];
+                        arr[[0, 1, y as usize, x as usize]] =
+                            (px[1] as f32 / 255.0 - mean[1]) / std[1];
+                        arr[[0, 2, y as usize, x as usize]] =
+                            (px[2] as f32 / 255.0 - mean[2]) / std[2];
+                    }
+                    let out = engine.run_vision_model_batch(arr).unwrap();
+                    assert_eq!(out.len(), 1);
+                }
+                let legacy_s = t_legacy.elapsed().as_secs_f64();
+
+                // Optimized: parallel libjpeg-turbo DCT 1/8 + SIMD + double-buffered batch=16 GPU
+                let t_opt = std::time::Instant::now();
+                let workers = std::thread::available_parallelism()
+                    .map(|c| (c.get() / 2).clamp(2, 8))
+                    .unwrap_or(2);
+                let (tx, rx) = std::sync::mpsc::sync_channel::<Array4<f32>>(2);
+                std::thread::scope(|s| {
+                    s.spawn(move || {
+                        for chunk in jpegs.chunks(16) {
+                            let mut flat = vec![0.0f32; 16 * CLIP_IMAGE_FLOATS];
+                            let per_w = chunk.len().div_ceil(workers.min(chunk.len()));
+                            std::thread::scope(|inner| {
+                                for (p_slice, out_slice) in chunk
+                                    .chunks(per_w)
+                                    .zip(flat.chunks_mut(per_w * CLIP_IMAGE_FLOATS))
+                                {
+                                    inner.spawn(move || {
+                                        for (p, slot) in p_slice
+                                            .iter()
+                                            .zip(out_slice.chunks_exact_mut(CLIP_IMAGE_FLOATS))
+                                        {
+                                            preprocess_original_image_to_chw(p, slot).unwrap();
+                                        }
+                                    });
+                                }
+                            });
+                            let arr = Array4::from_shape_vec((16, 3, 224, 224), flat).unwrap();
+                            if tx.send(arr).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    while let Ok(arr) = rx.recv() {
+                        let out = engine.run_vision_model_batch(arr).unwrap();
+                        assert_eq!(out.len(), 16);
+                    }
+                });
+                let opt_s = t_opt.elapsed().as_secs_f64();
+                println!(
+                    "[UNTHUMBNAILED ORIGINALS n={n}] legacy serial image::open+b1={:.3}s ({:.1} img/s) vs parallel turbo+SIMD+b16={:.3}s ({:.1} img/s) => {:.2}x faster",
+                    legacy_s,
+                    n as f64 / legacy_s,
+                    opt_s,
+                    n as f64 / opt_s,
+                    legacy_s / opt_s
+                );
+            }
         }
     }
 }

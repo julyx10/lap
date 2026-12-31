@@ -6328,7 +6328,11 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                     last_id = last_row.file_id;
                                 }
 
-                                // Read cached thumbnails & preprocess to 224x224 CHW floats in parallel
+                                // Read cached thumbnails (or decode unthumbnailed non-RAW originals
+                                // via libjpeg-turbo DCT downscaling) & preprocess to 224x224 CHW
+                                // floats in parallel so both cached and newly scanned images feed
+                                // the batched GPU pipeline instead of falling back to serial 1-by-1
+                                // `image::open` inference.
                                 let chunk_len = chunk.len();
                                 let mut slot_planes: Vec<Option<Vec<f32>>> = vec![None; chunk_len];
                                 let active_workers = workers.min(chunk_len.max(1));
@@ -6343,22 +6347,54 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                             for (row, slot) in
                                                 row_slice.iter().zip(out_slice.iter_mut())
                                             {
+                                                let mut chw =
+                                                    vec![0.0f32; crate::t_ai::CLIP_IMAGE_FLOATS];
+                                                let mut prepared = false;
                                                 if let Some(bytes) =
                                                     crate::t_sqlite::AThumb::read_cached_thumb_bytes_for_embedding(
                                                         lib_ref,
                                                         row,
                                                     )
                                                 {
-                                                    let mut chw =
-                                                        vec![0.0f32; crate::t_ai::CLIP_IMAGE_FLOATS];
-                                                    if crate::t_ai::preprocess_image_bytes_to_chw(
-                                                        &bytes,
-                                                        &mut chw,
-                                                    )
-                                                    .is_ok()
+                                                    prepared = matches!(
+                                                        std::panic::catch_unwind(
+                                                            std::panic::AssertUnwindSafe(|| {
+                                                                crate::t_ai::preprocess_image_bytes_to_chw(
+                                                                    &bytes,
+                                                                    &mut chw,
+                                                                )
+                                                            })
+                                                        ),
+                                                        Ok(Ok(()))
+                                                    );
+                                                }
+                                                if !prepared && row.file_type == 1 {
+                                                    if let Some(folder_path) =
+                                                        row.folder_path.as_deref()
                                                     {
-                                                        *slot = Some(chw);
+                                                        let full_path =
+                                                            Path::new(folder_path).join(&row.name);
+                                                        let full_path_str =
+                                                            full_path.to_string_lossy();
+                                                        if !is_cloud_only_path(&full_path_str)
+                                                            && content_readable(&full_path_str)
+                                                        {
+                                                            prepared = matches!(
+                                                                std::panic::catch_unwind(
+                                                                    std::panic::AssertUnwindSafe(|| {
+                                                                        crate::t_ai::preprocess_original_image_to_chw(
+                                                                            &full_path,
+                                                                            &mut chw,
+                                                                        )
+                                                                    })
+                                                                ),
+                                                                Ok(Ok(()))
+                                                            );
+                                                        }
                                                     }
+                                                }
+                                                if prepared {
+                                                    *slot = Some(chw);
                                                 }
                                             }
                                         });
@@ -6372,10 +6408,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                     if let Some(plane) = maybe_plane {
                                         ready_ids.push(row.file_id);
                                         ready_planes.push(plane);
-                                    } else if row.file_type != 3 {
-                                        // Non-RAW images without a cached thumbnail can still fall back
-                                        // to decoding the original; RAW files (`file_type == 3`) cannot
-                                        // be decoded by `image::open` and wait until their thumbnail exists.
+                                    } else if row.file_type != 3 && row.folder_path.is_none() {
                                         fallback_ids.push(row.file_id);
                                     }
                                 }
