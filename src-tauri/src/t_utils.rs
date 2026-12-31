@@ -1196,7 +1196,6 @@ fn file_id_from_file(file: &fs::File) -> Option<u64> {
     }
 }
 
-#[cfg(windows)]
 fn file_id(path: &Path) -> Option<u64> {
     file_identity(path).map(|(_, id)| id)
 }
@@ -6983,12 +6982,23 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     drop(rx);
                 });
 
+                let elapsed = embedding_start.elapsed().as_secs_f64();
+                let elapsed_ms = (elapsed * 1000.0).round() as u64;
+                let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
                 if !switched {
-                    let elapsed = embedding_start.elapsed().as_secs_f64();
-                    let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
                     println!(
                         "[embedding] done={}/{} time={:.1}s ({:.1} img/s)",
                         done, total, elapsed, rate
+                    );
+                }
+                if total > 0 {
+                    let status = if switched { "switched" } else { "complete" };
+                    crate::t_log::info(
+                        "perf",
+                        &format!(
+                            "embedding_scan status={} done={} total={} elapsed_ms={} rate_ips={:.1}",
+                            status, done, total, elapsed_ms, rate
+                        ),
                     );
                 }
 
@@ -7655,6 +7665,40 @@ pub async fn index_album_worker(
 
     // Summary log
     let elapsed = scan_start.elapsed().as_secs_f64();
+    let status = if is_cancelled {
+        "cancelled"
+    } else if scan_failed {
+        "failed"
+    } else {
+        "complete"
+    };
+    let phase1_ms = (phase1_elapsed * 1000.0).round() as u64;
+    let thumbs_ms = (phase2_elapsed * 1000.0).round() as u64;
+    let total_ms = (elapsed * 1000.0).round() as u64;
+    let rate_fps = if elapsed > 0.0 {
+        final_snapshot.processed as f64 / elapsed
+    } else {
+        0.0
+    };
+    crate::t_log::info(
+        "perf",
+        &format!(
+            "album_scan album_id={} status={} fast_skip_folders={} total_files={} images={} raws={} videos={} skipped={} failed={} phase1_ms={} thumbs_ms={} total_ms={} rate_fps={:.1}",
+            album_id,
+            status,
+            skipped_folder_ids.len(),
+            final_snapshot.processed,
+            image_indexed,
+            raw_indexed,
+            video_indexed,
+            final_snapshot.skipped,
+            final_snapshot.failed,
+            phase1_ms,
+            thumbs_ms,
+            total_ms,
+            rate_fps
+        ),
+    );
     println!(
         "[scan] album={} folder='{}' files={} (img={} raw={} vid={}) skipped={} merged={} failed={} phase1={:.1}s phase2={:.1}s total={:.1}s",
         album_id,

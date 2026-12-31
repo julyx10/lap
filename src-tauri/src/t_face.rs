@@ -738,6 +738,7 @@ pub fn run_face_indexing(
 
     tauri::async_runtime::spawn(async move {
         let _status_guard = FaceStatusGuard(status_token.clone());
+        let face_scan_start = std::time::Instant::now();
         // 1. Initialization
         let reset_status = || {
             let mut running = status_token.lock().unwrap_or_else(|e| e.into_inner());
@@ -1118,6 +1119,8 @@ pub fn run_face_indexing(
             }),
         );
 
+        let detect_ms = face_scan_start.elapsed().as_millis() as u64;
+        let cluster_start = std::time::Instant::now();
         let cancel_token_cluster = cancel_token.clone();
         let cluster_library_id = scan_library_id.clone();
         let total_persons = match crate::t_cmds::with_current_library(&scan_library_id, || {
@@ -1147,6 +1150,27 @@ pub fn run_face_indexing(
         };
         let cancelled_during_cluster = *cancel_token.lock().unwrap_or_else(|e| e.into_inner())
             || crate::t_config::current_library_id().ok().as_deref() != Some(scan_library_id.as_str());
+
+        let cluster_ms = cluster_start.elapsed().as_millis() as u64;
+        let total_ms = face_scan_start.elapsed().as_millis() as u64;
+        let detect_secs = detect_ms as f64 / 1000.0;
+        let rate_ips = if detect_secs > 0.0 {
+            total_files as f64 / detect_secs
+        } else {
+            0.0
+        };
+        let status = if cancelled_during_cluster {
+            "cancelled"
+        } else {
+            "complete"
+        };
+        crate::t_log::info(
+            "perf",
+            &format!(
+                "face_scan status={} total_images={} faces_found={} persons={} detect_ms={} cluster_ms={} total_ms={} rate_ips={:.1}",
+                status, total_files, total_faces, total_persons, detect_ms, cluster_ms, total_ms, rate_ips
+            ),
+        );
 
         // 5. Finished
         let _ = app_handle.emit(
