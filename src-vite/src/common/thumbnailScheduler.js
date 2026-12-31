@@ -2,9 +2,28 @@
 // finish normally; only queued work can be discarded or reprioritized.
 export function createThumbnailScheduler({ loadBatch, priority, concurrency = 4, batchSize = 4 }) {
   const tasks = new Map();
+  const progressListeners = new Set();
   let active = 0;
+  let completedInWave = 0;
   let scheduled = false;
   let disposed = false;
+
+  function notifyProgress() {
+    const remaining = tasks.size;
+    if (remaining === 0) {
+      completedInWave = 0;
+      if (progressListeners.size === 0) return;
+      for (const listener of progressListeners) {
+        listener({ active: false, done: 0, total: 0 });
+      }
+      return;
+    }
+    if (progressListeners.size === 0) return;
+    const payload = { active: true, done: completedInWave, total: completedInWave + remaining };
+    for (const listener of progressListeners) {
+      listener(payload);
+    }
+  }
 
   // Deduplication shares the read, but each caller keeps its own retention rule.
   function taskPriority(task) {
@@ -22,9 +41,13 @@ export function createThumbnailScheduler({ loadBatch, priority, concurrency = 4,
   }
 
   function settle(task, result, error) {
-    tasks.delete(task.key);
+    const existed = tasks.delete(task.key);
+    if (existed && task.running && !disposed) {
+      completedInWave++;
+    }
     if (error) task.reject(error);
     else task.resolve(result);
+    if (existed) notifyProgress();
   }
 
   function refresh() {
@@ -85,14 +108,24 @@ export function createThumbnailScheduler({ loadBatch, priority, concurrency = 4,
       const task = { key, group, payload, demands: new Set([payload]), running: false };
       task.promise = new Promise((resolve, reject) => { task.resolve = resolve; task.reject = reject; });
       tasks.set(key, task);
+      notifyProgress();
       refresh();
       return task.promise;
+    },
+    subscribeProgress(listener) {
+      if (typeof listener !== 'function') return () => {};
+      progressListeners.add(listener);
+      return () => { progressListeners.delete(listener); };
     },
     refresh,
     dispose() {
       disposed = true;
       for (const task of tasks.values()) {
         if (!task.running) settle(task);
+      }
+      completedInWave = 0;
+      for (const listener of progressListeners) {
+        listener({ active: false, done: 0, total: 0 });
       }
     },
   };

@@ -42,7 +42,9 @@ use walkdir::WalkDir;
 static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
 static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+static BACKGROUND_THUMB_WAVES: OnceLock<Mutex<BackgroundThumbWaves>> = OnceLock::new();
 const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
+const THUMB_PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(80);
 
 /// Per-database monotonic catalog generation incremented by SQLite's `update_hook`
 /// whenever catalog tables change (ignoring thumbnail cache, XMP queue, and embedding writes).
@@ -319,6 +321,108 @@ pub fn has_active_thumb_background_tasks() -> bool {
         .lock()
         .map(|tasks| !tasks.is_empty())
         .unwrap_or(false)
+}
+
+#[derive(Default)]
+struct BackgroundThumbWave {
+    active: usize,
+    done: usize,
+    last_emit: Option<std::time::Instant>,
+}
+
+#[derive(Default)]
+struct BackgroundThumbWaves {
+    by_library: HashMap<String, BackgroundThumbWave>,
+}
+
+impl BackgroundThumbWaves {
+    fn record_start(&mut self, library_id: &str, now: std::time::Instant) -> Option<(bool, usize, usize)> {
+        let wave = self.by_library.entry(library_id.to_string()).or_default();
+        let was_idle = wave.active == 0;
+        wave.active += 1;
+        let should_emit = was_idle
+            || wave
+                .last_emit
+                .is_none_or(|last| now.duration_since(last) >= THUMB_PROGRESS_EMIT_INTERVAL);
+        if should_emit {
+            wave.last_emit = Some(now);
+            Some((true, wave.done, wave.done + wave.active))
+        } else {
+            None
+        }
+    }
+
+    fn record_finish(&mut self, library_id: &str, now: std::time::Instant) -> Option<(bool, usize, usize)> {
+        let wave = self.by_library.get_mut(library_id)?;
+        wave.active = wave.active.saturating_sub(1);
+        if wave.active == 0 {
+            self.by_library.remove(library_id);
+            return Some((false, 0, 0));
+        }
+        wave.done += 1;
+        let should_emit = wave
+            .last_emit
+            .is_none_or(|last| now.duration_since(last) >= THUMB_PROGRESS_EMIT_INTERVAL);
+        if should_emit {
+            wave.last_emit = Some(now);
+            Some((true, wave.done, wave.done + wave.active))
+        } else {
+            None
+        }
+    }
+}
+
+fn background_thumb_waves() -> &'static Mutex<BackgroundThumbWaves> {
+    BACKGROUND_THUMB_WAVES.get_or_init(|| Mutex::new(BackgroundThumbWaves::default()))
+}
+
+pub(crate) struct BackgroundThumbProgressGuard {
+    app_handle: tauri::AppHandle,
+    library_id: String,
+}
+
+impl BackgroundThumbProgressGuard {
+    pub(crate) fn start(app_handle: tauri::AppHandle, library_id: String) -> Self {
+        let update = background_thumb_waves()
+            .lock()
+            .ok()
+            .and_then(|mut waves| waves.record_start(&library_id, std::time::Instant::now()));
+        if let Some((active, done, total)) = update {
+            let _ = app_handle.emit(
+                "thumbnail_generation_progress",
+                serde_json::json!({
+                    "library_id": library_id,
+                    "active": active,
+                    "done": done,
+                    "total": total,
+                }),
+            );
+        }
+        Self {
+            app_handle,
+            library_id,
+        }
+    }
+}
+
+impl Drop for BackgroundThumbProgressGuard {
+    fn drop(&mut self) {
+        let update = background_thumb_waves()
+            .lock()
+            .ok()
+            .and_then(|mut waves| waves.record_finish(&self.library_id, std::time::Instant::now()));
+        if let Some((active, done, total)) = update {
+            let _ = self.app_handle.emit(
+                "thumbnail_generation_progress",
+                serde_json::json!({
+                    "library_id": self.library_id,
+                    "active": active,
+                    "done": done,
+                    "total": total,
+                }),
+            );
+        }
+    }
 }
 
 struct ThumbGenerationGuard {
@@ -11068,7 +11172,10 @@ impl AThumb {
         }
 
         let library_id = Self::get_current_library_id();
+        let progress_guard =
+            BackgroundThumbProgressGuard::start(app_handle.clone(), library_id.clone());
         tauri::async_runtime::spawn(async move {
+            let _progress_guard = progress_guard;
             let Ok(_generation_permit) =
                 thumb_background_generation_permits().acquire_owned().await
             else {
@@ -20414,5 +20521,47 @@ mod people_management_tests {
         )
         .unwrap();
         assert!(resolved.is_some());
+    }
+
+    #[test]
+    fn background_thumb_waves_track_progress_throttle_and_isolate_libraries() {
+        let mut waves = BackgroundThumbWaves::default();
+        let t0 = std::time::Instant::now();
+
+        // First task in library A emits immediately with 0 / 1.
+        assert_eq!(waves.record_start("lib-a", t0), Some((true, 0, 1)));
+        // Burst within throttle window suppresses intermediate emit.
+        assert_eq!(waves.record_start("lib-a", t0 + Duration::from_millis(10)), None);
+        // Start after throttle window emits updated total (0 / 3).
+        assert_eq!(
+            waves.record_start("lib-a", t0 + Duration::from_millis(100)),
+            Some((true, 0, 3))
+        );
+
+        // Library B is tracked independently.
+        assert_eq!(
+            waves.record_start("lib-b", t0 + Duration::from_millis(110)),
+            Some((true, 0, 1))
+        );
+
+        // Completing tasks in lib-a advances done monotonically and clears on final completion.
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(200)),
+            Some((true, 1, 3))
+        );
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(210)),
+            None
+        );
+        // Final completion ALWAYS emits immediately even inside the throttle window.
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(215)),
+            Some((false, 0, 0))
+        );
+        // Library B is still active until its own task finishes.
+        assert_eq!(
+            waves.record_finish("lib-b", t0 + Duration::from_millis(220)),
+            Some((false, 0, 0))
+        );
     }
 }

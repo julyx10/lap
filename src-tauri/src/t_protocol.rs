@@ -185,6 +185,7 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     responder.respond(if file.file_type == Some(3) { raw_image_response(data) } else { image_response(data) });
                     return;
                 }
+                let _progress_guard = t_sqlite::BackgroundThumbProgressGuard::start(app.clone(), library_id.clone());
                 let permits = t_sqlite::thumb_background_generation_permits();
                 let Ok(permit) = permits.acquire_owned().await else {
                     responder.respond(text_response(http::StatusCode::SERVICE_UNAVAILABLE, "thumbnail queue closed")); return;

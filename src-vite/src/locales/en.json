@@ -758,7 +758,30 @@
     "restore_defaults": "Restore Defaults",
     "selection_summary": "{count} selected ({size})",
     "files_summary": "{count} items ({size})",
-    "items_summary": "{count} items ({size})"
+    "items_summary": "{count} items ({size})",
+    "activity": {
+      "processes_running": "{count} processes running",
+      "title": "Background activity",
+      "empty": "No active background tasks",
+      "scanning_album": "Scanning album",
+      "generating_previews": "Generating previews",
+      "preparing_search": "Updating search",
+      "scan_queued": "Queued for scan",
+      "scan_paused": "Scanning paused",
+      "scanning_folder": "Scanning folder",
+      "rendering_thumbnails": "Rendering thumbnails",
+      "indexing_faces": "Indexing faces",
+      "clustering_faces": "Clustering faces",
+      "scanning_duplicates": "Finding duplicates",
+      "scanning_similar": "Finding similar photos",
+      "importing_files": "Importing files",
+      "downloading_search_model": "Downloading search model",
+      "saving_xmp": "Saving XMP metadata",
+      "xmp_failed": "XMP metadata",
+      "review": "Review",
+      "queued_more": "+{count} queued",
+      "faces_found": "{count} faces"
+    }
   },
   "menu": {
     "sort_more": "More",

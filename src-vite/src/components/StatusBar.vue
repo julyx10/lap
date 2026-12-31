@@ -34,12 +34,119 @@
         </div>
       </div>
     </div>
-    <button v-if="xmpStatus && xmpStatus.pending > 0" type="button" :class="progressClass"
-      :title="$t('settings.metadata.tasks_title')" @click="openXmpDialog">
-      <component :is="xmpWaiting > 0 ? IconUpdate : IconUpdateDot" class="t-icon-size-xs shrink-0"
-        :class="{ 'animate-spin': xmpWaiting > 0 }" />
-      <span class="truncate text-right">{{ $t(xmpStatus.failed ? 'settings.metadata.failed_short' : 'settings.metadata.pending_short', { count: xmpStatus.failed || xmpWaiting }) }}</span>
-    </button>
+
+    <!-- Unified lower-right background activity pill + stacked popover -->
+    <div v-if="activitySummary.count > 0" ref="activityContainerRef" class="relative ml-2 shrink-0 max-w-[45%]">
+      <button
+        type="button"
+        class="max-w-full px-2 py-0.5 flex items-center gap-1.5 rounded-full text-xs font-mono cursor-pointer transition-colors"
+        :class="[
+          showActivityPopover ? 'bg-base-200 ring-1 ring-base-content/15' : 'bg-base-300 hover:bg-base-200/80',
+          activitySummary.hasWarning && !activitySummary.hasRunning ? 'text-warning' : 'text-primary',
+        ]"
+        :title="activityPillTooltip"
+        :aria-expanded="showActivityPopover"
+        aria-haspopup="dialog"
+        @click.stop="toggleActivityPopover"
+      >
+        <component
+          :is="activityPillIcon"
+          class="t-icon-size-xs shrink-0"
+          :class="{ 'animate-spin': activitySummary.hasRunning }"
+          aria-hidden="true"
+        />
+        <template v-if="singleTask">
+          <span class="shrink-0">{{ singleTask.title }}</span>
+          <span v-if="singleTask.detail" class="min-w-0 max-w-36 truncate opacity-80">· {{ singleTask.detail }}</span>
+          <span v-if="singleTaskProgress" class="shrink-0 tabular-nums">· {{ singleTaskProgress }}</span>
+        </template>
+        <template v-else>
+          <span class="truncate tabular-nums">{{ activitySummary.pillText }}</span>
+          <span
+            v-if="activitySummary.hasWarning"
+            class="inline-block size-1.5 shrink-0 rounded-full bg-warning"
+            aria-hidden="true"
+          ></span>
+        </template>
+        <IconArrowUp
+          class="size-3 shrink-0 opacity-60 transition-transform duration-150"
+          :class="{ 'rotate-180': showActivityPopover }"
+          aria-hidden="true"
+        />
+      </button>
+
+      <div
+        v-if="showActivityPopover"
+        role="dialog"
+        :aria-label="$t('statusbar.activity.title')"
+        class="absolute right-0 bottom-full mb-1.5 z-50 w-96 max-w-[calc(100vw-1rem)] rounded-box border border-base-content/15 bg-base-200/95 shadow-xl backdrop-blur-md text-base-content"
+        @click.stop
+      >
+        <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-base-content/10">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-xs font-semibold tracking-wide text-base-content/85 truncate">{{ $t('statusbar.activity.title') }}</span>
+            <span class="inline-flex items-center justify-center rounded-full bg-base-300 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-base-content/70">
+              {{ activitySummary.count }}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="p-0.5 rounded hover:bg-base-300 text-base-content/60 hover:text-base-content cursor-pointer"
+            :aria-label="$t('msgbox.close')"
+            @click="showActivityPopover = false"
+          >
+            <IconClose class="size-3.5" />
+          </button>
+        </div>
+
+        <ul class="max-h-72 overflow-y-auto divide-y divide-base-content/10">
+          <li
+            v-for="task in activitySummary.tasks"
+            :key="task.id"
+            class="px-3 py-2.5 flex flex-col gap-1.5"
+            :title="task.tooltip || undefined"
+          >
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                <component
+                  :is="getTaskIcon(task)"
+                  class="size-3.5 shrink-0"
+                  :class="getTaskIconClass(task)"
+                  aria-hidden="true"
+                />
+                <span class="text-xs font-medium text-base-content shrink-0">{{ task.title }}</span>
+                <span v-if="task.detail" class="text-xs text-base-content/60 truncate min-w-0">· {{ task.detail }}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span
+                  v-if="formatActivityProgress(task)"
+                  class="text-[11px] font-mono tabular-nums"
+                  :class="task.status === 'warning' ? 'text-warning' : 'text-base-content/70'"
+                >
+                  {{ formatActivityProgress(task) }}
+                </span>
+                <button
+                  v-if="task.actionLabel"
+                  type="button"
+                  class="btn btn-xs btn-ghost h-5 min-h-0 px-1.5 text-[11px]"
+                  @click="handleTaskAction(task.id)"
+                >
+                  {{ task.actionLabel }}
+                </button>
+              </div>
+            </div>
+            <progress
+              v-if="task.status === 'running' || computeActivityPercent(task) !== null"
+              class="progress h-1.5 w-full"
+              :class="task.status === 'warning' ? 'progress-warning' : task.status === 'paused' ? 'progress-neutral' : 'progress-primary'"
+              :value="computeActivityPercent(task) ?? undefined"
+              max="100"
+            ></progress>
+          </li>
+        </ul>
+      </div>
+    </div>
+
     <ModalDialog v-if="showXmpDialog" class="w-[32rem]" :title="$t('settings.metadata.tasks_title')" @cancel="showXmpDialog = false">
       <div class="flex min-h-0 flex-col gap-3">
         <p v-if="xmpStatus" role="status">{{ xmpStatus.pending
@@ -64,19 +171,6 @@
     </ModalDialog>
     <ContextMenu ref="menu" :menu-items="menuItems"><template #trigger></template></ContextMenu>
     <StatusBarFieldsDialog v-if="showFieldsDialog" @cancel="showFieldsDialog = false" />
-    <div
-      v-if="folderScan || showUpdateIcon"
-      :class="progressClass"
-      :title="folderScan?.path"
-    >
-      <component :is="folderScan ? IconUpdate : updateIconComponent" class="t-icon-size-xs shrink-0" :class="{ 'animate-spin': folderScan || isUpdateAnimating }" />
-      <template v-if="folderScan">
-        <span class="shrink-0">{{ $t('album.edit.scanning') }}</span>
-        <span class="min-w-0 max-w-40 truncate">{{ folderScanName }}</span>
-        <span class="shrink-0">· {{ $t('album.edit.files_count_without_size', { count: folderScan.total > 0 ? `${folderScan.current.toLocaleString()}/${folderScan.total.toLocaleString()}` : folderScan.current.toLocaleString() }) }}</span>
-      </template>
-      <span v-else-if="scanText" class="truncate text-right">{{ scanText }}</span>
-    </div>
   </div>
 </template>
 
@@ -87,6 +181,14 @@ import { config, libConfig } from '@/common/config';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useUIStore } from '@/stores/uiStore';
+import { useActivityStore } from '@/stores/activityStore';
+import {
+  computeActivityPercent,
+  formatActivityProgress,
+  formatSingleActivitySummary,
+  summarizeActivityTasks,
+  type ActivityTask,
+} from '@/common/activityCenter';
 import { useToast } from '@/common/toast';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { normalizeStatusBarFields } from '@/common/statusBarFields';
@@ -105,11 +207,15 @@ import {
 } from '@/common/utils';
 import {
   IconAspectRatio,
+  IconArrowUp,
+  IconClose,
   IconPhoto,
   IconVideo,
   IconList,
   IconLivePhoto,
+  IconPause,
   IconUpdate,
+  IconUpdateAlert,
   IconUpdateDot,
   IconCalendarDay,
   IconCameraAperture,
@@ -120,8 +226,6 @@ import {
   IconFolders,
 } from '@/common/icons';
 
-const progressClass = 'ml-2 max-w-[40%] shrink-0 px-1 py-1 flex items-center gap-1 rounded-full bg-base-300 text-primary text-xs font-mono';
-
 interface XmpWritebackStatus {
   libraryId: string;
   pending: number;
@@ -129,7 +233,10 @@ interface XmpWritebackStatus {
   failures: { fileId: number; error: string; conflict: boolean }[];
 }
 const ui = useUIStore();
+const activityStore = useActivityStore();
 const toast = useToast();
+const { t } = useI18n();
+
 const xmpStatus = ref<XmpWritebackStatus | null>(null);
 const xmpWaiting = computed(() => Math.max(0, (xmpStatus.value?.pending ?? 0) - (xmpStatus.value?.failed ?? 0)));
 const showXmpDialog = ref(false);
@@ -140,6 +247,114 @@ let unlistenXmp: UnlistenFn | undefined;
 let xmpRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 let xmpStopped = false;
 let xmpRequest = 0;
+
+const showActivityPopover = ref(false);
+const activityContainerRef = ref<HTMLElement | null>(null);
+
+const unifiedTasks = computed<ActivityTask[]>(() => {
+  const list: ActivityTask[] = [...activityStore.activeTasks];
+  if (xmpStatus.value && xmpStatus.value.pending > 0) {
+    const failed = xmpStatus.value.failed;
+    const waiting = xmpWaiting.value;
+    if (failed > 0) {
+      list.push({
+        id: 'xmp-writeback',
+        title: t('settings.metadata.failed_short', { count: failed }),
+        detail: waiting > 0 ? t('settings.metadata.pending_short', { count: waiting }) : undefined,
+        status: 'warning',
+        priority: 5,
+        actionLabel: t('statusbar.activity.review'),
+        tooltip: t('settings.metadata.tasks_title'),
+      });
+    } else if (waiting > 0) {
+      list.push({
+        id: 'xmp-writeback',
+        title: t('statusbar.activity.saving_xmp'),
+        current: waiting,
+        status: 'running',
+        priority: 80,
+        actionLabel: t('statusbar.activity.review'),
+        tooltip: t('settings.metadata.tasks_title'),
+      });
+    }
+  }
+  return list;
+});
+
+const activitySummary = computed(() =>
+  summarizeActivityTasks(unifiedTasks.value, count => t('statusbar.activity.processes_running', { count })),
+);
+const singleTask = computed(() => (activitySummary.value.count === 1 ? activitySummary.value.tasks[0] : null));
+const singleTaskProgress = computed(() => (singleTask.value ? formatActivityProgress(singleTask.value) : ''));
+const activityPillIcon = computed(() => {
+  if (activitySummary.value.hasRunning) return IconUpdate;
+  if (activitySummary.value.hasWarning) return IconUpdateAlert;
+  return IconUpdateDot;
+});
+const activityPillTooltip = computed(() => {
+  if (activitySummary.value.count === 0) return '';
+  if (singleTask.value) {
+    return singleTask.value.tooltip || formatSingleActivitySummary(singleTask.value);
+  }
+  return activitySummary.value.tasks.map(formatSingleActivitySummary).join('\n');
+});
+
+function getTaskIcon(task: ActivityTask) {
+  if (task.status === 'running') return IconUpdate;
+  if (task.status === 'warning') return IconUpdateAlert;
+  if (task.status === 'paused') return IconPause;
+  return IconUpdateDot;
+}
+
+function getTaskIconClass(task: ActivityTask) {
+  if (task.status === 'running') return 'animate-spin text-primary';
+  if (task.status === 'warning') return 'text-warning';
+  return 'text-base-content/60';
+}
+
+function toggleActivityPopover() {
+  showActivityPopover.value = !showActivityPopover.value;
+}
+
+function handleTaskAction(taskId: string) {
+  if (taskId === 'xmp-writeback') {
+    showActivityPopover.value = false;
+    openXmpDialog();
+    return;
+  }
+  activityStore.triggerTaskAction(taskId);
+}
+
+function handleActivityOutsidePointerDown(event: PointerEvent) {
+  if (!showActivityPopover.value) return;
+  const target = event.target as Node | null;
+  if (target && activityContainerRef.value?.contains(target)) return;
+  showActivityPopover.value = false;
+}
+
+function handleActivityKeyDown(event: KeyboardEvent) {
+  if (!showActivityPopover.value || event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  showActivityPopover.value = false;
+}
+
+watch(() => activitySummary.value.count, (count) => {
+  if (count === 0) {
+    showActivityPopover.value = false;
+  }
+  scheduleFit();
+});
+
+watch(showActivityPopover, (open) => {
+  if (open) {
+    window.addEventListener('pointerdown', handleActivityOutsidePointerDown, true);
+    window.addEventListener('keydown', handleActivityKeyDown, true);
+  } else {
+    window.removeEventListener('pointerdown', handleActivityOutsidePointerDown, true);
+    window.removeEventListener('keydown', handleActivityKeyDown, true);
+  }
+});
 
 async function refreshXmpStatus() {
   const request = ++xmpRequest;
@@ -215,6 +430,7 @@ watch(() => libConfig._libraryId, () => {
   xmpStatus.value = null;
   xmpError.value = '';
   showXmpDialog.value = false;
+  showActivityPopover.value = false;
   if (!xmpStopped) void refreshXmpStatus();
 });
 
@@ -245,39 +461,12 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  showUpdateIcon: {
-    type: Boolean,
-    default: false,
-  },
-  isUpdateAnimating: {
-    type: Boolean,
-    default: false,
-  },
-  updateIcon: {
-    type: String as () => 'update' | 'dot',
-    default: 'update',
-  },
-  folderScan: {
-    type: Object as () => { path: string; current: number; total: number } | null,
-    default: null,
-  },
-  scanText: {
-    type: String,
-    default: '',
-  },
   emptyMessage: {
     type: String,
     default: '',
   },
 });
 
-const folderScanName = computed(() => props.folderScan?.path.split(/[\\/]/).filter(Boolean).pop() || props.folderScan?.path || '');
-
-const updateIconComponent = computed(() =>
-  props.updateIcon === 'dot' ? IconUpdateDot : IconUpdate
-);
-
-const { t } = useI18n();
 const menu = ref<InstanceType<typeof ContextMenu> | null>(null);
 const showFieldsDialog = ref(false);
 const menuItems = computed(() => [
@@ -380,6 +569,8 @@ onBeforeUnmount(() => {
   xmpStopped = true;
   ui.removeInputHandler('XmpWritebackDialog');
   window.removeEventListener('keydown', handleXmpKeyDown, true);
+  window.removeEventListener('pointerdown', handleActivityOutsidePointerDown, true);
+  window.removeEventListener('keydown', handleActivityKeyDown, true);
   clearTimeout(xmpTimer);
   clearTimeout(xmpRefreshTimer);
   unlistenXmp?.();
