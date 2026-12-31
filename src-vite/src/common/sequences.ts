@@ -150,6 +150,8 @@ export function collapseSequences<T extends Record<string, any>>(files: T[]): T[
     // Only group still images / RAW (skip videos)
     const fileType = Number(item.file_type || 1);
     if (fileType === 2) continue;
+    // Require an actual EXIF/metadata shooting date (not just a modified_at fallback)
+    if (!item.e_date_time?.trim()) continue;
     const ts = Number(item.taken_date || 0);
     if (!Number.isFinite(ts) || ts <= 0) continue;
     const parsed = parseDirAndPrefixCounter(item);

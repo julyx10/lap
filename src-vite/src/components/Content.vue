@@ -797,7 +797,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenEmbeddingProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished, listenEmbeddingProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
@@ -4852,6 +4852,8 @@ let unlistenImageViewer: () => void;
 let unlistenImageEditor: (() => void) | null = null;
 let unlistenMontage: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
+let unlistenFaceIndexFinished: (() => void) | null = null;
+const bgFaceIndex = ref({ active: false, current: 0, total: 0, phase: 'indexing' });
 let unlistenEmbeddingProgress: (() => void) | null = null;
 const bgEmbedding = ref({ active: false, done: 0, total: 0 });
 watch(() => libConfig._libraryId, () => {
@@ -6422,28 +6424,30 @@ const showBackgroundScanningIcon = computed(() =>
   Number(libConfig.index.status || 0) !== 2
 );
 
-const statusBarScanMode = computed<'none' | 'current' | 'waiting' | 'background' | 'paused' | 'embedding'>(() => {
+const statusBarScanMode = computed<'none' | 'current' | 'waiting' | 'background' | 'paused' | 'embedding' | 'face'>(() => {
   if (config.main.sidebarIndex === SIDEBAR.ALBUM) {
     if (selectedAlbumScanState.value === 'scanning') return 'current';
     if (selectedAlbumScanState.value === 'queued') return 'waiting';
     if (selectedAlbumScanState.value === 'paused') return 'paused';
     if (showBackgroundScanningIcon.value) return 'background';
+    if (bgFaceIndex.value.active) return 'face';
     if (bgEmbedding.value.active) return 'embedding';
     return 'none';
   }
   if (isOtherTabScanning.value) return 'background';
+  if (bgFaceIndex.value.active) return 'face';
   if (bgEmbedding.value.active) return 'embedding';
   return 'none';
 });
 
 const statusBarShowUpdateIcon = computed(() =>
-  selectedAlbumScanIcon.value !== 'none' || statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding'
+  selectedAlbumScanIcon.value !== 'none' || statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || statusBarScanMode.value === 'face'
 );
 const statusBarUpdateIcon = computed<'update' | 'dot'>(() =>
-  (statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding') ? 'update' : selectedAlbumScanIcon.value === 'dot' ? 'dot' : 'update'
+  (statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || statusBarScanMode.value === 'face') ? 'update' : selectedAlbumScanIcon.value === 'dot' ? 'dot' : 'update'
 );
 const statusBarIsUpdateAnimating = computed(() =>
-  statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || selectedAlbumScanAnimating.value
+  statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || statusBarScanMode.value === 'face' || selectedAlbumScanAnimating.value
 );
 
 const statusBarScanText = computed(() => {
@@ -6454,6 +6458,14 @@ const statusBarScanText = computed(() => {
   const searchTotal = Number(libConfig.index.searchTotal || 0).toLocaleString();
   const phase = String(libConfig.index.phase || 'discovering');
 
+  if (statusBarScanMode.value === 'face') {
+    if (bgFaceIndex.value.phase === 'clustering') {
+      return localeMsg.value.face_index?.clustering || 'Clustering faces...';
+    }
+    return (localeMsg.value.face_index?.indexing || 'Indexing faces... {current}/{total}')
+      .replace('{current}', Number(bgFaceIndex.value.current || 0).toLocaleString())
+      .replace('{total}', Number(bgFaceIndex.value.total || 0).toLocaleString());
+  }
   if (statusBarScanMode.value === 'embedding') {
     return (localeMsg.value.search.index.preparing_search || 'Preparing search... {count} / {total}')
       .replace('{count}', Number(bgEmbedding.value.done || 0).toLocaleString())
@@ -7557,6 +7569,15 @@ onMounted( async() => {
 
   // Face Indexing listeners
   unlistenFaceIndexProgress = await listenFaceIndexProgress((event: any) => {
+    const payload = event?.payload;
+    if (payload) {
+      bgFaceIndex.value = {
+        active: true,
+        current: Number(payload.current || 0),
+        total: Number(payload.total || 0),
+        phase: String(payload.phase || 'indexing'),
+      };
+    }
     if (config.main.sidebarIndex === SIDEBAR.PERSON && fileList.value.length > 0) {
       clearContentRows();
       totalFileCount.value = 0;
@@ -7564,6 +7585,9 @@ onMounted( async() => {
       scrollPosition.value = 0;
       selectedItemIndex.value = -1;
     }
+  });
+  unlistenFaceIndexFinished = await listenFaceIndexFinished(() => {
+    bgFaceIndex.value = { active: false, current: 0, total: 0, phase: 'indexing' };
   });
 
   // Background AI Embedding progress listener
@@ -7628,6 +7652,7 @@ onBeforeUnmount(() => {
   if (unlistenFilesDeleted) unlistenFilesDeleted();
   if (unlistenAlbumUpdated) unlistenAlbumUpdated();
   if (unlistenFaceIndexProgress) unlistenFaceIndexProgress();
+  if (unlistenFaceIndexFinished) unlistenFaceIndexFinished();
   if (unlistenEmbeddingProgress) unlistenEmbeddingProgress();
   if (unlistenImportFilesToFolder) unlistenImportFilesToFolder();
   if (unlistenPasteClipboard) unlistenPasteClipboard();

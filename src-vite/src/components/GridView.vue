@@ -102,7 +102,7 @@
         />
         <div
           v-else
-          class="border-2 border-transparent flex flex-col items-center pointer-events-none select-none"
+          class="grid-placeholder-delayed border-2 border-transparent flex flex-col items-center pointer-events-none select-none"
           :class="[
             placeholderCornerClass,
             config.settings.grid.style === 0 ? 'p-1 w-fit h-fit' : 'w-full h-full',
@@ -712,6 +712,45 @@ watch(() => props.layoutVersion, () => {
   updateLayout();
 });
 
+// Preserve the visual viewport anchor in Justified/Masonry when async metadata
+// resolves placeholder aspect ratios above the current scroll position.
+watch(layoutGeometry, (nextBoxes, prevBoxes) => {
+  const el = scroller.value?.$el as HTMLElement | undefined;
+  if (
+    !el ||
+    isFilmstripView.value ||
+    !virtualScrollGeometry.value ||
+    props.layoutSuspended ||
+    isLayoutTransitioning.value ||
+    !prevBoxes?.length ||
+    prevBoxes.length !== nextBoxes.length
+  ) {
+    return;
+  }
+  const scrollTop = el.scrollTop;
+  const topInset = viewportTopInset();
+  if (scrollTop <= topInset) return;
+
+  const viewportStart = scrollTop - topInset;
+  let anchorIdx = -1;
+  for (let i = 0; i < prevBoxes.length; i++) {
+    const box = prevBoxes[i];
+    if (box && box.y + box.height > viewportStart) {
+      anchorIdx = i;
+      break;
+    }
+  }
+  if (anchorIdx < 0) return;
+
+  const prevBox = prevBoxes[anchorIdx];
+  const nextBox = nextBoxes[anchorIdx];
+  if (!prevBox || !nextBox) return;
+  const deltaY = nextBox.y - prevBox.y;
+  if (Math.abs(deltaY) > 1) {
+    el.scrollTop = Math.max(0, scrollTop + deltaY);
+  }
+}, { flush: 'post' });
+
 watch(
   () => props.contentReady,
   (ready) => {
@@ -1291,4 +1330,17 @@ defineExpose({
 </script>
 
 <style scoped>
+.grid-placeholder-delayed {
+  opacity: 0;
+  animation: grid-placeholder-fade-in 140ms ease-out 150ms forwards;
+}
+
+@keyframes grid-placeholder-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 </style>

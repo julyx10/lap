@@ -92,17 +92,27 @@
               <IconTrash class="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
-          <button
+          <div
             v-for="text in history"
             :key="text"
-            class="w-full text-left px-2 py-1 rounded-box hover:bg-base-content/5 cursor-pointer truncate"
+            class="group flex items-center gap-1 w-full text-left px-2 py-1 rounded-box hover:bg-base-content/5 cursor-pointer"
             role="option"
             aria-selected="false"
             @mousedown.prevent
             @click="submit(text)"
           >
-            <IconSearch class="inline-block w-4 h-4 mr-2" />{{ text }}
-          </button>
+            <IconSearch class="shrink-0 w-4 h-4 mr-1" />
+            <span class="flex-1 min-w-0 truncate">{{ text }}</span>
+            <button
+              type="button"
+              class="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-base-content/50 hover:text-base-content cursor-pointer"
+              :aria-label="$t('menu.search.clear_history')"
+              @mousedown.prevent
+              @click.stop="removeHistoryItem(text)"
+            >
+              <IconClose class="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </Transition>
     </Teleport>
@@ -202,6 +212,16 @@ function submit(value: string) {
   hide();
   draft.value = text;
   emit("update:modelValue", text);
+}
+function removeHistoryItem(text: string) {
+  libConfig.search.searchHistory = (libConfig.search.searchHistory || []).filter(
+    (item: any) => (typeof item === "string" ? item : item?.text) !== text,
+  );
+  if (
+    libConfig.search.searchHistoryIndex >= libConfig.search.searchHistory.length
+  ) {
+    libConfig.search.searchHistoryIndex = -1;
+  }
 }
 function clearHistory() {
   libConfig.search.searchHistory = [];
