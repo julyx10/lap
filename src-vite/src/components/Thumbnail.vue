@@ -117,6 +117,40 @@
         aria-hidden="true"
       ></div>
 
+      <!-- Lightroom-style hover corner rotation arrows (catalog-only, non-destructive). -->
+      <button
+        v-if="canShowRotateButtons"
+        type="button"
+        class="absolute left-1 z-30 flex size-6 cursor-pointer items-center justify-center rounded-full bg-base-100/45 text-base-content/80 shadow-sm backdrop-blur-[2px] transition-opacity duration-150 ease-out hover:bg-base-100/85 hover:text-base-content"
+        :class="[
+          rotateLeftBottomClass,
+          showRotateButtons ? 'opacity-100' : 'pointer-events-none opacity-0',
+        ]"
+        :title="t('menu.meta.rotate_left')"
+        :aria-label="t('menu.meta.rotate_left')"
+        @click.stop="emit('rotate', -90)"
+        @dblclick.stop
+        @mousedown.stop
+      >
+        <IconRotateLeft class="size-4" aria-hidden="true" />
+      </button>
+      <button
+        v-if="canShowRotateButtons"
+        type="button"
+        class="absolute right-1 z-30 flex size-6 cursor-pointer items-center justify-center rounded-full bg-base-100/45 text-base-content/80 shadow-sm backdrop-blur-[2px] transition-opacity duration-150 ease-out hover:bg-base-100/85 hover:text-base-content"
+        :class="[
+          rotateRightBottomClass,
+          showRotateButtons ? 'opacity-100' : 'pointer-events-none opacity-0',
+        ]"
+        :title="t('menu.meta.rotate_right')"
+        :aria-label="t('menu.meta.rotate_right')"
+        @click.stop="emit('rotate', 90)"
+        @dblclick.stop
+        @mousedown.stop
+      >
+        <IconRotateRight class="size-4" aria-hidden="true" />
+      </button>
+
       <!-- Quick preview entry while selecting; unavailable/cloud-only files keep their warning. -->
       <IconZoomIn
         class="absolute right-0.5 bottom-0.5 z-30 size-6 cursor-pointer rounded-full bg-base-100/30 p-0.5 text-base-content/70 shadow-sm transition-opacity duration-150 ease-out hover:bg-base-100/70 hover:text-base-content"
@@ -336,6 +370,8 @@ import {
   IconFlagOff,
   IconLivePhoto,
   IconImageEdit,
+  IconRotateLeft,
+  IconRotateRight,
   IconZoomIn
 } from '@/common/icons';
 
@@ -382,6 +418,7 @@ const emit = defineEmits([
     'action',
     'selection-context-menu',
   'preview',
+  'rotate',
   'open-sequence',
 ]);
 
@@ -440,6 +477,26 @@ const canPreviewFromThumbnail = computed(() =>
 );
 const showPreviewButton = computed(() =>
   canPreviewFromThumbnail.value && isHovered.value,
+);
+const isImageLikeFile = computed(() =>
+  props.file?.file_type === 1 || props.file?.file_type === 3,
+);
+const canShowRotateButtons = computed(() => {
+  if (config.settings.grid.hoverRotateButtons === false) return false;
+  if (props.selectMode || !isImageLikeFile.value) return false;
+  const w = containerWidth.value || props.gridSize;
+  const h = containerHeight.value || props.gridSize;
+  return w >= 88 && h >= 88;
+});
+const showRotateButtons = computed(() => canShowRotateButtons.value && isHovered.value);
+const rotateLeftBottomClass = computed(() => {
+  const hasLowerBadge = hasBottomMediaBadges.value || Boolean(props.file?._sequence);
+  if (thumbnailBadge.value && hasLowerBadge) return 'bottom-12';
+  if (thumbnailBadge.value || hasLowerBadge) return 'bottom-6';
+  return 'bottom-1';
+});
+const rotateRightBottomClass = computed(() =>
+  originalUnavailable.value || props.file?.cloud_only ? 'bottom-6' : 'bottom-1',
 );
 // Pair previews can have a different crop than the RAW dimensions used by layout.
 const fitRawPairPreview = computed(() => isGeometryGridStyle.value && isRawJpegPair.value

@@ -878,7 +878,9 @@
       "unfavorite": "Unfavorite",
       "tag": "Tags...",
       "collection": "Collections...",
-      "rotate": "Rotate view"
+      "rotate": "Rotate view",
+      "rotate_left": "Rotate left",
+      "rotate_right": "Rotate right"
     }
   },
   "msgbox": {
@@ -1636,6 +1638,7 @@
       ],
       "thumbnail_corners": "Thumbnail corners",
       "hover_info_tooltip": "Hover info tooltip",
+      "hover_rotate_buttons": "Hover rotate buttons",
       "thumbnail_corner_options": [
         "Follow theme",
         "Square"

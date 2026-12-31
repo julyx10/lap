@@ -237,6 +237,7 @@
                 @item-clicked="handleItemClicked"
                 @item-dblclicked="handleItemDblClicked"
                 @item-preview="handleItemPreview"
+                @item-rotate="handleItemRotate"
                 @item-select-toggled="handleItemSelectToggled"
                 @item-action="handleItemAction"
                 @selection-context-menu="handleSelectionContextMenu"
@@ -5540,6 +5541,8 @@ function handleItemAction(payload: { action: string, index: number }) {
     'remove-selected-from-collection': () => void removeSelectedFromCollection(),
     'favorite': toggleFavorite,
     'rotate': clickRotate,
+    'rotate-left': () => rotateSelected(-90),
+    'rotate-right': () => rotateSelected(90),
     'info': toggleInfoPanel,
     'tag': clickTag,
     'add-to-collection': clickAddToCollection,
@@ -11909,6 +11912,20 @@ watch(() => config.settings.slideShowInterval, () => {
 
 // set file rotate
 const clickRotate = () => rotateSelected(90);
+
+const handleItemRotate = (index: number, rotateDelta: number) => {
+  if (isSlideShow.value || isUpdatingRawGrouping.value) return;
+  const file = fileList.value[index];
+  if (!isRealFileItem(file) || (file.file_type !== 1 && file.file_type !== 3)) return;
+
+  file.rotate = (Number(file.rotate) || 0) + rotateDelta;
+  refreshFileGeometryLayout();
+
+  // Notify any open viewer showing this file and persist catalog-only rotation.
+  tauriEmit('message-from-content', { message: 'rotate', fileId: file.id, rotateDelta });
+  setFileRotate(file.id, file.rotate);
+  syncFileMetaToImageViewer(file.id, { rotate: file.rotate });
+};
 
 const rotateSelected = async (rotateDelta: number, singleFile = false) => {
   if (singleFile !== true && selectMode.value && selectedCount.value === 0) return;

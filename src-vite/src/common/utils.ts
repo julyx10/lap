@@ -669,8 +669,18 @@ export function getEditedDimensions(file: any): [number, number] | null {
 }
 
 export function getDisplayGeometry(file: any) {
+  if (!file) return file;
   const dimensions = getEditedDimensions(file);
-  return dimensions ? { ...file, width: dimensions[0], height: dimensions[1] } : file;
+  const width = dimensions ? dimensions[0] : Number(file.width || 0);
+  const height = dimensions ? dimensions[1] : Number(file.height || 0);
+  const normalizedRotate = ((Number(file.rotate || 0) % 360) + 360) % 360;
+  const swapped = normalizedRotate === 90 || normalizedRotate === 270;
+  if (!dimensions && !swapped) return file;
+  return {
+    ...file,
+    width: swapped ? height : width,
+    height: swapped ? width : height,
+  };
 }
 
 export function getPreviewUrl(

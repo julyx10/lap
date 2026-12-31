@@ -106,13 +106,20 @@
           />
         </div>
         <TButton
-          :icon="IconRotate"
+          :icon="IconRotateLeft"
           :disabled="fileIndex < 0 || isSlideShow || !canInteract"
-          :iconStyle="{ transform: `rotate(${file?.rotate ?? 0}deg)`, transition: 'transform 0.3s' }"
           :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
-          :tooltip="$t('menu.meta.rotate')"
+          :tooltip="$t('menu.meta.rotate_left')"
+          :shortcut="shortcut('meta.rotateCounterclockwise')"
+          @click="$emit('item-action', { action: 'rotate-left', index: fileIndex })"
+        />
+        <TButton
+          :icon="IconRotateRight"
+          :disabled="fileIndex < 0 || isSlideShow || !canInteract"
+          :selected="(file?.rotate ?? 0) % 360 !== 0 && !isSlideShow"
+          :tooltip="$t('menu.meta.rotate_right')"
           :shortcut="shortcut('meta.rotate')"
-          @click="$emit('item-action', { action: 'rotate', index: fileIndex })"
+          @click="$emit('item-action', { action: 'rotate-right', index: fileIndex })"
         />
         <TButton
           :icon="IconAutoFocus"
@@ -555,7 +562,8 @@ import {
   IconPhotoAll,
   IconTag,
   IconComment,
-  IconRotate,
+  IconRotateLeft,
+  IconRotateRight,
   IconFileInfo,
   IconDot,
   IconWinMinus,

@@ -210,6 +210,12 @@
               </div>
               <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverInfoTooltip" />
             </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.grid.hover_rotate_buttons') }}</div>
+              </div>
+              <input type="checkbox" class="toggle toggle-primary toggle-sm" v-model="config.settings.grid.hoverRotateButtons" />
+            </div>
           </div>
 
           <div class="ui-section">

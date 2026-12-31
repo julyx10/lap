@@ -22,6 +22,8 @@ import {
   IconSplitOn4,
   IconCollage,
   IconFolderMoveTo,
+  IconRotateLeft,
+  IconRotateRight,
 } from '@/common/icons';
 
 import { isPreviewOnlyDocument } from '@/common/utils';
@@ -136,6 +138,21 @@ export const useFileMenuItems = (
         action: createAction('create-montage'),
       },
       { label: '-', action: null },
+      {
+        label: String(localeMsg.value.menu.meta?.rotate_left || 'Rotate left'),
+        icon: markRaw(IconRotateLeft),
+        shortcut: shortcut('meta.rotateCounterclockwise'),
+        disabled: selectionCount === 0 || kind === 'video',
+        action: createAction('rotate-left'),
+      },
+      {
+        label: String(localeMsg.value.menu.meta?.rotate_right || 'Rotate right'),
+        icon: markRaw(IconRotateRight),
+        shortcut: shortcut('meta.rotate'),
+        disabled: selectionCount === 0 || kind === 'video',
+        action: createAction('rotate-right'),
+      },
+      { label: '-', action: null },
       ...batchItems.filter(item => item.action?.actionName === 'rename'),
       ...batchItems.filter(item => item.action?.actionName === 'copy'),
       ...batchItems.filter(item => item.label === translate('menu.file.move_copy')),
@@ -206,6 +223,21 @@ export const useFileMenuItems = (
         icon: markRaw(IconPrint),
         disabled: !isImage,
         action: createAction('print')
+      },
+      { label: "-", action: null },
+      {
+        label: String(localeMsg.value.menu.meta?.rotate_left || 'Rotate left'),
+        icon: markRaw(IconRotateLeft),
+        shortcut: shortcut('meta.rotateCounterclockwise'),
+        disabled: !isImage,
+        action: createAction('rotate-left')
+      },
+      {
+        label: String(localeMsg.value.menu.meta?.rotate_right || 'Rotate right'),
+        icon: markRaw(IconRotateRight),
+        shortcut: shortcut('meta.rotate'),
+        disabled: !isImage,
+        action: createAction('rotate-right')
       },
       { label: "-", action: null },
       {

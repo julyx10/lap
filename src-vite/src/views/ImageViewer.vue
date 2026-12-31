@@ -2665,7 +2665,11 @@ const handleItemAction = async (payload: { action: string }) => {
       await toggleFavorite(pane);
       break;
     case 'rotate':
-      await clickRotate(pane);
+    case 'rotate-right':
+      await clickRotate(pane, 90);
+      break;
+    case 'rotate-left':
+      await clickRotate(pane, -90);
       break;
     case 'tag':
       clickTag(pane);

@@ -96,6 +96,7 @@
           @clicked="(modifiers) => $emit('item-clicked', getFileIndex(item, index), modifiers)"
           @dblclicked="(modifiers) => $emit('item-dblclicked', getFileIndex(item, index), modifiers)"
           @preview="$emit('item-preview', getFileIndex(item, index))"
+          @rotate="(delta) => $emit('item-rotate', getFileIndex(item, index), delta)"
           @select-toggled="(shiftKey) => $emit('item-select-toggled', getFileIndex(item, index), shiftKey)"
           @action="(actionName) => $emit('item-action', { action: actionName, index: getFileIndex(item, index) })"
           @selection-context-menu="(event) => $emit('selection-context-menu', getFileIndex(item, index), event)"
@@ -227,6 +228,7 @@ const emit = defineEmits([
   'item-clicked',
   'item-dblclicked',
   'item-preview',
+  'item-rotate',
   'item-select-toggled',
   'item-action',
   'selection-context-menu',
