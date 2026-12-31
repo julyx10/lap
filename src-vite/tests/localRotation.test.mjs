@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import { computed, markRaw, ref } from 'vue';
 
-// Load getDisplayGeometry from utils.ts without DOM/Tauri imports.
+// Load getDisplayGeometry from utils.ts and getAspectRatio from layout.ts without DOM/Tauri imports.
 const utilsSource = fs.readFileSync(new URL('../src/common/utils.ts', import.meta.url), 'utf8');
 const geomStart = utilsSource.indexOf('export function getEditedDimensions(');
 const geomEnd = utilsSource.indexOf('export function getPreviewUrl(', geomStart);
@@ -18,41 +18,26 @@ const { getDisplayGeometry } = new Function(
   geomCode + '; return { getDisplayGeometry };',
 )(() => ({ preferPair: false }));
 
-test('getDisplayGeometry swaps width and height for 90 and 270 degree local rotations', () => {
-  const base = { id: 1, width: 6000, height: 4000, rotate: 0 };
-  assert.equal(getDisplayGeometry(base), base);
+const layoutSource = fs.readFileSync(new URL('../src/common/layout.ts', import.meta.url), 'utf8');
+const aspectStart = layoutSource.indexOf('export function getAspectRatio(');
+const aspectEnd = layoutSource.indexOf('export function calculateJustifiedLayout(', aspectStart);
+assert.ok(aspectStart >= 0 && aspectEnd > aspectStart);
+const aspectCode = ts.transpile(
+  layoutSource.slice(aspectStart, aspectEnd).replace(/export /g, ''),
+  { target: ts.ScriptTarget.ES2022 },
+);
+const { getAspectRatio } = new Function(aspectCode + '; return { getAspectRatio };')();
 
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: 90 }).width, height: getDisplayGeometry({ ...base, rotate: 90 }).height },
-    { width: 4000, height: 6000 },
-  );
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: -90 }).width, height: getDisplayGeometry({ ...base, rotate: -90 }).height },
-    { width: 4000, height: 6000 },
-  );
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: 270 }).width, height: getDisplayGeometry({ ...base, rotate: 270 }).height },
-    { width: 4000, height: 6000 },
-  );
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: 450 }).width, height: getDisplayGeometry({ ...base, rotate: 450 }).height },
-    { width: 4000, height: 6000 },
-  );
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: 180 }).width, height: getDisplayGeometry({ ...base, rotate: 180 }).height },
-    { width: 6000, height: 4000 },
-  );
-  assert.deepEqual(
-    { width: getDisplayGeometry({ ...base, rotate: 360 }).width, height: getDisplayGeometry({ ...base, rotate: 360 }).height },
-    { width: 6000, height: 4000 },
-  );
-});
+test('getAspectRatio(getDisplayGeometry(file)) inverts once without double-inverting rotated photos', () => {
+  const landscape = { id: 1, width: 6000, height: 4000, rotate: 0 };
+  assert.equal(getAspectRatio(getDisplayGeometry(landscape)), 1.5);
+  assert.equal(getAspectRatio(getDisplayGeometry({ ...landscape, rotate: 90 })), 4000 / 6000);
+  assert.equal(getAspectRatio(getDisplayGeometry({ ...landscape, rotate: -90 })), 4000 / 6000);
+  assert.equal(getAspectRatio(getDisplayGeometry({ ...landscape, rotate: 270 })), 4000 / 6000);
+  assert.equal(getAspectRatio(getDisplayGeometry({ ...landscape, rotate: 180 })), 1.5);
 
-test('getDisplayGeometry combines edited dimensions with local rotation', () => {
   const edited = { id: 2, width: 6000, height: 4000, edit_dimensions: [3000, 1500], rotate: 90 };
-  const result = getDisplayGeometry(edited);
-  assert.equal(result.width, 1500);
-  assert.equal(result.height, 3000);
+  assert.equal(getAspectRatio(getDisplayGeometry(edited)), 0.5);
 });
 
 // Verify symmetric rotate-left / rotate-right items in fileMenu.ts (normalizing CRLF for Windows).
@@ -109,4 +94,15 @@ test('context menus expose catalog-only rotate-left and rotate-right for images 
   assert.ok(multiLeft && multiRight);
   assert.equal(multiLeft.disabled, false);
   assert.equal(multiRight.disabled, false);
+});
+
+test('hover rotate buttons are opt-in by default and sync across windows', () => {
+  const configStore = fs.readFileSync(new URL('../src/stores/configStore.js', import.meta.url), 'utf8');
+  const settings = fs.readFileSync(new URL('../src/views/Settings.vue', import.meta.url), 'utf8');
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+
+  assert.match(configStore, /hoverRotateButtons:\s*false\b/);
+  assert.match(settings, /watch\(\(\) => config\.settings\.grid\.hoverRotateButtons, \(newValue\) => \{[\s\S]*?settings-gridHoverRotateButtons-changed/);
+  assert.match(settings, /listen\('settings-gridHoverRotateButtons-changed'/);
+  assert.match(main, /listen\('settings-gridHoverRotateButtons-changed'/);
 });

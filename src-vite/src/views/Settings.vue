@@ -1265,6 +1265,7 @@ const tiandituTokenInput = ref(String(config.settings.tiandituToken || ''));
 const tiandituTokenStatus = ref<'idle' | 'saved' | 'empty'>('idle');
 let unlistenImageSearchModelDownloadProgress: (() => void) | null = null;
 let unlistenGridHoverInfoTooltip: (() => void) | null = null;
+let unlistenGridHoverRotateButtons: (() => void) | null = null;
 
 const onRestoreDone = () => {
   showRestoreDialog.value = false;
@@ -1902,6 +1903,9 @@ onMounted(async () => {
   unlistenGridHoverInfoTooltip = await listen('settings-gridHoverInfoTooltip-changed', (event) => {
     config.settings.grid.hoverInfoTooltip = Boolean(event.payload);
   });
+  unlistenGridHoverRotateButtons = await listen('settings-gridHoverRotateButtons-changed', (event) => {
+    config.settings.grid.hoverRotateButtons = Boolean(event.payload);
+  });
   await syncImageSearchModelStatus();
   applyWindowScale(Number(config.settings.scale || 1));
   dbStorageDir.value = (await getDbStorageDir()) || '';
@@ -1964,6 +1968,10 @@ onUnmounted(() => {
   if (unlistenGridHoverInfoTooltip) {
     unlistenGridHoverInfoTooltip();
     unlistenGridHoverInfoTooltip = null;
+  }
+  if (unlistenGridHoverRotateButtons) {
+    unlistenGridHoverRotateButtons();
+    unlistenGridHoverRotateButtons = null;
   }
   if (unlistenXmpWriteback) {
     unlistenXmpWriteback();
@@ -2077,6 +2085,9 @@ watch(() => config.settings.grid.thumbnailBadge, (newValue) => {
 });
 watch(() => config.settings.grid.hoverInfoTooltip, (newValue) => {
   emit('settings-gridHoverInfoTooltip-changed', newValue);
+});
+watch(() => config.settings.grid.hoverRotateButtons, (newValue) => {
+  emit('settings-gridHoverRotateButtons-changed', newValue);
 });
 watch(() => config.settings.mapMarkerSize, (newValue) => {
   emit('settings-mapMarkerSize-changed', newValue);

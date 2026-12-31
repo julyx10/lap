@@ -258,6 +258,9 @@ if (isMainWindow) {
   listen('settings-gridHoverInfoTooltip-changed', (event) => {
     config.setGridHoverInfoTooltip(event.payload)
   })
+  listen('settings-gridHoverRotateButtons-changed', (event) => {
+    config.setGridHoverRotateButtons(event.payload)
+  })
   listen('settings-filmStripViewPreviewPosition-changed', (event) => {
     config.setFilmStripViewPreviewPosition(event.payload)
   })

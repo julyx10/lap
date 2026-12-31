@@ -208,7 +208,7 @@ export const useConfigStore = defineStore('configStore', {
         labelSecondary: 3,       // card view: secondary label (3: Dimension)
         thumbnailBadge: 0,       // thumbnail badge (0: empty, 1: file format, 2: ISO, 3: shutter, 4: aperture, 5: focal length, 6: exposure)
         hoverInfoTooltip: false, // basic file info tooltip when the pointer rests on a thumbnail (toggle with H)
-        hoverRotateButtons: true, // Lightroom-style corner rotate arrows on thumbnail hover
+        hoverRotateButtons: false, // opt-in corner rotate arrows on thumbnail hover
         previewPosition: 1,      // filmstrip view: preview position (0: top, 1: bottom, 2: left, 3: right)
       },
       

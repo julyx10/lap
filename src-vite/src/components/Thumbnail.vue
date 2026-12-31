@@ -482,7 +482,7 @@ const isImageLikeFile = computed(() =>
   props.file?.file_type === 1 || props.file?.file_type === 3,
 );
 const canShowRotateButtons = computed(() => {
-  if (config.settings.grid.hoverRotateButtons === false) return false;
+  if (!config.settings.grid.hoverRotateButtons) return false;
   if (props.selectMode || !isImageLikeFile.value) return false;
   const w = containerWidth.value || props.gridSize;
   const h = containerHeight.value || props.gridSize;
