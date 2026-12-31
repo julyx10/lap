@@ -42,7 +42,9 @@ use walkdir::WalkDir;
 static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
 static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+static BACKGROUND_THUMB_WAVES: OnceLock<Mutex<BackgroundThumbWaves>> = OnceLock::new();
 const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
+const THUMB_PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(80);
 
 /// Per-database monotonic catalog generation incremented by SQLite's `update_hook`
 /// whenever catalog tables change (ignoring thumbnail cache, XMP queue, and embedding writes).
@@ -319,6 +321,115 @@ pub fn has_active_thumb_background_tasks() -> bool {
         .lock()
         .map(|tasks| !tasks.is_empty())
         .unwrap_or(false)
+}
+
+#[derive(Default)]
+struct BackgroundThumbWave {
+    active: usize,
+    done: usize,
+    last_emit: Option<std::time::Instant>,
+}
+
+#[derive(Default)]
+struct BackgroundThumbWaves {
+    by_library: HashMap<String, BackgroundThumbWave>,
+}
+
+impl BackgroundThumbWaves {
+    fn record_start(&mut self, library_id: &str, now: std::time::Instant) -> Option<(bool, usize, usize)> {
+        let wave = self.by_library.entry(library_id.to_string()).or_default();
+        let was_idle = wave.active == 0;
+        wave.active += 1;
+        let should_emit = was_idle
+            || wave
+                .last_emit
+                .is_none_or(|last| now.duration_since(last) >= THUMB_PROGRESS_EMIT_INTERVAL);
+        if should_emit {
+            wave.last_emit = Some(now);
+            Some((true, wave.done, wave.done + wave.active))
+        } else {
+            None
+        }
+    }
+
+    fn record_finish(&mut self, library_id: &str, now: std::time::Instant) -> Option<(bool, usize, usize)> {
+        let wave = self.by_library.get_mut(library_id)?;
+        wave.active = wave.active.saturating_sub(1);
+        if wave.active == 0 {
+            self.by_library.remove(library_id);
+            return Some((false, 0, 0));
+        }
+        wave.done += 1;
+        let should_emit = wave
+            .last_emit
+            .is_none_or(|last| now.duration_since(last) >= THUMB_PROGRESS_EMIT_INTERVAL);
+        if should_emit {
+            wave.last_emit = Some(now);
+            Some((true, wave.done, wave.done + wave.active))
+        } else {
+            None
+        }
+    }
+}
+
+fn background_thumb_waves() -> &'static Mutex<BackgroundThumbWaves> {
+    BACKGROUND_THUMB_WAVES.get_or_init(|| Mutex::new(BackgroundThumbWaves::default()))
+}
+
+pub fn has_active_background_thumb_waves() -> bool {
+    background_thumb_waves()
+        .lock()
+        .map(|waves| !waves.by_library.is_empty())
+        .unwrap_or(false)
+}
+
+pub(crate) struct BackgroundThumbProgressGuard {
+    app_handle: tauri::AppHandle,
+    library_id: String,
+}
+
+impl BackgroundThumbProgressGuard {
+    pub(crate) fn start(app_handle: tauri::AppHandle, library_id: String) -> Self {
+        let update = background_thumb_waves()
+            .lock()
+            .ok()
+            .and_then(|mut waves| waves.record_start(&library_id, std::time::Instant::now()));
+        if let Some((active, done, total)) = update {
+            let _ = app_handle.emit(
+                "thumbnail_generation_progress",
+                serde_json::json!({
+                    "library_id": library_id,
+                    "active": active,
+                    "done": done,
+                    "total": total,
+                }),
+            );
+        }
+        Self {
+            app_handle,
+            library_id,
+        }
+    }
+}
+
+impl Drop for BackgroundThumbProgressGuard {
+    fn drop(&mut self) {
+        let update = background_thumb_waves()
+            .lock()
+            .ok()
+            .and_then(|mut waves| waves.record_finish(&self.library_id, std::time::Instant::now()));
+        if let Some((active, done, total)) = update {
+            let _ = self.app_handle.emit(
+                "thumbnail_generation_progress",
+                serde_json::json!({
+                    "library_id": self.library_id,
+                    "active": active,
+                    "done": done,
+                    "total": total,
+                }),
+            );
+        }
+    }
 }
 
 struct ThumbGenerationGuard {
@@ -5270,6 +5381,84 @@ impl AFile {
         last_scan_time: i64,
     ) -> Result<(Self, i32), String> {
         Self::add_to_db_with_raw_info(folder_id, file_path, file_type, last_scan_time, None)
+    }
+
+    /// Returns `(existing_thumbnails, total_media, missing_thumbnails)` for non-cloud
+    /// media files so background catch-up can report stable library-wide progress.
+    pub(crate) fn thumbnail_catchup_counts() -> Result<(u64, u64, u64), String> {
+        let conn = open_conn()?;
+        let (total, missing): (i64, i64) = conn
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN t.id IS NULL THEN 1 ELSE 0 END), 0)
+                 FROM afiles a
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.cloud_only = 0
+                   AND a.file_type IN (1, 2, 3)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let total = total.max(0) as u64;
+        let missing = (missing.max(0) as u64).min(total);
+        Ok((total - missing, total, missing))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn count_missing_thumbnails() -> Result<u64, String> {
+        Ok(Self::thumbnail_catchup_counts()?.2)
+    }
+
+    /// Returns `(embedded_count, total_searchable, ready_pending)` for non-cloud
+    /// searchable images/RAWs so background search progress stays consistent across
+    /// restarts and RAW thumbnail catch-up batches.
+    pub(crate) fn embedding_library_counts() -> Result<(u64, u64, u64), String> {
+        let conn = open_conn()?;
+        let (total, embedded, ready_pending): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT
+                     COUNT(*),
+                     COALESCE(SUM(CASE WHEN a.embeds IS NOT NULL THEN 1 ELSE 0 END), 0),
+                     COALESCE(SUM(CASE WHEN a.embeds IS NULL AND (
+                         a.file_type = 1
+                         OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
+                     ) THEN 1 ELSE 0 END), 0)
+                 FROM afiles a
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.cloud_only = 0
+                   AND a.file_type IN (1, 3)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let total = total.max(0) as u64;
+        let embedded = (embedded.max(0) as u64).min(total);
+        let ready_pending = ready_pending.max(0) as u64;
+        Ok((embedded, total, ready_pending))
+    }
+
+    pub(crate) fn fetch_missing_thumbnail_rows(
+        after_id: i64,
+        limit: i64,
+    ) -> Result<Vec<(i64, i64)>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, COALESCE(f.album_id, 0)
+                 FROM afiles a
+                 LEFT JOIN afolders f ON f.id = a.folder_id
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE t.id IS NULL
+                   AND a.cloud_only = 0
+                   AND a.file_type IN (1, 2, 3)
+                   AND a.id > ?1
+                 ORDER BY a.id ASC
+                 LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![after_id, limit], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
     pub(crate) fn count_pending_embeddings() -> Result<u64, String> {
@@ -11068,7 +11257,10 @@ impl AThumb {
         }
 
         let library_id = Self::get_current_library_id();
+        let progress_guard =
+            BackgroundThumbProgressGuard::start(app_handle.clone(), library_id.clone());
         tauri::async_runtime::spawn(async move {
+            let _progress_guard = progress_guard;
             let Ok(_generation_permit) =
                 thumb_background_generation_permits().acquire_owned().await
             else {
@@ -20414,5 +20606,85 @@ mod people_management_tests {
         )
         .unwrap();
         assert!(resolved.is_some());
+    }
+
+    #[test]
+    fn background_thumb_waves_track_progress_throttle_and_isolate_libraries() {
+        let mut waves = BackgroundThumbWaves::default();
+        let t0 = std::time::Instant::now();
+
+        // First task in library A emits immediately with 0 / 1.
+        assert_eq!(waves.record_start("lib-a", t0), Some((true, 0, 1)));
+        // Burst within throttle window suppresses intermediate emit.
+        assert_eq!(waves.record_start("lib-a", t0 + Duration::from_millis(10)), None);
+        // Start after throttle window emits updated total (0 / 3).
+        assert_eq!(
+            waves.record_start("lib-a", t0 + Duration::from_millis(100)),
+            Some((true, 0, 3))
+        );
+
+        // Library B is tracked independently.
+        assert_eq!(
+            waves.record_start("lib-b", t0 + Duration::from_millis(110)),
+            Some((true, 0, 1))
+        );
+
+        // Completing tasks in lib-a advances done monotonically and clears on final completion.
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(200)),
+            Some((true, 1, 3))
+        );
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(210)),
+            None
+        );
+        // Final completion ALWAYS emits immediately even inside the throttle window.
+        assert_eq!(
+            waves.record_finish("lib-a", t0 + Duration::from_millis(215)),
+            Some((false, 0, 0))
+        );
+        // Library B is still active until its own task finishes.
+        assert_eq!(
+            waves.record_finish("lib-b", t0 + Duration::from_millis(220)),
+            Some((false, 0, 0))
+        );
+    }
+
+    #[test]
+    fn missing_thumbnail_queries_skip_cached_and_cloud_only_files() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("thumbs", false);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+        let conn = open_conn().unwrap();
+
+        let f_missing_jpg = add_file(&conn, folder_id, "missing.jpg");
+        let f_missing_raw = add_file(&conn, folder_id, "missing.nef");
+        conn.execute("UPDATE afiles SET file_type = 3 WHERE id = ?1", params![f_missing_raw])
+            .unwrap();
+        let f_cached = add_file(&conn, folder_id, "cached.jpg");
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 0, 512)",
+            params![f_cached],
+        )
+        .unwrap();
+        let f_cloud = add_file(&conn, folder_id, "cloud.nef");
+        conn.execute(
+            "UPDATE afiles SET file_type = 3, cloud_only = 1 WHERE id = ?1",
+            params![f_cloud],
+        )
+        .unwrap();
+        let f_failed = add_file(&conn, folder_id, "corrupt.nef");
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 1, 512)",
+            params![f_failed],
+        )
+        .unwrap();
+
+        assert_eq!(AFile::count_missing_thumbnails().unwrap(), 2);
+        let page1 = AFile::fetch_missing_thumbnail_rows(0, 1).unwrap();
+        assert_eq!(page1, vec![(f_missing_jpg, album_id)]);
+        let page2 = AFile::fetch_missing_thumbnail_rows(f_missing_jpg, 10).unwrap();
+        assert_eq!(page2, vec![(f_missing_raw, album_id)]);
     }
 }

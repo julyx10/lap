@@ -2321,6 +2321,41 @@ export async function listenEmbeddingProgress(callback) {
   return await listen('embedding_progress', callback);
 }
 
+export async function listenThumbnailGenerationProgress(callback) {
+  return await listen('thumbnail_generation_progress', callback);
+}
+
+export async function listenThumbCatchupProgress(callback) {
+  return await listen('thumbnail_catchup_progress', callback);
+}
+
+export async function startBackgroundThumbCatchup(thumbnailSize = null) {
+  try {
+    await invoke('start_background_thumb_catchup', {
+      thumbnailSize: thumbnailSize || config.settings.thumbnailSize || 512,
+      rawDisplayOptions: getRawDisplayOptions(),
+    });
+  } catch (error) {
+    console.error('Failed to start background thumbnail catch-up:', error);
+  }
+}
+
+export async function setBackgroundThumbCatchupPaused(paused) {
+  try {
+    await invoke('set_background_thumb_catchup_paused', { paused: Boolean(paused) });
+  } catch (error) {
+    console.error('Failed to pause/resume thumbnail catch-up:', error);
+  }
+}
+
+export async function getBackgroundThumbCatchupStatus() {
+  try {
+    return await invoke('get_background_thumb_catchup_status');
+  } catch (error) {
+    return null;
+  }
+}
+
 // listen face index finished
 export async function listenFaceIndexFinished(callback) {
   return await listen('face_index_finished', callback);

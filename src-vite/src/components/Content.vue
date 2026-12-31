@@ -546,11 +546,6 @@
       :selection-size="selectedSize"
       :total-file-count="displayTotalFileCount"
       :total-file-size="totalFileSize"
-      :scan-text="statusBarScanText"
-      :folder-scan="activeFolderScan"
-      :show-update-icon="statusBarShowUpdateIcon"
-      :is-update-animating="statusBarIsUpdateAnimating"
-      :update-icon="statusBarUpdateIcon"
       :empty-message="statusBarEmptyMessage"
     />
   </div>
@@ -792,12 +787,14 @@ import { useToast } from '@/common/toast';
 import { refreshQuickCollectionFileIds, toggleFilesInQuickCollection } from '@/common/quickCollection';
 import { collapseSequences, formatSequenceDuration, type SequenceGroupMeta } from '@/common/sequences';
 import { useUIStore } from '@/stores/uiStore';
+import { useActivityStore } from '@/stores/activityStore';
+import { createDelayedWaveReporter } from '@/common/activityCenter';
 import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQueryCountAndSum, getQueryTimeLine as apiGetQueryTimeLine, getQueryFiles as apiGetQueryFiles, getFilesByIds, getGroupedQueryRows as apiGetGroupedQueryRows, getGroupedFilePosition as apiGetGroupedFilePosition, getGroupFileIds as apiGetGroupFileIds, getQueryFileIds as apiGetQueryFileIds, syncAlbumFolderMtimes, reconcileRawJpegPairs,
          getSmartQueryCountAndSum as apiGetSmartQueryCountAndSum, getSmartQueryTimeLine as apiGetSmartQueryTimeLine, getSmartQueryFiles as apiGetSmartQueryFiles, getSmartGroupedQueryRows as apiGetSmartGroupedQueryRows, getSmartGroupFileIds as apiGetSmartGroupFileIds, getSmartQueryFileIds as apiGetSmartQueryFileIds, getSmartQueryFilePosition as apiGetSmartQueryFilePosition,
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenEmbeddingProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, listenEmbeddingProgress, listenThumbnailGenerationProgress, listenThumbCatchupProgress, startBackgroundThumbCatchup, setBackgroundThumbCatchupPaused, getBackgroundThumbCatchupStatus, listenDedupScanProgress, listenSimilarScanProgress, listenImportOrganizeProgress, listenImportOrganizeFinished, listenImageSearchModelDownloadProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
@@ -816,7 +813,6 @@ import { getSmartTagById } from '@/common/smartTags';
 import { handleVideoPlaybackShortcut, handleVideoEscapeShortcut, handleVideoSeekShortcut } from '@/common/video';
 import { clearFolderFileCounts, setFolderFileCount, getCountedFolderPaths } from '@/composables/useAlbumSelection';
 import { createEmptyLibraryCounts } from '@/stores/libraryStore';
-import { getAlbumScanState, getAlbumScanIcon, shouldAnimateAlbumScanIcon } from '@/common/scanStatus';
 import { CULLING, DATE_SORT, GROUP, LIB_ITEM, RATE, SIDEBAR, RIGHT_PANEL_MIN_WIDTH, PANEL_ANIMATION_MS, MONTAGE_MAX_PHOTOS, LARGE_BATCH_CONFIRM_THRESHOLD, EXTERNAL_OPEN_WARNING_THRESHOLD, SORT_MENU_MORE, SORT_MENU_PRIMARY, SORT_TYPE } from '@/common/constants';
 import { isWin, isMac, isLinux, separator,
          formatFileSize, formatDate, getCalendarDateRange, formatFolderBreadcrumb, buildLocationBreadcrumbs, formatLocationBreadcrumb, getThumbnailDataUrl, getAssetSrc, getPreviewUrl,
@@ -3338,7 +3334,7 @@ const shortcutPlatform: ShortcutPlatform = isMac ? 'mac' : (isLinux ? 'linux' : 
 const pendingFolderSyncs = new Map<string, { result: Promise<any>; firstBatch: Promise<boolean> }>();
 type FolderScanProgress = { libraryId: string; albumId: number; path: string; current: number; total: number; running: boolean };
 const folderScans = ref(new Map<string, FolderScanProgress>());
-const activeFolderScan = computed(() => folderScans.value.values().next().value ?? null);
+const activityStore = useActivityStore();
 let unlistenFolderScanProgress: (() => void) | undefined;
 const pendingFolderSyncRequest = ref<number | null>(null);
 let lastSyncedAlbumFolder = '';
@@ -4852,10 +4848,113 @@ let unlistenImageViewer: () => void;
 let unlistenImageEditor: (() => void) | null = null;
 let unlistenMontage: (() => void) | null = null;
 let unlistenFaceIndexProgress: (() => void) | null = null;
+let unlistenFaceIndexFinished: (() => void) | null = null;
+let unlistenClusterProgress: (() => void) | null = null;
 let unlistenEmbeddingProgress: (() => void) | null = null;
+let unlistenThumbGenProgress: (() => void) | null = null;
+let unlistenThumbCatchupProgress: (() => void) | null = null;
+let unlistenDedupScanProgress: (() => void) | null = null;
+let unlistenSimilarScanProgress: (() => void) | null = null;
+let unlistenImportOrganizeProgress: (() => void) | null = null;
+let unlistenImportOrganizeFinished: (() => void) | null = null;
+let unlistenModelDownloadProgress: (() => void) | null = null;
+let unlistenThumbnailProgress: (() => void) | null = null;
+const bgThumbGen = ref({ active: false, done: 0, total: 0 });
+const bgThumbCatchup = ref({ active: false, paused: false, yielding: false, done: 0, total: 0 });
+const fgThumbWave = ref({ active: false, done: 0, total: 0 });
+function syncThumbnailActivity() {
+  if (bgThumbGen.value.active) {
+    activityStore.upsertTask({
+      id: 'thumbnails',
+      title: t('statusbar.activity.rendering_thumbnails'),
+      current: bgThumbGen.value.done,
+      total: bgThumbGen.value.total,
+      status: 'running',
+      priority: 30,
+    });
+    return;
+  }
+  if (fgThumbWave.value.active) {
+    activityStore.upsertTask({
+      id: 'thumbnails',
+      title: t('statusbar.activity.rendering_thumbnails'),
+      current: fgThumbWave.value.done,
+      total: fgThumbWave.value.total,
+      status: 'running',
+      priority: 30,
+    });
+    return;
+  }
+  activityStore.removeTask('thumbnails');
+}
+function syncThumbCatchupActivity() {
+  const s = bgThumbCatchup.value;
+  if (!s.active) {
+    activityStore.removeTask('thumb-catchup');
+    return;
+  }
+  const paused = Boolean(s.paused);
+  const yielding = !paused && Boolean(s.yielding);
+  activityStore.upsertTask(
+    {
+      id: 'thumb-catchup',
+      title: t('statusbar.activity.catching_up_thumbnails'),
+      detail: paused
+        ? t('statusbar.activity.paused')
+        : yielding
+          ? t('statusbar.activity.waiting_for_priority')
+          : undefined,
+      current: s.done,
+      total: s.total,
+      status: paused ? 'paused' : yielding ? 'queued' : 'running',
+      priority: 55,
+      actionLabel: paused ? t('statusbar.activity.resume') : t('statusbar.activity.pause'),
+    },
+    () => {
+      void setBackgroundThumbCatchupPaused(!paused);
+    },
+  );
+}
+async function syncThumbCatchupStatus() {
+  const status = await getBackgroundThumbCatchupStatus();
+  if (status && status.active && (!libConfig._libraryId || !status.library_id || status.library_id === libConfig._libraryId)) {
+    bgThumbCatchup.value = {
+      active: true,
+      paused: Boolean(status.paused),
+      yielding: Boolean(status.yielding),
+      done: Number(status.done || 0),
+      total: Number(status.total || 0),
+    };
+  } else {
+    bgThumbCatchup.value = { active: false, paused: false, yielding: false, done: 0, total: 0 };
+  }
+  syncThumbCatchupActivity();
+}
+const thumbnailWaveReporter = createDelayedWaveReporter({
+  showDelayMs: 250,
+  onChange: (state) => {
+    fgThumbWave.value = state;
+    syncThumbnailActivity();
+  },
+});
 const bgEmbedding = ref({ active: false, done: 0, total: 0 });
-watch(() => libConfig._libraryId, () => {
+watch(() => libConfig._libraryId, (newLibId) => {
   bgEmbedding.value = { active: false, done: 0, total: 0 };
+  bgThumbGen.value = { active: false, done: 0, total: 0 };
+  bgThumbCatchup.value = { active: false, paused: false, yielding: false, done: 0, total: 0 };
+  fgThumbWave.value = { active: false, done: 0, total: 0 };
+  thumbnailWaveReporter.update({ active: false, done: 0, total: 0 });
+  activityStore.removeTask('album-scan');
+  activityStore.removeTask('embedding');
+  activityStore.removeTask('thumbnails');
+  activityStore.removeTask('thumb-catchup');
+  activityStore.removeTask('face-index');
+  activityStore.removeTask('dedup-scan');
+  activityStore.removeTask('similar-scan');
+  activityStore.clearByPrefix('folder-scan:');
+  if (newLibId) {
+    void startBackgroundThumbCatchup(config.settings.thumbnailSize || 512);
+  }
 });
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
 let unlistenImportFilesAdded: (() => void) | null = null;
@@ -6402,93 +6501,170 @@ const syncIndexStatus = () => {
 
 const activeScanningAlbumId = computed(() => Number(libConfig.index.albumQueue[0] || 0));
 const suppressNextIndexingIdleRefresh = ref(false);
-const selectedAlbumIdForStatusBar = computed(() => Number(libConfig.album.id || 0));
-const selectedAlbumScanState = computed(() => getAlbumScanState({
-  albumId: selectedAlbumIdForStatusBar.value,
-  albumQueue: libConfig.index.albumQueue as any[],
-  pausedAlbumIds: libConfig.index.pausedAlbumIds as any[],
-  status: Number(libConfig.index.status || 0),
-}));
-const selectedAlbumScanIcon = computed(() => getAlbumScanIcon(selectedAlbumScanState.value));
-const selectedAlbumScanAnimating = computed(() => shouldAnimateAlbumScanIcon(selectedAlbumScanState.value));
-const isOtherTabScanning = computed(() =>
-  config.main.sidebarIndex !== SIDEBAR.ALBUM &&
-  (libConfig.index.albumQueue as any[]).length > 0 &&
-  Number(libConfig.index.status || 0) !== 2
-);
-const showBackgroundScanningIcon = computed(() =>
-  selectedAlbumScanState.value === 'complete' &&
-  (libConfig.index.albumQueue as any[]).length > 0 &&
-  Number(libConfig.index.status || 0) !== 2
-);
 
-const statusBarScanMode = computed<'none' | 'current' | 'waiting' | 'background' | 'paused' | 'embedding'>(() => {
-  if (config.main.sidebarIndex === SIDEBAR.ALBUM) {
-    if (selectedAlbumScanState.value === 'scanning') return 'current';
-    if (selectedAlbumScanState.value === 'queued') return 'waiting';
-    if (selectedAlbumScanState.value === 'paused') return 'paused';
-    if (showBackgroundScanningIcon.value) return 'background';
-    if (bgEmbedding.value.active) return 'embedding';
-    return 'none';
-  }
-  if (isOtherTabScanning.value) return 'background';
-  if (bgEmbedding.value.active) return 'embedding';
-  return 'none';
-});
-
-const statusBarShowUpdateIcon = computed(() =>
-  selectedAlbumScanIcon.value !== 'none' || statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding'
-);
-const statusBarUpdateIcon = computed<'update' | 'dot'>(() =>
-  (statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding') ? 'update' : selectedAlbumScanIcon.value === 'dot' ? 'dot' : 'update'
-);
-const statusBarIsUpdateAnimating = computed(() =>
-  statusBarScanMode.value === 'background' || statusBarScanMode.value === 'embedding' || selectedAlbumScanAnimating.value
-);
-
-const statusBarScanText = computed(() => {
-  const discovered = Number(libConfig.index.discovered || 0).toLocaleString();
-  const processed = Number(libConfig.index.processed || libConfig.index.indexed || 0).toLocaleString();
-  const searchReady = Number(libConfig.index.searchReady || 0).toLocaleString();
-  const total = Number(libConfig.index.total || 0).toLocaleString();
-  const searchTotal = Number(libConfig.index.searchTotal || 0).toLocaleString();
+function syncAlbumScanActivity() {
+  const queueLen = (libConfig.index.albumQueue as any[]).length;
+  const pausedCount = (libConfig.index.pausedAlbumIds as any[]).length;
+  const status = Number(libConfig.index.status || 0);
   const phase = String(libConfig.index.phase || 'discovering');
+  const isPaused = status === 2 || (queueLen === 0 && pausedCount > 0);
+  const isActive = status === 1 || queueLen > 0 || isPaused;
 
-  if (statusBarScanMode.value === 'embedding') {
-    return (localeMsg.value.search.index.preparing_search || 'Preparing search... {count} / {total}')
-      .replace('{count}', Number(bgEmbedding.value.done || 0).toLocaleString())
-      .replace('{total}', Number(bgEmbedding.value.total || 0).toLocaleString());
+  if (!isActive || (phase === 'complete' && queueLen === 0 && !isPaused)) {
+    activityStore.removeTask('album-scan');
+    return;
   }
-  if (statusBarScanMode.value === 'waiting') {
-    return localeMsg.value.search.index.wait_index || 'Wait for scan...';
+
+  const albumName = String(libConfig.index.albumName || '').trim();
+  const extraQueued = queueLen > 1 ? t('statusbar.activity.queued_more', { count: queueLen - 1 }) : '';
+  const detail = [albumName, extraQueued].filter(Boolean).join(' · ') || undefined;
+
+  if (isPaused) {
+    activityStore.upsertTask({
+      id: 'album-scan',
+      title: t('statusbar.activity.scan_paused'),
+      detail,
+      status: 'paused',
+      priority: 10,
+    });
+    return;
   }
-  if (statusBarScanMode.value === 'paused') {
-    return localeMsg.value.search.index.paused || 'Scan paused';
-  }
-  if (statusBarScanMode.value !== 'current') return '';
 
   if (phase === 'preparing_previews') {
-    return (localeMsg.value.search.index.preparing_previews || 'Generating previews... {count} / {total}')
-      .replace('{count}', processed)
-      .replace('{total}', total);
-  }
-  if (phase === 'preparing_search') {
-    return (localeMsg.value.search.index.preparing_search || 'Preparing search... {count} / {total}')
-      .replace('{count}', searchReady)
-      .replace('{total}', searchTotal);
-  }
-  if (phase === 'complete') {
-    if (Number(libConfig.index.failed || 0) > 0) {
-      return (localeMsg.value.search.index.complete_with_issues || 'Scan complete with {count} issues')
-        .replace('{count}', Number(libConfig.index.failed || 0).toLocaleString());
-    }
-    return localeMsg.value.search.index.complete || 'Scan complete';
+    activityStore.upsertTask({
+      id: 'album-scan',
+      title: t('statusbar.activity.generating_previews'),
+      detail,
+      current: Number(libConfig.index.processed || libConfig.index.indexed || 0),
+      total: Number(libConfig.index.total || 0),
+      status: 'running',
+      priority: 10,
+    });
+    return;
   }
 
-  return (localeMsg.value.search.index.discovering || 'Scanning library... {count} / {total}')
-    .replace('{count}', discovered)
-    .replace('{total}', total);
+  if (phase === 'preparing_search') {
+    activityStore.upsertTask({
+      id: 'album-scan',
+      title: t('statusbar.activity.preparing_search'),
+      detail,
+      current: Number(libConfig.index.searchReady || 0),
+      total: Number(libConfig.index.searchTotal || 0),
+      status: 'running',
+      priority: 10,
+    });
+    return;
+  }
+
+  activityStore.upsertTask({
+    id: 'album-scan',
+    title: t('statusbar.activity.scanning_album'),
+    detail,
+    current: Number(libConfig.index.discovered || 0),
+    total: Number(libConfig.index.total || 0),
+    status: 'running',
+    priority: 10,
+  });
+}
+
+function syncEmbeddingActivity() {
+  const albumInSearchPhase = Number(libConfig.index.status || 0) === 1
+    && (libConfig.index.albumQueue as any[]).length > 0
+    && String(libConfig.index.phase || '') === 'preparing_search';
+  if (!bgEmbedding.value.active || albumInSearchPhase) {
+    activityStore.removeTask('embedding');
+    return;
+  }
+  activityStore.upsertTask({
+    id: 'embedding',
+    title: t('statusbar.activity.preparing_search'),
+    current: Number(bgEmbedding.value.done || 0),
+    total: Number(bgEmbedding.value.total || 0),
+    status: 'running',
+    priority: 40,
+  });
+}
+
+function syncFolderScanActivities() {
+  const activeIds = new Set<string>();
+  for (const [key, scan] of folderScans.value.entries()) {
+    if (!scan || scan.running === false) continue;
+    const id = `folder-scan:${key}`;
+    activeIds.add(id);
+    const folderName = scan.path.split(/[\\/]/).filter(Boolean).pop() || scan.path;
+    activityStore.upsertTask({
+      id,
+      title: t('statusbar.activity.scanning_folder'),
+      detail: folderName,
+      current: Number(scan.current || 0),
+      total: Number(scan.total || 0),
+      status: 'running',
+      priority: 20,
+      tooltip: scan.path,
+    });
+  }
+  for (const id of Object.keys(activityStore.tasks)) {
+    if (id.startsWith('folder-scan:') && !activeIds.has(id)) {
+      activityStore.removeTask(id);
+    }
+  }
+}
+
+watch(
+  () => [
+    libConfig.index.status,
+    libConfig.index.phase,
+    libConfig.index.albumName,
+    libConfig.index.discovered,
+    libConfig.index.processed,
+    libConfig.index.indexed,
+    libConfig.index.total,
+    libConfig.index.searchReady,
+    libConfig.index.searchTotal,
+    (libConfig.index.albumQueue as any[]).length,
+    (libConfig.index.pausedAlbumIds as any[]).length,
+    locale.value,
+  ],
+  () => {
+    syncAlbumScanActivity();
+    syncEmbeddingActivity();
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [bgEmbedding.value.active, bgEmbedding.value.done, bgEmbedding.value.total, locale.value],
+  () => syncEmbeddingActivity(),
+  { immediate: true },
+);
+
+watch(() => locale.value, () => {
+  syncThumbnailActivity();
+  syncThumbCatchupActivity();
 });
+
+watch(
+  () => [folderScans.value, locale.value],
+  () => syncFolderScanActivities(),
+  { deep: true, immediate: true },
+);
+
+watch(
+  () => [isImportingFiles.value, locale.value],
+  ([importing]) => {
+    if (importing) {
+      activityStore.upsertTask({
+        id: 'file-import',
+        title: t('statusbar.activity.importing_files'),
+        status: 'running',
+        priority: 16,
+      });
+    } else {
+      activityStore.removeTask('file-import');
+    }
+  },
+  { immediate: true },
+);
 
 const topProgressPercent = computed(() => {
   const phase = String(libConfig.index.phase || 'discovering');
@@ -7557,6 +7733,28 @@ onMounted( async() => {
 
   // Face Indexing listeners
   unlistenFaceIndexProgress = await listenFaceIndexProgress((event: any) => {
+    const payload = event?.payload;
+    if (payload) {
+      const current = Number(payload.current || 0);
+      const total = Number(payload.total || 0);
+      const facesFound = Number(payload.faces_found || 0);
+      const phase = String(payload.phase || 'indexing');
+      if (total > 0 || phase === 'clustering') {
+        activityStore.upsertTask({
+          id: 'face-index',
+          title: phase === 'clustering'
+            ? t('statusbar.activity.clustering_faces')
+            : t('statusbar.activity.indexing_faces'),
+          detail: facesFound > 0
+            ? t('statusbar.activity.faces_found', { count: facesFound.toLocaleString() })
+            : undefined,
+          current,
+          total,
+          status: 'running',
+          priority: 50,
+        });
+      }
+    }
     if (config.main.sidebarIndex === SIDEBAR.PERSON && fileList.value.length > 0) {
       clearContentRows();
       totalFileCount.value = 0;
@@ -7564,6 +7762,27 @@ onMounted( async() => {
       scrollPosition.value = 0;
       selectedItemIndex.value = -1;
     }
+  });
+
+  unlistenClusterProgress = await listenClusterProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    const phase = String(payload.phase || '');
+    const current = Number(payload.current || 0);
+    const total = Number(payload.total || 0);
+    activityStore.upsertTask({
+      id: 'face-index',
+      title: t('statusbar.activity.clustering_faces'),
+      current: phase === 'graph' ? undefined : current,
+      total: phase === 'graph' ? undefined : total,
+      percent: phase === 'graph' ? current : null,
+      status: 'running',
+      priority: 50,
+    });
+  });
+
+  unlistenFaceIndexFinished = await listenFaceIndexFinished(() => {
+    activityStore.removeTask('face-index');
   });
 
   // Background AI Embedding progress listener
@@ -7578,6 +7797,120 @@ onMounted( async() => {
       done: Number(payload.done || 0),
       total: Number(payload.total || 0),
     };
+  });
+
+  // Backend on-demand RAW/media thumbnail generation progress listener
+  unlistenThumbGenProgress = await listenThumbnailGenerationProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    if (payload.library_id && libConfig._libraryId && payload.library_id !== libConfig._libraryId) {
+      return;
+    }
+    bgThumbGen.value = {
+      active: Boolean(payload.active),
+      done: Number(payload.done || 0),
+      total: Number(payload.total || 0),
+    };
+    syncThumbnailActivity();
+  });
+
+  // Low-priority background thumbnail catch-up listener
+  unlistenThumbCatchupProgress = await listenThumbCatchupProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    if (payload.library_id && libConfig._libraryId && payload.library_id !== libConfig._libraryId) {
+      return;
+    }
+    bgThumbCatchup.value = {
+      active: Boolean(payload.active),
+      paused: Boolean(payload.paused),
+      yielding: Boolean(payload.yielding),
+      done: Number(payload.done || 0),
+      total: Number(payload.total || 0),
+    };
+    syncThumbCatchupActivity();
+  });
+  void syncThumbCatchupStatus();
+  if (libConfig._libraryId) {
+    void startBackgroundThumbCatchup(config.settings.thumbnailSize || 512);
+  }
+
+  unlistenDedupScanProgress = await listenDedupScanProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    if (payload.state === 'running') {
+      activityStore.upsertTask({
+        id: 'dedup-scan',
+        title: t('statusbar.activity.scanning_duplicates'),
+        current: Number(payload.processed || 0),
+        total: Number(payload.total || 0),
+        status: 'running',
+        priority: 60,
+      });
+    } else {
+      activityStore.removeTask('dedup-scan');
+    }
+  });
+
+  unlistenSimilarScanProgress = await listenSimilarScanProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    if (payload.state === 'running') {
+      activityStore.upsertTask({
+        id: 'similar-scan',
+        title: t('statusbar.activity.scanning_similar'),
+        current: Number(payload.processed || 0),
+        total: Number(payload.total || 0),
+        status: 'running',
+        priority: 61,
+      });
+    } else {
+      activityStore.removeTask('similar-scan');
+    }
+  });
+
+  unlistenImportOrganizeProgress = await listenImportOrganizeProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    activityStore.upsertTask({
+      id: 'import-organize',
+      title: t('statusbar.activity.importing_files'),
+      current: Number(payload.processed || 0),
+      total: Number(payload.total || 0),
+      status: 'running',
+      priority: 15,
+    });
+  });
+
+  unlistenImportOrganizeFinished = await listenImportOrganizeFinished(() => {
+    activityStore.removeTask('import-organize');
+  });
+
+  unlistenModelDownloadProgress = await listenImageSearchModelDownloadProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    const progress = Number(payload.progress ?? 0);
+    if (progress > 0 && progress < 100) {
+      const downloaded = Math.max(0, Number(payload.downloadedBytes ?? 0));
+      const totalBytes = Math.max(0, Number(payload.totalBytes ?? 0));
+      const progressText = totalBytes > 0
+        ? `${formatFileSize(downloaded)} / ${formatFileSize(totalBytes)} (${Math.round(progress)}%)`
+        : undefined;
+      activityStore.upsertTask({
+        id: 'model-download',
+        title: t('statusbar.activity.downloading_search_model'),
+        percent: progress,
+        progressText,
+        status: 'running',
+        priority: 70,
+      });
+    } else {
+      activityStore.removeTask('model-download');
+    }
+  });
+
+  unlistenThumbnailProgress = thumbnailScheduler.subscribeProgress((state: any) => {
+    thumbnailWaveReporter.update(state);
   });
 });
 
@@ -7628,7 +7961,18 @@ onBeforeUnmount(() => {
   if (unlistenFilesDeleted) unlistenFilesDeleted();
   if (unlistenAlbumUpdated) unlistenAlbumUpdated();
   if (unlistenFaceIndexProgress) unlistenFaceIndexProgress();
+  if (unlistenFaceIndexFinished) unlistenFaceIndexFinished();
+  if (unlistenClusterProgress) unlistenClusterProgress();
   if (unlistenEmbeddingProgress) unlistenEmbeddingProgress();
+  if (unlistenThumbGenProgress) unlistenThumbGenProgress();
+  if (unlistenThumbCatchupProgress) unlistenThumbCatchupProgress();
+  if (unlistenDedupScanProgress) unlistenDedupScanProgress();
+  if (unlistenSimilarScanProgress) unlistenSimilarScanProgress();
+  if (unlistenImportOrganizeProgress) unlistenImportOrganizeProgress();
+  if (unlistenImportOrganizeFinished) unlistenImportOrganizeFinished();
+  if (unlistenModelDownloadProgress) unlistenModelDownloadProgress();
+  if (unlistenThumbnailProgress) unlistenThumbnailProgress();
+  thumbnailWaveReporter.dispose();
   if (unlistenImportFilesToFolder) unlistenImportFilesToFolder();
   if (unlistenPasteClipboard) unlistenPasteClipboard();
   if (domDragEnter) document.removeEventListener('dragenter', domDragEnter);
