@@ -5305,7 +5305,7 @@ impl ProcessingBudget {
             .map(|n| n.get())
             .unwrap_or(4);
         let normal_budget = ((logical_cores * 3) / 4).clamp(4, 12);
-        let heavy_budget = (logical_cores / 2).clamp(2, 8);
+        let heavy_budget = (logical_cores / 2).clamp(2, 4);
         Self {
             normal_thumb: Arc::new(Semaphore::new(normal_budget)),
             heavy_thumb: Arc::new(Semaphore::new(heavy_budget)),

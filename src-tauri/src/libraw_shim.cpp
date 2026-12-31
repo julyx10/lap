@@ -5,10 +5,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <io.h>
 #include <windows.h>
 #else
@@ -101,7 +105,14 @@ class LapCachedFileDatastream : public LibRaw_abstract_datastream {
     if (file_size_ <= kMaxPreloadBytes) {
       size_t old_len = static_cast<size_t>(prefix_size_);
       size_t target_len = static_cast<size_t>(file_size_);
-      prefix_.resize(target_len);
+      try {
+        prefix_.resize(target_len);
+      } catch (const std::bad_alloc &) {
+        prefix_.resize(old_len);
+        sync_prefix_view();
+        window_capacity_ = kUnpackWindowBytes;
+        return;
+      }
       size_t rem = target_len - old_len;
       size_t got = phys_read_at(prefix_size_, prefix_.data() + old_len, rem);
       prefix_.resize(old_len + got);
@@ -447,88 +458,129 @@ void lap_libraw_data_error_callback(void *callback_data, const char *file,
 }
 
 void *lap_libraw_open_file(const char *utf8_path, int *err) {
-  auto stream = std::make_unique<LapCachedFileDatastream>(utf8_path);
-  if (!stream->valid()) {
+  libraw_data_t *raw = nullptr;
+  try {
+    auto stream = std::make_unique<LapCachedFileDatastream>(utf8_path);
+    if (!stream->valid()) {
+      if (err) {
+        *err = LIBRAW_IO_ERROR;
+      }
+      return nullptr;
+    }
+
+    raw = libraw_init(0);
+    if (!raw) {
+      if (err) {
+        *err = -1;
+      }
+      return nullptr;
+    }
+
+    // Use camera white balance and matrix for processed preview rendering.
+    // These parameters are consulted during file open for matrix-backed cameras
+    // such as many Nikon NEF samples, so they must be set before open_datastream().
+    raw->params.use_camera_wb = 1;
+    raw->params.use_camera_matrix = 1;
+
+    auto *cpp_raw = static_cast<LibRaw *>(raw->parent_class);
+    int ret = cpp_raw ? cpp_raw->open_datastream(stream.get())
+                      : LIBRAW_UNSPECIFIED_ERROR;
+    if (ret != LIBRAW_SUCCESS) {
+      if (err) {
+        *err = ret;
+      }
+      libraw_close(raw);
+      return nullptr;
+    }
+
+    auto *session = new LapRawSession();
+    session->raw = raw;
+    session->stream = std::move(stream);
     if (err) {
-      *err = LIBRAW_IO_ERROR;
+      *err = LIBRAW_SUCCESS;
+    }
+    return session;
+  } catch (const std::bad_alloc &) {
+    if (raw) {
+      libraw_close(raw);
+    }
+    if (err) {
+      *err = LIBRAW_UNSUFFICIENT_MEMORY;
+    }
+    return nullptr;
+  } catch (...) {
+    if (raw) {
+      libraw_close(raw);
+    }
+    if (err) {
+      *err = LIBRAW_UNSPECIFIED_ERROR;
     }
     return nullptr;
   }
-
-  libraw_data_t *raw = libraw_init(0);
-  if (!raw) {
-    if (err) {
-      *err = -1;
-    }
-    return nullptr;
-  }
-
-  // Use camera white balance and matrix for processed preview rendering.
-  // These parameters are consulted during file open for matrix-backed cameras
-  // such as many Nikon NEF samples, so they must be set before open_datastream().
-  raw->params.use_camera_wb = 1;
-  raw->params.use_camera_matrix = 1;
-
-  auto *cpp_raw = static_cast<LibRaw *>(raw->parent_class);
-  int ret = cpp_raw ? cpp_raw->open_datastream(stream.get())
-                    : LIBRAW_UNSPECIFIED_ERROR;
-  if (ret != LIBRAW_SUCCESS) {
-    if (err) {
-      *err = ret;
-    }
-    libraw_close(raw);
-    return nullptr;
-  }
-
-  if (err) {
-    *err = LIBRAW_SUCCESS;
-  }
-  auto *session = new LapRawSession();
-  session->raw = raw;
-  session->stream = std::move(stream);
-  return session;
 }
 
 void *lap_libraw_open_buffer(const unsigned char *data, size_t len, int *err) {
-  libraw_data_t *raw = libraw_init(0);
-  if (!raw) {
+  libraw_data_t *raw = nullptr;
+  try {
+    raw = libraw_init(0);
+    if (!raw) {
+      if (err) {
+        *err = -1;
+      }
+      return nullptr;
+    }
+
+    // Use camera white balance and matrix for processed preview rendering.
+    // These parameters are consulted during file open for matrix-backed cameras
+    // such as many Nikon NEF samples, so they must be set before open_buffer().
+    raw->params.use_camera_wb = 1;
+    raw->params.use_camera_matrix = 1;
+
+    int ret = libraw_open_buffer(raw, data, len);
+    if (ret != LIBRAW_SUCCESS) {
+      if (err) {
+        *err = ret;
+      }
+      libraw_close(raw);
+      return nullptr;
+    }
+
+    auto *session = new LapRawSession();
+    session->raw = raw;
     if (err) {
-      *err = -1;
+      *err = LIBRAW_SUCCESS;
+    }
+    return session;
+  } catch (const std::bad_alloc &) {
+    if (raw) {
+      libraw_close(raw);
+    }
+    if (err) {
+      *err = LIBRAW_UNSUFFICIENT_MEMORY;
+    }
+    return nullptr;
+  } catch (...) {
+    if (raw) {
+      libraw_close(raw);
+    }
+    if (err) {
+      *err = LIBRAW_UNSPECIFIED_ERROR;
     }
     return nullptr;
   }
-
-  // Use camera white balance and matrix for processed preview rendering.
-  // These parameters are consulted during file open for matrix-backed cameras
-  // such as many Nikon NEF samples, so they must be set before open_buffer().
-  raw->params.use_camera_wb = 1;
-  raw->params.use_camera_matrix = 1;
-
-  int ret = libraw_open_buffer(raw, data, len);
-  if (ret != LIBRAW_SUCCESS) {
-    if (err) {
-      *err = ret;
-    }
-    libraw_close(raw);
-    return nullptr;
-  }
-
-  if (err) {
-    *err = LIBRAW_SUCCESS;
-  }
-  auto *session = new LapRawSession();
-  session->raw = raw;
-  return session;
 }
 
 void lap_libraw_close(void *handle) {
-  auto *session = static_cast<LapRawSession *>(handle);
-  if (session) {
-    if (session->raw) {
-      libraw_close(session->raw);
-      session->raw = nullptr;
+  try {
+    auto *session = static_cast<LapRawSession *>(handle);
+    if (session) {
+      if (session->raw) {
+        libraw_close(session->raw);
+        session->raw = nullptr;
+      }
+      delete session;
     }
-    delete session;
+  } catch (...) {
   }
 }
 
@@ -536,82 +588,94 @@ const char *lap_libraw_strerror(int code) { return libraw_strerror(code); }
 
 int lap_libraw_get_dimensions(void *handle, unsigned int *width,
                               unsigned int *height, int *flip) {
-  libraw_data_t *raw = unwrap_raw(handle);
-  if (!raw) {
+  try {
+    libraw_data_t *raw = unwrap_raw(handle);
+    if (!raw) {
+      return LIBRAW_UNSPECIFIED_ERROR;
+    }
+
+    int ret = libraw_adjust_sizes_info_only(raw);
+    if (ret != LIBRAW_SUCCESS) {
+      return ret;
+    }
+
+    if (width) {
+      *width = static_cast<unsigned int>(raw->sizes.iwidth ? raw->sizes.iwidth
+                                                           : raw->sizes.width);
+    }
+    if (height) {
+      *height = static_cast<unsigned int>(raw->sizes.iheight ? raw->sizes.iheight
+                                                             : raw->sizes.height);
+    }
+    if (flip) {
+      *flip = raw->sizes.flip;
+    }
+
+    return LIBRAW_SUCCESS;
+  } catch (const std::bad_alloc &) {
+    return LIBRAW_UNSUFFICIENT_MEMORY;
+  } catch (...) {
     return LIBRAW_UNSPECIFIED_ERROR;
   }
-
-  int ret = libraw_adjust_sizes_info_only(raw);
-  if (ret != LIBRAW_SUCCESS) {
-    return ret;
-  }
-
-  if (width) {
-    *width = static_cast<unsigned int>(raw->sizes.iwidth ? raw->sizes.iwidth
-                                                         : raw->sizes.width);
-  }
-  if (height) {
-    *height = static_cast<unsigned int>(raw->sizes.iheight ? raw->sizes.iheight
-                                                           : raw->sizes.height);
-  }
-  if (flip) {
-    *flip = raw->sizes.flip;
-  }
-
-  return LIBRAW_SUCCESS;
 }
 
 int lap_libraw_get_meta(void *handle, LapLibRawMeta *out) {
-  libraw_data_t *raw = unwrap_raw(handle);
-  if (!raw || !out) {
+  try {
+    libraw_data_t *raw = unwrap_raw(handle);
+    if (!raw || !out) {
+      return LIBRAW_UNSPECIFIED_ERROR;
+    }
+
+    std::memset(out, 0, sizeof(*out));
+
+    // Camera info
+    if (raw->idata.make[0]) {
+      std::strncpy(out->make, raw->idata.make, sizeof(out->make) - 1);
+    }
+    if (raw->idata.model[0]) {
+      std::strncpy(out->model, raw->idata.model, sizeof(out->model) - 1);
+    }
+    if (raw->idata.software[0]) {
+      std::strncpy(out->software, raw->idata.software, sizeof(out->software) - 1);
+    }
+
+    // Capture settings
+    if (raw->other.artist[0]) {
+      std::strncpy(out->artist, raw->other.artist, sizeof(out->artist) - 1);
+    }
+    if (raw->other.desc[0]) {
+      std::strncpy(out->desc, raw->other.desc, sizeof(out->desc) - 1);
+    }
+    out->timestamp = raw->other.timestamp;
+    out->iso_speed = raw->other.iso_speed;
+    out->shutter = raw->other.shutter;
+    out->aperture = raw->other.aperture;
+    out->focal_len = raw->other.focal_len;
+
+    // Flash
+    out->flash_used = raw->color.flash_used;
+
+    // Lens info
+    const auto &lens = raw->lens;
+    if (lens.LensMake[0]) {
+      std::strncpy(out->lens_make, lens.LensMake, sizeof(out->lens_make) - 1);
+    }
+    if (lens.Lens[0]) {
+      std::strncpy(out->lens_model, lens.Lens, sizeof(out->lens_model) - 1);
+    } else if (lens.makernotes.Lens[0]) {
+      std::strncpy(out->lens_model, lens.makernotes.Lens, sizeof(out->lens_model) - 1);
+    }
+    out->min_focal = lens.makernotes.MinFocal;
+    out->max_focal = lens.makernotes.MaxFocal;
+    out->max_ap_min_focal = lens.makernotes.MaxAp4MinFocal;
+    out->max_ap_max_focal = lens.makernotes.MaxAp4MaxFocal;
+
+    return LIBRAW_SUCCESS;
+  } catch (const std::bad_alloc &) {
+    return LIBRAW_UNSUFFICIENT_MEMORY;
+  } catch (...) {
     return LIBRAW_UNSPECIFIED_ERROR;
   }
-
-  std::memset(out, 0, sizeof(*out));
-
-  // Camera info
-  if (raw->idata.make[0]) {
-    std::strncpy(out->make, raw->idata.make, sizeof(out->make) - 1);
-  }
-  if (raw->idata.model[0]) {
-    std::strncpy(out->model, raw->idata.model, sizeof(out->model) - 1);
-  }
-  if (raw->idata.software[0]) {
-    std::strncpy(out->software, raw->idata.software, sizeof(out->software) - 1);
-  }
-
-  // Capture settings
-  if (raw->other.artist[0]) {
-    std::strncpy(out->artist, raw->other.artist, sizeof(out->artist) - 1);
-  }
-  if (raw->other.desc[0]) {
-    std::strncpy(out->desc, raw->other.desc, sizeof(out->desc) - 1);
-  }
-  out->timestamp = raw->other.timestamp;
-  out->iso_speed = raw->other.iso_speed;
-  out->shutter = raw->other.shutter;
-  out->aperture = raw->other.aperture;
-  out->focal_len = raw->other.focal_len;
-
-  // Flash
-  out->flash_used = raw->color.flash_used;
-
-  // Lens info
-  const auto &lens = raw->lens;
-  if (lens.LensMake[0]) {
-    std::strncpy(out->lens_make, lens.LensMake, sizeof(out->lens_make) - 1);
-  }
-  if (lens.Lens[0]) {
-    std::strncpy(out->lens_model, lens.Lens, sizeof(out->lens_model) - 1);
-  } else if (lens.makernotes.Lens[0]) {
-    std::strncpy(out->lens_model, lens.makernotes.Lens, sizeof(out->lens_model) - 1);
-  }
-  out->min_focal = lens.makernotes.MinFocal;
-  out->max_focal = lens.makernotes.MaxFocal;
-  out->max_ap_min_focal = lens.makernotes.MaxAp4MinFocal;
-  out->max_ap_max_focal = lens.makernotes.MaxAp4MaxFocal;
-
-  return LIBRAW_SUCCESS;
 }
 
 int lap_libraw_get_thumbnail_count(void *handle) {
@@ -640,130 +704,145 @@ int lap_libraw_get_thumbnail_info(void *handle, int index,
 
 int lap_libraw_extract_thumbnail(void *handle, int index,
                                  LapLibRawImage *out) {
-  libraw_data_t *raw = unwrap_raw(handle);
-  if (!raw || !out) {
-    return LIBRAW_UNSPECIFIED_ERROR;
-  }
-
-  std::memset(out, 0, sizeof(*out));
-
-  int ret = index >= 0 ? libraw_unpack_thumb_ex(raw, index) : libraw_unpack_thumb(raw);
-  if (ret != LIBRAW_SUCCESS) {
-    return ret;
-  }
-
-  const auto &thumb = raw->thumbnail;
-  out->format = static_cast<int>(thumb.tformat);
-  out->width = thumb.twidth;
-  out->height = thumb.theight;
-  out->colors = static_cast<unsigned short>(thumb.tcolors);
-  out->bits = thumb.tformat == LIBRAW_THUMBNAIL_BITMAP16 ? 16 : 8;
-  out->len = thumb.tlength;
-  out->flip = raw->sizes.flip;
-
-  if (index >= 0 && index < raw->thumbs_list.thumbcount) {
-    int tflip = raw->thumbs_list.thumblist[index].tflip;
-    if (tflip != 0xffff) {
-      out->flip = tflip;
-    }
-  }
-
-  if (thumb.tlength > 0 && thumb.thumb) {
-    out->data = static_cast<unsigned char *>(std::malloc(thumb.tlength));
-    if (!out->data) {
+  try {
+    libraw_data_t *raw = unwrap_raw(handle);
+    if (!raw || !out) {
       return LIBRAW_UNSPECIFIED_ERROR;
     }
-    std::memcpy(out->data, thumb.thumb, thumb.tlength);
-  }
 
-  return LIBRAW_SUCCESS;
+    std::memset(out, 0, sizeof(*out));
+
+    int ret = index >= 0 ? libraw_unpack_thumb_ex(raw, index) : libraw_unpack_thumb(raw);
+    if (ret != LIBRAW_SUCCESS) {
+      return ret;
+    }
+
+    const auto &thumb = raw->thumbnail;
+    out->format = static_cast<int>(thumb.tformat);
+    out->width = thumb.twidth;
+    out->height = thumb.theight;
+    out->colors = static_cast<unsigned short>(thumb.tcolors);
+    out->bits = thumb.tformat == LIBRAW_THUMBNAIL_BITMAP16 ? 16 : 8;
+    out->len = thumb.tlength;
+    out->flip = raw->sizes.flip;
+
+    if (index >= 0 && index < raw->thumbs_list.thumbcount) {
+      int tflip = raw->thumbs_list.thumblist[index].tflip;
+      if (tflip != 0xffff) {
+        out->flip = tflip;
+      }
+    }
+
+    if (thumb.tlength > 0 && thumb.thumb) {
+      out->data = static_cast<unsigned char *>(std::malloc(thumb.tlength));
+      if (!out->data) {
+        return LIBRAW_UNSUFFICIENT_MEMORY;
+      }
+      std::memcpy(out->data, thumb.thumb, thumb.tlength);
+    }
+
+    return LIBRAW_SUCCESS;
+  } catch (const std::bad_alloc &) {
+    return LIBRAW_UNSUFFICIENT_MEMORY;
+  } catch (...) {
+    return LIBRAW_UNSPECIFIED_ERROR;
+  }
 }
 
 int lap_libraw_render_preview(void *handle, int half_size,
                               int strict_data_error, int auto_bright,
                               LapLibRawImage *out) {
-  auto *session = static_cast<LapRawSession *>(handle);
-  libraw_data_t *raw = session ? session->raw : nullptr;
-  if (!raw || !out) {
-    return LIBRAW_UNSPECIFIED_ERROR;
-  }
+  try {
+    auto *session = static_cast<LapRawSession *>(handle);
+    libraw_data_t *raw = session ? session->raw : nullptr;
+    if (!raw || !out) {
+      return LIBRAW_UNSPECIFIED_ERROR;
+    }
 
-  std::memset(out, 0, sizeof(*out));
+    std::memset(out, 0, sizeof(*out));
 
-  if (session->stream) {
-    session->stream->prepare_for_unpack();
-  }
+    if (session->stream) {
+      session->stream->prepare_for_unpack();
+    }
 
-  if (half_size) {
-    raw->params.half_size = 1;
-  }
+    if (half_size) {
+      raw->params.half_size = 1;
+    }
 
-  LapLibRawDataErrorState data_error = {false};
-  if (strict_data_error) {
-    libraw_set_dataerror_handler(raw, lap_libraw_data_error_callback,
-                                 &data_error);
-  }
+    LapLibRawDataErrorState data_error = {false};
+    if (strict_data_error) {
+      libraw_set_dataerror_handler(raw, lap_libraw_data_error_callback,
+                                   &data_error);
+    }
 
-  int ret = libraw_unpack(raw);
-  if (strict_data_error && data_error.occurred) {
-    return LIBRAW_IO_ERROR;
-  }
-  if (ret != LIBRAW_SUCCESS) {
-    return ret;
-  }
+    int ret = libraw_unpack(raw);
+    if (strict_data_error && data_error.occurred) {
+      return LIBRAW_IO_ERROR;
+    }
+    if (ret != LIBRAW_SUCCESS) {
+      return ret;
+    }
 
-  raw->params.no_auto_bright = auto_bright ? 0 : 1;
-  libraw_set_output_bps(raw, 8);
+    raw->params.no_auto_bright = auto_bright ? 0 : 1;
+    libraw_set_output_bps(raw, 8);
 
-  ret = libraw_dcraw_process(raw);
-  if (strict_data_error && data_error.occurred) {
-    return LIBRAW_IO_ERROR;
-  }
-  if (ret != LIBRAW_SUCCESS) {
-    return ret;
-  }
+    ret = libraw_dcraw_process(raw);
+    if (strict_data_error && data_error.occurred) {
+      return LIBRAW_IO_ERROR;
+    }
+    if (ret != LIBRAW_SUCCESS) {
+      return ret;
+    }
 
-  int err = LIBRAW_SUCCESS;
-  libraw_processed_image_t *image = libraw_dcraw_make_mem_image(raw, &err);
-  if (strict_data_error && data_error.occurred) {
-    if (image) {
+    int err = LIBRAW_SUCCESS;
+    libraw_processed_image_t *image = libraw_dcraw_make_mem_image(raw, &err);
+    if (strict_data_error && data_error.occurred) {
+      if (image) {
+        libraw_dcraw_clear_mem(image);
+      }
+      return LIBRAW_IO_ERROR;
+    }
+    if (!image) {
+      return err != LIBRAW_SUCCESS ? err : LIBRAW_UNSPECIFIED_ERROR;
+    }
+
+    out->format = static_cast<int>(image->type);
+    out->width = image->width;
+    out->height = image->height;
+    out->colors = image->colors;
+    out->bits = image->bits;
+    out->len = image->data_size;
+    out->flip = raw->sizes.flip;
+
+    if (image->data_size > 0) {
+      out->data = image->data;
+      out->owner = image;
+    } else {
       libraw_dcraw_clear_mem(image);
     }
-    return LIBRAW_IO_ERROR;
-  }
-  if (!image) {
-    return err != LIBRAW_SUCCESS ? err : LIBRAW_UNSPECIFIED_ERROR;
-  }
 
-  out->format = static_cast<int>(image->type);
-  out->width = image->width;
-  out->height = image->height;
-  out->colors = image->colors;
-  out->bits = image->bits;
-  out->len = image->data_size;
-  out->flip = raw->sizes.flip;
-
-  if (image->data_size > 0) {
-    out->data = image->data;
-    out->owner = image;
-  } else {
-    libraw_dcraw_clear_mem(image);
+    return LIBRAW_SUCCESS;
+  } catch (const std::bad_alloc &) {
+    return LIBRAW_UNSUFFICIENT_MEMORY;
+  } catch (...) {
+    return LIBRAW_UNSPECIFIED_ERROR;
   }
-
-  return LIBRAW_SUCCESS;
 }
 
 void lap_libraw_free_image(LapLibRawImage *img) {
-  if (!img) {
-    return;
-  }
-  if (img->owner) {
-    libraw_dcraw_clear_mem(static_cast<libraw_processed_image_t *>(img->owner));
-    img->owner = nullptr;
-    img->data = nullptr;
-  } else if (img->data) {
-    std::free(img->data);
-    img->data = nullptr;
+  try {
+    if (!img) {
+      return;
+    }
+    if (img->owner) {
+      libraw_dcraw_clear_mem(static_cast<libraw_processed_image_t *>(img->owner));
+      img->owner = nullptr;
+      img->data = nullptr;
+    } else if (img->data) {
+      std::free(img->data);
+      img->data = nullptr;
+    }
+  } catch (...) {
   }
 }
 
