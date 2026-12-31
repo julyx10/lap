@@ -46,18 +46,35 @@ pub fn read(path: &Path) -> Metadata {
 }
 
 pub(crate) fn try_read(path: &Path) -> std::io::Result<Metadata> {
-    let info = std::fs::metadata(path)?;
+    try_read_with_header(path, None, None, None)
+}
+
+pub(crate) fn try_read_with_header(
+    path: &Path,
+    metadata: Option<&std::fs::Metadata>,
+    header: Option<&[u8]>,
+    open_file: Option<&std::fs::File>,
+) -> std::io::Result<Metadata> {
+    let owned_info;
+    let info = match metadata {
+        Some(info) => info,
+        None => {
+            owned_info = std::fs::metadata(path)?;
+            &owned_info
+        }
+    };
     if !info.is_file() {
         return Err(std::io::Error::other("Metadata source is not a regular file"));
     }
-    if crate::t_utils::is_cloud_only(&info) {
+    if crate::t_utils::is_cloud_only(info) {
         return Ok(Metadata::default());
     }
+    let file_len = info.len();
     let key = format!(
         "{}:{:?}:{}",
         path.display(),
         info.modified().ok(),
-        info.len()
+        file_len
     );
     LAST.with(|cache| {
         if let Some((previous, values)) = cache.borrow().as_ref() {
@@ -67,7 +84,7 @@ pub(crate) fn try_read(path: &Path) -> std::io::Result<Metadata> {
         }
         // Resolve URI-aware XMP flags separately: backend tags do not expose
         // namespace URIs for unregistered schemas.
-        let values = read_uncached(path)?;
+        let values = read_uncached_with_header(path, file_len, header, open_file)?;
         *cache.borrow_mut() = Some((key, values.clone()));
         Ok(values)
     })
@@ -114,21 +131,142 @@ fn jpeg_has_app13(bytes: &[u8]) -> bool {
     false
 }
 
+/// Inspects a pre-read JPEG prefix and returns `Some((has_app13, end_offset))`
+/// iff all pre-scan metadata segments fit completely within `bytes` (reaching
+/// SOS `0xFFDA` or EOI `0xFFD9` without any truncated segment). `end_offset` is
+/// the exclusive byte offset immediately past the SOS/EOI marker. Returns
+/// `None` if `bytes` is not a JPEG or its metadata extends past `bytes`.
+pub(crate) fn jpeg_header_status(bytes: &[u8]) -> Option<(bool, usize)> {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return None;
+    }
+    let mut pos = 2usize;
+    let mut has_app13 = false;
+    while pos + 1 < bytes.len() {
+        if bytes[pos] != 0xFF {
+            return None;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            return None;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        if marker == 0x00 {
+            return None;
+        }
+        if marker == 0xDA || marker == 0xD9 {
+            return Some((has_app13, pos));
+        }
+        if marker == 0xED {
+            has_app13 = true;
+        }
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        if pos + 2 > bytes.len() {
+            return None;
+        }
+        let len = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        if len < 2 || pos + len > bytes.len() {
+            return None;
+        }
+        pos += len;
+    }
+    None
+}
+
+#[cfg(test)]
+fn read_uncached(path: &Path) -> std::io::Result<Metadata> {
+    let file_len = std::fs::metadata(path)?.len();
+    read_uncached_with_header(path, file_len, None, None)
+}
+
 // The path API avoids the full-file copy performed by the backend's bytes API.
 // Map separately for bounded, namespace-aware XMP extraction.
-fn read_uncached(path: &Path) -> std::io::Result<Metadata> {
+fn read_uncached_with_header(
+    path: &Path,
+    file_len: u64,
+    header: Option<&[u8]>,
+    open_file: Option<&std::fs::File>,
+) -> std::io::Result<Metadata> {
     use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
-    if file.metadata()?.len() == 0 {
+    if file_len == 0 {
         return Ok(Metadata::default());
     }
-    let mut header = [0u8; 12];
-    let n = file.read(&mut header)?;
+
+    // Fast paths when the caller already read a prefix of the file: avoid
+    // reopening the file and avoid mapping multi-megabyte files over SMB/disk
+    // whenever all container-designated metadata fits inside `header`.
+    if let Some(hdr) = header {
+        let header_is_whole_file = hdr.len() as u64 == file_len;
+        if let Some((has_app13, end_offset)) = jpeg_header_status(hdr) {
+            if !has_app13 {
+                return Ok(from_embedded(&hdr[..end_offset], &[]));
+            }
+            // All pre-scan metadata segments (EXIF, XMP, ICC, APP13/IPTC, SOF)
+            // sit before SOS (`0xFFDA`). Feed them directly to `exiftool-rs`
+            // from RAM with an EOI terminator instead of reopening and reading
+            // the full multi-megabyte JPEG over disk/SMB.
+            let mut jpeg_head = Vec::with_capacity(end_offset + 2);
+            jpeg_head.extend_from_slice(&hdr[..end_offset]);
+            if !jpeg_head.ends_with(&[0xFF, 0xD9]) {
+                jpeg_head.extend_from_slice(&[0xFF, 0xD9]);
+            }
+            let tags = READER
+                .with(|reader| reader.extract_info_from_bytes(&jpeg_head, path))
+                .map_err(std::io::Error::other)?;
+            return Ok(from_embedded(&hdr[..end_offset], &tags));
+        }
+        if hdr.starts_with(&[0xFF, 0xD8]) && header_is_whole_file {
+            if !jpeg_has_app13(hdr) {
+                return Ok(from_embedded(hdr, &[]));
+            }
+            let tags = READER
+                .with(|reader| reader.extract_info(path))
+                .map_err(std::io::Error::other)?;
+            return Ok(from_embedded(hdr, &tags));
+        }
+        if hdr.starts_with(b"8BPS") || hdr.get(4..8) == Some(b"ftyp") {
+            let tags = READER
+                .with(|reader| reader.extract_info(path))
+                .map_err(std::io::Error::other)?;
+            return Ok(from_embedded(hdr, &tags));
+        }
+        if xmp_packets::tiff_ifd0_xmp_contained_in_header(hdr) || header_is_whole_file {
+            let tags = READER
+                .with(|reader| reader.extract_info(path))
+                .map_err(std::io::Error::other)?;
+            return Ok(from_embedded(hdr, &tags));
+        }
+    }
+
+    let owned_file;
+    let file_ref: &std::fs::File = match open_file {
+        Some(f) => f,
+        None => {
+            owned_file = std::fs::File::open(path)?;
+            &owned_file
+        }
+    };
+    let mut magic_buf = [0u8; 12];
+    let magic: &[u8] = if let Some(hdr) = header {
+        &hdr[..hdr.len().min(12)]
+    } else if open_file.is_some() {
+        let n = std::fs::File::open(path)?.read(&mut magic_buf)?;
+        &magic_buf[..n]
+    } else {
+        let n = (&*file_ref).read(&mut magic_buf)?;
+        &magic_buf[..n]
+    };
+
     // Pure-Rust fast path for standard JPEGs without legacy APP13 (binary IPTC):
     // EXIF is already parsed by kamadak-exif, and XMP packets are parsed directly
     // by `from_embedded` without invoking the exiftool-rs interpreter.
-    if header[..n].starts_with(&[0xFF, 0xD8]) {
-        let map_or_buf = unsafe { memmap2::Mmap::map(&file) };
+    if magic.starts_with(&[0xFF, 0xD8]) {
+        let map_or_buf = unsafe { memmap2::Mmap::map(file_ref) };
         match map_or_buf {
             Ok(bytes) => {
                 if !jpeg_has_app13(&bytes) {
@@ -155,12 +293,12 @@ fn read_uncached(path: &Path) -> std::io::Result<Metadata> {
         .map_err(std::io::Error::other)?;
     // ISO BMFF (MP4/MOV/HEIC/AVIF/CR3) and PSD XMP packets are already returned
     // by exiftool-rs via the "XMP" tag; avoid mapping the full file.
-    if header[..n].starts_with(b"8BPS") || header[..n].get(4..8) == Some(b"ftyp") {
-        return Ok(from_embedded(&header[..n], &tags));
+    if magic.starts_with(b"8BPS") || magic.get(4..8) == Some(b"ftyp") {
+        return Ok(from_embedded(magic, &tags));
     }
     // SAFETY: this is a read-only mapping, used synchronously and dropped before
     // returning. The source must not be truncated by another process while parsing.
-    match unsafe { memmap2::Mmap::map(&file) } {
+    match unsafe { memmap2::Mmap::map(file_ref) } {
         Ok(bytes) => Ok(from_embedded(&bytes, &tags)),
         Err(_) => std::fs::read(path).map(|bytes| from_embedded(&bytes, &tags)),
     }
@@ -1177,6 +1315,26 @@ mod mapped_read_tests {
         assert_eq!(read_uncached(&path).unwrap().organization.rating, None);
         std::fs::remove_file(&path).unwrap();
         assert!(read_uncached(&path).is_err());
+    }
+
+    #[test]
+    fn jpeg_header_status_distinguishes_plain_app13_and_truncated_headers() {
+        // Plain JPEG: SOI + APP1 (len 4) + SOS (`FF DA`) + trailing scan bytes.
+        let plain = [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x11, 0x22];
+        assert_eq!(jpeg_header_status(&plain), Some((false, 10)));
+
+        // JPEG with APP13 (`FF ED`) before SOS.
+        let with_app13 = [
+            0xFF, 0xD8, 0xFF, 0xED, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xDA, 0x11, 0x22,
+        ];
+        assert_eq!(jpeg_header_status(&with_app13), Some((true, 10)));
+
+        // Truncated before SOS: must return None so caller falls back to full file.
+        assert_eq!(jpeg_header_status(&plain[..8]), None);
+        assert_eq!(jpeg_header_status(&with_app13[..6]), None);
+
+        // Non-JPEG returns None.
+        assert_eq!(jpeg_header_status(b"II\x2a\x00\x08\x00\x00\x00"), None);
     }
 }
 

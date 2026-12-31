@@ -190,6 +190,71 @@ pub(super) fn extract(bytes: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
+/// Returns `true` if `bytes` starts with a classic TIFF/RAW header whose IFD0
+/// directory and any Tag 700 (XMP) payload are completely contained within
+/// `bytes`, guaranteeing that `extract(bytes)` produces the exact same result
+/// as `extract` on the full file.
+pub(super) fn tiff_ifd0_xmp_contained_in_header(bytes: &[u8]) -> bool {
+    if !(bytes.starts_with(b"II") || bytes.starts_with(b"MM")) {
+        return false;
+    }
+    let le = bytes.starts_with(b"II");
+    let u16at = |p: usize| -> Option<u16> {
+        let b: [u8; 2] = bytes.get(p..p.checked_add(2)?)?.try_into().ok()?;
+        Some(if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
+    };
+    let u32at = |p: usize| -> Option<u32> {
+        let b: [u8; 4] = bytes.get(p..p.checked_add(4)?)?.try_into().ok()?;
+        Some(if le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
+    };
+    if !matches!(u16at(2), Some(42 | 0x4f52 | 0x5352)) {
+        return false;
+    }
+    let Some(offset) = u32at(4).map(|v| v as usize) else {
+        return false;
+    };
+    let Some(count) = u16at(offset).map(|v| v as usize) else {
+        return false;
+    };
+    let Some(ifd_end) = offset
+        .checked_add(2)
+        .and_then(|start| count.checked_mul(12).and_then(|len| start.checked_add(len)))
+    else {
+        return false;
+    };
+    if ifd_end > bytes.len() {
+        return false;
+    }
+    for i in 0..count {
+        let p = offset + 2 + i * 12;
+        if u16at(p) != Some(700) {
+            continue;
+        }
+        if !matches!(u16at(p + 2), Some(1 | 7)) {
+            continue;
+        }
+        if let Some(len) = u32at(p + 4).map(|v| v as usize).filter(|v| *v <= LIMIT) {
+            if len > 4 {
+                let Some(start) = u32at(p + 8).map(|v| v as usize) else {
+                    return false;
+                };
+                if start.checked_add(len).is_none_or(|end| end > bytes.len()) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 fn push(out: &mut Vec<Vec<u8>>, packet: &[u8]) {
     if packet.len() <= LIMIT && out.len() < 32 {
         out.push(packet.to_vec());
@@ -424,5 +489,41 @@ mod guid_regressions {
             crate::metadata::xmp::NS_RDF
         );
         assert_eq!(extended_guid(xml.as_bytes()).as_deref(), Some(guid));
+    }
+
+    #[test]
+    fn tiff_ifd0_xmp_contained_in_header_checks_bounds_for_le_and_be() {
+        // Little-endian TIFF with IFD0 containing no Tag 700.
+        let mut no_xmp = Vec::new();
+        no_xmp.extend(b"II");
+        no_xmp.extend(42u16.to_le_bytes());
+        no_xmp.extend(8u32.to_le_bytes());
+        no_xmp.extend(1u16.to_le_bytes());
+        no_xmp.extend(256u16.to_le_bytes());
+        no_xmp.extend(4u16.to_le_bytes());
+        no_xmp.extend(1u32.to_le_bytes());
+        no_xmp.extend(100u32.to_le_bytes());
+        no_xmp.extend(0u32.to_le_bytes());
+        assert!(tiff_ifd0_xmp_contained_in_header(&no_xmp));
+        // Truncated IFD0 must return false so caller falls back to full file.
+        assert!(!tiff_ifd0_xmp_contained_in_header(&no_xmp[..14]));
+
+        // Big-endian TIFF with Tag 700 pointing at offset 26, len 7 (`<xmp/> `).
+        let mut with_xmp = Vec::new();
+        with_xmp.extend(b"MM");
+        with_xmp.extend(42u16.to_be_bytes());
+        with_xmp.extend(8u32.to_be_bytes());
+        with_xmp.extend(1u16.to_be_bytes());
+        with_xmp.extend(700u16.to_be_bytes());
+        with_xmp.extend(1u16.to_be_bytes());
+        with_xmp.extend(7u32.to_be_bytes());
+        with_xmp.extend(26u32.to_be_bytes());
+        with_xmp.extend(0u32.to_be_bytes());
+        with_xmp.extend(b"<xmp/> ");
+        assert!(tiff_ifd0_xmp_contained_in_header(&with_xmp));
+        // Truncating Tag 700 payload must return false.
+        assert!(!tiff_ifd0_xmp_contained_in_header(&with_xmp[..with_xmp.len() - 1]));
+        // Non-TIFF bytes return false.
+        assert!(!tiff_ifd0_xmp_contained_in_header(b"\xff\xd8\xff\xda"));
     }
 }
