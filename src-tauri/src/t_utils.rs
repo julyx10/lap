@@ -5297,11 +5297,71 @@ struct ProgressSnapshot {
     failed_size: u64,
     scan_total: u64,
     scan_total_size: u64,
+    discovery_done: bool,
+    seeded_total: u64,
+    seeded_search_total: u64,
+    seeded_scan_total: u64,
+    seeded_scan_total_size: u64,
+    observed_total: u64,
+    observed_search_total: u64,
+    observed_scan_total: u64,
+    observed_scan_total_size: u64,
+    excluded_total: u64,
+    excluded_search_total: u64,
+    excluded_scan_total: u64,
+    excluded_scan_total_size: u64,
 }
 
 impl ProgressSnapshot {
+    fn sync_totals(&mut self) {
+        let obs_total = self.observed_total.saturating_sub(self.excluded_total);
+        let obs_search = self
+            .observed_search_total
+            .saturating_sub(self.excluded_search_total);
+        let obs_scan = self
+            .observed_scan_total
+            .saturating_sub(self.excluded_scan_total);
+        let obs_scan_size = self
+            .observed_scan_total_size
+            .saturating_sub(self.excluded_scan_total_size);
+        if self.discovery_done {
+            self.total = obs_total;
+            self.search_total = obs_search;
+            self.scan_total = obs_scan;
+            self.scan_total_size = obs_scan_size;
+        } else {
+            self.total = self.seeded_total.max(obs_total);
+            self.search_total = self.seeded_search_total.max(obs_search);
+            self.scan_total = self.seeded_scan_total.max(obs_scan);
+            self.scan_total_size = self.seeded_scan_total_size.max(obs_scan_size);
+        }
+    }
+
+    fn add_observed(&mut self, media: u64, search: u64, scan: u64, scan_size: u64) {
+        self.observed_total += media;
+        self.observed_search_total += search;
+        self.observed_scan_total += scan;
+        self.observed_scan_total_size += scan_size;
+        self.sync_totals();
+    }
+
+    fn record_excluded(&mut self, file_type: i64, file_size: u64) {
+        self.excluded_total += 1;
+        if matches!(file_type, 1 | 3) {
+            self.excluded_search_total += 1;
+        }
+        self.excluded_scan_total += 1;
+        self.excluded_scan_total_size += file_size;
+        self.sync_totals();
+    }
+
+    fn finish_discovery(&mut self) {
+        self.discovery_done = true;
+        self.sync_totals();
+    }
+
     fn phase(&self) -> &'static str {
-        if self.discovered < self.total {
+        if !self.discovery_done || self.discovered < self.total {
             "discovering"
         } else if self.processed < self.total {
             "preparing_previews"
@@ -5363,6 +5423,19 @@ impl ProgressTracker {
             failed_size: 0,
             scan_total,
             scan_total_size,
+            discovery_done: false,
+            seeded_total: total,
+            seeded_search_total: search_total,
+            seeded_scan_total: scan_total,
+            seeded_scan_total_size: scan_total_size,
+            observed_total: 0,
+            observed_search_total: 0,
+            observed_scan_total: 0,
+            observed_scan_total_size: 0,
+            excluded_total: 0,
+            excluded_search_total: 0,
+            excluded_scan_total: 0,
+            excluded_scan_total_size: 0,
         };
         Self {
             album_id,
@@ -5461,6 +5534,364 @@ struct PendingScanItem {
     path_str: String,
     parent_path: String,
     ftype: i64,
+    file_size: u64,
+}
+
+const WALK_STREAM_CHANNEL_CAPACITY: usize = 4096;
+const WALK_PROGRESS_DELTA_FLUSH: u64 = 64;
+
+enum WalkStreamEvent {
+    Dir {
+        path: String,
+        depth: usize,
+        created_at: Option<i64>,
+        modified_at: Option<i64>,
+        inode: Option<i64>,
+        fast_skipped: bool,
+    },
+    MediaFile {
+        path_str: String,
+        parent_path: String,
+        ftype: i64,
+        file_size: u64,
+    },
+    SkippedFile {
+        parent_path: String,
+        file_size: u64,
+    },
+    Error(String),
+    Done,
+}
+
+/// Owns the single-pass background directory walker thread and channel receiver.
+/// Dropping the guard signals cancellation, drops `rx` first to unblock any
+/// in-flight `blocking_send`, and joins the producer thread cleanly.
+struct AlbumWalkStream {
+    rx: Option<tokio::sync::mpsc::Receiver<WalkStreamEvent>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl AlbumWalkStream {
+    async fn recv(&mut self) -> Option<WalkStreamEvent> {
+        self.rx.as_mut()?.recv().await
+    }
+
+    fn stop_and_join(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.rx.take();
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for AlbumWalkStream {
+    fn drop(&mut self) {
+        self.stop_and_join();
+    }
+}
+
+fn spawn_album_walk_producer<F, C>(
+    album_path: String,
+    file_types: i64,
+    excluded_folders: Vec<String>,
+    fast_skip_map: Arc<HashMap<String, crate::t_sqlite::FolderFastSkipInfo>>,
+    is_cancelled: C,
+    mut on_observed_delta: F,
+) -> Result<AlbumWalkStream, String>
+where
+    C: Fn() -> bool + Send + 'static,
+    F: FnMut(u64, u64, u64, u64) + Send + 'static,
+{
+    let (tx, rx) = tokio::sync::mpsc::channel(WALK_STREAM_CHANNEL_CAPACITY);
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_worker = Arc::clone(&stop);
+
+    let handle = std::thread::Builder::new()
+        .name("lap-album-walk".to_string())
+        .spawn(move || {
+            set_background_thread_qos();
+            let root = PathBuf::from(&album_path);
+            let mut skipped_folder_paths = HashSet::<String>::new();
+            let mut delta_media = 0u64;
+            let mut delta_search = 0u64;
+            let mut delta_scan = 0u64;
+            let mut delta_scan_size = 0u64;
+
+            let flush_deltas = |on_delta: &mut F,
+                                media: &mut u64,
+                                search: &mut u64,
+                                scan: &mut u64,
+                                scan_size: &mut u64| {
+                if *media > 0 || *search > 0 || *scan > 0 || *scan_size > 0 {
+                    on_delta(*media, *search, *scan, *scan_size);
+                    *media = 0;
+                    *search = 0;
+                    *scan = 0;
+                    *scan_size = 0;
+                }
+            };
+
+            let allows_file_type = |ftype: i64| -> bool {
+                let bit = match ftype {
+                    1 => 1,
+                    2 => 2,
+                    3 => 4,
+                    _ => return true,
+                };
+                file_types & bit != 0
+            };
+
+            let mut aborted = false;
+            for entry in WalkDir::new(&album_path).into_iter().filter_entry(|entry| {
+                is_visible_or_root(entry)
+                    && !Album::path_is_excluded(&root, &excluded_folders, entry.path())
+            }) {
+                if stop_worker.load(std::sync::atomic::Ordering::Relaxed) || is_cancelled() {
+                    aborted = true;
+                    break;
+                }
+
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(error) => {
+                        flush_deltas(
+                            &mut on_observed_delta,
+                            &mut delta_media,
+                            &mut delta_search,
+                            &mut delta_scan,
+                            &mut delta_scan_size,
+                        );
+                        let _ = tx.blocking_send(WalkStreamEvent::Error(error.to_string()));
+                        aborted = true;
+                        break;
+                    }
+                };
+
+                if entry.file_type().is_dir() {
+                    let directory_path = entry.path().to_string_lossy().to_string();
+                    let metadata = entry.metadata().ok();
+                    let modified_at = metadata.as_ref().and_then(folder_sync_timestamp);
+                    let created_at = metadata
+                        .as_ref()
+                        .and_then(|metadata| systemtime_to_timestamp(metadata.created().ok()));
+                    #[cfg(unix)]
+                    let inode = {
+                        use std::os::unix::fs::MetadataExt;
+                        metadata
+                            .as_ref()
+                            .map(|metadata| metadata.ino() as i64)
+                            .filter(|inode| *inode != 0)
+                    };
+                    #[cfg(windows)]
+                    let inode = file_id(Path::new(&directory_path))
+                        .map(|id| id as i64)
+                        .filter(|inode| *inode != 0);
+
+                    let fast_skip_info = fast_skip_map.get(&directory_path);
+                    let fast_skipped = fast_skip_info.is_some_and(|info| {
+                        info.is_clean && modified_at.is_some() && info.modified_at == modified_at
+                    });
+                    if fast_skipped {
+                        skipped_folder_paths.insert(directory_path.clone());
+                        if let Some(info) = fast_skip_info {
+                            delta_media += info.file_count;
+                            delta_search += info.image_count + info.raw_count;
+                            delta_scan += info.file_count + info.skipped_count;
+                            delta_scan_size += info.total_size + info.skipped_size;
+                            flush_deltas(
+                                &mut on_observed_delta,
+                                &mut delta_media,
+                                &mut delta_search,
+                                &mut delta_scan,
+                                &mut delta_scan_size,
+                            );
+                        }
+                    }
+
+                    if tx
+                        .blocking_send(WalkStreamEvent::Dir {
+                            path: directory_path,
+                            depth: entry.depth(),
+                            created_at,
+                            modified_at,
+                            inode,
+                            fast_skipped,
+                        })
+                        .is_err()
+                    {
+                        aborted = true;
+                        break;
+                    }
+                    continue;
+                }
+
+                if entry.file_type().is_file() {
+                    let parent_path = entry
+                        .path()
+                        .parent()
+                        .unwrap_or(&root)
+                        .to_string_lossy()
+                        .to_string();
+                    if skipped_folder_paths.contains(&parent_path) {
+                        continue;
+                    }
+                    let path_str = entry.path().to_string_lossy().to_string();
+                    let file_size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    if let Some(ftype) = get_file_type(&path_str) {
+                        if !allows_file_type(ftype) {
+                            continue;
+                        }
+                        delta_media += 1;
+                        if matches!(ftype, 1 | 3) {
+                            delta_search += 1;
+                        }
+                        delta_scan += 1;
+                        delta_scan_size += file_size;
+                        if delta_scan >= WALK_PROGRESS_DELTA_FLUSH {
+                            flush_deltas(
+                                &mut on_observed_delta,
+                                &mut delta_media,
+                                &mut delta_search,
+                                &mut delta_scan,
+                                &mut delta_scan_size,
+                            );
+                        }
+                        if tx
+                            .blocking_send(WalkStreamEvent::MediaFile {
+                                path_str,
+                                parent_path,
+                                ftype,
+                                file_size,
+                            })
+                            .is_err()
+                        {
+                            aborted = true;
+                            break;
+                        }
+                    } else if !is_ignored_scan_sidecar(entry.path()) {
+                        delta_scan += 1;
+                        delta_scan_size += file_size;
+                        if delta_scan >= WALK_PROGRESS_DELTA_FLUSH {
+                            flush_deltas(
+                                &mut on_observed_delta,
+                                &mut delta_media,
+                                &mut delta_search,
+                                &mut delta_scan,
+                                &mut delta_scan_size,
+                            );
+                        }
+                        if tx
+                            .blocking_send(WalkStreamEvent::SkippedFile {
+                                parent_path,
+                                file_size,
+                            })
+                            .is_err()
+                        {
+                            aborted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if !aborted {
+                flush_deltas(
+                    &mut on_observed_delta,
+                    &mut delta_media,
+                    &mut delta_search,
+                    &mut delta_scan,
+                    &mut delta_scan_size,
+                );
+                let _ = tx.blocking_send(WalkStreamEvent::Done);
+            }
+        })
+        .map_err(|e| format!("Failed to spawn album walk thread: {e}"))?;
+
+    Ok(AlbumWalkStream {
+        rx: Some(rx),
+        stop,
+        handle: Some(handle),
+    })
+}
+
+fn apply_phase1_batch_outcomes(
+    batch_outcomes: Vec<(PendingScanItem, Option<FileIndexOutcome>)>,
+    app_handle: &tauri::AppHandle,
+    processing_budget: &ProcessingBudget,
+    tracker: &Arc<Mutex<ProgressTracker>>,
+    thumbnail_join_set: &mut JoinSet<Result<bool, String>>,
+    directory_counts: &mut HashMap<String, crate::t_sqlite::FolderScanCounts>,
+    image_indexed: &mut u64,
+    raw_indexed: &mut u64,
+    video_indexed: &mut u64,
+    has_updated_files: &mut bool,
+) {
+    for (item, outcome_opt) in batch_outcomes {
+        if let Some(outcome) = outcome_opt {
+            if outcome.updated {
+                *has_updated_files = true;
+            }
+            if !outcome.excluded {
+                match item.ftype {
+                    1 => *image_indexed += 1,
+                    2 => *video_indexed += 1,
+                    3 => *raw_indexed += 1,
+                    _ => {}
+                }
+            }
+            let file_size = outcome
+                .task
+                .as_ref()
+                .map(|task| task.file_size)
+                .unwrap_or(item.file_size);
+            if outcome.excluded {
+                with_progress_tracker(tracker, |tracker| {
+                    tracker.modify(|snapshot| {
+                        snapshot.record_excluded(item.ftype, file_size);
+                    });
+                    tracker.maybe_emit();
+                });
+                continue;
+            }
+            if let Some(task) = outcome.task {
+                thumbnail_join_set.spawn(process_thumbnail_task(
+                    app_handle.clone(),
+                    task,
+                    processing_budget.clone(),
+                    tracker.clone(),
+                ));
+            }
+            with_progress_tracker(tracker, |tracker| {
+                tracker.modify(|snapshot| {
+                    snapshot.discovered += 1;
+                    snapshot.current_size += file_size;
+                    if outcome.processed_immediately {
+                        snapshot.processed += 1;
+                    }
+                    if outcome.search_ready_immediately {
+                        snapshot.search_ready += 1;
+                    }
+                });
+                tracker.maybe_emit();
+            });
+        } else {
+            let file_size = item.file_size;
+            let counts = directory_counts.entry(item.parent_path).or_default();
+            counts.failed_count += 1;
+            counts.failed_size += file_size;
+            with_progress_tracker(tracker, |tracker| {
+                tracker.modify(|snapshot| {
+                    snapshot.discovered += 1;
+                    snapshot.failed += 1;
+                    snapshot.failed_size += file_size;
+                    snapshot.current_size += file_size;
+                });
+                tracker.maybe_emit();
+            });
+        }
+    }
 }
 
 fn build_outcome_from_parts(
@@ -6483,8 +6914,39 @@ pub async fn index_album_worker(
             HashMap::new()
         };
 
-    // Skip the expensive full-tree pre-count walk when rescanning an already-indexed album
-    // with unchanged scan settings; seed progress totals from the preloaded folder stats.
+    // Seed progress totals from preloaded folder stats when rescanning an unchanged-settings
+    // album, or start at zero for a brand-new / settings-changed scan and stream live totals
+    // from the single-pass background directory walker without an upfront pre-count pass.
+    if cancellation_token
+        .lock()
+        .map(|flags| flags.get(&album_id) == Some(&true))
+        .unwrap_or(true)
+    {
+        app_handle
+            .emit(
+                "index_finished",
+                FinishedPayload {
+                    library_id: scan_library_id.clone(),
+                    metadata_failed: metadata_failures.count(),
+                    album_id,
+                    phase: "discovering".to_string(),
+                    indexed: previous_indexed,
+                    processed: previous_indexed,
+                    search_ready: previous_indexed,
+                    total: previous_total,
+                    search_total: previous_total,
+                    skipped: album.skipped_count.unwrap_or(0),
+                    skipped_size: album.skipped_size.unwrap_or(0),
+                    failed: album.failed_count.unwrap_or(0),
+                    failed_size: album.failed_size.unwrap_or(0),
+                    scan_total: previous_total,
+                    scan_total_size: 0,
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
     let (total_files, search_total, scan_total, scan_total_size) = if !fast_skip_map.is_empty() {
         let total_files: u64 = fast_skip_map.values().map(|f| f.file_count).sum();
         let search_total: u64 = fast_skip_map
@@ -6498,33 +6960,10 @@ pub async fn index_album_worker(
             .sum();
         (total_files, search_total, total_files + skipped_count, total_size)
     } else {
-        // Never persist a partial pre-count when cancellation interrupts traversal.
-        let counts = count_folder_files_cancellable(&album.path, album.file_types, &album.excluded_folders, album.small_image_filter,
-            || cancellation_token.lock().map(|flags| flags.get(&album_id) == Some(&true)).unwrap_or(true));
-        let Some((_folders, image_count, _image_size, video_count, _video_size, scan_total, scan_total_size)) = counts else {
-            app_handle.emit("index_finished", FinishedPayload {
-                library_id: scan_library_id.clone(),
-                metadata_failed: metadata_failures.count(),
-                album_id,
-                phase: "discovering".to_string(),
-                indexed: previous_indexed,
-                processed: previous_indexed,
-                search_ready: previous_indexed,
-                total: previous_total,
-                search_total: previous_total,
-                skipped: album.skipped_count.unwrap_or(0),
-                skipped_size: album.skipped_size.unwrap_or(0),
-                failed: album.failed_count.unwrap_or(0),
-                failed_size: album.failed_size.unwrap_or(0),
-                scan_total: previous_total,
-                scan_total_size: 0,
-            }).map_err(|e| e.to_string())?;
-            return Ok(());
-        };
-        (image_count + video_count, image_count, scan_total, scan_total_size)
+        (0, 0, 0, 0)
     };
 
-    // 3. Emit start progress
+    // 3. Emit start progress immediately so the UI responds without waiting for a pre-count walk.
     let tracker = Arc::new(Mutex::new(ProgressTracker::new(
         app_handle,
         album_id,
@@ -6536,17 +6975,40 @@ pub async fn index_album_worker(
     )));
     with_progress_tracker(&tracker, |tracker| tracker.emit_now());
 
-    // 4. Traverse and index
+    // 4. Single-pass streaming directory walk + incremental indexing
+    let fast_skip_map = Arc::new(fast_skip_map);
+    let cancel_for_walk = Arc::clone(&cancellation_token);
+    let tracker_for_walk = Arc::clone(&tracker);
+    let mut walk_stream = spawn_album_walk_producer(
+        album.path.clone(),
+        album.file_types,
+        album.excluded_folders.clone(),
+        Arc::clone(&fast_skip_map),
+        move || {
+            cancel_for_walk
+                .lock()
+                .map(|flags| flags.get(&album_id) == Some(&true))
+                .unwrap_or(true)
+        },
+        move |media, search, scan, scan_size| {
+            with_progress_tracker(&tracker_for_walk, |tracker| {
+                tracker.modify(|snapshot| {
+                    snapshot.add_observed(media, search, scan, scan_size);
+                });
+                tracker.maybe_emit();
+            });
+        },
+    )?;
+
     let mut is_cancelled = false;
     let mut traversal_failed = false;
-    // WalkDir already visits every directory during indexing.  Record the
+    // WalkDir already visits every directory during indexing. Record the
     // direct-parent relationship here so the sidebar never needs to rescan an
     // unchanged directory just to decide whether to show its expand arrow.
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
     let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
     let mut folder_id_cache = HashMap::<String, i64>::new();
-    let mut skipped_folder_paths = HashSet::<String>::new();
     let mut skipped_folder_ids = Vec::<i64>::new();
     let mut pending_batch: Vec<PendingScanItem> = Vec::with_capacity(PHASE1_BATCH_SIZE);
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
@@ -6555,10 +7017,8 @@ pub async fn index_album_worker(
     let mut video_indexed: u64 = 0;
     let mut has_updated_files = false;
     let phase1_start = std::time::Instant::now();
-    for entry in WalkDir::new(&album.path)
-        .into_iter()
-        .filter_entry(|entry| is_visible_or_root(entry) && !album.excludes_path(entry.path()))
-    {
+
+    while let Some(event) = walk_stream.recv().await {
         // Check cancellation
         if let Some(&true) = cancellation_token.lock().unwrap().get(&album_id) {
             println!("Indexing cancelled for album {}", album_id);
@@ -6567,110 +7027,103 @@ pub async fn index_album_worker(
             break;
         }
 
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
+        match event {
+            WalkStreamEvent::Error(error) => {
                 eprintln!("Album traversal failed for {}: {}", album.path, error);
                 traversal_failed = true;
                 thumbnail_join_set.abort_all();
                 break;
             }
-        };
-
-        if entry.file_type().is_dir() {
-            let directory_path = entry.path().to_string_lossy().to_string();
-            directory_counts.entry(directory_path.clone()).or_default();
-            let metadata = entry.metadata().ok();
-            let modified_at = metadata.as_ref().and_then(folder_sync_timestamp);
-            let created_at = metadata
-                .as_ref()
-                .and_then(|metadata| systemtime_to_timestamp(metadata.created().ok()));
-            #[cfg(unix)]
-            let inode = {
-                use std::os::unix::fs::MetadataExt;
-                metadata
-                    .as_ref()
-                    .map(|metadata| metadata.ino() as i64)
-                    .filter(|inode| *inode != 0)
-            };
-            #[cfg(windows)]
-            let inode = FileInfo::new(&directory_path)
-                .ok()
-                .map(|info| info.inode as i64)
-                .filter(|inode| *inode != 0);
-            let fast_skip_info = fast_skip_map.get(&directory_path);
-            let known_same_inode = fast_skip_info
-                .is_some_and(|info| info.inode.is_some() && info.inode == inode);
-            if !known_same_inode {
-                crate::t_cmds::with_current_library(&scan_library_id, || {
-                    AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
-                })?;
+            WalkStreamEvent::Done => {
+                break;
             }
-            if let Some(info) = fast_skip_info
-                && info.is_clean
-                && modified_at.is_some()
-                && info.modified_at == modified_at
-            {
-                skipped_folder_paths.insert(directory_path.clone());
-                skipped_folder_ids.push(info.folder_id);
-                directory_counts.insert(
-                    directory_path.clone(),
-                    crate::t_sqlite::FolderScanCounts {
-                        skipped_count: info.skipped_count,
-                        skipped_size: info.skipped_size,
-                        failed_count: 0,
-                        failed_size: 0,
-                    },
-                );
-                image_indexed += info.image_count;
-                video_indexed += info.video_count;
-                raw_indexed += info.raw_count;
-                with_progress_tracker(&tracker, |tracker| {
-                    tracker.modify(|snapshot| {
-                        snapshot.discovered += info.file_count;
-                        snapshot.processed += info.file_count;
-                        snapshot.search_ready += info.image_count + info.raw_count;
-                        snapshot.skipped += info.skipped_count;
-                        snapshot.skipped_size += info.skipped_size;
-                        snapshot.current_size += info.total_size + info.skipped_size;
-                    });
-                    tracker.maybe_emit();
-                });
-            }
-            let depth = entry.depth();
-            directory_state_stack.truncate(depth);
-            if let Some(&parent_index) = directory_state_stack.last() {
-                folder_subfolder_states[parent_index].has_subfolders = true;
-            }
-            directory_state_stack.push(folder_subfolder_states.len());
-            folder_subfolder_states.push(FolderSubfolderState {
+            WalkStreamEvent::Dir {
                 path: directory_path,
+                depth,
                 created_at,
                 modified_at,
                 inode,
-                has_subfolders: false,
-            });
-        }
-
-        if entry.file_type().is_file() {
-            let parent_path = entry.path().parent().unwrap_or(Path::new(&album.path)).to_string_lossy().to_string();
-            if skipped_folder_paths.contains(&parent_path) {
-                continue;
+                fast_skipped,
+            } => {
+                directory_counts.entry(directory_path.clone()).or_default();
+                let fast_skip_info = fast_skip_map.get(&directory_path);
+                let known_same_inode = fast_skip_info
+                    .is_some_and(|info| info.inode.is_some() && info.inode == inode);
+                if !known_same_inode {
+                    crate::t_cmds::with_current_library(&scan_library_id, || {
+                        AFolder::migrate_path_by_inode(album_id, &directory_path, inode)
+                    })?;
+                }
+                if fast_skipped {
+                    if let Some(info) = fast_skip_info {
+                        skipped_folder_ids.push(info.folder_id);
+                        directory_counts.insert(
+                            directory_path.clone(),
+                            crate::t_sqlite::FolderScanCounts {
+                                skipped_count: info.skipped_count,
+                                skipped_size: info.skipped_size,
+                                failed_count: 0,
+                                failed_size: 0,
+                            },
+                        );
+                        image_indexed += info.image_count;
+                        video_indexed += info.video_count;
+                        raw_indexed += info.raw_count;
+                        with_progress_tracker(&tracker, |tracker| {
+                            tracker.modify(|snapshot| {
+                                snapshot.discovered += info.file_count;
+                                snapshot.processed += info.file_count;
+                                snapshot.search_ready += info.image_count + info.raw_count;
+                                snapshot.skipped += info.skipped_count;
+                                snapshot.skipped_size += info.skipped_size;
+                                snapshot.current_size += info.total_size + info.skipped_size;
+                            });
+                            tracker.maybe_emit();
+                        });
+                    }
+                }
+                directory_state_stack.truncate(depth);
+                if let Some(&parent_index) = directory_state_stack.last() {
+                    folder_subfolder_states[parent_index].has_subfolders = true;
+                }
+                directory_state_stack.push(folder_subfolder_states.len());
+                folder_subfolder_states.push(FolderSubfolderState {
+                    path: directory_path,
+                    created_at,
+                    modified_at,
+                    inode,
+                    has_subfolders: false,
+                });
             }
-            let path_str = entry.path().to_string_lossy().to_string();
-            if let Some(ftype) = get_file_type(&path_str) {
-                if !album.allows_file_type(ftype) || skip_excluded_image(&album, &path_str, ftype)?.is_some() { continue; }
+            WalkStreamEvent::MediaFile {
+                path_str,
+                parent_path,
+                ftype,
+                file_size,
+            } => {
+                if skip_excluded_image(&album, &path_str, ftype)?.is_some() {
+                    with_progress_tracker(&tracker, |tracker| {
+                        tracker.modify(|snapshot| {
+                            snapshot.record_excluded(ftype, file_size);
+                        });
+                        tracker.maybe_emit();
+                    });
+                    continue;
+                }
                 if skip_file_path.as_deref() == Some(path_str.as_str()) {
                     eprintln!(
                         "Skipping suspected problematic file during recovered indexing: {}",
                         path_str
                     );
-                    if let Err(error) = AFile::retain_skipped_scan_file(album_id, entry.path(), current_scan_time) {
+                    if let Err(error) = AFile::retain_skipped_scan_file(
+                        album_id,
+                        Path::new(&path_str),
+                        current_scan_time,
+                    ) {
                         eprintln!("Failed to retain skipped file in index: {error}");
                         traversal_failed = true;
                     }
-                    let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
-                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    let counts = directory_counts.entry(parent_path).or_default();
                     counts.failed_count += 1;
                     counts.failed_size += file_size;
                     with_progress_tracker(&tracker, |tracker| {
@@ -6708,10 +7161,10 @@ pub async fn index_album_worker(
                         path_str,
                         parent_path,
                         ftype,
+                        file_size,
                     });
                 } else {
-                    let file_size = std::fs::metadata(&path_str).map(|m| m.len()).unwrap_or(0);
-                    let counts = directory_counts.entry(parent_path.clone()).or_default();
+                    let counts = directory_counts.entry(parent_path).or_default();
                     counts.failed_count += 1;
                     counts.failed_size += file_size;
                     with_progress_tracker(&tracker, |tracker| {
@@ -6726,7 +7179,10 @@ pub async fn index_album_worker(
                 }
 
                 if pending_batch.len() >= PHASE1_BATCH_SIZE {
-                    let batch = std::mem::replace(&mut pending_batch, Vec::with_capacity(PHASE1_BATCH_SIZE));
+                    let batch = std::mem::replace(
+                        &mut pending_batch,
+                        Vec::with_capacity(PHASE1_BATCH_SIZE),
+                    );
                     let Ok(batch_outcomes) = process_phase1_batch(
                         batch,
                         &scan_library_id,
@@ -6742,79 +7198,24 @@ pub async fn index_album_worker(
                     else {
                         break;
                     };
-                    for (item, outcome_opt) in batch_outcomes {
-                        if let Some(outcome) = outcome_opt {
-                            if outcome.updated {
-                                has_updated_files = true;
-                            }
-                            if !outcome.excluded {
-                                match item.ftype {
-                                    1 => image_indexed += 1,
-                                    2 => video_indexed += 1,
-                                    3 => raw_indexed += 1,
-                                    _ => {}
-                                }
-                            }
-                            let file_size = outcome
-                                .task
-                                .as_ref()
-                                .map(|task| task.file_size)
-                                .unwrap_or_else(|| {
-                                    std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0)
-                                });
-                            if outcome.excluded {
-                                with_progress_tracker(&tracker, |tracker| {
-                                    tracker.modify(|snapshot| {
-                                        snapshot.total = snapshot.total.saturating_sub(1);
-                                        snapshot.search_total = snapshot.search_total.saturating_sub(1);
-                                        snapshot.scan_total = snapshot.scan_total.saturating_sub(1);
-                                        snapshot.scan_total_size = snapshot.scan_total_size.saturating_sub(file_size);
-                                    });
-                                    tracker.maybe_emit();
-                                });
-                                continue;
-                            }
-                            if let Some(task) = outcome.task {
-                                thumbnail_join_set.spawn(process_thumbnail_task(
-                                    app_handle.clone(),
-                                    task,
-                                    processing_budget.clone(),
-                                    tracker.clone(),
-                                ));
-                            }
-                            with_progress_tracker(&tracker, |tracker| {
-                                tracker.modify(|snapshot| {
-                                    snapshot.discovered += 1;
-                                    snapshot.current_size += file_size;
-                                    if outcome.processed_immediately {
-                                        snapshot.processed += 1;
-                                    }
-                                    if outcome.search_ready_immediately {
-                                        snapshot.search_ready += 1;
-                                    }
-                                });
-                                tracker.maybe_emit();
-                            });
-                        } else {
-                            let file_size = std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0);
-                            let counts = directory_counts.entry(item.parent_path).or_default();
-                            counts.failed_count += 1;
-                            counts.failed_size += file_size;
-                            with_progress_tracker(&tracker, |tracker| {
-                                tracker.modify(|snapshot| {
-                                    snapshot.discovered += 1;
-                                    snapshot.failed += 1;
-                                    snapshot.failed_size += file_size;
-                                    snapshot.current_size += file_size;
-                                });
-                                tracker.maybe_emit();
-                            });
-                        }
-                    }
+                    apply_phase1_batch_outcomes(
+                        batch_outcomes,
+                        app_handle,
+                        &processing_budget,
+                        &tracker,
+                        &mut thumbnail_join_set,
+                        &mut directory_counts,
+                        &mut image_indexed,
+                        &mut raw_indexed,
+                        &mut video_indexed,
+                        &mut has_updated_files,
+                    );
                 }
-
-            } else if !is_ignored_scan_sidecar(entry.path()) {
-                let file_size = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+            }
+            WalkStreamEvent::SkippedFile {
+                parent_path,
+                file_size,
+            } => {
                 let counts = directory_counts.entry(parent_path).or_default();
                 counts.skipped_count += 1;
                 counts.skipped_size += file_size;
@@ -6828,6 +7229,16 @@ pub async fn index_album_worker(
                 });
             }
         }
+    }
+
+    // Ensure the background walker has stopped and flushed all observed totals.
+    walk_stream.stop_and_join();
+
+    if !is_cancelled && !traversal_failed {
+        is_cancelled |= cancellation_token
+            .lock()
+            .map(|flags| flags.get(&album_id) == Some(&true))
+            .unwrap_or(true);
     }
 
     if !is_cancelled && !traversal_failed && !pending_batch.is_empty() {
@@ -6845,76 +7256,26 @@ pub async fn index_album_worker(
         )
         .await
         {
-            for (item, outcome_opt) in batch_outcomes {
-                if let Some(outcome) = outcome_opt {
-                    if outcome.updated {
-                        has_updated_files = true;
-                    }
-                    if !outcome.excluded {
-                        match item.ftype {
-                            1 => image_indexed += 1,
-                            2 => video_indexed += 1,
-                            3 => raw_indexed += 1,
-                            _ => {}
-                        }
-                    }
-                    let file_size = outcome
-                        .task
-                        .as_ref()
-                        .map(|task| task.file_size)
-                        .unwrap_or_else(|| {
-                            std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0)
-                        });
-                    if outcome.excluded {
-                        with_progress_tracker(&tracker, |tracker| {
-                            tracker.modify(|snapshot| {
-                                snapshot.total = snapshot.total.saturating_sub(1);
-                                snapshot.search_total = snapshot.search_total.saturating_sub(1);
-                                snapshot.scan_total = snapshot.scan_total.saturating_sub(1);
-                                snapshot.scan_total_size = snapshot.scan_total_size.saturating_sub(file_size);
-                            });
-                            tracker.maybe_emit();
-                        });
-                        continue;
-                    }
-                    if let Some(task) = outcome.task {
-                        thumbnail_join_set.spawn(process_thumbnail_task(
-                            app_handle.clone(),
-                            task,
-                            processing_budget.clone(),
-                            tracker.clone(),
-                        ));
-                    }
-                    with_progress_tracker(&tracker, |tracker| {
-                        tracker.modify(|snapshot| {
-                            snapshot.discovered += 1;
-                            snapshot.current_size += file_size;
-                            if outcome.processed_immediately {
-                                snapshot.processed += 1;
-                            }
-                            if outcome.search_ready_immediately {
-                                snapshot.search_ready += 1;
-                            }
-                        });
-                        tracker.maybe_emit();
-                    });
-                } else {
-                    let file_size = std::fs::metadata(&item.path_str).map(|m| m.len()).unwrap_or(0);
-                    let counts = directory_counts.entry(item.parent_path).or_default();
-                    counts.failed_count += 1;
-                    counts.failed_size += file_size;
-                    with_progress_tracker(&tracker, |tracker| {
-                        tracker.modify(|snapshot| {
-                            snapshot.discovered += 1;
-                            snapshot.failed += 1;
-                            snapshot.failed_size += file_size;
-                            snapshot.current_size += file_size;
-                        });
-                        tracker.maybe_emit();
-                    });
-                }
-            }
+            apply_phase1_batch_outcomes(
+                batch_outcomes,
+                app_handle,
+                &processing_budget,
+                &tracker,
+                &mut thumbnail_join_set,
+                &mut directory_counts,
+                &mut image_indexed,
+                &mut raw_indexed,
+                &mut video_indexed,
+                &mut has_updated_files,
+            );
         }
+    }
+
+    if !is_cancelled && !traversal_failed {
+        with_progress_tracker(&tracker, |tracker| {
+            tracker.modify(|snapshot| snapshot.finish_discovery());
+            tracker.maybe_emit();
+        });
     }
 
     let phase1_elapsed = phase1_start.elapsed().as_secs_f64();
@@ -7823,6 +8184,7 @@ mod phase1_rescan_batch_tests {
             path_str: p.to_str().unwrap().to_string(),
             parent_path: folder.path.clone(),
             ftype: 1,
+            file_size: fs::metadata(p).map(|m| m.len()).unwrap_or(0),
         };
 
         // Verify exact fast-path vs fallback classification:
@@ -7995,6 +8357,7 @@ mod phase1_rescan_batch_tests {
                             path_str: p.to_str().unwrap().to_string(),
                             parent_path: folder.path.clone(),
                             ftype: 1,
+                            file_size: fs::metadata(p).map(|m| m.len()).unwrap_or(0),
                         },
                         row,
                     )
@@ -8090,5 +8453,243 @@ mod phase1_rescan_batch_tests {
             Some(1000)
         );
         let _ = f_dirty;
+    }
+}
+
+#[cfg(test)]
+mod streaming_album_discovery_tests {
+    use super::*;
+
+    #[test]
+    fn progress_snapshot_handles_streaming_seeded_growth_shrink_and_out_of_order_exclusions() {
+        // Brand-new album (seeded = 0): stays in "discovering" even when discovered == total
+        // until finish_discovery() is called.
+        let mut s = ProgressSnapshot::default();
+        assert_eq!(s.phase(), "discovering");
+        s.add_observed(10, 8, 12, 1200);
+        s.discovered = 10;
+        s.processed = 4;
+        assert_eq!(s.total, 10);
+        assert_eq!(s.search_total, 8);
+        assert_eq!(s.scan_total, 12);
+        assert_eq!(s.scan_total_size, 1200);
+        assert_eq!(s.phase(), "discovering");
+
+        // Consumer may record an exclusion before producer flushes its next batch.
+        s.record_excluded(1, 200);
+        s.add_observed(2, 2, 2, 400);
+        assert_eq!(s.total, 11);
+        assert_eq!(s.search_total, 9);
+        assert_eq!(s.scan_total, 13);
+        assert_eq!(s.scan_total_size, 1400);
+
+        s.discovered = 11;
+        s.finish_discovery();
+        assert_eq!(s.phase(), "preparing_previews");
+        s.processed = 11;
+        assert_eq!(s.phase(), "complete");
+
+        // Seeded fast-skip rescan with fewer files on disk (deleted files):
+        // total stays at seeded estimate during walk, then snaps down on finish_discovery().
+        let mut r = ProgressSnapshot {
+            total: 100,
+            search_total: 90,
+            scan_total: 105,
+            scan_total_size: 50_000,
+            seeded_total: 100,
+            seeded_search_total: 90,
+            seeded_scan_total: 105,
+            seeded_scan_total_size: 50_000,
+            ..Default::default()
+        };
+        r.add_observed(80, 75, 82, 40_000);
+        assert_eq!(r.total, 100);
+        assert_eq!(r.phase(), "discovering");
+        r.discovered = 80;
+        r.processed = 80;
+        r.finish_discovery();
+        assert_eq!(r.total, 80);
+        assert_eq!(r.search_total, 75);
+        assert_eq!(r.scan_total, 82);
+        assert_eq!(r.scan_total_size, 40_000);
+        assert_eq!(r.phase(), "complete");
+
+        // Seeded fast-skip rescan with newly added files grows total dynamically during walk.
+        let mut g = ProgressSnapshot {
+            total: 50,
+            seeded_total: 50,
+            ..Default::default()
+        };
+        g.add_observed(65, 65, 65, 6500);
+        assert_eq!(g.total, 65);
+        assert_eq!(g.phase(), "discovering");
+    }
+
+    #[test]
+    fn streaming_walk_producer_matches_precount_and_respects_filters_and_fast_skip() {
+        let root = std::env::temp_dir().join(format!(
+            "lap-stream-walk-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(root.join("keep/nested")).unwrap();
+        fs::create_dir_all(root.join("Excluded/sub")).unwrap();
+        fs::write(root.join("a.jpg"), vec![1u8; 100]).unwrap();
+        fs::write(root.join("a.jpg.xmp"), vec![2u8; 50]).unwrap();
+        fs::write(root.join("a.aae"), vec![3u8; 40]).unwrap();
+        fs::write(root.join("notes.txt"), vec![4u8; 30]).unwrap();
+        fs::write(root.join("keep/b.nef"), vec![5u8; 200]).unwrap();
+        fs::write(root.join("keep/c.mp4"), vec![6u8; 300]).unwrap();
+        fs::write(root.join("keep/nested/d.jpg"), vec![7u8; 150]).unwrap();
+        fs::write(root.join("Excluded/sub/skip.jpg"), vec![8u8; 999]).unwrap();
+
+        let root_str = root.to_string_lossy().to_string();
+        let excluded = vec!["Excluded".to_string()];
+        // file_types = 5 (images 1 | raw 4; videos excluded)
+        let pre = count_folder_files_filtered(&root_str, 5, &excluded, 0);
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64, 0u64)));
+        let totals_cb = Arc::clone(&totals);
+        let mut stream = spawn_album_walk_producer(
+            root_str.clone(),
+            5,
+            excluded.clone(),
+            Arc::new(HashMap::new()),
+            || false,
+            move |m, s, sc, sz| {
+                let mut t = totals_cb.lock().unwrap();
+                t.0 += m;
+                t.1 += s;
+                t.2 += sc;
+                t.3 += sz;
+            },
+        )
+        .unwrap();
+
+        let (dirs, media, skipped, done) = rt.block_on(async {
+            let mut dirs = 0usize;
+            let mut media = Vec::new();
+            let mut skipped = 0usize;
+            let mut done = false;
+            while let Some(ev) = stream.recv().await {
+                match ev {
+                    WalkStreamEvent::Dir { .. } => dirs += 1,
+                    WalkStreamEvent::MediaFile { path_str, .. } => media.push(path_str),
+                    WalkStreamEvent::SkippedFile { .. } => skipped += 1,
+                    WalkStreamEvent::Done => {
+                        done = true;
+                        break;
+                    }
+                    WalkStreamEvent::Error(e) => panic!("unexpected walk error: {e}"),
+                }
+            }
+            (dirs, media, skipped, done)
+        });
+        stream.stop_and_join();
+
+        assert!(done);
+        assert_eq!(dirs, 3); // root, keep, keep/nested
+        assert_eq!(media.len(), 3); // a.jpg, keep/b.nef, keep/nested/d.jpg
+        assert_eq!(skipped, 1); // notes.txt (a.jpg.xmp and a.aae ignored)
+        let (obs_media, obs_search, obs_scan, obs_size) = *totals.lock().unwrap();
+        assert_eq!(obs_media, pre.1 + pre.3);
+        assert_eq!(obs_search, pre.1);
+        assert_eq!(obs_scan, pre.5);
+        assert_eq!(obs_size, pre.6);
+
+        // Now mark `keep` as fast-skipped (matching mtime), while `keep/nested` is NOT
+        // in fast_skip_map: direct files in `keep` are skipped, but `keep/nested/d.jpg`
+        // must still be streamed.
+        let keep_path = root.join("keep");
+        let keep_str = keep_path.to_string_lossy().to_string();
+        let keep_mtime = folder_sync_timestamp(&fs::metadata(&keep_path).unwrap());
+        let mut fast_skip = HashMap::new();
+        fast_skip.insert(
+            keep_str.clone(),
+            crate::t_sqlite::FolderFastSkipInfo {
+                folder_id: 42,
+                modified_at: keep_mtime,
+                inode: None,
+                file_count: 1,
+                image_count: 0,
+                video_count: 0,
+                raw_count: 1,
+                total_size: 200,
+                skipped_count: 0,
+                skipped_size: 0,
+                is_clean: true,
+            },
+        );
+        let mut stream2 = spawn_album_walk_producer(
+            root_str,
+            5,
+            excluded,
+            Arc::new(fast_skip),
+            || false,
+            |_, _, _, _| {},
+        )
+        .unwrap();
+        let (fast_dirs, streamed_media) = rt.block_on(async {
+            let mut fast_dirs = Vec::new();
+            let mut streamed_media = Vec::new();
+            while let Some(ev) = stream2.recv().await {
+                match ev {
+                    WalkStreamEvent::Dir {
+                        path,
+                        fast_skipped: true,
+                        ..
+                    } => fast_dirs.push(path),
+                    WalkStreamEvent::MediaFile { path_str, .. } => streamed_media.push(path_str),
+                    WalkStreamEvent::Done => break,
+                    _ => {}
+                }
+            }
+            (fast_dirs, streamed_media)
+        });
+        stream2.stop_and_join();
+        assert_eq!(fast_dirs, vec![keep_str]);
+        assert_eq!(streamed_media.len(), 2); // a.jpg and keep/nested/d.jpg (not keep/b.nef)
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn streaming_walk_producer_stops_cleanly_when_cancelled_or_dropped() {
+        let root = std::env::temp_dir().join(format!(
+            "lap-stream-cancel-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        for i in 0..200 {
+            fs::write(root.join(format!("img_{i:03}.jpg")), b"data").unwrap();
+        }
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cancelled_cb = Arc::clone(&cancelled);
+        let mut stream = spawn_album_walk_producer(
+            root.to_string_lossy().to_string(),
+            7,
+            vec![],
+            Arc::new(HashMap::new()),
+            move || cancelled_cb.load(std::sync::atomic::Ordering::Relaxed),
+            |_, _, _, _| {},
+        )
+        .unwrap();
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let first = stream.recv().await;
+            assert!(first.is_some());
+            cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        // Dropping without draining must unblock and join immediately.
+        drop(stream);
+        fs::remove_dir_all(root).unwrap();
     }
 }
