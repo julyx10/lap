@@ -118,6 +118,12 @@
                     :disabled="previewScale >= previewScaleOptions[0]"
                     @click.stop="increasePreviewScale"
                   />
+                  <TButton
+                    v-if="!isVideoFile"
+                    :icon="IconRotate"
+                    :tooltip="$t('menu.meta.rotate')"
+                    @click.stop="emit('rotate')"
+                  />
                 </div>
                 <div class="absolute" :style="previewContentStyle">
                   <ImageNavigator
@@ -964,6 +970,7 @@ import {
   IconChartHistogram,
   IconZoomIn,
   IconZoomOut,
+  IconRotate,
   IconLivePhoto,
   IconCollection,
   IconPerson,
