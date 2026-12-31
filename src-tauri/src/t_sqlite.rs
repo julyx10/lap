@@ -376,6 +376,13 @@ fn background_thumb_waves() -> &'static Mutex<BackgroundThumbWaves> {
     BACKGROUND_THUMB_WAVES.get_or_init(|| Mutex::new(BackgroundThumbWaves::default()))
 }
 
+pub fn has_active_background_thumb_waves() -> bool {
+    background_thumb_waves()
+        .lock()
+        .map(|waves| !waves.by_library.is_empty())
+        .unwrap_or(false)
+}
+
 pub(crate) struct BackgroundThumbProgressGuard {
     app_handle: tauri::AppHandle,
     library_id: String,
@@ -5374,6 +5381,84 @@ impl AFile {
         last_scan_time: i64,
     ) -> Result<(Self, i32), String> {
         Self::add_to_db_with_raw_info(folder_id, file_path, file_type, last_scan_time, None)
+    }
+
+    /// Returns `(existing_thumbnails, total_media, missing_thumbnails)` for non-cloud
+    /// media files so background catch-up can report stable library-wide progress.
+    pub(crate) fn thumbnail_catchup_counts() -> Result<(u64, u64, u64), String> {
+        let conn = open_conn()?;
+        let (total, missing): (i64, i64) = conn
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN t.id IS NULL THEN 1 ELSE 0 END), 0)
+                 FROM afiles a
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.cloud_only = 0
+                   AND a.file_type IN (1, 2, 3)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let total = total.max(0) as u64;
+        let missing = (missing.max(0) as u64).min(total);
+        Ok((total - missing, total, missing))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn count_missing_thumbnails() -> Result<u64, String> {
+        Ok(Self::thumbnail_catchup_counts()?.2)
+    }
+
+    /// Returns `(embedded_count, total_searchable, ready_pending)` for non-cloud
+    /// searchable images/RAWs so background search progress stays consistent across
+    /// restarts and RAW thumbnail catch-up batches.
+    pub(crate) fn embedding_library_counts() -> Result<(u64, u64, u64), String> {
+        let conn = open_conn()?;
+        let (total, embedded, ready_pending): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT
+                     COUNT(*),
+                     COALESCE(SUM(CASE WHEN a.embeds IS NOT NULL THEN 1 ELSE 0 END), 0),
+                     COALESCE(SUM(CASE WHEN a.embeds IS NULL AND (
+                         a.file_type = 1
+                         OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
+                     ) THEN 1 ELSE 0 END), 0)
+                 FROM afiles a
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE a.cloud_only = 0
+                   AND a.file_type IN (1, 3)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| e.to_string())?;
+        let total = total.max(0) as u64;
+        let embedded = (embedded.max(0) as u64).min(total);
+        let ready_pending = ready_pending.max(0) as u64;
+        Ok((embedded, total, ready_pending))
+    }
+
+    pub(crate) fn fetch_missing_thumbnail_rows(
+        after_id: i64,
+        limit: i64,
+    ) -> Result<Vec<(i64, i64)>, String> {
+        let conn = open_conn()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.id, COALESCE(f.album_id, 0)
+                 FROM afiles a
+                 LEFT JOIN afolders f ON f.id = a.folder_id
+                 LEFT JOIN athumbs t ON t.file_id = a.id
+                 WHERE t.id IS NULL
+                   AND a.cloud_only = 0
+                   AND a.file_type IN (1, 2, 3)
+                   AND a.id > ?1
+                 ORDER BY a.id ASC
+                 LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![after_id, limit], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
     }
 
     pub(crate) fn count_pending_embeddings() -> Result<u64, String> {
@@ -20563,5 +20648,43 @@ mod people_management_tests {
             waves.record_finish("lib-b", t0 + Duration::from_millis(220)),
             Some((false, 0, 0))
         );
+    }
+
+    #[test]
+    fn missing_thumbnail_queries_skip_cached_and_cloud_only_files() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("thumbs", false);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+        let conn = open_conn().unwrap();
+
+        let f_missing_jpg = add_file(&conn, folder_id, "missing.jpg");
+        let f_missing_raw = add_file(&conn, folder_id, "missing.nef");
+        conn.execute("UPDATE afiles SET file_type = 3 WHERE id = ?1", params![f_missing_raw])
+            .unwrap();
+        let f_cached = add_file(&conn, folder_id, "cached.jpg");
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 0, 512)",
+            params![f_cached],
+        )
+        .unwrap();
+        let f_cloud = add_file(&conn, folder_id, "cloud.nef");
+        conn.execute(
+            "UPDATE afiles SET file_type = 3, cloud_only = 1 WHERE id = ?1",
+            params![f_cloud],
+        )
+        .unwrap();
+        let f_failed = add_file(&conn, folder_id, "corrupt.nef");
+        conn.execute(
+            "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 1, 512)",
+            params![f_failed],
+        )
+        .unwrap();
+
+        assert_eq!(AFile::count_missing_thumbnails().unwrap(), 2);
+        let page1 = AFile::fetch_missing_thumbnail_rows(0, 1).unwrap();
+        assert_eq!(page1, vec![(f_missing_jpg, album_id)]);
+        let page2 = AFile::fetch_missing_thumbnail_rows(f_missing_jpg, 10).unwrap();
+        assert_eq!(page2, vec![(f_missing_raw, album_id)]);
     }
 }

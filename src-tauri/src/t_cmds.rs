@@ -6096,6 +6096,36 @@ pub async fn get_file_thumbs(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+pub fn start_background_thumb_catchup(
+    app_handle: tauri::AppHandle,
+    thumbnail_size: u32,
+    raw_display_options: RawDisplayOptions,
+) -> Result<(), String> {
+    let library_id = t_config::current_library_id()?;
+    t_utils::spawn_background_thumb_catchup_worker(
+        app_handle,
+        library_id,
+        thumbnail_size,
+        raw_display_options,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_background_thumb_catchup_paused(
+    app_handle: tauri::AppHandle,
+    paused: bool,
+) -> Result<(), String> {
+    t_utils::set_background_thumb_catchup_paused(&app_handle, paused);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_background_thumb_catchup_status() -> t_utils::ThumbCatchupProgressPayload {
+    t_utils::get_background_thumb_catchup_status()
+}
+
 /// get a file's info
 #[tauri::command]
 pub fn get_file_info(file_id: i64) -> Result<Option<AFile>, String> {

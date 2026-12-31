@@ -5256,6 +5256,14 @@ pub(crate) fn clear_active_index_markers_on_exit() {
     }
 }
 
+pub(crate) fn is_any_album_indexing() -> bool {
+    ACTIVE_INDEX_MARKERS
+        .lock()
+        .ok()
+        .and_then(|active| active.as_ref().map(|paths| !paths.is_empty()))
+        .unwrap_or(false)
+}
+
 #[derive(Clone)]
 struct ThumbnailTask {
     library_id: String,
@@ -6650,6 +6658,461 @@ static EMBEDDING_WAKE_REQUESTED: std::sync::atomic::AtomicBool =
 static EMBEDDING_TARGET_LIBRARY: std::sync::LazyLock<Mutex<String>> =
     std::sync::LazyLock::new(|| Mutex::new(String::new()));
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ThumbCatchupConfig {
+    library_id: String,
+    thumbnail_size: u32,
+    raw_display_options: RawDisplayOptions,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ThumbCatchupProgressPayload {
+    pub library_id: String,
+    pub active: bool,
+    pub paused: bool,
+    pub yielding: bool,
+    pub done: u64,
+    pub total: u64,
+}
+
+static THUMB_CATCHUP_WORKER_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static THUMB_CATCHUP_WAKE_REQUESTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static THUMB_CATCHUP_PAUSED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static THUMB_CATCHUP_CONFIG: std::sync::LazyLock<Mutex<Option<ThumbCatchupConfig>>> =
+    std::sync::LazyLock::new(|| Mutex::new(None));
+static THUMB_CATCHUP_STATUS: std::sync::LazyLock<Mutex<ThumbCatchupProgressPayload>> =
+    std::sync::LazyLock::new(|| Mutex::new(ThumbCatchupProgressPayload::default()));
+
+fn emit_thumb_catchup_status(app_handle: &tauri::AppHandle, payload: ThumbCatchupProgressPayload) {
+    if let Ok(mut status) = THUMB_CATCHUP_STATUS.lock() {
+        *status = payload.clone();
+    }
+    let _ = app_handle.emit("thumbnail_catchup_progress", payload);
+}
+
+pub fn get_background_thumb_catchup_status() -> ThumbCatchupProgressPayload {
+    THUMB_CATCHUP_STATUS
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default()
+}
+
+pub fn set_background_thumb_catchup_paused(app_handle: &tauri::AppHandle, paused: bool) {
+    use std::sync::atomic::Ordering;
+    THUMB_CATCHUP_PAUSED.store(paused, Ordering::Release);
+    if !paused {
+        THUMB_CATCHUP_WAKE_REQUESTED.store(true, Ordering::Release);
+    }
+    let updated = THUMB_CATCHUP_STATUS.lock().ok().and_then(|mut s| {
+        if s.active {
+            s.paused = paused;
+            if paused {
+                s.yielding = false;
+            }
+            Some(s.clone())
+        } else {
+            None
+        }
+    });
+    if let Some(payload) = updated {
+        let _ = app_handle.emit("thumbnail_catchup_progress", payload);
+    }
+}
+
+fn should_yield_thumb_catchup() -> bool {
+    is_any_album_indexing()
+        || crate::t_sqlite::has_active_thumb_background_tasks()
+        || crate::t_sqlite::has_active_background_thumb_waves()
+}
+
+fn is_thumb_catchup_running_for_library(library_id: &str) -> bool {
+    use std::sync::atomic::Ordering;
+    if !THUMB_CATCHUP_WORKER_ACTIVE.load(Ordering::Acquire)
+        || THUMB_CATCHUP_PAUSED.load(Ordering::Acquire)
+    {
+        return false;
+    }
+    THUMB_CATCHUP_CONFIG
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|c| c.library_id == library_id))
+        .unwrap_or(false)
+}
+
+/// Low-priority background worker that catches up missing thumbnails left over
+/// from interrupted/aborted album scans. Yields immediately whenever an active
+/// album scan or on-demand viewport thumbnail render is in progress.
+pub fn spawn_background_thumb_catchup_worker(
+    app_handle: tauri::AppHandle,
+    library_id: String,
+    thumbnail_size: u32,
+    raw_display_options: RawDisplayOptions,
+) {
+    use std::sync::atomic::Ordering;
+    if library_id.is_empty() {
+        return;
+    }
+    let config = ThumbCatchupConfig {
+        library_id,
+        thumbnail_size: thumbnail_size.clamp(64, 2048),
+        raw_display_options,
+    };
+    if let Ok(mut target) = THUMB_CATCHUP_CONFIG.lock() {
+        *target = Some(config);
+    }
+    THUMB_CATCHUP_WAKE_REQUESTED.store(true, Ordering::Release);
+    if THUMB_CATCHUP_WORKER_ACTIVE
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    tauri::async_runtime::spawn(async move {
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            struct CatchupActiveGuard;
+            impl Drop for CatchupActiveGuard {
+                fn drop(&mut self) {
+                    THUMB_CATCHUP_WORKER_ACTIVE.store(false, Ordering::Release);
+                }
+            }
+
+            set_background_thread_qos();
+
+            // Short startup grace period so initial UI paint and visible viewport
+            // thumbnails run completely uncontested.
+            for _ in 0..10 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+
+            loop {
+                let _active_guard = CatchupActiveGuard;
+                loop {
+                    THUMB_CATCHUP_WAKE_REQUESTED.store(false, Ordering::Release);
+                    let Some(cfg) = THUMB_CATCHUP_CONFIG.lock().ok().and_then(|g| g.clone()) else {
+                        break;
+                    };
+
+                    let is_config_current = || {
+                        THUMB_CATCHUP_CONFIG
+                            .lock()
+                            .ok()
+                            .and_then(|g| g.clone())
+                            .as_ref()
+                            == Some(&cfg)
+                    };
+
+                    let (existing_thumbs, total, missing) =
+                        match crate::t_cmds::with_current_library(&cfg.library_id, || {
+                            crate::t_sqlite::AFile::thumbnail_catchup_counts()
+                        }) {
+                            Ok(counts) => counts,
+                            Err(error) => {
+                                eprintln!(
+                                    "Failed to count missing thumbnails for catch-up: {error}"
+                                );
+                                break;
+                            }
+                        };
+
+                    if missing == 0 {
+                        emit_thumb_catchup_status(
+                            &app_handle,
+                            ThumbCatchupProgressPayload {
+                                library_id: cfg.library_id.clone(),
+                                active: false,
+                                paused: false,
+                                yielding: false,
+                                done: 0,
+                                total: 0,
+                            },
+                        );
+                        if !THUMB_CATCHUP_WAKE_REQUESTED.load(Ordering::Acquire) {
+                            break;
+                        }
+                        continue;
+                    }
+
+                    let mut done: u64 = existing_thumbs;
+                    let mut generated_since_embed: u64 = 0;
+                    let mut generated_total: u64 = 0;
+                    let mut after_id: i64 = 0;
+                    let mut last_emit = Instant::now();
+                    let mut last_paused = THUMB_CATCHUP_PAUSED.load(Ordering::Acquire);
+                    let mut last_yielding = !last_paused && should_yield_thumb_catchup();
+                    let mut switched = false;
+
+                    emit_thumb_catchup_status(
+                        &app_handle,
+                        ThumbCatchupProgressPayload {
+                            library_id: cfg.library_id.clone(),
+                            active: true,
+                            paused: last_paused,
+                            yielding: last_yielding,
+                            done,
+                            total,
+                        },
+                    );
+
+                    let worker_threads = std::thread::available_parallelism()
+                        .map(|n| (n.get() / 4).clamp(1, 2))
+                        .unwrap_or(1);
+
+                    'library_pass: loop {
+                        if !is_config_current() {
+                            switched = true;
+                            break 'library_pass;
+                        }
+
+                        // Wait cleanly while user-paused or yielding to higher-priority work.
+                        let mut yielded_recently = false;
+                        loop {
+                            if !is_config_current() {
+                                switched = true;
+                                break 'library_pass;
+                            }
+                            let paused = THUMB_CATCHUP_PAUSED.load(Ordering::Acquire);
+                            let yielding = !paused && should_yield_thumb_catchup();
+                            if paused || yielding {
+                                if paused && generated_since_embed > 0 {
+                                    generated_since_embed = 0;
+                                    spawn_background_embedding_worker(
+                                        app_handle.clone(),
+                                        cfg.library_id.clone(),
+                                    );
+                                }
+                                if paused != last_paused || yielding != last_yielding {
+                                    last_paused = paused;
+                                    last_yielding = yielding;
+                                    emit_thumb_catchup_status(
+                                        &app_handle,
+                                        ThumbCatchupProgressPayload {
+                                            library_id: cfg.library_id.clone(),
+                                            active: true,
+                                            paused,
+                                            yielding,
+                                            done: done.min(total),
+                                            total,
+                                        },
+                                    );
+                                }
+                                yielded_recently = true;
+                                std::thread::sleep(Duration::from_millis(350));
+                                continue;
+                            }
+                            if yielded_recently {
+                                // Brief settle delay after foreground work finishes so scrolling stays smooth.
+                                std::thread::sleep(Duration::from_millis(350));
+                                if should_yield_thumb_catchup()
+                                    || THUMB_CATCHUP_PAUSED.load(Ordering::Acquire)
+                                {
+                                    continue;
+                                }
+                            }
+                            if last_paused || last_yielding {
+                                last_paused = false;
+                                last_yielding = false;
+                                emit_thumb_catchup_status(
+                                    &app_handle,
+                                    ThumbCatchupProgressPayload {
+                                        library_id: cfg.library_id.clone(),
+                                        active: true,
+                                        paused: false,
+                                        yielding: false,
+                                        done: done.min(total),
+                                        total,
+                                    },
+                                );
+                            }
+                            break;
+                        }
+
+                        let page = match crate::t_cmds::with_current_library(&cfg.library_id, || {
+                            crate::t_sqlite::AFile::fetch_missing_thumbnail_rows(after_id, 64)
+                        }) {
+                            Ok(rows) => rows,
+                            Err(error) => {
+                                eprintln!("Failed to fetch missing thumbnails page: {error}");
+                                break 'library_pass;
+                            }
+                        };
+
+                        if page.is_empty() {
+                            break 'library_pass;
+                        }
+
+                        let mut cursor = 0usize;
+                        while cursor < page.len() {
+                            if !is_config_current() {
+                                switched = true;
+                                break 'library_pass;
+                            }
+                            if THUMB_CATCHUP_PAUSED.load(Ordering::Acquire)
+                                || should_yield_thumb_catchup()
+                            {
+                                // Yield immediately; rewind after_id to just before the unprocessed tail
+                                // so we resume at the exact same file after foreground work finishes.
+                                if cursor > 0 {
+                                    after_id = page[cursor - 1].0;
+                                }
+                                continue 'library_pass;
+                            }
+
+                            let chunk_end = (cursor + worker_threads * 2).min(page.len());
+                            let chunk = &page[cursor..chunk_end];
+                            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+                            let ready_by_album: Mutex<HashMap<i64, Vec<i64>>> =
+                                Mutex::new(HashMap::new());
+                            let chunk_done = std::sync::atomic::AtomicU64::new(0);
+                            let chunk_generated = std::sync::atomic::AtomicU64::new(0);
+
+                            std::thread::scope(|scope| {
+                                for _ in 0..worker_threads {
+                                    scope.spawn(|| {
+                                        set_background_thread_qos();
+                                        loop {
+                                            if THUMB_CATCHUP_PAUSED.load(Ordering::Acquire)
+                                                || should_yield_thumb_catchup()
+                                                || !is_config_current()
+                                            {
+                                                break;
+                                            }
+                                            let idx = next_idx.fetch_add(1, Ordering::AcqRel);
+                                            if idx >= chunk.len() {
+                                                break;
+                                            }
+                                            let (file_id, album_id) = chunk[idx];
+                                            if album_id > 0 && !album_accessible(album_id) {
+                                                chunk_done.fetch_add(1, Ordering::Relaxed);
+                                                continue;
+                                            }
+                                            let res = crate::t_cmds::with_current_library(
+                                                &cfg.library_id,
+                                                || {
+                                                    crate::t_sqlite::AThumb::generate_thumbnail_for_scanned_file(
+                                                        file_id,
+                                                        cfg.thumbnail_size,
+                                                        cfg.raw_display_options,
+                                                    )
+                                                },
+                                            );
+                                            chunk_done.fetch_add(1, Ordering::Relaxed);
+                                            if let Ok((false, None)) = res {
+                                                chunk_generated.fetch_add(1, Ordering::Relaxed);
+                                                if album_id > 0 {
+                                                    if let Ok(mut map) = ready_by_album.lock() {
+                                                        map.entry(album_id).or_default().push(file_id);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+
+                            let attempted = next_idx.load(Ordering::Acquire).min(chunk.len());
+                            let processed_count = chunk_done.load(Ordering::Relaxed);
+                            let gen_count = chunk_generated.load(Ordering::Relaxed);
+                            done += processed_count;
+                            generated_since_embed += gen_count;
+                            generated_total += gen_count;
+
+                            if let Ok(mut map) = ready_by_album.lock() {
+                                for (album_id, file_ids) in map.drain() {
+                                    if !file_ids.is_empty() {
+                                        let _ = app_handle.emit(
+                                            "thumbnail_ready",
+                                            serde_json::json!({
+                                                "library_id": cfg.library_id,
+                                                "album_id": album_id,
+                                                "file_ids": file_ids,
+                                                "invalidate": false,
+                                                "metadata_changed": false,
+                                            }),
+                                        );
+                                    }
+                                }
+                            }
+
+                            if attempted < chunk.len() {
+                                // Interrupted mid-chunk by yield/pause/switch; advance only past attempted items.
+                                if cursor + attempted > 0 {
+                                    after_id = page[cursor + attempted - 1].0;
+                                }
+                                continue 'library_pass;
+                            }
+
+                            cursor = chunk_end;
+                            after_id = page[cursor - 1].0;
+
+                            if last_emit.elapsed() >= Duration::from_millis(250) {
+                                last_emit = Instant::now();
+                                emit_thumb_catchup_status(
+                                    &app_handle,
+                                    ThumbCatchupProgressPayload {
+                                        library_id: cfg.library_id.clone(),
+                                        active: true,
+                                        paused: false,
+                                        yielding: false,
+                                        done: done.min(total),
+                                        total,
+                                    },
+                                );
+                            }
+
+                            if generated_since_embed >= 500 {
+                                generated_since_embed = 0;
+                                spawn_background_embedding_worker(
+                                    app_handle.clone(),
+                                    cfg.library_id.clone(),
+                                );
+                            }
+                        }
+                    }
+
+                    if generated_total > 0 && !switched {
+                        spawn_background_embedding_worker(
+                            app_handle.clone(),
+                            cfg.library_id.clone(),
+                        );
+                    }
+
+                    if !switched {
+                        emit_thumb_catchup_status(
+                            &app_handle,
+                            ThumbCatchupProgressPayload {
+                                library_id: cfg.library_id.clone(),
+                                active: false,
+                                paused: false,
+                                yielding: false,
+                                done: 0,
+                                total: 0,
+                            },
+                        );
+                        if !THUMB_CATCHUP_WAKE_REQUESTED.load(Ordering::Acquire) {
+                            break;
+                        }
+                    }
+                }
+
+                drop(_active_guard);
+                if THUMB_CATCHUP_WAKE_REQUESTED.load(Ordering::Acquire)
+                    && THUMB_CATCHUP_WORKER_ACTIVE
+                        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok()
+                {
+                    continue;
+                }
+                break;
+            }
+        })
+        .await;
+    });
+}
+
 /// Runs AI embedding generation in a single low-priority background worker
 /// without blocking album scan completion or user interaction.
 /// Resumes automatically from `afiles.embeds IS NULL` on restart or library switch.
@@ -6678,6 +7141,10 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
             set_background_thread_qos();
             loop {
                 let _active_guard = WorkerActiveGuard;
+                let mut session_library = String::new();
+                let mut session_done: u64 = 0;
+                let mut session_total: u64 = 0;
+                let mut session_active = false;
                 loop {
                 EMBEDDING_WAKE_REQUESTED.store(false, Ordering::Release);
                 let library_id = EMBEDDING_TARGET_LIBRARY
@@ -6687,32 +7154,101 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                 if library_id.is_empty() {
                     break;
                 }
+                if session_library != library_id {
+                    session_library = library_id.clone();
+                    session_done = 0;
+                    session_total = 0;
+                    session_active = false;
+                }
 
-                let total = match crate::t_cmds::with_current_library(&library_id, || {
-                    crate::t_sqlite::AFile::count_pending_embeddings()
-                }) {
-                    Ok(count) => count,
-                    Err(error) => {
-                        eprintln!("Failed to count pending embeddings: {error}");
-                        break;
+                let (embedded_now, total_searchable, batch_pending) =
+                    match crate::t_cmds::with_current_library(&library_id, || {
+                        crate::t_sqlite::AFile::embedding_library_counts()
+                    }) {
+                        Ok(counts) => counts,
+                        Err(error) => {
+                            eprintln!("Failed to count pending embeddings: {error}");
+                            break;
+                        }
+                    };
+
+                if batch_pending == 0 {
+                    // If thumbnail catch-up is actively feeding this library, stay in one
+                    // continuous session while waiting for the next batch instead of
+                    // flickering off and back on between batches.
+                    if session_active && is_thumb_catchup_running_for_library(&library_id) {
+                        session_done = embedded_now.max(session_done);
+                        session_total = total_searchable.max(session_done);
+                        let _ = app_handle.emit(
+                            "embedding_progress",
+                            EmbeddingProgressPayload {
+                                library_id: library_id.clone(),
+                                done: session_done,
+                                total: session_total,
+                                active: true,
+                            },
+                        );
+                        let mut waited_ms = 0u64;
+                        let mut woke_with_work = false;
+                        while is_thumb_catchup_running_for_library(&library_id) {
+                            let target_changed = EMBEDDING_TARGET_LIBRARY
+                                .lock()
+                                .map(|g| *g != library_id)
+                                .unwrap_or(false);
+                            if target_changed {
+                                break;
+                            }
+                            if EMBEDDING_WAKE_REQUESTED.swap(false, Ordering::AcqRel) {
+                                woke_with_work = true;
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(400));
+                            waited_ms += 400;
+                            if waited_ms % 2000 == 0 {
+                                let ready_now = crate::t_cmds::with_current_library(&library_id, || {
+                                    crate::t_sqlite::AFile::count_pending_embeddings()
+                                })
+                                .unwrap_or(0);
+                                if ready_now >= 256 {
+                                    woke_with_work = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if woke_with_work || is_thumb_catchup_running_for_library(&library_id) {
+                            continue;
+                        }
+                        // Catch-up stopped/paused: do one final check for any remaining tail.
+                        let final_pending = crate::t_cmds::with_current_library(&library_id, || {
+                            crate::t_sqlite::AFile::count_pending_embeddings()
+                        })
+                        .unwrap_or(0);
+                        if final_pending > 0 {
+                            continue;
+                        }
                     }
-                };
 
-                if total == 0 {
                     let _ = app_handle.emit(
                         "embedding_progress",
                         EmbeddingProgressPayload {
                             library_id: library_id.clone(),
-                            done: 0,
-                            total: 0,
+                            done: if session_active { embedded_now.max(session_done) } else { 0 },
+                            total: if session_active { total_searchable.max(session_total) } else { 0 },
                             active: false,
                         },
                     );
+                    session_active = false;
+                    session_done = 0;
+                    session_total = 0;
                     if !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
                         break;
                     }
                     continue;
                 }
+
+                session_done = embedded_now;
+                let total = total_searchable.max(embedded_now + batch_pending);
+                session_total = total;
 
                 if let Err(error) = crate::t_startup::ensure_ai(&app_handle, None) {
                     eprintln!("Failed to initialize AI for background embedding: {error}");
@@ -6720,7 +7256,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                         "embedding_progress",
                         EmbeddingProgressPayload {
                             library_id: library_id.clone(),
-                            done: 0,
+                            done: session_done,
                             total,
                             active: false,
                         },
@@ -6733,11 +7269,12 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                 let mut done: u64 = 0;
                 let mut last_emit = Instant::now();
                 let mut switched = false;
+                session_active = true;
                 let _ = app_handle.emit(
                     "embedding_progress",
                     EmbeddingProgressPayload {
                         library_id: library_id.clone(),
-                        done: 0,
+                        done: session_done,
                         total,
                         active: true,
                     },
@@ -6958,7 +7495,8 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                             eprintln!("Failed to generate background embedding batch: {error}");
                         }
                         let prev_hundred = done / 100;
-                        done = (done + prepared.processed_rows).min(total);
+                        done = (done + prepared.processed_rows).min(batch_pending);
+                        let overall_done = (session_done + done).min(total);
                         if done / 100 > prev_hundred {
                             let elapsed = embedding_start.elapsed().as_secs_f64();
                             let rate = if elapsed > 0.0 {
@@ -6968,7 +7506,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                             };
                             println!(
                                 "[embedding] progress={}/{} elapsed={:.1}s ({:.1} img/s)",
-                                done, total, elapsed, rate
+                                overall_done, total, elapsed, rate
                             );
                         }
                         if last_emit.elapsed() >= Duration::from_millis(300) {
@@ -6976,7 +7514,7 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                 "embedding_progress",
                                 EmbeddingProgressPayload {
                                     library_id: library_id.clone(),
-                                    done,
+                                    done: overall_done,
                                     total,
                                     active: true,
                                 },
@@ -6988,13 +7526,14 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     drop(rx);
                 });
 
+                session_done = (session_done + done).min(total);
                 let elapsed = embedding_start.elapsed().as_secs_f64();
                 let elapsed_ms = (elapsed * 1000.0).round() as u64;
                 let rate = if elapsed > 0.0 { done as f64 / elapsed } else { 0.0 };
                 if !switched {
                     println!(
                         "[embedding] done={}/{} time={:.1}s ({:.1} img/s)",
-                        done, total, elapsed, rate
+                        session_done, total, elapsed, rate
                     );
                 }
                 if total > 0 {
@@ -7003,20 +7542,39 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                         "perf",
                         &format!(
                             "embedding_scan status={} done={} total={} elapsed_ms={} rate_ips={:.1}",
-                            status, done, total, elapsed_ms, rate
+                            status, session_done, total, elapsed_ms, rate
                         ),
                     );
+                }
+
+                // If thumbnail catch-up is still actively producing thumbnails for this
+                // library, loop back without emitting `active: false` so the status bar
+                // stays smoothly active across batches instead of flickering off/on.
+                if !switched && is_thumb_catchup_running_for_library(&library_id) {
+                    let _ = app_handle.emit(
+                        "embedding_progress",
+                        EmbeddingProgressPayload {
+                            library_id: library_id.clone(),
+                            done: session_done,
+                            total,
+                            active: true,
+                        },
+                    );
+                    continue;
                 }
 
                 let _ = app_handle.emit(
                     "embedding_progress",
                     EmbeddingProgressPayload {
                         library_id: library_id.clone(),
-                        done: if switched { done } else { total },
+                        done: if switched { session_done } else { total },
                         total,
                         active: false,
                     },
                 );
+                session_active = false;
+                session_done = 0;
+                session_total = 0;
 
                 if !switched && !EMBEDDING_WAKE_REQUESTED.load(Ordering::Acquire) {
                     break;
@@ -7777,8 +8335,15 @@ pub async fn index_album_worker(
 
     // 7. Kick off low-priority background AI embedding worker (non-blocking)
     if scan_complete {
-        spawn_background_embedding_worker(app_handle.clone(), embedding_library_id);
+        spawn_background_embedding_worker(app_handle.clone(), embedding_library_id.clone());
     }
+    // Wake low-priority thumbnail catch-up in case the scan was interrupted or paused.
+    spawn_background_thumb_catchup_worker(
+        app_handle.clone(),
+        embedding_library_id,
+        thumbnail_size,
+        prefer_embedded_raw_thumbnail,
+    );
 
     Ok(())
 }

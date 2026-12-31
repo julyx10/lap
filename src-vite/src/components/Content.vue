@@ -794,7 +794,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          moveFile, moveFileOutsideLibrary, copyFile, withFileTransferBatch, batchDeleteFiles, getFileThumb, getFileThumbById, getFileThumbs, getFileInfo,
          setFileRotate, setFileFavorite, setFileRating, setFileCullingFlag, batchUpdateFileMetadata, getTagsForFile, searchSimilarImages, generateEmbedding,
          getAllTags, getTagName, indexAlbum, listenIndexProgress, listenIndexFinished, setAlbumCover, setDesktopWallpaper,
-         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, listenEmbeddingProgress, listenThumbnailGenerationProgress, listenDedupScanProgress, listenSimilarScanProgress, listenImportOrganizeProgress, listenImportOrganizeFinished, listenImageSearchModelDownloadProgress,
+         updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished, listenClusterProgress, listenEmbeddingProgress, listenThumbnailGenerationProgress, listenThumbCatchupProgress, startBackgroundThumbCatchup, setBackgroundThumbCatchupPaused, getBackgroundThumbCatchupStatus, listenDedupScanProgress, listenSimilarScanProgress, listenImportOrganizeProgress, listenImportOrganizeFinished, listenImageSearchModelDownloadProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
          listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
@@ -4852,6 +4852,7 @@ let unlistenFaceIndexFinished: (() => void) | null = null;
 let unlistenClusterProgress: (() => void) | null = null;
 let unlistenEmbeddingProgress: (() => void) | null = null;
 let unlistenThumbGenProgress: (() => void) | null = null;
+let unlistenThumbCatchupProgress: (() => void) | null = null;
 let unlistenDedupScanProgress: (() => void) | null = null;
 let unlistenSimilarScanProgress: (() => void) | null = null;
 let unlistenImportOrganizeProgress: (() => void) | null = null;
@@ -4859,6 +4860,7 @@ let unlistenImportOrganizeFinished: (() => void) | null = null;
 let unlistenModelDownloadProgress: (() => void) | null = null;
 let unlistenThumbnailProgress: (() => void) | null = null;
 const bgThumbGen = ref({ active: false, done: 0, total: 0 });
+const bgThumbCatchup = ref({ active: false, paused: false, yielding: false, done: 0, total: 0 });
 const fgThumbWave = ref({ active: false, done: 0, total: 0 });
 function syncThumbnailActivity() {
   if (bgThumbGen.value.active) {
@@ -4885,6 +4887,49 @@ function syncThumbnailActivity() {
   }
   activityStore.removeTask('thumbnails');
 }
+function syncThumbCatchupActivity() {
+  const s = bgThumbCatchup.value;
+  if (!s.active) {
+    activityStore.removeTask('thumb-catchup');
+    return;
+  }
+  const paused = Boolean(s.paused);
+  const yielding = !paused && Boolean(s.yielding);
+  activityStore.upsertTask(
+    {
+      id: 'thumb-catchup',
+      title: t('statusbar.activity.catching_up_thumbnails'),
+      detail: paused
+        ? t('statusbar.activity.paused')
+        : yielding
+          ? t('statusbar.activity.waiting_for_priority')
+          : undefined,
+      current: s.done,
+      total: s.total,
+      status: paused ? 'paused' : yielding ? 'queued' : 'running',
+      priority: 55,
+      actionLabel: paused ? t('statusbar.activity.resume') : t('statusbar.activity.pause'),
+    },
+    () => {
+      void setBackgroundThumbCatchupPaused(!paused);
+    },
+  );
+}
+async function syncThumbCatchupStatus() {
+  const status = await getBackgroundThumbCatchupStatus();
+  if (status && status.active && (!libConfig._libraryId || !status.library_id || status.library_id === libConfig._libraryId)) {
+    bgThumbCatchup.value = {
+      active: true,
+      paused: Boolean(status.paused),
+      yielding: Boolean(status.yielding),
+      done: Number(status.done || 0),
+      total: Number(status.total || 0),
+    };
+  } else {
+    bgThumbCatchup.value = { active: false, paused: false, yielding: false, done: 0, total: 0 };
+  }
+  syncThumbCatchupActivity();
+}
 const thumbnailWaveReporter = createDelayedWaveReporter({
   showDelayMs: 250,
   onChange: (state) => {
@@ -4893,18 +4938,23 @@ const thumbnailWaveReporter = createDelayedWaveReporter({
   },
 });
 const bgEmbedding = ref({ active: false, done: 0, total: 0 });
-watch(() => libConfig._libraryId, () => {
+watch(() => libConfig._libraryId, (newLibId) => {
   bgEmbedding.value = { active: false, done: 0, total: 0 };
   bgThumbGen.value = { active: false, done: 0, total: 0 };
+  bgThumbCatchup.value = { active: false, paused: false, yielding: false, done: 0, total: 0 };
   fgThumbWave.value = { active: false, done: 0, total: 0 };
   thumbnailWaveReporter.update({ active: false, done: 0, total: 0 });
   activityStore.removeTask('album-scan');
   activityStore.removeTask('embedding');
   activityStore.removeTask('thumbnails');
+  activityStore.removeTask('thumb-catchup');
   activityStore.removeTask('face-index');
   activityStore.removeTask('dedup-scan');
   activityStore.removeTask('similar-scan');
   activityStore.clearByPrefix('folder-scan:');
+  if (newLibId) {
+    void startBackgroundThumbCatchup(config.settings.thumbnailSize || 512);
+  }
 });
 let unlistenLibraryTotalRefreshed: (() => void) | null = null;
 let unlistenImportFilesAdded: (() => void) | null = null;
@@ -6588,7 +6638,10 @@ watch(
   { immediate: true },
 );
 
-watch(() => locale.value, () => syncThumbnailActivity());
+watch(() => locale.value, () => {
+  syncThumbnailActivity();
+  syncThumbCatchupActivity();
+});
 
 watch(
   () => [folderScans.value, locale.value],
@@ -7761,6 +7814,27 @@ onMounted( async() => {
     syncThumbnailActivity();
   });
 
+  // Low-priority background thumbnail catch-up listener
+  unlistenThumbCatchupProgress = await listenThumbCatchupProgress((event: any) => {
+    const payload = event?.payload;
+    if (!payload) return;
+    if (payload.library_id && libConfig._libraryId && payload.library_id !== libConfig._libraryId) {
+      return;
+    }
+    bgThumbCatchup.value = {
+      active: Boolean(payload.active),
+      paused: Boolean(payload.paused),
+      yielding: Boolean(payload.yielding),
+      done: Number(payload.done || 0),
+      total: Number(payload.total || 0),
+    };
+    syncThumbCatchupActivity();
+  });
+  void syncThumbCatchupStatus();
+  if (libConfig._libraryId) {
+    void startBackgroundThumbCatchup(config.settings.thumbnailSize || 512);
+  }
+
   unlistenDedupScanProgress = await listenDedupScanProgress((event: any) => {
     const payload = event?.payload;
     if (!payload) return;
@@ -7891,6 +7965,7 @@ onBeforeUnmount(() => {
   if (unlistenClusterProgress) unlistenClusterProgress();
   if (unlistenEmbeddingProgress) unlistenEmbeddingProgress();
   if (unlistenThumbGenProgress) unlistenThumbGenProgress();
+  if (unlistenThumbCatchupProgress) unlistenThumbCatchupProgress();
   if (unlistenDedupScanProgress) unlistenDedupScanProgress();
   if (unlistenSimilarScanProgress) unlistenSimilarScanProgress();
   if (unlistenImportOrganizeProgress) unlistenImportOrganizeProgress();
