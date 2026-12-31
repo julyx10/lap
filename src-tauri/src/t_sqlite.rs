@@ -24,13 +24,15 @@ use image::{GenericImageView, ImageFormat};
 use rusqlite::{Connection, OptionalExtension, Result, ToSql, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
-use std::collections::{HashMap, HashSet};
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::Cursor;
 use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, State};
@@ -41,6 +43,143 @@ static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
 static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
 const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
+
+/// Per-database monotonic catalog generation incremented by SQLite's `update_hook`
+/// whenever catalog tables change (ignoring thumbnail cache, XMP queue, and embedding writes).
+static CATALOG_QUERY_CACHE_GENS: OnceLock<Mutex<HashMap<String, Arc<AtomicU64>>>> = OnceLock::new();
+const QUERY_PAGE_CACHE_CAPACITY: usize = 4;
+
+fn catalog_write_gen_for_path(db_path: &str) -> Arc<AtomicU64> {
+    let map = CATALOG_QUERY_CACHE_GENS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap();
+    guard
+        .entry(db_path.to_string())
+        .or_insert_with(|| Arc::new(AtomicU64::new(1)))
+        .clone()
+}
+
+thread_local! {
+    static SUPPRESS_QUERY_CACHE_INVALIDATION: Cell<bool> = const { Cell::new(false) };
+}
+
+fn with_query_cache_invalidation_suppressed<T>(f: impl FnOnce() -> T) -> T {
+    struct Guard(bool);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            SUPPRESS_QUERY_CACHE_INVALIDATION.with(|c| c.set(self.0));
+        }
+    }
+    let prev = SUPPRESS_QUERY_CACHE_INVALIDATION.with(|c| {
+        let old = c.get();
+        c.set(true);
+        old
+    });
+    let _guard = Guard(prev);
+    f()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct QueryCacheKey {
+    db_path: String,
+    generation: u64,
+    params_json: String,
+}
+
+struct CachedGroupedIndex {
+    groups: Vec<QueryGroup>,
+    grouped_query_groups: Vec<GroupedQueryGroup>,
+    group_spans: Vec<(usize, usize)>,
+    ordered_file_ids: Vec<i64>,
+    total_item_count: i64,
+    total_row_count: i64,
+    total_size: i64,
+}
+
+static QUERY_ID_CACHE: OnceLock<Mutex<VecDeque<(QueryCacheKey, Arc<Vec<i64>>)>>> = OnceLock::new();
+static GROUPED_QUERY_CACHE: OnceLock<Mutex<VecDeque<(QueryCacheKey, Arc<CachedGroupedIndex>)>>> =
+    OnceLock::new();
+#[cfg(not(test))]
+static IN_FLIGHT_QUERY_WARMUPS: OnceLock<Mutex<HashSet<QueryCacheKey>>> = OnceLock::new();
+
+fn query_id_cache() -> &'static Mutex<VecDeque<(QueryCacheKey, Arc<Vec<i64>>)>> {
+    QUERY_ID_CACHE.get_or_init(|| Mutex::new(VecDeque::with_capacity(QUERY_PAGE_CACHE_CAPACITY)))
+}
+
+fn grouped_query_cache() -> &'static Mutex<VecDeque<(QueryCacheKey, Arc<CachedGroupedIndex>)>> {
+    GROUPED_QUERY_CACHE
+        .get_or_init(|| Mutex::new(VecDeque::with_capacity(QUERY_PAGE_CACHE_CAPACITY)))
+}
+
+fn lru_get<V: Clone>(cache: &Mutex<VecDeque<(QueryCacheKey, V)>>, key: &QueryCacheKey) -> Option<V> {
+    let mut guard = cache.lock().ok()?;
+    let pos = guard.iter().position(|(k, _)| k == key)?;
+    let entry = guard.remove(pos)?;
+    let val = entry.1.clone();
+    guard.push_back(entry);
+    Some(val)
+}
+
+fn lru_put<V>(cache: &Mutex<VecDeque<(QueryCacheKey, V)>>, key: QueryCacheKey, val: V) {
+    if let Ok(mut guard) = cache.lock() {
+        if let Some(pos) = guard.iter().position(|(k, _)| k == &key) {
+            guard.remove(pos);
+        }
+        while guard.len() >= QUERY_PAGE_CACHE_CAPACITY {
+            guard.pop_front();
+        }
+        guard.push_back((key, val));
+    }
+}
+
+fn note_catalog_table_mutation(generation: &AtomicU64, table: &str) {
+    if table == "athumbs"
+        || table == "axmp_write_queue"
+        || SUPPRESS_QUERY_CACHE_INVALIDATION.with(|c| c.get())
+    {
+        return;
+    }
+    generation.fetch_add(1, Ordering::Release);
+}
+
+fn invalidate_query_page_caches() {
+    if let Some(map) = CATALOG_QUERY_CACHE_GENS.get() {
+        if let Ok(guard) = map.lock() {
+            for generation in guard.values() {
+                generation.fetch_add(1, Ordering::Release);
+            }
+        }
+    }
+    if let Ok(mut guard) = query_id_cache().lock() {
+        guard.clear();
+    }
+    if let Ok(mut guard) = grouped_query_cache().lock() {
+        guard.clear();
+    }
+}
+
+fn current_cache_db_path() -> Result<String, String> {
+    #[cfg(test)]
+    if let Some(path) = TEST_DB_PATH.with(|path| path.borrow().clone()) {
+        return Ok(path);
+    }
+    t_storage::get_current_db_path()
+        .map_err(|e| format!("Failed to get the database file path: {}", e))
+}
+
+fn make_query_cache_key(params: &QueryParams) -> Result<(QueryCacheKey, Arc<AtomicU64>), String> {
+    let db_path = current_cache_db_path()?;
+    let gen_counter = catalog_write_gen_for_path(&db_path);
+    let generation = gen_counter.load(Ordering::Acquire);
+    let params_json = serde_json::to_string(params).map_err(|e| e.to_string())?;
+    Ok((
+        QueryCacheKey {
+            db_path,
+            generation,
+            params_json,
+        },
+        gen_counter,
+    ))
+}
 
 fn subtree_like_pattern(path: &str) -> String {
     let separator = std::path::MAIN_SEPARATOR;
@@ -2904,7 +3043,7 @@ pub struct GroupedQueryResult {
     pub total_size: i64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupedQueryGroup {
     pub group_id: String,
@@ -5751,6 +5890,24 @@ impl AFile {
         Ok(result)
     }
 
+    pub fn get_files_by_ids_ordered(file_ids: &[i64]) -> Result<Vec<Self>, String> {
+        if file_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let fetched = Self::get_files_by_ids(file_ids)?;
+        let mut by_id: HashMap<i64, Self> = fetched
+            .into_iter()
+            .filter_map(|f| f.id.map(|id| (id, f)))
+            .collect();
+        let mut ordered = Vec::with_capacity(file_ids.len());
+        for &id in file_ids {
+            if let Some(file) = by_id.remove(&id) {
+                ordered.push(file);
+            }
+        }
+        Ok(ordered)
+    }
+
     pub fn get_files_by_ids(file_ids: &[i64]) -> Result<Vec<Self>, String> {
         let conn = open_conn()?;
         let valid_ids = file_ids
@@ -7329,8 +7486,7 @@ impl AFile {
         Self::query_count_and_sum(&sql, &final_params)
     }
 
-    // get query files
-    pub fn get_query_files(
+    fn get_query_files_direct(
         params: &QueryParams,
         offset: i64,
         limit: i64,
@@ -7358,6 +7514,85 @@ impl AFile {
         final_params.push(&resolved_limit);
         final_params.push(&offset);
         Self::query_files(&query, &final_params)
+    }
+
+    #[cfg(not(test))]
+    fn warm_query_id_cache_in_background(
+        cache_key: QueryCacheKey,
+        gen_counter: Arc<AtomicU64>,
+        params: QueryParams,
+    ) {
+        let in_flight = IN_FLIGHT_QUERY_WARMUPS.get_or_init(|| Mutex::new(HashSet::new()));
+        if let Ok(mut guard) = in_flight.lock() {
+            if !guard.insert(cache_key.clone()) {
+                return;
+            }
+        }
+        let library_id = AThumb::get_current_library_id();
+        std::thread::spawn(move || {
+            let _ = crate::t_cmds::with_current_library(&library_id, || {
+                if gen_counter.load(Ordering::Acquire) == cache_key.generation {
+                    if let Ok(ids) = Self::query_file_ids_uncached(&params) {
+                        if gen_counter.load(Ordering::Acquire) == cache_key.generation {
+                            lru_put(query_id_cache(), cache_key.clone(), Arc::new(ids));
+                        }
+                    }
+                }
+                Ok::<(), String>(())
+            });
+            if let Ok(mut guard) = in_flight.lock() {
+                guard.remove(&cache_key);
+            }
+        });
+    }
+
+    // get query files
+    pub fn get_query_files(
+        params: &QueryParams,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<Self>, String> {
+        if limit <= 0 {
+            return Self::get_query_files_direct(params, offset, limit);
+        }
+
+        let start = offset.max(0) as usize;
+        let count = limit as usize;
+
+        if let Ok((cache_key, gen_counter)) = make_query_cache_key(params) {
+            if let Some(ids) = lru_get(query_id_cache(), &cache_key) {
+                if start >= ids.len() {
+                    return Ok(Vec::new());
+                }
+                let end = start.saturating_add(count).min(ids.len());
+                return Self::get_files_by_ids_ordered(&ids[start..end]);
+            }
+
+            if offset <= 0 {
+                // Keep initial page load (OFFSET 0) instantaneous (~2 ms), and warm
+                // the ordered ID list in the background when there are more pages.
+                let rows = Self::get_query_files_direct(params, offset, limit)?;
+                #[cfg(not(test))]
+                if rows.len() >= count {
+                    Self::warm_query_id_cache_in_background(cache_key, gen_counter, params.clone());
+                }
+                return Ok(rows);
+            }
+
+            // Deep scroll cache miss: materialize the ordered ID list once (~640 KB
+            // for 80K rows) so every subsequent jump to any offset is O(1) via PK lookup.
+            let ids = Arc::new(Self::query_file_ids_uncached(params)?);
+            if gen_counter.load(Ordering::Acquire) == cache_key.generation {
+                lru_put(query_id_cache(), cache_key, ids.clone());
+            }
+            if start >= ids.len() {
+                return Ok(Vec::new());
+            }
+            let end = start.saturating_add(count).min(ids.len());
+            return Self::get_files_by_ids_ordered(&ids[start..end]);
+        }
+
+        Self::get_query_files_direct(params, offset, limit)
     }
 
     fn append_browser_filters(filters: &BrowserFilters, conditions: &mut Vec<String>) {
@@ -7553,42 +7788,6 @@ impl AFile {
         Ok(groups)
     }
 
-    fn get_query_files_in_group(
-        params: &QueryParams,
-        group_id: &str,
-        offset: i64,
-        limit: i64,
-    ) -> Result<Vec<Self>, String> {
-        if limit <= 0 {
-            return Ok(Vec::new());
-        }
-        let Some((group_id_expr, _)) =
-            Self::group_key_and_sort_expr(params.group_by, params.calendar_sort)
-        else {
-            return Ok(Vec::new());
-        };
-        let (joins, where_clause, mut sql_params) = Self::build_search_query_parts(params);
-
-        let mut query = Self::build_base_query();
-        query.push_str(&joins);
-        query.push_str(&where_clause);
-        if where_clause.is_empty() {
-            query.push_str(&format!(" WHERE {} = ?", group_id_expr));
-        } else {
-            query.push_str(&format!(" AND {} = ?", group_id_expr));
-        }
-        sql_params.push(Box::new(group_id.to_string()));
-
-        query.push_str(" GROUP BY a.id");
-        query.push_str(&format!(" ORDER BY {}", Self::build_order_clause(params)));
-        query.push_str(" LIMIT ? OFFSET ?");
-
-        let mut final_params: Vec<&dyn ToSql> = sql_params.iter().map(|p| p.as_ref()).collect();
-        final_params.push(&limit);
-        final_params.push(&offset);
-        Self::query_files(&query, &final_params)
-    }
-
     fn build_grouped_query_result<F>(
         groups: Vec<QueryGroup>,
         offset: i64,
@@ -7673,25 +7872,226 @@ impl AFile {
         })
     }
 
+    fn build_cached_grouped_index(params: &QueryParams) -> Result<Option<CachedGroupedIndex>, String> {
+        let Some((group_id_expr, _)) =
+            Self::group_key_and_sort_expr(params.group_by, params.calendar_sort)
+        else {
+            return Ok(None);
+        };
+        let groups = Self::query_groups(params)?;
+        let total_item_count = groups.iter().map(|g| g.count).sum::<i64>();
+        let total_size = groups.iter().map(|g| g.size).sum::<i64>();
+        let total_row_count = total_item_count + groups.len() as i64;
+        let mut grouped_query_groups = Vec::with_capacity(groups.len());
+        let mut group_row_cursor = 0_i64;
+        for group in &groups {
+            grouped_query_groups.push(GroupedQueryGroup {
+                group_id: group.id.clone(),
+                label: group.label.clone(),
+                count: group.count,
+                size: group.size,
+                row_index: group_row_cursor,
+            });
+            group_row_cursor += group.count + 1;
+        }
+
+        if groups.is_empty() {
+            return Ok(Some(CachedGroupedIndex {
+                groups,
+                grouped_query_groups,
+                group_spans: Vec::new(),
+                ordered_file_ids: Vec::new(),
+                total_item_count,
+                total_row_count,
+                total_size,
+            }));
+        }
+
+        // Fetch all (group_id, file_id) pairs in one ordered scan instead of
+        // re-scanning the entire catalog once per group on every scroll chunk.
+        let (joins, where_clause, sql_params) = Self::build_search_query_parts(params);
+        let mut sql = format!(
+            "SELECT {group_id_expr}, a.id
+             FROM afiles a
+             LEFT JOIN afolders b ON a.folder_id = b.id
+             LEFT JOIN albums c ON b.album_id = c.id
+             {joins}{where_clause}"
+        );
+        if params.has_person_filter() {
+            sql.push_str(" GROUP BY a.id");
+        }
+        sql.push_str(&format!(" ORDER BY {}", Self::build_order_clause(params)));
+
+        let final_params: Vec<&dyn ToSql> = sql_params.iter().map(|p| p.as_ref()).collect();
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut by_group: HashMap<String, Vec<i64>> = HashMap::with_capacity(groups.len());
+        let rows = stmt
+            .query_map(&final_params[..], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (gid, fid) = row.map_err(|e| e.to_string())?;
+            by_group.entry(gid).or_default().push(fid);
+        }
+
+        let mut ordered_file_ids = Vec::with_capacity(total_item_count.max(0) as usize);
+        let mut group_spans = Vec::with_capacity(groups.len());
+        for group in &groups {
+            let start = ordered_file_ids.len();
+            if let Some(ids) = by_group.remove(&group.id) {
+                ordered_file_ids.extend(ids);
+            }
+            group_spans.push((start, ordered_file_ids.len() - start));
+        }
+
+        Ok(Some(CachedGroupedIndex {
+            groups,
+            grouped_query_groups,
+            group_spans,
+            ordered_file_ids,
+            total_item_count,
+            total_row_count,
+            total_size,
+        }))
+    }
+
+    fn get_or_build_grouped_index(
+        params: &QueryParams,
+    ) -> Result<Option<Arc<CachedGroupedIndex>>, String> {
+        let Ok((cache_key, gen_counter)) = make_query_cache_key(params) else {
+            return Ok(Self::build_cached_grouped_index(params)?.map(Arc::new));
+        };
+        if let Some(cached) = lru_get(grouped_query_cache(), &cache_key) {
+            return Ok(Some(cached));
+        }
+        let Some(built) = Self::build_cached_grouped_index(params)? else {
+            return Ok(None);
+        };
+        let arc = Arc::new(built);
+        if gen_counter.load(Ordering::Acquire) == cache_key.generation {
+            lru_put(grouped_query_cache(), cache_key, arc.clone());
+        }
+        Ok(Some(arc))
+    }
+
     pub fn get_grouped_query_rows(
         params: &QueryParams,
         offset: i64,
         limit: i64,
     ) -> Result<GroupedQueryResult, String> {
-        let groups = Self::query_groups(params)?;
-        Self::build_grouped_query_result(
-            groups,
-            offset,
-            limit,
-            |group, group_file_offset, group_file_limit| {
-                Self::get_query_files_in_group(
-                    params,
-                    &group.id,
-                    group_file_offset,
-                    group_file_limit,
-                )
-            },
-        )
+        let Some(index) = Self::get_or_build_grouped_index(params)? else {
+            return Ok(GroupedQueryResult {
+                rows: Vec::new(),
+                groups: Vec::new(),
+                total_item_count: 0,
+                total_row_count: 0,
+                total_size: 0,
+            });
+        };
+
+        let start = offset.max(0);
+        let end = if limit <= 0 {
+            start
+        } else {
+            (start + limit).min(index.total_row_count)
+        };
+
+        // Pass 1: collect only the file IDs visible in [start, end) so we load
+        // all of them in a single primary-key IN (...) query.
+        let mut needed_ids = Vec::new();
+        let mut row_cursor = 0_i64;
+        for (gi, group) in index.groups.iter().enumerate() {
+            let file_rows_start = row_cursor + 1;
+            let file_rows_end = file_rows_start + group.count;
+            let overlap_start = start.max(file_rows_start);
+            let overlap_end = end.min(file_rows_end);
+            if overlap_start < overlap_end {
+                let (span_start, span_len) = index.group_spans[gi];
+                let local_start = (overlap_start - file_rows_start) as usize;
+                let local_end = ((overlap_end - file_rows_start) as usize).min(span_len);
+                if local_start < local_end {
+                    needed_ids.extend_from_slice(
+                        &index.ordered_file_ids[span_start + local_start..span_start + local_end],
+                    );
+                }
+            }
+            row_cursor = file_rows_end;
+            if row_cursor >= end {
+                break;
+            }
+        }
+
+        let mut files_by_id: HashMap<i64, Self> = if needed_ids.is_empty() {
+            HashMap::new()
+        } else {
+            Self::get_files_by_ids(&needed_ids)?
+                .into_iter()
+                .filter_map(|f| f.id.map(|id| (id, f)))
+                .collect()
+        };
+
+        // Pass 2: assemble group headers and file rows in exact flattened order.
+        let mut rows = Vec::with_capacity((end - start).max(0) as usize);
+        let mut row_cursor = 0_i64;
+        let mut file_index_cursor = 0_i64;
+        for (gi, group) in index.groups.iter().enumerate() {
+            let header_row = row_cursor;
+            let file_rows_start = header_row + 1;
+            let file_rows_end = file_rows_start + group.count;
+
+            if header_row >= start && header_row < end {
+                rows.push(GroupedQueryRow::Group {
+                    row_id: format!("group-row-{}", group.id),
+                    group_id: group.id.clone(),
+                    label: group.label.clone(),
+                    count: group.count,
+                    size: group.size,
+                });
+            }
+
+            let overlap_start = start.max(file_rows_start);
+            let overlap_end = end.min(file_rows_end);
+            if overlap_start < overlap_end {
+                let (span_start, span_len) = index.group_spans[gi];
+                let local_start = (overlap_start - file_rows_start) as usize;
+                let local_end = ((overlap_end - file_rows_start) as usize).min(span_len);
+                if local_start < local_end {
+                    let group_file_offset = overlap_start - file_rows_start;
+                    let mut emitted = 0_i64;
+                    for &fid in
+                        &index.ordered_file_ids[span_start + local_start..span_start + local_end]
+                    {
+                        if let Some(file) = files_by_id.remove(&fid) {
+                            let file_index = file_index_cursor + group_file_offset + emitted;
+                            let file_id = file.id.unwrap_or(file_index);
+                            rows.push(GroupedQueryRow::Item {
+                                row_id: format!("item-row-{}", file_id),
+                                group_id: group.id.clone(),
+                                file_index,
+                                file,
+                            });
+                            emitted += 1;
+                        }
+                    }
+                }
+            }
+
+            row_cursor = file_rows_end;
+            file_index_cursor += group.count;
+            if row_cursor >= end {
+                break;
+            }
+        }
+
+        Ok(GroupedQueryResult {
+            rows,
+            groups: index.grouped_query_groups.clone(),
+            total_item_count: index.total_item_count,
+            total_row_count: index.total_row_count,
+            total_size: index.total_size,
+        })
     }
 
     pub fn get_group_file_ids(params: &QueryParams, group_id: &str) -> Result<Vec<i64>, String> {
@@ -7786,7 +8186,7 @@ impl AFile {
             .map(|index| preceding_count + index as i64))
     }
 
-    pub fn get_query_file_ids(params: &QueryParams) -> Result<Vec<i64>, String> {
+    fn query_file_ids_uncached(params: &QueryParams) -> Result<Vec<i64>, String> {
         let (joins, where_clause, sql_params) = Self::build_search_query_parts(params);
         let mut query = format!(
             "SELECT a.id
@@ -7812,6 +8212,20 @@ impl AFile {
             ids.push(id.map_err(|e| e.to_string())?);
         }
         Ok(ids)
+    }
+
+    pub fn get_query_file_ids(params: &QueryParams) -> Result<Vec<i64>, String> {
+        if let Ok((cache_key, gen_counter)) = make_query_cache_key(params) {
+            if let Some(ids) = lru_get(query_id_cache(), &cache_key) {
+                return Ok((*ids).clone());
+            }
+            let ids = Arc::new(Self::query_file_ids_uncached(params)?);
+            if gen_counter.load(Ordering::Acquire) == cache_key.generation {
+                lru_put(query_id_cache(), cache_key, ids.clone());
+            }
+            return Ok((*ids).clone());
+        }
+        Self::query_file_ids_uncached(params)
     }
 
     fn build_order_clause_values(sort_type: i64, sort_order: i64, random_seed: i64) -> String {
@@ -9206,12 +9620,13 @@ impl AFile {
         }
 
         let conn = open_conn()?;
-        let result = conn
-            .execute(
+        let result = with_query_cache_invalidation_suppressed(|| {
+            conn.execute(
                 "UPDATE afiles SET embeds = ?1 WHERE id = ?2",
                 params![bytes, file_id],
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+        })?;
         Ok(result)
     }
 
@@ -9220,27 +9635,30 @@ impl AFile {
             return Ok(0);
         }
         let conn = open_conn()?;
-        conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| e.to_string())?;
-        let mut updated = 0usize;
-        {
-            let mut stmt = conn
-                .prepare("UPDATE afiles SET embeds = ?1 WHERE id = ?2")
+        with_query_cache_invalidation_suppressed(|| {
+            conn.execute_batch("BEGIN IMMEDIATE")
                 .map_err(|e| e.to_string())?;
-            for (file_id, embedding) in entries {
-                let mut bytes = Vec::with_capacity(embedding.len() * 4);
-                for val in embedding {
-                    bytes.extend_from_slice(&val.to_le_bytes());
-                }
-                updated += stmt
-                    .execute(params![bytes, file_id])
+            let mut updated = 0usize;
+            {
+                let mut stmt = conn
+                    .prepare("UPDATE afiles SET embeds = ?1 WHERE id = ?2")
                     .map_err(|e| e.to_string())?;
+                for (file_id, embedding) in entries {
+                    let mut bytes = Vec::with_capacity(embedding.len() * 4);
+                    for val in embedding {
+                        bytes.extend_from_slice(&val.to_le_bytes());
+                    }
+                    updated += stmt
+                        .execute(params![bytes, file_id])
+                        .map_err(|e| e.to_string())?;
+                }
             }
-        }
-        if let Err(error) = conn.execute_batch("COMMIT") {
-            let _ = conn.execute_batch("ROLLBACK");
-            return Err(error.to_string());
-        }
-        Ok(updated)
+            if let Err(error) = conn.execute_batch("COMMIT") {
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(error.to_string());
+            }
+            Ok(updated)
+        })
     }
 
     /// Run batched vision inference on a preprocessed tensor and persist the
@@ -10607,15 +11025,22 @@ impl AThumb {
         if !album_accessible {
             return Ok(Some(thumbnail));
         }
+        // Fast path: when not force-regenerating and we already have cached bytes
+        // (or a non-zero error state), return immediately without hitting the
+        // filesystem or SMB share via `is_cloud_only_path`.
+        if !force_regenerate
+            && (thumbnail.error_code != 0
+                || thumbnail.thumb_data.as_ref().is_some_and(|data| !data.is_empty()))
+        {
+            return Ok(Some(thumbnail));
+        }
         if t_utils::is_cloud_only_path(file_path) {
             return Ok(Some(thumbnail));
         }
         if force_regenerate {
             return Ok(if t_utils::content_readable(file_path) { None } else { Some(thumbnail) });
         }
-        Ok((thumbnail.error_code != 0
-            || thumbnail.thumb_data.as_ref().is_some_and(|data| !data.is_empty()))
-            .then_some(thumbnail))
+        Ok(None)
     }
 
     pub fn schedule_background_generation_for_library(
@@ -10648,6 +11073,9 @@ impl AThumb {
             let event_library = library_id.clone();
             let generated = tauri::async_runtime::spawn_blocking(move || {
                 crate::t_cmds::with_current_library(&library_id, || {
+                    if !t_utils::content_readable(&file_path) {
+                        return Ok((None, false));
+                    }
                     let had_cache = Self::fetch_record(file_id)?.is_some();
                     let result = Self::get_or_create_thumb(
                         file_id,
@@ -10665,7 +11093,7 @@ impl AThumb {
                 })
             })
             .await;
-            if let Ok(Ok((_, had_cache))) = generated {
+            if let Ok(Ok((Some(_), had_cache))) = generated {
                 if album_id > 0 {
                     let _ = app_handle.emit("thumbnail_ready", serde_json::json!({
                         "library_id": event_library, "album_id": album_id, "file_ids": [file_id], "invalidate": force_regenerate || had_cache, "metadata_changed": false,
@@ -14940,7 +15368,11 @@ pub(crate) struct PooledConn(
 
 impl PooledConn {
     fn new(entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
-        let notification = crate::metadata::xmp::writeback::observe_queue(&entry.1);
+        let generation = catalog_write_gen_for_path(&entry.0);
+        let notification =
+            crate::metadata::xmp::writeback::observe_queue_with_callback(&entry.1, move |table| {
+                note_catalog_table_mutation(&generation, table);
+            });
         Self(Some(entry), lease, notification)
     }
 }
@@ -15007,6 +15439,7 @@ fn create_conn() -> Result<(String, Connection), String> {
 }
 
 pub(crate) fn clear_conn_pool() {
+    invalidate_query_page_caches();
     if let Ok(mut pool) = CONN_POOL.lock() {
         pool.clear();
     }
@@ -19776,5 +20209,125 @@ mod people_management_tests {
             AThumb::read_cached_thumb_bytes_for_embedding(&library_id, &rows[2]).as_deref(),
             Some(blob_bytes.as_slice())
         );
+    }
+
+    #[test]
+    fn query_page_cache_serves_deep_offsets_and_invalidates_on_catalog_writes_only() {
+        let (_catalog, folder_id, _path) = fixture();
+        let conn = open_conn().unwrap();
+        let mut ids = Vec::new();
+        for i in 0..10 {
+            let id = add_file(&conn, folder_id, &format!("photo_{i:02}.jpg"));
+            conn.execute(
+                "UPDATE afiles SET taken_date = ?1 WHERE id = ?2",
+                params![1_700_000_000i64 + i * 100, id],
+            )
+            .unwrap();
+            ids.push(id);
+        }
+
+        let mut params = QueryParams {
+            browser_filters: BrowserFilters::default(),
+            search_file_name: String::new(),
+            search_file_type: 0,
+            sort_type: 0,
+            sort_order: 1, // DESC
+            random_seed: 0,
+            search_all_subfolders: String::new(),
+            search_folder: String::new(),
+            start_date: 0,
+            end_date: 0,
+            added_since: 0,
+            calendar_sort: 0,
+            folder_sort: 0,
+            category_sort: 0,
+            make: String::new(),
+            model: String::new(),
+            lens_make: String::new(),
+            lens_model: String::new(),
+            location_cc: None,
+            location_depth: 0,
+            location_admin1: String::new(),
+            location_name: String::new(),
+            is_favorite: false,
+            rating: -1,
+            culling_flag: -1,
+            tag_id: 0,
+            tag_filter: None,
+            person_id: 0,
+            person_group_id: 0,
+            gps_min_lat: None,
+            gps_max_lat: None,
+            gps_min_lon: None,
+            gps_max_lon: None,
+            group_by: 0,
+        };
+
+        // Deep offset populates cache and preserves exact DESC ordering.
+        let page = AFile::get_query_files(&params, 3, 4).unwrap();
+        let got: Vec<i64> = page.iter().filter_map(|f| f.id).collect();
+        let expected: Vec<i64> = ids.iter().rev().skip(3).take(4).copied().collect();
+        assert_eq!(got, expected);
+
+        // Background embedding update MUST NOT invalidate the query cache generation.
+        let db_path = current_cache_db_path().unwrap();
+        let db_gen = catalog_write_gen_for_path(&db_path);
+        let gen_before = db_gen.load(Ordering::Acquire);
+        AFile::update_embedding(ids[0], vec![0.25, 0.5, 0.75]).unwrap();
+        assert_eq!(
+            db_gen.load(Ordering::Acquire),
+            gen_before,
+            "embedding writes must not bust the scroll query cache"
+        );
+
+        // Grouped query slices accurately across groups.
+        params.group_by = GROUP_BY_RATING;
+        conn.execute("UPDATE afiles SET rating = 5 WHERE id IN (?1, ?2)", params![ids[8], ids[9]])
+            .unwrap();
+        let grouped = AFile::get_grouped_query_rows(&params, 0, 20).unwrap();
+        assert_eq!(grouped.total_item_count, 10);
+        assert_eq!(grouped.groups.len(), 2);
+        assert_eq!(grouped.total_row_count, 12);
+        // Slice starting mid-way into second group.
+        let grouped_mid = AFile::get_grouped_query_rows(&params, 4, 5).unwrap();
+        assert_eq!(grouped_mid.rows.len(), 5);
+
+        // Catalog insert MUST increment generation and immediately reflect in results.
+        let gen_before_insert = db_gen.load(Ordering::Acquire);
+        let newest = add_file(&conn, folder_id, "photo_newest.jpg");
+        conn.execute(
+            "UPDATE afiles SET taken_date = ?1 WHERE id = ?2",
+            params![1_700_009_999i64, newest],
+        )
+        .unwrap();
+        assert!(db_gen.load(Ordering::Acquire) > gen_before_insert);
+        params.group_by = 0;
+        let first_after = AFile::get_query_files(&params, 0, 2).unwrap();
+        assert_eq!(first_after[0].id, Some(newest));
+    }
+
+    #[test]
+    fn resolve_fetched_thumb_fast_path_returns_cached_bytes_without_disk_stat() {
+        let cached_thumb = AThumb {
+            id: Some(1),
+            file_id: 42,
+            error_code: 0,
+            thumb_data: Some(vec![0xFF, 0xD8, 0xFF, 0xD9]),
+            thumb_data_base64: None,
+            thumb_key: Some("k".into()),
+            thumb_mtime: Some(123),
+            thumb_size: Some(512),
+            updated_at: Some(123),
+            edit_version_id: None,
+        };
+        // Non-existent path would fail fs::metadata; fast path returns cached bytes immediately.
+        let resolved = AThumb::resolve_fetched_thumb_if_available(
+            cached_thumb,
+            "/definitely/nonexistent/smb/photo.nef",
+            false,
+            true,
+        )
+        .unwrap();
+        assert!(resolved.is_some());
     }
 }

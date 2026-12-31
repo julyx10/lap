@@ -100,6 +100,28 @@
           @action="(actionName) => $emit('item-action', { action: actionName, index: getFileIndex(item, index) })"
           @selection-context-menu="(event) => $emit('selection-context-menu', getFileIndex(item, index), event)"
         />
+        <div
+          v-else
+          class="border-2 border-transparent flex flex-col items-center pointer-events-none select-none"
+          :class="[
+            placeholderCornerClass,
+            config.settings.grid.style === 0 ? 'p-1 w-fit h-fit' : 'w-full h-full',
+          ]"
+          aria-hidden="true"
+        >
+          <div
+            class="flex items-center justify-center overflow-hidden bg-base-100/70"
+            :class="placeholderCornerClass"
+            :style="placeholderBoxStyle"
+          >
+            <IconPhoto class="size-8 text-base-content/20" />
+          </div>
+          <div
+            v-if="config.settings.grid.style === 0 && cardMetrics.labelHeight > 0"
+            class="w-full"
+            :style="{ height: `${cardMetrics.labelHeight}px` }"
+          ></div>
+        </div>
       </div>
     </VirtualScroll>
     <!-- Empty State / Loading -->
@@ -566,6 +588,16 @@ const spacingX = computed(() => isVerticalFilmstrip.value ? 0 : spacing.value.pi
 const spacingY = computed(() => isFilmstripView.value && !isVerticalFilmstrip.value ? 0 : spacing.value.pixels);
 const cardMetrics = computed(() => cardItemMetrics(config.settings.scale,
   config.settings.grid.labelPrimary > 0, config.settings.grid.labelSecondary > 0, config.settings.grid.spacing));
+const placeholderCornerClass = computed(() => (
+  config.settings.grid.thumbnailCorners === 1 ? 'rounded-none' : 'rounded-box'
+));
+const placeholderBoxStyle = computed(() => {
+  const { style } = config.settings.grid;
+  const size = props.gridSize;
+  if (style === 0) return { width: `${size}px`, height: `${size}px` };
+  if (style === 1) return { width: '100%', height: `${size}px` };
+  return { width: '100%', height: '100%' };
+});
 
 // item width and height(including gap)
 const itemWidth = computed(() => {

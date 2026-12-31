@@ -22,13 +22,26 @@ pub(crate) struct QueueNotification {
 
 /// Hooks only record changes. Notification happens when the pooled connection
 /// is returned, after SQLite has actually finished committing the transaction.
+#[cfg(test)]
 pub(crate) fn observe_queue(conn: &Connection) -> Arc<QueueNotification> {
+    observe_queue_with_callback(conn, |_| {})
+}
+
+pub(crate) fn observe_queue_with_callback<F>(
+    conn: &Connection,
+    mut on_other_table: F,
+) -> Arc<QueueNotification>
+where
+    F: FnMut(&str) + Send + 'static,
+{
     let changes = Arc::new(QueueNotification::default());
     let updated = changes.clone();
     conn.update_hook(Some(
         move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
             if table == "axmp_write_queue" {
                 updated.pending.store(true, Ordering::Relaxed);
+            } else {
+                on_other_table(table);
             }
         },
     ));
