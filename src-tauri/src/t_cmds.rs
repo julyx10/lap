@@ -1034,6 +1034,7 @@ pub async fn switch_library(app_handle: tauri::AppHandle, id: String) -> Result<
     .await
     .map_err(|e| format!("Failed to join album accessibility check: {}", e))??;
     t_utils::start_folder_mtime_sync(app_handle.clone());
+    crate::t_watcher::refresh_watches(&app_handle);
     if let Ok(library_id) = t_config::current_library_id() {
         t_utils::spawn_background_embedding_worker(app_handle, library_id);
     }
@@ -1153,9 +1154,12 @@ pub async fn relink_album(
     expected_path: String,
     target: String,
 ) -> Result<Album, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let app_for_watch = app_handle.clone();
+    let album = tauri::async_runtime::spawn_blocking(move || {
         t_utils::relink_album(&app_handle, &library_id, album_id, &expected_path, &target)
-    }).await.map_err(|e| e.to_string())?
+    }).await.map_err(|e| e.to_string())??;
+    crate::t_watcher::refresh_watches(&app_for_watch);
+    Ok(album)
 }
 
 /// get one album
@@ -1232,7 +1236,9 @@ pub fn add_album(app_handle: tauri::AppHandle, folder_path: &str, name: String, 
         let _ = Album::delete_from_db(id);
         return Err(error);
     }
-    Album::get_album_by_id(id)
+    let album = Album::get_album_by_id(id)?;
+    crate::t_watcher::refresh_watches(&app_handle);
+    Ok(album)
 }
 
 /// edit an album
@@ -1281,8 +1287,10 @@ pub async fn list_album_subfolders(path: String) -> Result<Vec<AlbumSubfolderEnt
 
 /// remove an album
 #[tauri::command]
-pub async fn remove_album(state: State<'_, IndexCancellation>, id: i64) -> Result<usize, String> {
+pub async fn remove_album(app_handle: tauri::AppHandle, state: State<'_, IndexCancellation>, id: i64) -> Result<usize, String> {
     let _removal_guard = t_utils::AlbumRemovalGuard::acquire(id);
+    // Drop OS directory handles before removing the album so external drives can unmount cleanly.
+    crate::t_watcher::stop_watches();
     state.0.lock().unwrap().insert(id, true);
     t_utils::wait_for_album_scan_end(id).await?;
 
@@ -1303,6 +1311,7 @@ pub async fn remove_album(state: State<'_, IndexCancellation>, id: i64) -> Resul
         eprintln!("Album {id} was removed, but its thumbnail cache could not be cleaned: {error}");
     }
 
+    crate::t_watcher::refresh_watches(&app_handle);
     Ok(result)
 }
 
@@ -6605,6 +6614,33 @@ pub fn set_google_takeout_import(enabled: bool) -> Result<(), String> {
     })?;
     crate::metadata::google_takeout::set_google_takeout_import_enabled(enabled);
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_watch_albums() -> Result<bool, String> {
+    let enabled = t_config::load_app_config()?.watch_albums;
+    crate::t_watcher::set_watch_albums_enabled(enabled);
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub fn set_watch_albums(app_handle: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    t_config::update_app_config(|config| {
+        config.watch_albums = enabled;
+        Ok(())
+    })?;
+    crate::t_watcher::set_watch_albums_enabled(enabled);
+    if enabled {
+        crate::t_watcher::refresh_watches(&app_handle);
+    } else {
+        crate::t_watcher::stop_watches();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_watcher_group_raw_pairs(enabled: bool) {
+    crate::t_watcher::set_group_raw_jpeg_pairs(enabled);
 }
 
 #[tauri::command]

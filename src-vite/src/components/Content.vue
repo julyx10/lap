@@ -800,7 +800,7 @@ import { getAlbum, getAllAlbums, recountAlbum, getQueryCountAndSum as apiGetQuer
          updateFileInfo, refreshFileInfo, changeVideoThumbnail, getSupportedFormatExtensions, importFiles, importUrl, importFileBytes, getDragPayload, importClipboard, addFileToDb, checkFileExists, checkFileAccessibility, isCloudOnlyFile, selectFolder, getFacesForFile, listenFaceIndexProgress, listenFaceIndexFinished, listenEmbeddingProgress,
          openFilesWithApp, getAppConfig, setLastSelectedItemIndex,
          dedupDelete, getQueryFilePosition as apiGetQueryFilePosition, getFolderSearchExcluded,
-         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata } from '@/common/api';
+         listCollections, createCollection, addFilesToCollection, removeFilesFromCollection, getFileCollections, getCollectionCountAndSum as apiGetCollectionCountAndSum, getCollectionFiles as apiGetCollectionFiles, getCollectionGroupedQueryRows as apiGetCollectionGroupedQueryRows, getCollectionGroupFileIds as apiGetCollectionGroupFileIds, getCollectionQueryFileIds as apiGetCollectionQueryFileIds, isDirectoryAccessible, checkAlbumAccessibility, addTagToFile, saveXmpMetadata, readXmpMetadata, setWatcherGroupRawPairs } from '@/common/api';
 import { matchesTagFilter, sameTagFilter, tagFilterTitle } from '@/common/tagFilter';
 import { subtreeIds, tagBreadcrumbChain, tagBreadcrumbSegments, formatTagBreadcrumb } from '@/common/tagTree';
 import { config, libConfig } from '@/common/config';
@@ -6795,7 +6795,10 @@ onMounted( async() => {
   unlistenLibraryTotalRefreshed = await listen('library-total-refreshed', (event: any) => {
     if (event?.payload?.source === 'content') return;
     if (isScanStreamingMode.value) return;
-    if (config.main.sidebarIndex === SIDEBAR.ALBUM) {
+    if (
+      config.main.sidebarIndex === SIDEBAR.ALBUM
+      || (event?.payload?.source === 'watcher' && config.main.sidebarIndex === SIDEBAR.LIBRARY)
+    ) {
       pendingInitialSelectedIndex = selectedItemIndex.value;
       hasRestoredInitialSelection = false;
       updateContent(true);
@@ -7667,6 +7670,7 @@ onBeforeUnmount(() => {
 let rawGroupingUpdate = Promise.resolve();
 let rawGroupingRequest = 0;
 watch(() => [config.settings.groupRawJpegPairs, libConfig._libraryId] as const, ([enabled, libraryId]) => {
+  void setWatcherGroupRawPairs(Boolean(enabled));
   const request = ++rawGroupingRequest;
   if (!libraryId) {
     isUpdatingRawGrouping.value = false;

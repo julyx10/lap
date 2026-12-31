@@ -1493,6 +1493,8 @@
       ],
       "show_tool_tip": "Show button tips",
       "show_status_bar": "Show status bar",
+      "watch_albums": "Watch albums for external changes",
+      "watch_albums_hint": "Automatically detect files added, renamed, or deleted outside Lap",
       "auto_check_updates": "Auto-check for updates",
       "theme_names": {
         "light": "Default",

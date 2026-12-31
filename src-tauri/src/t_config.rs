@@ -431,6 +431,8 @@ pub struct AppConfig {
     pub xmp_sidecar_naming: String,
     #[serde(default)]
     pub import_google_takeout_json: bool,
+    #[serde(default = "default_watch_albums")]
+    pub watch_albums: bool,
     #[serde(default)]
     pub debug: bool,
     #[serde(default = "default_last_selected_item_index")]
@@ -449,6 +451,10 @@ fn default_last_selected_item_index() -> i64 {
     -1
 }
 
+fn default_watch_albums() -> bool {
+    true
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         let now = chrono::Utc::now().timestamp();
@@ -457,6 +463,7 @@ impl Default for AppConfig {
             xmp_person_group_mapping: false,
             xmp_sidecar_naming: "extension".to_string(),
             import_google_takeout_json: false,
+            watch_albums: default_watch_albums(),
             debug: false,
             last_selected_item_index: default_last_selected_item_index(),
             db_storage_dir: None,
@@ -785,6 +792,7 @@ fn recover_app_config_from_library_dbs() -> Result<AppConfig, String> {
         xmp_person_group_mapping: false,
         xmp_sidecar_naming: "extension".to_string(),
         import_google_takeout_json: false,
+        watch_albums: default_watch_albums(),
         debug: false,
         last_selected_item_index: default_last_selected_item_index(),
         db_storage_dir: None,

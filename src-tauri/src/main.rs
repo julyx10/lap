@@ -57,6 +57,7 @@ mod t_cache_storage;
 mod t_startup;
 mod t_utils;
 mod t_video;
+mod t_watcher;
 
 /// The main function is the entry point for the Tauri application.
 #[tokio::main]
@@ -191,6 +192,7 @@ async fn main() {
                         metadata::google_takeout::set_google_takeout_import_enabled(
                             cfg.import_google_takeout_json,
                         );
+                        t_watcher::set_watch_albums_enabled(cfg.watch_albums);
                     }
                     if !is_standalone_launch {
                         if let Ok(library_id) = t_config::current_library_id() {
@@ -475,6 +477,9 @@ async fn main() {
             t_cmds::set_xmp_sidecar_naming,
             t_cmds::get_google_takeout_import,
             t_cmds::set_google_takeout_import,
+            t_cmds::get_watch_albums,
+            t_cmds::set_watch_albums,
+            t_cmds::set_watcher_group_raw_pairs,
             t_cmds::save_xmp_metadata,
             t_cmds::has_xmp_sidecar,
             t_cmds::read_xmp_metadata,
@@ -595,6 +600,7 @@ async fn main() {
                 }
                 tauri::RunEvent::Exit { .. } => {
                     t_log::info("app", "Application exiting");
+                    t_watcher::stop_watches();
                     metadata::xmp::writeback::shutdown();
                     t_utils::clear_active_index_markers_on_exit();
                     t_log::flush_pending();

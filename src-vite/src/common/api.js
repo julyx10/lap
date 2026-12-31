@@ -2675,6 +2675,33 @@ export async function setGoogleTakeoutImport(enabled) {
   return false;
 }
 
+export async function getWatchAlbums() {
+  try {
+    return await invoke('get_watch_albums');
+  } catch (error) {
+    console.error('Failed to get album watch setting:', error);
+  }
+  return true;
+}
+
+export async function setWatchAlbums(enabled) {
+  try {
+    await invoke('set_watch_albums', { enabled });
+    return true;
+  } catch (error) {
+    console.error('Failed to set album watch setting:', error);
+  }
+  return false;
+}
+
+export async function setWatcherGroupRawPairs(enabled) {
+  try {
+    await invoke('set_watcher_group_raw_pairs', { enabled: Boolean(enabled) });
+  } catch (error) {
+    console.error('Failed to sync watcher RAW pair setting:', error);
+  }
+}
+
 export async function saveXmpMetadata(fileIds, libraryId) {
   try {
     return await invoke('save_xmp_metadata', { fileIds, libraryId });
