@@ -5400,9 +5400,15 @@ impl ProgressSnapshot {
     }
 
     fn to_payload(&self, album_id: i64) -> ProgressPayload {
+        // Never emit "complete" via `index_progress` while post-scan DB cleanup
+        // is still running; keep the scanning state until `index_finished` arrives.
+        let phase = match self.phase() {
+            "complete" => "discovering",
+            other => other,
+        };
         ProgressPayload {
             album_id,
-            phase: self.phase().to_string(),
+            phase: phase.to_string(),
             current: self.processed,
             discovered: self.discovered,
             processed: self.processed,
@@ -7035,6 +7041,7 @@ fn compute_album_fast_skip_signature(
     album: &Album,
     thumbnail_size: u32,
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    group_raw_jpeg_pairs: bool,
 ) -> i64 {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"lap-album-fast-skip-v1");
@@ -7045,6 +7052,7 @@ fn compute_album_fast_skip_signature(
     hasher.update(&[
         crate::metadata::xmp::is_xmp_import_enabled() as u8,
         crate::metadata::google_takeout::is_google_takeout_import_enabled() as u8,
+        group_raw_jpeg_pairs as u8,
     ]);
     for excluded in &album.excluded_folders {
         hasher.update(b"\0");
@@ -7125,6 +7133,7 @@ pub async fn index_album_worker(
         &album,
         thumbnail_size,
         prefer_embedded_raw_thumbnail,
+        group_raw_jpeg_pairs,
     );
     let fast_skip_map: HashMap<String, crate::t_sqlite::FolderFastSkipInfo> =
         if album.last_scan_time.unwrap_or(0) > 0 && skip_file_path.is_none() {
@@ -7541,7 +7550,21 @@ pub async fn index_album_worker(
         .map(|flags| flags.get(&album_id) == Some(&true))
         .unwrap_or(true);
     let scan_complete = !is_cancelled && !scan_failed;
+    let all_folders_unchanged = scan_complete
+        && !skipped_folder_ids.is_empty()
+        && skipped_folder_ids.len() == folder_subfolder_states.len()
+        && skipped_folder_ids.len() == fast_skip_map.len()
+        && !has_updated_files;
+
     let (merged_count, _merged_size) = crate::t_cmds::with_current_library(&scan_library_id, || -> Result<(u64, u64), String> {
+        if all_folders_unchanged {
+            let _ = Album::update_last_scan_time(album_id, current_scan_time);
+            return Ok((
+                album.merged_count.unwrap_or(0),
+                album.merged_size.unwrap_or(0),
+            ));
+        }
+
         if scan_complete {
             let _ = Album::update_progress(album_id, final_snapshot.processed, final_snapshot.total);
         } else if scan_failed {
@@ -8739,7 +8762,7 @@ mod phase1_rescan_batch_tests {
         assert!(!map_256.get(&root_folder.path).unwrap().is_clean);
 
         // Signature persistence & mismatch check.
-        let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default());
+        let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default(), false);
         assert!(!FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
         FolderScanState::save_album_fast_skip_sig(&conn, album_id, &album.path, sig).unwrap();
         assert!(FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
