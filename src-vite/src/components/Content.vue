@@ -213,6 +213,7 @@
             <div ref="gridScrollContainerRef" class="absolute w-full h-full">
               <Welcome v-if="showWelcomeContent" />
               <GridView v-else ref="gridViewRef"
+                :class="{ 'opacity-0': isRestoringViewScroll }"
                 :layout-suspended="previewWindowLayoutSuspended || (showQuickView && !!activeSelectedFile)"
                 :selected-item-index="selectedItemIndex"
                 :fileList="gridRows"
@@ -1152,8 +1153,57 @@ const selectionChunkSize = computed(() => Number(config.main?.selectionChunkSize
 const isRealFileItem = (item: any) => !!item && !item.isPlaceholder && typeof item.id === 'number';
 const isPendingFileItem = (item: any) => !item || item.isPlaceholder;
 
-function createVirtualFileSlots(count: number) {
-  return new Array(Math.max(0, Number(count || 0))).fill(null);
+type CachedSlotGeometry = { width: number; height: number; rotate: number };
+const VIEW_SLOT_GEOMETRY_CACHE_MAX = 8;
+const viewSlotGeometryCache = new Map<string, { count: number; dims: Map<number, CachedSlotGeometry> }>();
+
+function rememberViewSlotGeometry(viewKey: string | null) {
+  if (!viewKey || !isGeometryGridStyle.value || groupedModeActive.value) return;
+  const list = fileList.value;
+  if (!list.length) return;
+  const existing = viewSlotGeometryCache.get(viewKey);
+  const dims = existing && existing.count === list.length
+    ? existing.dims
+    : new Map<number, CachedSlotGeometry>();
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    if (f && !f.isPlaceholder && Number(f.width) > 0 && Number(f.height) > 0) {
+      dims.set(i, {
+        width: Number(f.width),
+        height: Number(f.height),
+        rotate: Number(f.rotate || 0),
+      });
+    }
+  }
+  if (dims.size === 0) return;
+  viewSlotGeometryCache.delete(viewKey);
+  viewSlotGeometryCache.set(viewKey, { count: list.length, dims });
+  if (viewSlotGeometryCache.size > VIEW_SLOT_GEOMETRY_CACHE_MAX) {
+    const oldest = viewSlotGeometryCache.keys().next().value;
+    if (oldest) viewSlotGeometryCache.delete(oldest);
+  }
+}
+
+function createVirtualFileSlots(count: number, viewKey?: string | null) {
+  const n = Math.max(0, Number(count || 0));
+  const slots = new Array(n).fill(null);
+  if (viewKey && n > 0 && isGeometryGridStyle.value) {
+    const cached = viewSlotGeometryCache.get(viewKey);
+    if (cached && cached.count === n) {
+      for (const [idx, dim] of cached.dims.entries()) {
+        if (idx >= 0 && idx < n) {
+          slots[idx] = {
+            id: `ph-${idx}`,
+            isPlaceholder: true,
+            width: dim.width,
+            height: dim.height,
+            rotate: dim.rotate,
+          };
+        }
+      }
+    }
+  }
+  return slots;
 }
 const isGroupRow = (item: any) => item?.type === 'group';
 const isItemRow = (item: any) => item?.type === 'item';
@@ -1749,6 +1799,7 @@ function rememberViewFocus() {
     : (previous?.scrollTop ?? null);
   const savedLayoutKey = layoutKey ?? previous?.layoutKey ?? null;
   viewFocusHistory.remember(displayedViewFocusKey, anchorId, scrollTop, savedLayoutKey, selectedFileId);
+  rememberViewSlotGeometry(displayedViewFocusKey);
 }
 
 function scheduleRememberViewFocus() {
@@ -1787,7 +1838,28 @@ function restoreViewFocus(parts: Array<string | number> | null) {
   if (!selectMode.value && !pendingSelectionRestore && !pendingFocusedFileId) {
     pendingFocusedFileId = entry.fileId;
     viewFocusRestoreEntry = entry;
+    if (typeof entry.scrollTop === 'number' && entry.scrollTop > 0) {
+      startRestoringViewScroll();
+    }
   }
+}
+
+const isRestoringViewScroll = ref(false);
+let restoringViewScrollTimer: ReturnType<typeof setTimeout> | null = null;
+function startRestoringViewScroll() {
+  isRestoringViewScroll.value = true;
+  if (restoringViewScrollTimer) clearTimeout(restoringViewScrollTimer);
+  restoringViewScrollTimer = setTimeout(() => {
+    restoringViewScrollTimer = null;
+    isRestoringViewScroll.value = false;
+  }, 350);
+}
+function clearRestoringViewScroll() {
+  if (restoringViewScrollTimer) {
+    clearTimeout(restoringViewScrollTimer);
+    restoringViewScrollTimer = null;
+  }
+  isRestoringViewScroll.value = false;
 }
 
 function restoreFolderFocus(album: any) {
@@ -1929,6 +2001,7 @@ async function restoreFocusedFileAfterListRefresh() {
     if (retryForNewerRefresh && pendingFocusedFileId && fileList.value.length > 0) {
       void restoreFocusedFileAfterListRefresh();
     } else if (!pendingFocusedFileId) {
+      clearRestoringViewScroll();
       if (scrolled) {
         deferredVisibleRange = null;
       } else {
@@ -1954,26 +2027,18 @@ async function scrollToGroupedFile(
   const rowIndex = getGroupedRowIndexForFileIndex(fileIndex);
   if (rowIndex < 0) return;
 
+  if (isGeometryGridStyle.value) {
+    await fetchGroupedRowsRange(
+      Math.max(0, rowIndex - selectionChunkSize.value),
+      rowIndex + selectionChunkSize.value,
+    );
+  }
   await waitForGroupedGridLayout();
   if (requestId !== currentContentRequestId || pendingScopeSelectionChange || !stillCurrent()) return;
   if (exactScrollTop !== null && gridViewRef.value?.isItemVisibleAtScrollTop(fileIndex, exactScrollTop)) {
     gridViewRef.value?.scrollToPosition(exactScrollTop);
   } else {
     gridViewRef.value?.scrollToRowIndex(rowIndex);
-  }
-
-  if (isGeometryGridStyle.value) {
-    await fetchGroupedRowsRange(
-      Math.max(0, rowIndex - selectionChunkSize.value),
-      rowIndex + selectionChunkSize.value,
-    );
-    await waitForGroupedGridLayout();
-    if (requestId !== currentContentRequestId || pendingScopeSelectionChange || !stillCurrent()) return;
-    if (exactScrollTop !== null && gridViewRef.value?.isItemVisibleAtScrollTop(fileIndex, exactScrollTop)) {
-      gridViewRef.value?.scrollToPosition(exactScrollTop);
-    } else {
-      gridViewRef.value?.scrollToRowIndex(rowIndex);
-    }
   }
 }
 
@@ -7653,6 +7718,7 @@ onBeforeUnmount(() => {
   if (unlistenAlbumUpdated) unlistenAlbumUpdated();
   if (unlistenFaceIndexProgress) unlistenFaceIndexProgress();
   if (unlistenFaceIndexFinished) unlistenFaceIndexFinished();
+  clearRestoringViewScroll();
   if (unlistenEmbeddingProgress) unlistenEmbeddingProgress();
   if (unlistenImportFilesToFolder) unlistenImportFilesToFolder();
   if (unlistenPasteClipboard) unlistenPasteClipboard();
@@ -9018,7 +9084,7 @@ async function getFileList(
       loadGalleryTimeline(requestId);
       
       // Initialize fileList with placeholders
-      fileList.value = createVirtualFileSlots(totalFileCount.value);
+      fileList.value = createVirtualFileSlots(totalFileCount.value, displayedViewFocusKey);
       markDedupSourceUpdated(requestId);
       restoreInitialSelectionIfNeeded();
       restoreScrollAfterRefresh();
@@ -9162,7 +9228,7 @@ async function getCollectionFileList(collectionId: number, requestId: number) {
       contentCountIsAuthoritative.value = true;
       timelineData.value = [];
 
-      fileList.value = createVirtualFileSlots(totalFileCount.value);
+      fileList.value = createVirtualFileSlots(totalFileCount.value, displayedViewFocusKey);
       markDedupSourceUpdated(requestId);
       restoreInitialSelectionIfNeeded();
       restoreScrollAfterRefresh();
@@ -9245,7 +9311,7 @@ async function getSmartFileList(smartAlbum: any, requestId: number) {
       contentCountIsAuthoritative.value = true;
 
       loadGalleryTimeline(requestId);
-      fileList.value = createVirtualFileSlots(totalFileCount.value);
+      fileList.value = createVirtualFileSlots(totalFileCount.value, displayedViewFocusKey);
       markDedupSourceUpdated(requestId);
       restoreInitialSelectionIfNeeded();
       restoreScrollAfterRefresh();
