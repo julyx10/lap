@@ -3306,11 +3306,11 @@ impl Drop for AlbumRemovalGuard {
     }
 }
 
-fn album_removal_pending(album_id: i64) -> bool {
+pub(crate) fn album_removal_pending(album_id: i64) -> bool {
     REMOVING_ALBUMS.lock().unwrap().contains_key(&album_id)
 }
 
-fn album_scan_active(album_id: i64) -> bool {
+pub(crate) fn album_scan_active(album_id: i64) -> bool {
     ACTIVE_ALBUM_SCANS.lock().unwrap().contains(&album_id)
 }
 

@@ -137,6 +137,21 @@
                 <option value="permanent">{{ $t('msgbox.permanent_delete.title') }}</option>
               </select>
             </label>
+            <div class="ui-section-row gap-4">
+              <label for="general-watch-albums" class="min-w-0 flex flex-col gap-0.5 ui-section-label">
+                <span>{{ $t('settings.general.watch_albums') }}</span>
+                <span id="general-watch-albums-hint" class="ui-section-label-desp">{{ $t('settings.general.watch_albums_hint') }}</span>
+              </label>
+              <input
+                id="general-watch-albums"
+                type="checkbox"
+                class="toggle toggle-primary toggle-sm shrink-0"
+                :checked="watchAlbums ?? true"
+                :disabled="watchAlbums === null || watchAlbumsBusy"
+                aria-describedby="general-watch-albums-hint"
+                @change="setWatchAlbumsFromInput"
+              />
+            </div>
           </section>
 
         </div>
@@ -929,6 +944,8 @@ import {
   setXmpSidecarNaming,
   getGoogleTakeoutImport,
   setGoogleTakeoutImport,
+  getWatchAlbums,
+  setWatchAlbums,
   cleanUnusedThumbnailCache,
   getThumbnailCacheLocation,
   getThumbnailCacheSize,
@@ -992,6 +1009,8 @@ const autoWriteXmp = ref<boolean | null>(null);
 const xmpPersonGroupMapping = ref<boolean | null>(null);
 const googleTakeoutImport = ref<boolean | null>(null);
 const googleTakeoutBusy = ref(false);
+const watchAlbums = ref<boolean | null>(null);
+const watchAlbumsBusy = ref(false);
 const xmpSidecarNaming = ref<'extension' | 'basename' | null>(null);
 const xmpSidecarNamingBusy = ref(false);
 const xmpGroupMappingBusy = ref(false);
@@ -1067,6 +1086,22 @@ async function setGoogleTakeoutImportFromInput(event: Event) {
     }
   } finally {
     googleTakeoutBusy.value = false;
+  }
+}
+
+async function setWatchAlbumsFromInput(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (watchAlbumsBusy.value) return;
+  watchAlbumsBusy.value = true;
+  try {
+    const ok = await setWatchAlbums(input.checked);
+    if (ok) {
+      watchAlbums.value = input.checked;
+    } else {
+      input.checked = watchAlbums.value ?? true;
+    }
+  } finally {
+    watchAlbumsBusy.value = false;
   }
 }
 
@@ -1919,6 +1954,8 @@ onMounted(async () => {
   xmpSidecarNaming.value = sidecarNaming === 'basename' ? 'basename' : 'extension';
   const takeoutImport = await getGoogleTakeoutImport();
   googleTakeoutImport.value = typeof takeoutImport === 'boolean' ? takeoutImport : false;
+  const watchAlbumsSetting = await getWatchAlbums();
+  watchAlbums.value = typeof watchAlbumsSetting === 'boolean' ? watchAlbumsSetting : true;
   void refreshXmpStatus();
   unlistenXmpWriteback = await listen<{ libraryId: string }>('xmp-writeback-changed', ({ payload }) => {
     if (!xmpBusy.value && (!libConfig._libraryId || payload.libraryId === libConfig._libraryId)) {

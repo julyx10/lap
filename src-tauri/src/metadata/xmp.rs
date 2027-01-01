@@ -3561,6 +3561,8 @@ fn write_packet(dest: &Path, before: Option<&[u8]>, bytes: &[u8]) -> Result<(), 
 
 /// Optimistic external-change check immediately before publishing the complete packet.
 fn publish(temp: &Path, dest: &Path, before: Option<&[u8]>) -> Result<(), String> {
+    crate::t_watcher::suppress_path(temp);
+    crate::t_watcher::suppress_path(dest);
     if let Some(original) = before {
         if bounded_read(dest)? != original {
             return Err(
