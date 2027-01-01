@@ -5,6 +5,7 @@ import { SIDEBAR } from '@/common/constants';
 import { DEFAULT_PLATFORM, getShortcutLabel, ShortcutActionId } from '@/common/shortcuts';
 import {
   IconMonitor,
+  IconEdit,
   IconFileExport,
   IconFileImport,
   IconPrint,
@@ -148,16 +149,29 @@ export const useFileMenuItems = (
         action: createAction('refresh-file-info'),
       },
       {
-        label: String(localeMsg.value.menu.file.read_xmp || 'Read Metadata from XMP'),
-        icon: markRaw(IconFileImport),
-        disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
-        action: createAction('read-xmp'),
-      },
-      {
-        label: String(localeMsg.value.menu.file.save_xmp || 'Save Metadata to XMP'),
-        icon: markRaw(IconFileExport),
-        disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
-        action: createAction('save-xmp'),
+        label: String(localeMsg.value.file_info?.metadata || 'Metadata'),
+        children: [
+          {
+            label: String(localeMsg.value.file_info?.edit_metadata || 'Edit metadata'),
+            icon: markRaw(IconEdit),
+            shortcut: shortcut('meta.edit'),
+            disabled: unavailable || selectionCount === 0,
+            action: createAction('comment'),
+          },
+          { label: '-', action: null },
+          {
+            label: String(localeMsg.value.menu.file.save_xmp || 'Save to XMP'),
+            icon: markRaw(IconFileExport),
+            disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
+            action: createAction('save-xmp'),
+          },
+          {
+            label: String(localeMsg.value.menu.file.read_xmp || 'Read from XMP'),
+            icon: markRaw(IconFileImport),
+            disabled: unavailable || options?.selectionHasCloudOnly?.value || selectionCount === 0,
+            action: createAction('read-xmp'),
+          },
+        ],
       },
       { label: '-', action: null },
       {
@@ -274,15 +288,27 @@ export const useFileMenuItems = (
         action: createAction('refresh-file-info')
       },
       {
-        label: String(localeMsg.value.menu.file.read_xmp || 'Read Metadata from XMP'),
-        icon: markRaw(IconFileImport),
-        disabled: options?.hasXmpSidecar ? !options.hasXmpSidecar.value : false,
-        action: createAction('read-xmp'),
-      },
-      {
-        label: String(localeMsg.value.menu.file.save_xmp || 'Save Metadata to XMP'),
-        icon: markRaw(IconFileExport),
-        action: createAction('save-xmp'),
+        label: String(localeMsg.value.file_info?.metadata || 'Metadata'),
+        children: [
+          {
+            label: String(localeMsg.value.file_info?.edit_metadata || 'Edit metadata'),
+            icon: markRaw(IconEdit),
+            shortcut: shortcut('meta.edit'),
+            action: createAction('comment'),
+          },
+          { label: '-', action: null },
+          {
+            label: String(localeMsg.value.menu.file.save_xmp || 'Save to XMP'),
+            icon: markRaw(IconFileExport),
+            action: createAction('save-xmp'),
+          },
+          {
+            label: String(localeMsg.value.menu.file.read_xmp || 'Read from XMP'),
+            icon: markRaw(IconFileImport),
+            disabled: options?.hasXmpSidecar ? !options.hasXmpSidecar.value : false,
+            action: createAction('read-xmp'),
+          },
+        ],
       },
       {
         label: localeMsg.value.menu.file.set_as,
