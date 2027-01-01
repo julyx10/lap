@@ -1188,6 +1188,7 @@ pub(crate) struct FolderFastSkipInfo {
     pub(crate) image_count: u64,
     pub(crate) video_count: u64,
     pub(crate) raw_count: u64,
+    pub(crate) embedded_count: u64,
     pub(crate) total_size: u64,
     pub(crate) skipped_count: u64,
     pub(crate) skipped_size: u64,
@@ -1196,10 +1197,21 @@ pub(crate) struct FolderFastSkipInfo {
 
 impl FolderFastSkipInfo {
     /// Preload per-folder fast-skip eligibility and aggregate counts for an album in one SQL query.
+    ///
+    /// A folder is eligible for mtime fast-skip when:
+    /// - Its scan configuration signature matches (`album_sig_matches` or the folder's own
+    ///   `fast_skip_sig` row matches `expected_sig`), allowing interrupted scans to resume cleanly;
+    /// - It has a persisted `modified_at > 0` and zero failed items in `directory_contents`;
+    /// - Every file in the folder has an inode, complete metadata, and a valid thumbnail.
+    ///
+    /// CLIP embeddings (`a.embeds IS NULL`) are intentionally excluded from `unclean_files`
+    /// because embeddings are computed asynchronously after album scanning finishes.
     pub(crate) fn fetch_for_album(
         conn: &Connection,
         album_id: i64,
         thumbnail_size: u32,
+        expected_sig: i64,
+        album_sig_matches: bool,
     ) -> Result<HashMap<String, Self>, String> {
         let sql = "
             SELECT
@@ -1211,22 +1223,25 @@ impl FolderFastSkipInfo {
                 COALESCE(SUM(CASE WHEN a.file_type = 1 THEN 1 ELSE 0 END), 0) AS image_count,
                 COALESCE(SUM(CASE WHEN a.file_type = 2 THEN 1 ELSE 0 END), 0) AS video_count,
                 COALESCE(SUM(CASE WHEN a.file_type = 3 THEN 1 ELSE 0 END), 0) AS raw_count,
+                COALESCE(SUM(CASE WHEN a.file_type IN (1, 3) AND a.embeds IS NOT NULL THEN 1 ELSE 0 END), 0) AS embedded_count,
                 COALESCE(SUM(CASE WHEN a.size > 0 THEN a.size ELSE 0 END), 0) AS total_size,
                 COALESCE(s.skipped_count, 0) AS skipped_count,
                 COALESCE(s.skipped_size, 0) AS skipped_size,
                 COALESCE(s.failed_count, 0) AS failed_count,
+                fsig.version AS folder_fast_skip_sig,
                 COALESCE(SUM(CASE
                     WHEN a.id IS NOT NULL AND (
                         a.inode IS NULL
                         OR a.metadata_pending != 0
                         OR (a.cloud_only = 0 AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2))
-                        OR (a.cloud_only = 0 AND a.file_type IN (1, 3) AND a.embeds IS NULL)
                     )
                     THEN 1 ELSE 0
                 END), 0) AS unclean_files
             FROM afolders f
             LEFT JOIN folder_scan_state s
                 ON s.folder_id = f.id AND s.scanner = ?3
+            LEFT JOIN folder_scan_state fsig
+                ON fsig.folder_id = f.id AND fsig.scanner = ?4
             LEFT JOIN afiles a
                 ON a.folder_id = f.id
             LEFT JOIN athumbs t
@@ -1237,7 +1252,12 @@ impl FolderFastSkipInfo {
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(
-                params![album_id, thumbnail_size as i64, FolderScanState::DIRECTORY_CONTENTS],
+                params![
+                    album_id,
+                    thumbnail_size as i64,
+                    FolderScanState::DIRECTORY_CONTENTS,
+                    FolderScanState::FAST_SKIP_SIG,
+                ],
                 |row| {
                     let path: String = row.get(0)?;
                     let folder_id: i64 = row.get(1)?;
@@ -1247,12 +1267,16 @@ impl FolderFastSkipInfo {
                     let image_count: i64 = row.get(5)?;
                     let video_count: i64 = row.get(6)?;
                     let raw_count: i64 = row.get(7)?;
-                    let total_size: i64 = row.get(8)?;
-                    let skipped_count: i64 = row.get(9)?;
-                    let skipped_size: i64 = row.get(10)?;
-                    let failed_count: i64 = row.get(11)?;
-                    let unclean_files: i64 = row.get(12)?;
-                    let is_clean = modified_at.is_some_and(|m| m > 0)
+                    let embedded_count: i64 = row.get(8)?;
+                    let total_size: i64 = row.get(9)?;
+                    let skipped_count: i64 = row.get(10)?;
+                    let skipped_size: i64 = row.get(11)?;
+                    let failed_count: i64 = row.get(12)?;
+                    let folder_fast_skip_sig: Option<i64> = row.get(13)?;
+                    let unclean_files: i64 = row.get(14)?;
+                    let sig_matches = album_sig_matches || folder_fast_skip_sig == Some(expected_sig);
+                    let is_clean = sig_matches
+                        && modified_at.is_some_and(|m| m > 0)
                         && failed_count == 0
                         && unclean_files == 0;
                     Ok((
@@ -1265,6 +1289,7 @@ impl FolderFastSkipInfo {
                             image_count: image_count.max(0) as u64,
                             video_count: video_count.max(0) as u64,
                             raw_count: raw_count.max(0) as u64,
+                            embedded_count: embedded_count.max(0) as u64,
                             total_size: total_size.max(0) as u64,
                             skipped_count: skipped_count.max(0) as u64,
                             skipped_size: skipped_size.max(0) as u64,
@@ -2172,6 +2197,39 @@ impl FolderScanState {
 
     pub const DEFERRED_ALBUM: &'static str = "deferred_album";
     pub const ALBUM_FAST_SKIP_SIG: &'static str = "album_fast_skip_sig";
+    pub const FAST_SKIP_SIG: &'static str = "fast_skip_sig";
+
+    /// Persist the scan configuration signature for individual completed folders
+    /// so interrupted or cancelled scans still fast-skip completed folders on resume.
+    pub fn save_folder_fast_skip_sigs(
+        conn: &mut Connection,
+        folder_ids: &[i64],
+        sig: i64,
+    ) -> Result<(), String> {
+        if folder_ids.is_empty() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO folder_scan_state (folder_id, scanner, version, updated_at)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(folder_id, scanner) DO UPDATE SET
+                        version = excluded.version,
+                        updated_at = excluded.updated_at
+                     WHERE version != excluded.version",
+                )
+                .map_err(|e| e.to_string())?;
+            for &folder_id in folder_ids {
+                stmt.execute(params![folder_id, Self::FAST_SKIP_SIG, sig, now])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
 
     /// Check whether the last completed album scan used the exact same scan configuration signature.
     pub fn album_fast_skip_sig_matches(
