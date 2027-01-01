@@ -1353,12 +1353,18 @@ pub fn run_face_indexing(
                                         target_size,
                                     ) {
                                         Ok(faces) => {
-                                            let scale_x = if used_thumb && orig_w > 0 {
+                                            let scale_x = if orig_width > 0
+                                                && orig_w > 0
+                                                && (used_thumb || orig_w as i64 != orig_width)
+                                            {
                                                 orig_width as f32 / orig_w as f32
                                             } else {
                                                 1.0
                                             };
-                                            let scale_y = if used_thumb && orig_h > 0 {
+                                            let scale_y = if orig_height > 0
+                                                && orig_h > 0
+                                                && (used_thumb || orig_h as i64 != orig_height)
+                                            {
                                                 orig_height as f32 / orig_h as f32
                                             } else {
                                                 1.0

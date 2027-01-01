@@ -10535,7 +10535,7 @@ impl AThumb {
         Ok(result) // 0: already exists, ignore, 1: inserted
     }
 
-    fn hydrate_output_bytes_for_library(mut thumb: Self, library_id: &str) -> Result<Self, String> {
+    fn hydrate_raw_bytes_for_library(mut thumb: Self, library_id: &str) -> Result<Self, String> {
         if thumb.thumb_data.is_none() {
             if let Some(key) = thumb.thumb_key.as_ref() {
                 if let Some(file) = AFile::get_file_info(thumb.file_id)? {
@@ -10552,6 +10552,11 @@ impl AThumb {
                 }
             }
         }
+        Ok(thumb)
+    }
+
+    fn hydrate_output_bytes_for_library(thumb: Self, library_id: &str) -> Result<Self, String> {
+        let mut thumb = Self::hydrate_raw_bytes_for_library(thumb, library_id)?;
         thumb.thumb_data_base64 = thumb
             .thumb_data
             .as_ref()
