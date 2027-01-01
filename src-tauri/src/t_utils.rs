@@ -4047,6 +4047,14 @@ fn pair_live_photos_after_album_index(album_id: i64) -> Result<(), String> {
 /// incremental mtime sync.
 static RAW_PAIR_GROUPING: Mutex<Option<bool>> = Mutex::new(None);
 
+pub(crate) fn effective_group_raw_jpeg_pairs(fallback: bool) -> bool {
+    RAW_PAIR_GROUPING
+        .lock()
+        .ok()
+        .and_then(|grouping| *grouping)
+        .unwrap_or(fallback)
+}
+
 pub(crate) fn reconcile_raw_pair_grouping(enabled: bool) -> Result<(), String> {
     let mut grouping = RAW_PAIR_GROUPING.lock().map_err(|error| error.to_string())?;
     *grouping = Some(enabled);
@@ -4054,8 +4062,7 @@ pub(crate) fn reconcile_raw_pair_grouping(enabled: bool) -> Result<(), String> {
 }
 
 pub(crate) fn reconcile_raw_pairs_in_folder(folder_id: i64, fallback: bool) -> Result<usize, String> {
-    let grouping = RAW_PAIR_GROUPING.lock().map_err(|error| error.to_string())?;
-    if grouping.unwrap_or(fallback) {
+    if effective_group_raw_jpeg_pairs(fallback) {
         AFile::pair_raw_jpeg_in_folder(folder_id)
     } else {
         AFile::clear_raw_jpeg_pairs_in_folder(folder_id)
@@ -4066,8 +4073,7 @@ fn reconcile_raw_jpeg_pairs_after_album_index(
     album_id: i64,
     group_raw_jpeg_pairs: bool,
 ) -> Result<(), String> {
-    let grouping = RAW_PAIR_GROUPING.lock().map_err(|error| error.to_string())?;
-    if !grouping.unwrap_or(group_raw_jpeg_pairs) {
+    if !effective_group_raw_jpeg_pairs(group_raw_jpeg_pairs) {
         AFile::clear_raw_jpeg_pairs_in_album(album_id)?;
         return Ok(());
     }
@@ -4266,7 +4272,7 @@ pub fn sync_single_folder(
         let needs_file_sync = refresh_tree || scan_failed.is_none() || folder_ts != folder.modified_at
             || needs_live_photo_reindex || needs_cloud_indexing
             || (scan_failed != Some(true) && folder_files_changed(&album, resolved_folder_id, folder_path, false)?);
-        let failed_file_count = if needs_file_sync {
+        let (failed_file_count, synced_tasks) = if needs_file_sync {
             let outcome = sync_folder_direct_files(
                 resolved_folder_id,
                 album_id,
@@ -4281,14 +4287,22 @@ pub fn sync_single_folder(
             result.updated_file_count = outcome.updated_file_count;
             result.deleted_file_count = outcome.deleted_file_count;
             result.rename_count = outcome.rename_count;
-            for task in outcome.tasks {
-                schedule_synced_file_processing(app_handle.clone(), task);
-            }
-            outcome.failed_file_count
+            (outcome.failed_file_count, outcome.tasks)
         } else {
-            0
+            (0, Vec::new())
         };
         let raw_pairing_changed = reconcile_raw_pairs_in_folder(resolved_folder_id, group_raw_jpeg_pairs)? > 0;
+        if !synced_tasks.is_empty() {
+            let paired_companions = crate::t_sqlite::open_conn()
+                .and_then(|conn| AFile::paired_companion_ids_in_folders(&conn, &[resolved_folder_id]))
+                .unwrap_or_default();
+            for task in synced_tasks {
+                if paired_companions.contains(&task.file_id) {
+                    continue;
+                }
+                schedule_synced_file_processing(app_handle.clone(), task);
+            }
+        }
         if refresh_tree && failed_file_count > 0 {
             return Err(format!("Failed to synchronize {failed_file_count} file(s)"));
         }
@@ -4604,7 +4618,8 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
                     };
                     if crate::t_config::current_library_id().as_deref() != Ok(task.library_id.as_str())
                         || album_removal_pending(task.album_id) || Album::get_album_by_id(task.album_id).is_err()
-                        || !AFile::is_album_visible(task.file_id)? {
+                        || !AFile::is_album_visible(task.file_id)?
+                        || AFile::is_paired_companion(task.file_id)? {
                         return Ok(LibraryWork::Ready(None));
                     }
                     AThumb::get_or_create_thumb(
@@ -4638,7 +4653,8 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
                     };
                     if crate::t_config::current_library_id().as_deref() != Ok(task.library_id.as_str())
                         || album_removal_pending(task.album_id) || Album::get_album_by_id(task.album_id).is_err()
-                        || !AFile::is_album_visible(task.file_id)? {
+                        || !AFile::is_album_visible(task.file_id)?
+                        || AFile::is_paired_companion(task.file_id)? {
                         return Ok(LibraryWork::Ready(()));
                     }
                     crate::t_startup::ensure_ai(&app_handle, None)?;
@@ -5271,7 +5287,9 @@ struct ThumbnailTask {
 }
 
 struct FileIndexOutcome {
+    file_id: i64,
     excluded: bool,
+    paired_companion: bool,
     updated: bool,
     task: Option<ThumbnailTask>,
     processed_immediately: bool,
@@ -5384,6 +5402,17 @@ impl ProgressSnapshot {
         self.sync_totals();
     }
 
+    fn record_paired_companion(&mut self, file_type: i64) {
+        // Hidden paired companions (RAW+JPEG companion JPEGs / Live Photo MOVs)
+        // are merged into their primary item rather than counted as separate
+        // photos, while their bytes remain included in `scan_total_size`.
+        self.excluded_total += 1;
+        if matches!(file_type, 1 | 3) {
+            self.excluded_search_total += 1;
+        }
+        self.sync_totals();
+    }
+
     fn finish_discovery(&mut self) {
         self.discovery_done = true;
         self.sync_totals();
@@ -5401,18 +5430,22 @@ impl ProgressSnapshot {
 
     fn to_payload(&self, album_id: i64) -> ProgressPayload {
         // Never emit "complete" via `index_progress` while post-scan DB cleanup
-        // is still running; keep the scanning state until `index_finished` arrives.
+        // is still running; stay in `preparing_previews` so progress doesn't
+        // jump backwards from 99% to 50% during finalization.
         let phase = match self.phase() {
-            "complete" => "discovering",
+            "complete" => "preparing_previews",
             other => other,
         };
+        let discovered = self.discovered.min(self.total);
+        let processed = self.processed.min(self.total);
+        let search_ready = self.search_ready.min(self.search_total);
         ProgressPayload {
             album_id,
             phase: phase.to_string(),
-            current: self.processed,
-            discovered: self.discovered,
-            processed: self.processed,
-            search_ready: self.search_ready,
+            current: processed,
+            discovered,
+            processed,
+            search_ready,
             total: self.total,
             search_total: self.search_total,
             current_size: self.current_size,
@@ -5874,14 +5907,6 @@ fn apply_phase1_batch_outcomes(
             if outcome.updated {
                 *has_updated_files = true;
             }
-            if !outcome.excluded {
-                match item.ftype {
-                    1 => *image_indexed += 1,
-                    2 => *video_indexed += 1,
-                    3 => *raw_indexed += 1,
-                    _ => {}
-                }
-            }
             let file_size = outcome
                 .task
                 .as_ref()
@@ -5895,6 +5920,22 @@ fn apply_phase1_batch_outcomes(
                     tracker.maybe_emit();
                 });
                 continue;
+            }
+            if outcome.paired_companion {
+                with_progress_tracker(tracker, |tracker| {
+                    tracker.modify(|snapshot| {
+                        snapshot.current_size += file_size;
+                        snapshot.record_paired_companion(item.ftype);
+                    });
+                    tracker.maybe_emit();
+                });
+                continue;
+            }
+            match item.ftype {
+                1 => *image_indexed += 1,
+                2 => *video_indexed += 1,
+                3 => *raw_indexed += 1,
+                _ => {}
             }
             if let Some(task) = outcome.task {
                 thumbnail_join_set.spawn(process_thumbnail_task(
@@ -5953,7 +5994,9 @@ fn build_outcome_from_parts(
 ) -> FileIndexOutcome {
     if dimensions_excluded(ftype, width, height, small_image_filter) {
         return FileIndexOutcome {
+            file_id,
             excluded: true,
+            paired_companion: false,
             updated: false,
             task: None,
             processed_immediately: false,
@@ -5998,7 +6041,9 @@ fn build_outcome_from_parts(
     };
 
     FileIndexOutcome {
+        file_id,
         excluded: false,
+        paired_companion: false,
         updated: false,
         task,
         processed_immediately,
@@ -6016,7 +6061,9 @@ fn build_file_index_outcome(
 ) -> Option<FileIndexOutcome> {
     if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
         return Some(FileIndexOutcome {
+            file_id: file.id.unwrap_or(0),
             excluded: true,
+            paired_companion: false,
             updated: false,
             task: None,
             processed_immediately: false,
@@ -6169,6 +6216,7 @@ async fn process_phase1_batch(
     album_id: i64,
     thumbnail_size: u32,
     prefer_embedded_raw_thumbnail: RawDisplayOptions,
+    group_raw_jpeg_pairs: bool,
     current_scan_time: i64,
     small_image_filter: i64,
     folder_id_cache: &mut HashMap<String, i64>,
@@ -6340,6 +6388,52 @@ async fn process_phase1_batch(
         )?;
     }
 
+    // 3. Progressive RAW+JPEG pairing before Phase 2 thumbnail tasks spawn:
+    // pair touched folders immediately so paired companion JPEGs skip redundant
+    // thumbnail generation and paired RAWs render with their final paired key.
+    if effective_group_raw_jpeg_pairs(group_raw_jpeg_pairs) && !results.is_empty() {
+        let mut pair_folder_ids = Vec::new();
+        let mut seen_folders = HashSet::new();
+        for (item, _) in &results {
+            let is_pair_candidate = item.ftype == 3
+                || (item.ftype == 1
+                    && Path::new(&item.path_str)
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "jpg" | "jpeg" | "heic" | "heif" | "hif"
+                            )
+                        }));
+            if is_pair_candidate && seen_folders.insert(item.folder_id) {
+                pair_folder_ids.push(item.folder_id);
+            }
+        }
+        if !pair_folder_ids.is_empty() {
+            let paired_companions = crate::t_cmds::with_current_library(scan_library_id, || {
+                for &folder_id in &pair_folder_ids {
+                    let _ = crate::t_sqlite::AFile::pair_raw_jpeg_in_folder(folder_id);
+                }
+                let conn = crate::t_sqlite::open_conn()?;
+                crate::t_sqlite::AFile::paired_companion_ids_in_folders(&conn, &pair_folder_ids)
+            })
+            .unwrap_or_default();
+            if !paired_companions.is_empty() {
+                for (_, outcome_opt) in &mut results {
+                    if let Some(outcome) = outcome_opt.as_mut() {
+                        if outcome.file_id > 0 && paired_companions.contains(&outcome.file_id) {
+                            outcome.paired_companion = true;
+                            outcome.task = None;
+                            outcome.processed_immediately = true;
+                            outcome.search_ready_immediately = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok(results)
 }
 
@@ -6484,8 +6578,15 @@ fn index_single_file(
             {
                 let updated = status == 2;
                 if dimensions_excluded(ftype, file.width.unwrap_or(0), file.height.unwrap_or(0), small_image_filter) {
-                    return Some(FileIndexOutcome { excluded: true, updated, task: None,
-                        processed_immediately: false, search_ready_immediately: false });
+                    return Some(FileIndexOutcome {
+                        file_id: file.id.unwrap_or(0),
+                        excluded: true,
+                        paired_companion: false,
+                        updated,
+                        task: None,
+                        processed_immediately: false,
+                        search_ready_immediately: false,
+                    });
                 }
                 if let Some(file_id) = file.id {
                     let has_thumbnail = file.has_thumbnail.unwrap_or(false);
@@ -6530,7 +6631,9 @@ fn index_single_file(
                     };
 
                     return Some(FileIndexOutcome {
+                        file_id,
                         excluded: false,
+                        paired_companion: false,
                         updated,
                         task,
                         processed_immediately,
@@ -6755,7 +6858,6 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                     ready_ids: Vec<i64>,
                     tensor: Option<ndarray::Array4<f32>>,
                     fallback_ids: Vec<i64>,
-                    processed_rows: u64,
                 }
 
                 let stop_producer = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -6848,7 +6950,17 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                                         Ok(Ok(()))
                                                     );
                                                 }
-                                                if !prepared && row.file_type == 1 {
+                                                let can_decode_original = row.file_type == 1
+                                                    && Path::new(&row.name)
+                                                        .extension()
+                                                        .and_then(|e| e.to_str())
+                                                        .is_some_and(|ext| {
+                                                            matches!(
+                                                                ext.to_ascii_lowercase().as_str(),
+                                                                "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif" | "tif" | "tiff"
+                                                            )
+                                                        });
+                                                if !prepared && can_decode_original {
                                                     if let Some(folder_path) =
                                                         row.folder_path.as_deref()
                                                     {
@@ -6927,7 +7039,6 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                                         ready_ids,
                                         tensor,
                                         fallback_ids,
-                                        processed_rows: chunk_len as u64,
                                     })
                                     .is_err()
                                 {
@@ -6947,18 +7058,24 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                             switched = true;
                             break;
                         }
-                        if let Err(error) = crate::t_cmds::with_current_library(&library_id, || {
-                            crate::t_sqlite::AFile::run_and_save_prepared_embeddings(
-                                &ai_state,
-                                &prepared.ready_ids,
-                                prepared.tensor,
-                                &prepared.fallback_ids,
-                            )
-                        }) {
+                        let batch_saved =
+                            (prepared.ready_ids.len() + prepared.fallback_ids.len()) as u64;
+                        let batch_committed = if let Err(error) =
+                            crate::t_cmds::with_current_library(&library_id, || {
+                                crate::t_sqlite::AFile::run_and_save_prepared_embeddings(
+                                    &ai_state,
+                                    &prepared.ready_ids,
+                                    prepared.tensor,
+                                    &prepared.fallback_ids,
+                                )
+                            }) {
                             eprintln!("Failed to generate background embedding batch: {error}");
-                        }
+                            0
+                        } else {
+                            batch_saved
+                        };
                         let prev_hundred = done / 100;
-                        done = (done + prepared.processed_rows).min(total);
+                        done = (done + batch_committed).min(total);
                         if done / 100 > prev_hundred {
                             let elapsed = embedding_start.elapsed().as_secs_f64();
                             let rate = if elapsed > 0.0 {
@@ -7435,6 +7552,7 @@ pub async fn index_album_worker(
                         album_id,
                         thumbnail_size,
                         prefer_embedded_raw_thumbnail,
+                        group_raw_jpeg_pairs,
                         current_scan_time,
                         album.small_image_filter,
                         &mut folder_id_cache,
@@ -7495,6 +7613,7 @@ pub async fn index_album_worker(
             album_id,
             thumbnail_size,
             prefer_embedded_raw_thumbnail,
+            group_raw_jpeg_pairs,
             current_scan_time,
             album.small_image_filter,
             &mut folder_id_cache,

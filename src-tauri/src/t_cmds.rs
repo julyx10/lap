@@ -2636,12 +2636,30 @@ pub async fn sync_album_folder_mtimes(
 
 /// Reconcile RAW pairs from files already indexed in the current library.
 #[tauri::command]
-pub async fn reconcile_raw_jpeg_pairs(library_id: String, enabled: bool) -> Result<(), String> {
+pub async fn reconcile_raw_jpeg_pairs(
+    app_handle: tauri::AppHandle,
+    library_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let lib_for_reconcile = library_id.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        with_current_library(&library_id, || t_utils::reconcile_raw_pair_grouping(enabled))
+        with_current_library(&lib_for_reconcile, || {
+            t_utils::reconcile_raw_pair_grouping(enabled)?;
+            if let Ok(albums) = Album::get_all_albums() {
+                for album in albums {
+                    if let Some(album_id) = album.id {
+                        let _ = Album::recount_album(album_id);
+                    }
+                }
+            }
+            Ok(())
+        })
     })
     .await
-    .map_err(|error| format!("RAW pair update task failed ({error})"))?
+    .map_err(|error| format!("RAW pair update task failed ({error})"))??;
+
+    t_utils::spawn_background_embedding_worker(app_handle, library_id);
+    Ok(())
 }
 
 /// Refresh the subfolder tree and synchronize the files directly in the folder.
