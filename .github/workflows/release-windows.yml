@@ -184,9 +184,21 @@ jobs:
         run: |
           if (-not $env:VCToolsVersion) { throw "MSVC toolset version is missing." }
           $toolset = [version]$env:VCToolsVersion.Trim()
-          $minimum = [version]::new($toolset.Major, $toolset.Minor, [Math]::Max(0, $toolset.Build), [Math]::Max(0, $toolset.Revision))
+          $major = $toolset.Major
+          $minor = $toolset.Minor
+          $build = [Math]::Max(0, $toolset.Build)
+          $rev = [Math]::Max(0, $toolset.Revision)
+          $minimum = [version]::new($major, $minor, $build, $rev)
+          if ($rev -gt 0) {
+            $searchMin = [version]::new($major, $minor, $build, $rev - 1)
+          } elseif ($build -gt 0) {
+            $searchMin = [version]::new($major, $minor, $build - 1, 65535)
+          } else {
+            $searchMin = $minimum
+          }
           "TAURI_LAP_VC_RUNTIME_MIN_VERSION=$minimum" >> $env:GITHUB_ENV
-          Write-Host "MSI runtime minimum: $minimum"
+          "TAURI_LAP_VC_RUNTIME_SEARCH_MIN_VERSION=$searchMin" >> $env:GITHUB_ENV
+          Write-Host "MSI runtime minimum: $minimum (FileSearch MinVersion: $searchMin)"
 
       - name: Remove ranlib from PATH
         shell: pwsh

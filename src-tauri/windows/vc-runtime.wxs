@@ -8,6 +8,13 @@
   <?else ?>
     <?define LapVcRuntimeMinVersion = "14.40.33810.0" ?>
   <?endif ?>
+  <!-- Windows Installer FileSearch MinVersion is strictly greater than (>),
+       so use one version step below the required minimum for inclusive (>=) matching. -->
+  <?ifdef env.TAURI_LAP_VC_RUNTIME_SEARCH_MIN_VERSION ?>
+    <?define LapVcRuntimeSearchMinVersion = "$(env.TAURI_LAP_VC_RUNTIME_SEARCH_MIN_VERSION)" ?>
+  <?else ?>
+    <?define LapVcRuntimeSearchMinVersion = "14.40.33809.65535" ?>
+  <?endif ?>
   <?if $(sys.BUILDARCH) = "arm64" ?>
     <?define LapVcRuntimeArch = "arm64" ?>
   <?else ?>
@@ -21,7 +28,7 @@
     <Property Id="LAP_VC_RUNTIME_AVAILABLE" Secure="yes">
       <DirectorySearch Id="LapVcRuntimeDirectory" Path="[System64Folder]" Depth="0">
         <FileSearch Id="LapVcRuntimeDll" Name="msvcp140.dll"
-                    MinVersion="$(var.LapVcRuntimeMinVersion)" />
+                    MinVersion="$(var.LapVcRuntimeSearchMinVersion)" />
       </DirectorySearch>
     </Property>
     <!-- Do not use Installed as a bypass: updates/repairs also need the runtime.
