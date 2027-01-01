@@ -10849,6 +10849,52 @@ impl AThumb {
         Self::fetch_many_for_library(file_ids, &library_id)
     }
 
+    pub(crate) fn fetch_many_raw_for_library(
+        file_ids: &[i64],
+        library_id: &str,
+    ) -> Result<HashMap<i64, Self>, String> {
+        if file_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let placeholders = std::iter::repeat_n("?", file_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let query = format!(
+            "SELECT id, file_id, error_code, thumb_data, thumb_key, thumb_mtime, thumb_size, updated_at
+            FROM athumbs WHERE file_id IN ({})",
+            placeholders
+        );
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_from_iter(file_ids.iter()), |row| {
+                Ok(Self {
+                    id: Some(row.get(0)?),
+                    file_id: row.get(1)?,
+                    error_code: row.get(2)?,
+                    thumb_data: row.get(3)?,
+                    thumb_key: row.get(4)?,
+                    thumb_mtime: row.get(5)?,
+                    thumb_size: row.get(6)?,
+                    updated_at: row.get(7)?,
+                    thumb_data_base64: None,
+                    edit_version_id: None,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        let mut thumbs = HashMap::with_capacity(file_ids.len());
+        for row in rows {
+            let thumb = Self::hydrate_raw_bytes_for_library(
+                row.map_err(|e| e.to_string())?,
+                library_id,
+            )?;
+            thumbs.insert(thumb.file_id, thumb);
+        }
+        Ok(thumbs)
+    }
+
     pub fn fetch_many_for_library(
         file_ids: &[i64],
         library_id: &str,
@@ -10910,6 +10956,19 @@ impl AThumb {
     pub(crate) fn is_stale(&self, file_path: &str) -> bool {
         // Scan/refresh checks the requested thumbnail size separately.
         let current_mtime = Self::get_source_mtime(file_path);
+        self.is_stale_for_mtime(current_mtime)
+    }
+
+    pub(crate) fn is_stale_with_metadata(&self, metadata: &fs::Metadata) -> bool {
+        let current_mtime = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64);
+        self.is_stale_for_mtime(current_mtime)
+    }
+
+    fn is_stale_for_mtime(&self, current_mtime: Option<i64>) -> bool {
         match (self.thumb_mtime, current_mtime) {
             (Some(cached_mtime), Some(source_mtime)) => cached_mtime != source_mtime,
             (None, Some(_)) => true,
@@ -13882,24 +13941,34 @@ pub struct Face {
 
 impl Face {
     /// Add a new face using an existing connection (avoids repeated open_conn during batch indexing)
+    #[cfg(test)]
     pub fn add_with_conn(
         conn: &Connection,
         file_id: i64,
         bbox: &str,
         embedding: &[f32],
     ) -> Result<i64, String> {
+        Self::add_with_quality_on(conn, file_id, bbox, embedding, None)
+    }
+
+    /// Add a new face (optionally setting `quality_score` and `embedding_version = 1`
+    /// in the same statement to avoid a second UPDATE per face during batch indexing).
+    pub(crate) fn add_with_quality_on(
+        conn: &Connection,
+        file_id: i64,
+        bbox: &str,
+        embedding: &[f32],
+        quality_score: Option<f32>,
+    ) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
 
-        // Convert f32 embedding to bytes
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
-        // XMP-imported faces are geometry-only placeholders. A later scan must
-        // fill their embedding instead of creating a duplicate detection box.
         if let Ok(detected) = serde_json::from_str::<FaceBBoxWithConfidence>(bbox) {
-            if let Ok(mut statement) = conn.prepare(
+            if let Ok(mut statement) = conn.prepare_cached(
                 "SELECT id,bbox FROM faces
                  WHERE file_id=?1 AND embedding IS NULL
                    AND assignment_source IN (1,2) AND is_ignored=0",
@@ -13935,13 +14004,20 @@ impl Face {
                         }
                     }
                     if let Some((face_id, _)) = best {
-                        let changed = conn
-                            .execute(
+                        let changed = if let Some(score) = quality_score {
+                            conn.execute(
+                                "UPDATE faces SET embedding=?1, quality_score=?2, embedding_version=1
+                                 WHERE id=?3 AND embedding IS NULL",
+                                params![&embedding_bytes, score, face_id],
+                            )
+                        } else {
+                            conn.execute(
                                 "UPDATE faces SET embedding=?1, embedding_version=1
                                  WHERE id=?2 AND embedding IS NULL",
                                 params![&embedding_bytes, face_id],
                             )
-                            .map_err(|e| e.to_string())?;
+                        }
+                        .map_err(|e| e.to_string())?;
                         if changed == 1 {
                             return Ok(face_id);
                         }
@@ -13950,11 +14026,24 @@ impl Face {
             }
         }
 
-        conn.execute(
-            "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![file_id, bbox, embedding_bytes, now],
-        )
-        .map_err(|e| e.to_string())?;
+        if let Some(score) = quality_score {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO faces (file_id, bbox, embedding, created_at, quality_score, embedding_version)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+                )
+                .map_err(|e| e.to_string())?;
+            stmt.execute(params![file_id, bbox, embedding_bytes, now, score])
+                .map_err(|e| e.to_string())?;
+        } else {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
+                )
+                .map_err(|e| e.to_string())?;
+            stmt.execute(params![file_id, bbox, embedding_bytes, now])
+                .map_err(|e| e.to_string())?;
+        }
 
         Ok(conn.last_insert_rowid())
     }
@@ -14956,11 +15045,11 @@ impl Face {
         file_id: i64,
         status: i32,
     ) -> Result<(), String> {
-        conn.execute(
-            "UPDATE afiles SET has_faces = ?1 WHERE id = ?2",
-            params![status, file_id],
-        )
-        .map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare_cached("UPDATE afiles SET has_faces = ?1 WHERE id = ?2")
+            .map_err(|e| e.to_string())?;
+        stmt.execute(params![status, file_id])
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 

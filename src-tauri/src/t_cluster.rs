@@ -422,6 +422,13 @@ fn lsh_hash(embedding: &[f32], planes: &[Vec<f32>]) -> u32 {
     hash
 }
 
+fn cluster_worker_count(item_count: usize) -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get().clamp(1, 8))
+        .unwrap_or(1)
+        .min(item_count.max(1))
+}
+
 fn build_exact_graph<F, C>(
     faces: &[PoolFace],
     threshold: f32,
@@ -435,32 +442,83 @@ where
     const K_NEIGHBORS: usize = t_common::K_NEIGHBORS;
     let n = faces.len();
     let mut candidates: Vec<Vec<Edge>> = vec![Vec::new(); n];
-    let total_pairs = n.saturating_mul(n.saturating_sub(1)) / 2;
-    let mut pairs_done: usize = 0;
-    let mut last_pct: usize = 0;
+    if n <= 1 {
+        return Ok(Some(candidates));
+    }
 
-    for i in 0..n {
+    let workers = cluster_worker_count(n);
+    if workers <= 1 || n < 64 {
+        let total_pairs = n.saturating_mul(n.saturating_sub(1)) / 2;
+        let mut pairs_done: usize = 0;
+        let mut last_pct: usize = 0;
+
+        for i in 0..n {
+            if is_cancelled() {
+                return Ok(None);
+            }
+            for j in (i + 1)..n {
+                if faces[i].file_id != faces[j].file_id {
+                    let distance = cosine_distance(&faces[i].embedding, &faces[j].embedding);
+                    if distance < threshold {
+                        let weight = (1.0 - distance) * (1.0 - distance);
+                        insert_top_k(&mut candidates[i], Edge { to: j as u32, weight }, K_NEIGHBORS);
+                        insert_top_k(&mut candidates[j], Edge { to: i as u32, weight }, K_NEIGHBORS);
+                    }
+                }
+                pairs_done += 1;
+            }
+
+            let pct = if total_pairs > 0 {
+                pairs_done * 100 / total_pairs
+            } else {
+                100
+            };
+            if pct >= last_pct + 5 || (i + 1 == n && pct != last_pct) {
+                progress(ClusterProgress {
+                    phase: "graph".to_string(),
+                    current: pct,
+                    total: 100,
+                });
+                last_pct = pct;
+            }
+        }
+        return Ok(Some(candidates));
+    }
+
+    // Parallel exact kNN: process disjoint row blocks so workers never contend on locks.
+    let block_size = (n / (workers * 4)).clamp(32, 256);
+    let mut last_pct = 0usize;
+    for block_start in (0..n).step_by(block_size * workers) {
         if is_cancelled() {
             return Ok(None);
         }
-        for j in (i + 1)..n {
-            if faces[i].file_id != faces[j].file_id {
-                let distance = cosine_distance(&faces[i].embedding, &faces[j].embedding);
-                if distance < threshold {
-                    let weight = (1.0 - distance) * (1.0 - distance);
-                    insert_top_k(&mut candidates[i], Edge { to: j as u32, weight }, K_NEIGHBORS);
-                    insert_top_k(&mut candidates[j], Edge { to: i as u32, weight }, K_NEIGHBORS);
-                }
+        let block_end = (block_start + block_size * workers).min(n);
+        let sub_slice = &mut candidates[block_start..block_end];
+        let sub_len = sub_slice.len();
+        let step = sub_len.div_ceil(workers);
+        std::thread::scope(|s| {
+            for (chunk_idx, out_chunk) in sub_slice.chunks_mut(step).enumerate() {
+                let row_base = block_start + chunk_idx * step;
+                s.spawn(move || {
+                    for (offset, row_edges) in out_chunk.iter_mut().enumerate() {
+                        let i = row_base + offset;
+                        let fi = &faces[i];
+                        for (j, fj) in faces.iter().enumerate() {
+                            if j == i || fi.file_id == fj.file_id {
+                                continue;
+                            }
+                            let distance = cosine_distance(&fi.embedding, &fj.embedding);
+                            if distance < threshold {
+                                let weight = (1.0 - distance) * (1.0 - distance);
+                                insert_top_k(row_edges, Edge { to: j as u32, weight }, K_NEIGHBORS);
+                            }
+                        }
+                    }
+                });
             }
-            pairs_done += 1;
-        }
-
-        let pct = if total_pairs > 0 {
-            pairs_done * 100 / total_pairs
-        } else {
-            100
-        };
-        if pct >= last_pct + 5 || (i + 1 == n && pct != last_pct) {
+        });
+        let pct = block_end * 100 / n;
+        if pct >= last_pct + 5 || block_end == n {
             progress(ClusterProgress {
                 phase: "graph".to_string(),
                 current: pct,
@@ -487,6 +545,7 @@ where
     let dimension = faces.first().map(|face| face.embedding.len()).unwrap_or(0);
     let mut candidates: Vec<Vec<Edge>> = vec![Vec::new(); n];
     let mut rng = StdRng::seed_from_u64(t_common::LSH_SEED);
+    let workers = cluster_worker_count(n);
 
     for table in 0..t_common::LSH_NUM_TABLES {
         if is_cancelled() {
@@ -495,32 +554,82 @@ where
         let planes: Vec<Vec<f32>> = (0..t_common::LSH_NUM_BITS)
             .map(|_| random_unit_vector(dimension, &mut rng))
             .collect();
+
+        // Parallelize LSH hyperplane projections across cores.
+        let mut hashes = vec![0u32; n];
+        if workers <= 1 || n < 512 {
+            for (index, face) in faces.iter().enumerate() {
+                hashes[index] = lsh_hash(&face.embedding, &planes);
+            }
+        } else {
+            let step = n.div_ceil(workers);
+            std::thread::scope(|s| {
+                for (face_chunk, hash_chunk) in faces.chunks(step).zip(hashes.chunks_mut(step)) {
+                    let planes_ref = &planes;
+                    s.spawn(move || {
+                        for (face, out) in face_chunk.iter().zip(hash_chunk.iter_mut()) {
+                            *out = lsh_hash(&face.embedding, planes_ref);
+                        }
+                    });
+                }
+            });
+        }
+
         let mut buckets: HashMap<u32, Vec<u32>> = HashMap::with_capacity(n);
-        let mut hashes = Vec::with_capacity(n);
-        for (index, face) in faces.iter().enumerate() {
-            let hash = lsh_hash(&face.embedding, &planes);
-            hashes.push(hash);
+        for (index, &hash) in hashes.iter().enumerate() {
             buckets.entry(hash).or_default().push(index as u32);
         }
 
-        for i in 0..n {
-            if i % 4096 == 0 && is_cancelled() {
-                return Ok(None);
-            }
-            let Some(bucket) = buckets.get(&hashes[i]) else {
-                continue;
-            };
-            for &candidate in bucket.iter().take(t_common::LSH_MAX_BUCKET_SCAN) {
-                let j = candidate as usize;
-                if j == i || faces[i].file_id == faces[j].file_id {
+        // Parallelize per-node bucket candidate scoring over disjoint slices of `candidates`.
+        if workers <= 1 || n < 512 {
+            for i in 0..n {
+                if i % 4096 == 0 && is_cancelled() {
+                    return Ok(None);
+                }
+                let Some(bucket) = buckets.get(&hashes[i]) else {
                     continue;
-                }
-                let distance = cosine_distance(&faces[i].embedding, &faces[j].embedding);
-                if distance < threshold {
-                    let weight = (1.0 - distance) * (1.0 - distance);
-                    insert_top_k(&mut candidates[i], Edge { to: candidate, weight }, K_NEIGHBORS);
+                };
+                for &candidate in bucket.iter().take(t_common::LSH_MAX_BUCKET_SCAN) {
+                    let j = candidate as usize;
+                    if j == i || faces[i].file_id == faces[j].file_id {
+                        continue;
+                    }
+                    let distance = cosine_distance(&faces[i].embedding, &faces[j].embedding);
+                    if distance < threshold {
+                        let weight = (1.0 - distance) * (1.0 - distance);
+                        insert_top_k(&mut candidates[i], Edge { to: candidate, weight }, K_NEIGHBORS);
+                    }
                 }
             }
+        } else {
+            let step = n.div_ceil(workers);
+            let hashes_ref = &hashes;
+            let buckets_ref = &buckets;
+            std::thread::scope(|s| {
+                for (chunk_idx, out_chunk) in candidates.chunks_mut(step).enumerate() {
+                    let base = chunk_idx * step;
+                    s.spawn(move || {
+                        for (offset, row_edges) in out_chunk.iter_mut().enumerate() {
+                            let i = base + offset;
+                            let Some(bucket) = buckets_ref.get(&hashes_ref[i]) else {
+                                continue;
+                            };
+                            let fi = &faces[i];
+                            for &candidate in bucket.iter().take(t_common::LSH_MAX_BUCKET_SCAN) {
+                                let j = candidate as usize;
+                                if j == i || fi.file_id == faces[j].file_id {
+                                    continue;
+                                }
+                                let distance = cosine_distance(&fi.embedding, &faces[j].embedding);
+                                if distance < threshold {
+                                    let weight = (1.0 - distance) * (1.0 - distance);
+                                    insert_top_k(row_edges, Edge { to: candidate, weight }, K_NEIGHBORS);
+                                }
+                            }
+                        }
+                    });
+                }
+            });
         }
 
         progress(ClusterProgress {
