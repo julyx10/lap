@@ -7428,7 +7428,7 @@ pub async fn index_album_worker(
                         &mut pending_batch,
                         Vec::with_capacity(PHASE1_BATCH_SIZE),
                     );
-                    let Ok(batch_outcomes) = process_phase1_batch(
+                    let batch_outcomes = match process_phase1_batch(
                         batch,
                         &scan_library_id,
                         &album.path,
@@ -7440,8 +7440,17 @@ pub async fn index_album_worker(
                         &mut folder_id_cache,
                     )
                     .await
-                    else {
-                        break;
+                    {
+                        Ok(outcomes) => outcomes,
+                        Err(error) => {
+                            eprintln!(
+                                "Album scan phase 1 batch failed for album {}: {}",
+                                album_id, error
+                            );
+                            traversal_failed = true;
+                            thumbnail_join_set.abort_all();
+                            break;
+                        }
                     };
                     apply_phase1_batch_outcomes(
                         batch_outcomes,
@@ -7488,7 +7497,7 @@ pub async fn index_album_worker(
 
     if !is_cancelled && !traversal_failed && !pending_batch.is_empty() {
         let batch = std::mem::take(&mut pending_batch);
-        if let Ok(batch_outcomes) = process_phase1_batch(
+        match process_phase1_batch(
             batch,
             &scan_library_id,
             &album.path,
@@ -7501,18 +7510,27 @@ pub async fn index_album_worker(
         )
         .await
         {
-            apply_phase1_batch_outcomes(
-                batch_outcomes,
-                app_handle,
-                &processing_budget,
-                &tracker,
-                &mut thumbnail_join_set,
-                &mut directory_counts,
-                &mut image_indexed,
-                &mut raw_indexed,
-                &mut video_indexed,
-                &mut has_updated_files,
-            );
+            Ok(batch_outcomes) => {
+                apply_phase1_batch_outcomes(
+                    batch_outcomes,
+                    app_handle,
+                    &processing_budget,
+                    &tracker,
+                    &mut thumbnail_join_set,
+                    &mut directory_counts,
+                    &mut image_indexed,
+                    &mut raw_indexed,
+                    &mut video_indexed,
+                    &mut has_updated_files,
+                );
+            }
+            Err(error) => {
+                eprintln!(
+                    "Album scan final phase 1 batch failed for album {}: {}",
+                    album_id, error
+                );
+                traversal_failed = true;
+            }
         }
     }
 
@@ -7572,8 +7590,20 @@ pub async fn index_album_worker(
             let _ = Album::update_progress(album_id, previous_indexed, previous_total);
         }
 
-        // Delete files that are in DB but not in file system (Mark-and-Sweep)
-        if scan_complete {
+        // Delete files that are in DB but not in file system (Mark-and-Sweep).
+        // Guard against wiping an existing catalog if every file failed during
+        // phase 1 (e.g. schema/permission error) with zero files processed.
+        let safe_to_prune_unseen = scan_complete
+            && !(final_snapshot.processed == 0
+                && skipped_folder_ids.is_empty()
+                && final_snapshot.failed > 0);
+        if scan_complete && !safe_to_prune_unseen {
+            eprintln!(
+                "Skipping stale cleanup for album {}: 0 files processed with {} failures",
+                album_id, final_snapshot.failed
+            );
+        }
+        if safe_to_prune_unseen {
             if !skipped_folder_ids.is_empty() {
                 let conn = crate::t_sqlite::open_conn()?;
                 AFile::batch_touch_last_scan_time_by_folders(
