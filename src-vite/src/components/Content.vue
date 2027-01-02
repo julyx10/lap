@@ -7447,28 +7447,15 @@ onMounted( async() => {
       file_ids.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
     );
     if (readyIds.size === 0) return;
-    // A companion edit changes the grouped RAW display even though its own
-    // modified_at timestamp and logical selection ID remain unchanged.
-    for (const file of fileList.value) {
-      if (file?.media_subtype === 'raw_jpeg_pair' && readyIds.has(Number(file.live_photo_video_id))) {
-        readyIds.add(Number(file.id));
-      }
-    }
-
     // A normal scan emits this event when the thumbnail first becomes ready.
     // The streaming list is already fetching that image, so clearing it here
     // would turn a successful first paint into a second, visible load. Only
     // invalidation events represent an existing thumbnail being replaced.
     if (!invalidate) {
-      if (fileList.value.length === 0) return;
-      const missingFiles = fileList.value.filter(
-        (file: any) => file && !file.isPlaceholder && (!file.thumbnail || file.rawThumbnailStale) && readyIds.has(Number(file.id || 0))
-      );
-      // A ready event may overtake an in-flight cache miss. Read independently
-      // so deduplication cannot reuse that miss after generation has completed.
-      if (missingFiles.length > 0) getFileListThumb(missingFiles, { bustCache: true });
+      queueReadyThumbnails(readyIds);
       return;
     }
+    addPairedRawIds(readyIds);
 
     // The backend has just replaced these thumbnails after detecting a changed
     // file. Drop their data-URL entries even when this view is empty, so a
@@ -9992,8 +9979,8 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
             const syncKey = `${syncLibraryId}:${album.id}:${folderId}:${folderPath}`;
             if (folderId > 0 && folderPath && (lastSyncedAlbumFolder !== syncKey || pendingFolderSyncs.has(syncKey))) {
               pendingFolderSyncRequest.value = requestId;
+              let sync = lastSyncedAlbumFolder === syncKey ? pendingFolderSyncs.get(syncKey) : undefined;
               lastSyncedAlbumFolder = syncKey;
-              let sync = pendingFolderSyncs.get(syncKey);
               if (!sync) {
                 let signalFirstBatch!: (ready: boolean) => void;
                 const firstBatch = new Promise<boolean>(resolve => { signalFirstBatch = resolve; });
@@ -13179,7 +13166,7 @@ async function handleCollectionDeleted(collectionId: number) {
 }
 
 // Track current thumbnail request to enable cancellation when switching folders
-let currentThumbRequestId = 0;
+let currentThumbRequestId = Date.now();
 let thumbnailRefreshVersion = 0;
 let thumbnailPriorities = new Map<number, number>();
 const checkedThumbnailFiles = new Set<number>();
@@ -13195,7 +13182,8 @@ const thumbnailScheduler = createThumbnailScheduler({
   // Cache-read IPC has a separate budget from backend background generation.
   priority: (task: any) => task.requestId !== currentThumbRequestId ? null
     : thumbnailPriorities.get(Number(task.file.id)) ?? (task.viewportBound ? null : 2),
-  loadBatch: (tasks: any[]) => getFileThumbs(tasks.map(({ file }) => ({ fileId: file.id })), tasks[0].thumbnailSize, tasks[0].forceRegenerate),
+  loadBatch: (tasks: any[]) => getFileThumbs(tasks.map(({ file }) => ({ fileId: file.id })), tasks[0].thumbnailSize, tasks[0].forceRegenerate,
+    tasks.every(task => task.viewportBound) ? tasks[0].requestId : null),
 });
 
 function invalidateThumbnailRequests() {
@@ -13222,7 +13210,40 @@ function refreshThumbnailViewport() {
   thumbnailScheduler.refresh();
 }
 
+const pendingReadyThumbnailIds = new Set<number>();
+let readyThumbnailTimer: ReturnType<typeof setTimeout> | null = null;
+
+// A companion edit changes the grouped RAW display even though its own
+// modified_at timestamp and logical selection ID remain unchanged.
+function addPairedRawIds(readyIds: Set<number>) {
+  for (const file of fileList.value) {
+    if (file?.media_subtype === 'raw_jpeg_pair' && readyIds.has(Number(file.live_photo_video_id))) {
+      readyIds.add(Number(file.id));
+    }
+  }
+}
+
+function queueReadyThumbnails(readyIds: Set<number>) {
+  for (const id of readyIds) pendingReadyThumbnailIds.add(id);
+  if (readyThumbnailTimer) return;
+  const libraryId = libConfig._libraryId;
+  readyThumbnailTimer = setTimeout(() => {
+    readyThumbnailTimer = null;
+    const ids = new Set(pendingReadyThumbnailIds);
+    pendingReadyThumbnailIds.clear();
+    if (libraryId !== libConfig._libraryId || fileList.value.length === 0) return;
+    addPairedRawIds(ids);
+    const missingFiles = fileList.value.filter(
+      (file: any) => file && !file.isPlaceholder && (!file.thumbnail || file.rawThumbnailStale) && ids.has(Number(file.id || 0))
+    );
+    // A ready event may overtake an in-flight cache miss. Read independently
+    // so deduplication cannot reuse that miss after generation has completed.
+    if (missingFiles.length > 0) getFileListThumb(missingFiles, { bustCache: true });
+  }, 50);
+}
+
 onBeforeUnmount(() => {
+  if (readyThumbnailTimer) clearTimeout(readyThumbnailTimer);
   currentThumbRequestId++;
   thumbnailScheduler.dispose();
 });

@@ -793,11 +793,15 @@ fn gstreamer_element_missing(exit_code: Option<i32>, stderr: &[u8]) -> bool {
 
 /// set last selected item index
 #[tauri::command]
-pub fn set_last_selected_item_index(index: i64) -> Result<(), String> {
-    t_config::update_app_config(|config| {
-        config.last_selected_item_index = index;
-        Ok(())
+pub async fn set_last_selected_item_index(index: i64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        t_config::update_app_config(|config| {
+            config.last_selected_item_index = index;
+            Ok(())
+        })
     })
+    .await
+    .map_err(|e| format!("Failed to save selected item index: {}", e))?
 }
 
 #[tauri::command]
@@ -1057,8 +1061,10 @@ pub async fn get_library_info(id: String) -> Result<LibraryInfo, String> {
 
 /// save library state
 #[tauri::command]
-pub fn save_library_state(id: &str, state: LibraryState) -> Result<(), String> {
-    t_config::save_library_state(id, state)
+pub async fn save_library_state(id: String, state: LibraryState) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || t_config::save_library_state(&id, state))
+        .await
+        .map_err(|e| format!("Failed to save library state: {}", e))?
 }
 
 /// get library state
@@ -1160,11 +1166,18 @@ pub async fn relink_album(
 
 /// get one album
 #[tauri::command]
-pub fn get_album(album_id: i64) -> Result<Album, String> {
-    let mut album = Album::get_album_by_id(album_id)
-        .map_err(|e| format!("Error while getting one album: {}", e))?;
-    t_utils::apply_album_accessibility(&mut album);
-    Ok(album)
+pub async fn get_album(album_id: i64) -> Result<Album, String> {
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            let mut album = Album::get_album_by_id(album_id)
+                .map_err(|e| format!("Error while getting one album: {}", e))?;
+            t_utils::apply_album_accessibility(&mut album);
+            Ok(album)
+        })
+    })
+    .await
+    .map_err(|e| format!("Failed to get album: {}", e))?
 }
 
 /// Recheck one album root when the user selects that album or one of its folders.
@@ -1415,38 +1428,46 @@ fn find_renamed_sibling_folder(
 
 // click to select a sub-folder under an album
 #[tauri::command]
-pub fn select_folder(
+pub async fn select_folder(
     app_handle: tauri::AppHandle,
     album_id: i64,
     folder_path: &str,
 ) -> Result<AFolder, String> {
-    if !t_utils::directory_accessible(folder_path) {
-        if let Some(renamed_path) = find_renamed_sibling_folder(album_id, folder_path)? {
-            t_utils::authorize_directory_scope(&app_handle, &renamed_path).map_err(|e| {
-                format!("Error while authorizing folder '{}': {}", renamed_path, e)
-            })?;
-            let inode = t_utils::FileInfo::new(&renamed_path)
-                .ok()
-                .map(|info| info.inode as i64)
-                .filter(|inode| *inode != 0);
-            AFolder::migrate_path_by_inode(album_id, &renamed_path, inode)?;
-            return AFolder::fetch(&renamed_path)?.ok_or_else(|| {
-                format!("Renamed folder missing from DB: {}", renamed_path)
-            });
-        }
+    let folder_path = folder_path.to_string();
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            if !t_utils::directory_accessible(&folder_path) {
+                if let Some(renamed_path) = find_renamed_sibling_folder(album_id, &folder_path)? {
+                    t_utils::authorize_directory_scope(&app_handle, &renamed_path).map_err(|e| {
+                        format!("Error while authorizing folder '{}': {}", renamed_path, e)
+                    })?;
+                    let inode = t_utils::FileInfo::new(&renamed_path)
+                        .ok()
+                        .map(|info| info.inode as i64)
+                        .filter(|inode| *inode != 0);
+                    AFolder::migrate_path_by_inode(album_id, &renamed_path, inode)?;
+                    return AFolder::fetch(&renamed_path)?.ok_or_else(|| {
+                        format!("Renamed folder missing from DB: {}", renamed_path)
+                    });
+                }
 
-        if let Some(folder) = AFolder::fetch(folder_path)? {
-            if folder.album_id == album_id {
-                return Ok(folder);
+                if let Some(folder) = AFolder::fetch(&folder_path)? {
+                    if folder.album_id == album_id {
+                        return Ok(folder);
+                    }
+                }
             }
-        }
-    }
 
-    t_utils::authorize_directory_scope(&app_handle, folder_path)
-        .map_err(|e| format!("Error while authorizing folder '{}': {}", folder_path, e))?;
+            t_utils::authorize_directory_scope(&app_handle, &folder_path)
+                .map_err(|e| format!("Error while authorizing folder '{}': {}", folder_path, e))?;
 
-    AFolder::add_to_db(album_id, folder_path)
-        .map_err(|e| format!("Error while adding folder to DB: {}", e))
+            AFolder::add_to_db(album_id, &folder_path)
+                .map_err(|e| format!("Error while adding folder to DB: {}", e))
+        })
+    })
+    .await
+    .map_err(|e| format!("Failed to select folder: {}", e))?
 }
 
 /// fetch folder and build a FileNode
@@ -2251,15 +2272,21 @@ mod external_app_env_tests {
 /// get query count and sum
 #[tauri::command]
 pub async fn get_query_count_and_sum(params: QueryParams) -> Result<(i64, i64), String> {
-    AFile::get_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting query files count: {}", e))
+    run_blocking_query(move || {
+        AFile::get_query_count_and_sum(&params)
+            .map_err(|e| format!("Error while getting query files count: {}", e))
+    })
+    .await
 }
 
 /// get query time line
 #[tauri::command]
 pub async fn get_query_time_line(params: QueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_query_time_line(&params)
-        .map_err(|e| format!("Error while getting query timeline: {}", e))
+    run_blocking_query(move || {
+        AFile::get_query_time_line(&params)
+            .map_err(|e| format!("Error while getting query timeline: {}", e))
+    })
+    .await
 }
 
 async fn run_blocking_query<T, F>(f: F) -> Result<T, String>
@@ -2510,14 +2537,20 @@ pub fn get_collection_query_file_ids(
 
 #[tauri::command]
 pub async fn get_smart_query_count_and_sum(params: SmartQueryParams) -> Result<(i64, i64), String> {
-    AFile::get_smart_query_count_and_sum(&params)
-        .map_err(|e| format!("Error while getting smart query files count: {}", e))
+    run_blocking_query(move || {
+        AFile::get_smart_query_count_and_sum(&params)
+            .map_err(|e| format!("Error while getting smart query files count: {}", e))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn get_smart_query_time_line(params: SmartQueryParams) -> Result<Vec<ATimeLine>, String> {
-    AFile::get_smart_query_time_line(&params)
-        .map_err(|e| format!("Error while getting smart query timeline: {}", e))
+    run_blocking_query(move || {
+        AFile::get_smart_query_time_line(&params)
+            .map_err(|e| format!("Error while getting smart query timeline: {}", e))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -2608,23 +2641,48 @@ pub async fn sync_album_folder_mtimes(
     first_batch_size: Option<u32>,
     on_first_batch: tauri::ipc::Channel<()>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
-    let sync_app_handle = app_handle.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let notify = || {
-            let _ = on_first_batch.send(());
-        };
-        crate::t_utils::sync_single_folder(
-            &sync_app_handle,
-            &library_id,
-            album_id,
-            Some(folder_id),
-            &folder_path,
-            group_raw_jpeg_pairs,
-            Some((first_batch_size.unwrap_or(32).clamp(1, 256), &notify)),
-        )
-    })
-    .await
-    .map_err(|e| format!("folder sync task failed: {}", e))??;
+    let first_batch_size = first_batch_size.unwrap_or(32).clamp(1, 256);
+    let sync_token = crate::t_utils::begin_foreground_folder_sync(album_id, folder_id);
+    let mut result = {
+        let (app_handle, library_id, folder_path) =
+            (app_handle.clone(), library_id.clone(), folder_path.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            let notify = || {
+                let _ = on_first_batch.send(());
+            };
+            crate::t_utils::sync_single_folder(
+                &app_handle,
+                &library_id,
+                album_id,
+                Some(folder_id),
+                &folder_path,
+                group_raw_jpeg_pairs,
+                Some((first_batch_size, &notify)),
+            )
+        })
+        .await
+        .map_err(|e| format!("folder sync task failed: {}", e))??
+    };
+    while result.superseded {
+        t_utils::yield_to_waiting_folder_sync(album_id).await;
+        // If the user reopened this same folder while we were superseded, a newer
+        // foreground sync now owns it — exit instead of running a duplicate pass.
+        if !t_utils::folder_sync_is_latest(album_id, folder_id, sync_token) {
+            result.superseded = false;
+            break;
+        }
+        let (app_handle, library_id, folder_path) =
+            (app_handle.clone(), library_id.clone(), folder_path.clone());
+        let next = tauri::async_runtime::spawn_blocking(move || {
+            t_utils::sync_single_folder(
+                &app_handle, &library_id, album_id, Some(folder_id), &folder_path,
+                group_raw_jpeg_pairs, None,
+            )
+        })
+        .await
+        .map_err(|e| format!("folder sync task failed: {}", e))??;
+        result = result.resumed_with(next);
+    }
     if !result.folder_path_migrations.is_empty() {
         let _ = app_handle.emit(
             "album-folder-paths-migrated",
@@ -2686,8 +2744,10 @@ pub async fn refresh_album_folders(
 }
 
 #[tauri::command]
-pub fn is_directory_accessible(path: &str) -> bool {
-    t_utils::directory_accessible(path)
+pub async fn is_directory_accessible(path: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || t_utils::directory_accessible(&path))
+        .await
+        .unwrap_or(false)
 }
 
 /// get the thumbnail count of the folder
@@ -5978,6 +6038,7 @@ pub async fn get_file_thumb(
         album_id,
         force_regenerate,
         thumbnail_seek_percent,
+        None,
     );
 
     Ok(None)
@@ -6030,6 +6091,7 @@ pub async fn get_file_thumb_by_id(
         file.album_id.unwrap_or(0),
         force_regenerate,
         None,
+        None,
     );
 
     Ok(None)
@@ -6043,8 +6105,13 @@ pub async fn get_file_thumbs(
     thumbnail_size: u32,
     raw_display_options: RawDisplayOptions,
     force_regenerate: bool,
+    view_id: Option<u64>,
 ) -> Result<Vec<Option<AThumb>>, String> {
     let library = t_config::current_library_id()?;
+    let view_id = view_id.filter(|_| !force_regenerate);
+    if let Some(view_id) = view_id {
+        AThumb::set_current_thumb_view(view_id);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library, || {
             let ids: Vec<_> = files
@@ -6105,6 +6172,7 @@ pub async fn get_file_thumbs(
                         album_id,
                         force_regenerate,
                         None,
+                        view_id,
                     );
                 }
                 thumbs.push(None);
@@ -6466,14 +6534,22 @@ pub fn set_folder_favorite(folder_id: i64, is_favorite: bool) -> Result<usize, S
 
 /// get a folder's search exclusion status (true or false)
 #[tauri::command]
-pub fn get_folder_search_excluded(folder_path: &str) -> Result<bool, String> {
-    let is_excluded_opt = AFolder::get_is_excluded_from_search(folder_path)
-        .map_err(|e| format!("Error while getting folder search exclusion: {}", e))?;
+pub async fn get_folder_search_excluded(folder_path: &str) -> Result<bool, String> {
+    let folder_path = folder_path.to_string();
+    let library_id = t_config::current_library_id()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_current_library(&library_id, || {
+            let is_excluded_opt = AFolder::get_is_excluded_from_search(&folder_path)
+                .map_err(|e| format!("Error while getting folder search exclusion: {}", e))?;
 
-    match is_excluded_opt {
-        Some(is_excluded) => Ok(is_excluded),
-        None => Ok(false),
-    }
+            match is_excluded_opt {
+                Some(is_excluded) => Ok(is_excluded),
+                None => Ok(false),
+            }
+        })
+    })
+    .await
+    .map_err(|e| format!("Failed to get folder search exclusion: {}", e))?
 }
 
 /// set a folder's search exclusion status (true or false)

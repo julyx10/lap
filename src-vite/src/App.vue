@@ -19,6 +19,7 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { useUIStore } from '@/stores/uiStore';
 import { isMac, SCALE_VALUES } from '@/common/utils';
 import { useAppTheme } from '@/composables/useAppearance';
+import { flushLastSelectedItemIndex } from '@/common/api';
 import { matchesShortcut } from '@/common/shortcuts';
 import ToastContainer from '@/components/ToastContainer.vue';
 
@@ -34,11 +35,33 @@ let isHandlingMainClose = false;
 // Auto-save library state when any config changes (main window only —
 // secondary windows hold a point-in-time snapshot and must not overwrite
 // newer state persisted by the main window).
+let libConfigSaveTimer = null;
+const cancelPendingLibConfigSave = () => {
+  if (libConfigSaveTimer) {
+    clearTimeout(libConfigSaveTimer);
+    libConfigSaveTimer = null;
+  }
+};
+const flushLibConfigSave = async () => {
+  cancelPendingLibConfigSave();
+  if (libConfig._initialized) {
+    await libConfig.save();
+  }
+};
+
 if (isMainWindow) {
+  watch(() => libConfig._libraryId, () => {
+    cancelPendingLibConfigSave();
+  });
   watch(() => libConfig.$state, () => {
-    if (libConfig._initialized) {
-      libConfig.save();
-    }
+    if (!libConfig._initialized || libConfigSaveTimer) return;
+    const scheduledLibraryId = libConfig._libraryId;
+    libConfigSaveTimer = setTimeout(() => {
+      libConfigSaveTimer = null;
+      if (libConfig._initialized && libConfig._libraryId === scheduledLibraryId) {
+        libConfig.save();
+      }
+    }, 300);
   }, { deep: true });
 }
 
@@ -62,10 +85,16 @@ watch(
   { immediate: true }
 );
 
+const handleBeforeUnload = () => {
+  void flushLastSelectedItemIndex();
+  void flushLibConfigSave();
+};
+
 onMounted(async () => {
   const win = getCurrentWebviewWindow();
   if (win.label === 'main') {
     window.addEventListener('keydown', handleKeyDown, { capture: true });
+    window.addEventListener('beforeunload', handleBeforeUnload);
     applyMainWindowScale(Number(config.settings.scale || 1));
     if (import.meta.env.PROD) {
       window.addEventListener('contextmenu', handleContextMenu);
@@ -80,15 +109,20 @@ onMounted(async () => {
 
           if (isMac) {
             // macOS convention: close hides the window; the app stays alive and
-            // can be reopened from the Dock. Quitting still uses the native menu.
-            await win.hide();
+            // can be reopened from the Dock. Flush pending throttled state first
+            // so a subsequent Cmd+Q never loses recent selection/navigation.
+            try {
+              await flushLastSelectedItemIndex();
+              await flushLibConfigSave();
+            } finally {
+              await win.hide();
+            }
             return;
           }
 
           try {
-            if (libConfig._initialized) {
-              await libConfig.save();
-            }
+            await flushLastSelectedItemIndex();
+            await flushLibConfigSave();
           } finally {
             await win.close();
           }
@@ -98,10 +132,10 @@ onMounted(async () => {
       });
     } else {
       unlistenMainCloseRequested = await win.listen('tauri://close-requested', async () => {
+        await flushLastSelectedItemIndex();
+        await flushLibConfigSave();
         if (isMac) {
           await win.hide();
-        } else if (libConfig._initialized) {
-          await libConfig.save();
         }
       });
     }
@@ -135,9 +169,11 @@ onMounted(async () => {
 });
 
 onUnmounted(async () => {
+  cancelPendingLibConfigSave();
   const win = getCurrentWebviewWindow();
   if (win.label === 'main') {
     window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    window.removeEventListener('beforeunload', handleBeforeUnload);
     document.documentElement.style.fontSize = '';
     if (import.meta.env.PROD) {
       window.removeEventListener('contextmenu', handleContextMenu);

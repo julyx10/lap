@@ -27,6 +27,7 @@ dependencies = [
  "kamadak-exif",
  "libc",
  "little_exif",
+ "memchr",
  "memmap2",
  "ndarray",
  "objc2",
