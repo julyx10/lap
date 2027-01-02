@@ -1801,6 +1801,16 @@ impl AFolder {
             .map(|info| info.inode as i64)
             .filter(|inode| *inode != 0);
         if let Some(inode) = inode {
+            let unchanged: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM afolders WHERE album_id = ?2 AND path = ?3 AND inode = ?1)",
+                    params![inode, album_id, folder_path],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if unchanged {
+                return Ok(());
+            }
             conn.execute(
                 "UPDATE afolders SET inode = ?1 WHERE album_id = ?2 AND path = ?3",
                 params![inode, album_id, folder_path],
@@ -21030,5 +21040,24 @@ mod people_management_tests {
         );
         drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod folder_switch_performance_tests {
+    use super::*;
+
+    #[test]
+    fn reselecting_a_known_folder_does_not_wait_for_a_writer() {
+        let fixture = scan_test_support::Catalog::new();
+        let (album, _) = fixture.album("photos", false);
+        let path = fixture.0.join("photos").to_string_lossy().into_owned();
+        AFolder::add_to_db(album.id.unwrap(), &path).unwrap();
+        let writer = open_conn().unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let started = std::time::Instant::now();
+        AFolder::add_to_db(album.id.unwrap(), &path).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(1));
+        writer.execute_batch("ROLLBACK").unwrap();
     }
 }
