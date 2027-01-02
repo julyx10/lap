@@ -195,7 +195,7 @@ jobs:
           xcrun stapler staple "$DMG_PATH"
 
           export TAURI_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD}"
-          npx -y @tauri-apps/cli signer sign "$DMG_PATH"
+          tauri signer sign "$DMG_PATH"
 
       - name: Rename macOS package for PR build
         shell: bash

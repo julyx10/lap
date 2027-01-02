@@ -134,10 +134,10 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: bash scripts/download_models.sh
 
-      - name: Clear cached Linux bundle artifacts
-        if: startsWith(matrix.target, 'x86_64-unknown-linux') || startsWith(matrix.target, 'aarch64-unknown-linux')
+      - name: Clear cached bundle artifacts
+        if: contains(matrix.platform, 'macos') || startsWith(matrix.target, 'x86_64-unknown-linux') || startsWith(matrix.target, 'aarch64-unknown-linux')
         shell: bash
-        run: rm -rf src-tauri/target/${{ matrix.target }}/release/bundle
+        run: rm -rf src-tauri/target/${{ matrix.target }}/release/bundle src-tauri/target/release/bundle
 
       - name: Install pinned Tauri CLI
         run: npm install -g @tauri-apps/cli@${{ env.TAURI_CLI_VERSION }}
@@ -162,7 +162,9 @@ jobs:
 
       - name: Wait before retrying macOS sign
         if: contains(matrix.platform, 'macos') && steps.build_macos.outcome == 'failure'
-        run: sleep 15
+        run: |
+          rm -rf src-tauri/target/${{ matrix.target }}/release/bundle src-tauri/target/release/bundle
+          sleep 15
 
       - name: Build and Sign (macOS ${{ matrix.arch }} Retry)
         if: contains(matrix.platform, 'macos') && steps.build_macos.outcome == 'failure'
@@ -244,7 +246,7 @@ jobs:
           # Compatible with versions that expect TAURI_KEY_PASSWORD
           export TAURI_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD}"
            
-          npx -y @tauri-apps/cli signer sign "$DMG_PATH"
+          tauri signer sign "$DMG_PATH"
            
           echo "✅ Re-signing complete."
 
