@@ -1188,6 +1188,7 @@ pub(crate) struct FolderFastSkipInfo {
     pub(crate) image_count: u64,
     pub(crate) video_count: u64,
     pub(crate) raw_count: u64,
+    pub(crate) embedded_count: u64,
     pub(crate) total_size: u64,
     pub(crate) skipped_count: u64,
     pub(crate) skipped_size: u64,
@@ -1196,10 +1197,21 @@ pub(crate) struct FolderFastSkipInfo {
 
 impl FolderFastSkipInfo {
     /// Preload per-folder fast-skip eligibility and aggregate counts for an album in one SQL query.
+    ///
+    /// A folder is eligible for mtime fast-skip when:
+    /// - Its scan configuration signature matches (`album_sig_matches` or the folder's own
+    ///   `fast_skip_sig` row matches `expected_sig`), allowing interrupted scans to resume cleanly;
+    /// - It has a persisted `modified_at > 0` and zero failed items in `directory_contents`;
+    /// - Every file in the folder has an inode, complete metadata, and a valid thumbnail.
+    ///
+    /// CLIP embeddings (`a.embeds IS NULL`) are intentionally excluded from `unclean_files`
+    /// because embeddings are computed asynchronously after album scanning finishes.
     pub(crate) fn fetch_for_album(
         conn: &Connection,
         album_id: i64,
         thumbnail_size: u32,
+        expected_sig: i64,
+        album_sig_matches: bool,
     ) -> Result<HashMap<String, Self>, String> {
         let sql = "
             SELECT
@@ -1219,10 +1231,14 @@ impl FolderFastSkipInfo {
                 COALESCE(SUM(CASE WHEN a.file_type = 3 AND NOT EXISTS (
                     SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
                 ) THEN 1 ELSE 0 END), 0) AS raw_count,
+                COALESCE(SUM(CASE WHEN a.file_type IN (1, 3) AND a.embeds IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS embedded_count,
                 COALESCE(SUM(CASE WHEN a.size > 0 THEN a.size ELSE 0 END), 0) AS total_size,
                 COALESCE(s.skipped_count, 0) AS skipped_count,
                 COALESCE(s.skipped_size, 0) AS skipped_size,
                 COALESCE(s.failed_count, 0) AS failed_count,
+                fsig.version AS folder_fast_skip_sig,
                 COALESCE(SUM(CASE
                     WHEN a.id IS NOT NULL AND (
                         a.inode IS NULL
@@ -1232,18 +1248,14 @@ impl FolderFastSkipInfo {
                             AND NOT EXISTS (SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id)
                             AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2)
                         )
-                        OR (
-                            a.cloud_only = 0
-                            AND a.file_type IN (1, 3)
-                            AND NOT EXISTS (SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id)
-                            AND a.embeds IS NULL
-                        )
                     )
                     THEN 1 ELSE 0
                 END), 0) AS unclean_files
             FROM afolders f
             LEFT JOIN folder_scan_state s
                 ON s.folder_id = f.id AND s.scanner = ?3
+            LEFT JOIN folder_scan_state fsig
+                ON fsig.folder_id = f.id AND fsig.scanner = ?4
             LEFT JOIN afiles a
                 ON a.folder_id = f.id
             LEFT JOIN athumbs t
@@ -1254,7 +1266,12 @@ impl FolderFastSkipInfo {
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(
-                params![album_id, thumbnail_size as i64, FolderScanState::DIRECTORY_CONTENTS],
+                params![
+                    album_id,
+                    thumbnail_size as i64,
+                    FolderScanState::DIRECTORY_CONTENTS,
+                    FolderScanState::FAST_SKIP_SIG,
+                ],
                 |row| {
                     let path: String = row.get(0)?;
                     let folder_id: i64 = row.get(1)?;
@@ -1264,12 +1281,16 @@ impl FolderFastSkipInfo {
                     let image_count: i64 = row.get(5)?;
                     let video_count: i64 = row.get(6)?;
                     let raw_count: i64 = row.get(7)?;
-                    let total_size: i64 = row.get(8)?;
-                    let skipped_count: i64 = row.get(9)?;
-                    let skipped_size: i64 = row.get(10)?;
-                    let failed_count: i64 = row.get(11)?;
-                    let unclean_files: i64 = row.get(12)?;
-                    let is_clean = modified_at.is_some_and(|m| m > 0)
+                    let embedded_count: i64 = row.get(8)?;
+                    let total_size: i64 = row.get(9)?;
+                    let skipped_count: i64 = row.get(10)?;
+                    let skipped_size: i64 = row.get(11)?;
+                    let failed_count: i64 = row.get(12)?;
+                    let folder_fast_skip_sig: Option<i64> = row.get(13)?;
+                    let unclean_files: i64 = row.get(14)?;
+                    let sig_matches = album_sig_matches || folder_fast_skip_sig == Some(expected_sig);
+                    let is_clean = sig_matches
+                        && modified_at.is_some_and(|m| m > 0)
                         && failed_count == 0
                         && unclean_files == 0;
                     Ok((
@@ -1282,6 +1303,7 @@ impl FolderFastSkipInfo {
                             image_count: image_count.max(0) as u64,
                             video_count: video_count.max(0) as u64,
                             raw_count: raw_count.max(0) as u64,
+                            embedded_count: embedded_count.max(0) as u64,
                             total_size: total_size.max(0) as u64,
                             skipped_count: skipped_count.max(0) as u64,
                             skipped_size: skipped_size.max(0) as u64,
@@ -1402,6 +1424,18 @@ impl FolderSubfolderState {
 }
 
 impl AFolder {
+    fn normalize_migration_path(path: &str) -> &str {
+        let trimmed = path.trim_end_matches(['/', '\\']);
+        if trimmed.is_empty() {
+            return path;
+        }
+        #[cfg(windows)]
+        if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' {
+            return path;
+        }
+        trimmed
+    }
+
     pub fn migrate_path_by_inode(
         album_id: i64,
         path: &str,
@@ -1411,16 +1445,39 @@ impl AFolder {
             return Ok(None);
         };
         let mut conn = open_conn()?;
-        let old_path = conn
+        let target_norm = Self::normalize_migration_path(path);
+        // If this path (or its normalized equivalent) already exists in the
+        // album, do not treat a trailing-slash or duplicate-inode row as a
+        // folder move, which would otherwise delete the existing destination
+        // subtree via ON DELETE CASCADE.
+        let target_already_exists: Option<String> = conn
             .query_row(
-                "SELECT path FROM afolders WHERE album_id = ?1 AND inode = ?2 AND path <> ?3",
-                params![album_id, inode, path],
-                |row| row.get::<_, String>(0),
+                "SELECT path FROM afolders
+                 WHERE album_id = ?1 AND (path = ?2 OR path = ?3)
+                 LIMIT 1",
+                params![album_id, path, target_norm],
+                |row| row.get(0),
             )
             .optional()
             .map_err(|e| e.to_string())?;
+        if target_already_exists.is_some() {
+            return Ok(None);
+        }
+
+        let candidates: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT path FROM afolders WHERE album_id = ?1 AND inode = ?2 AND path <> ?3")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![album_id, inode, path], |row| row.get(0))
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+        };
+        let old_path = candidates
+            .into_iter()
+            .find(|candidate| Self::normalize_migration_path(candidate) != target_norm);
         match old_path {
-            Some(old_path) if old_path != path => {
+            Some(old_path) => {
                 Self::apply_path_migrations(
                     &mut conn,
                     album_id,
@@ -1428,7 +1485,7 @@ impl AFolder {
                 )?;
                 Ok(Some(old_path))
             }
-            _ => Ok(None),
+            None => Ok(None),
         }
     }
 
@@ -1437,42 +1494,61 @@ impl AFolder {
         album_id: i64,
         moves: Vec<(String, String)>,
     ) -> Result<(), String> {
-        if moves.is_empty() {
+        let normalized_moves: Vec<(String, String, String, String)> = moves
+            .into_iter()
+            .filter_map(|(old_path, new_path)| {
+                let old_norm = Self::normalize_migration_path(&old_path).to_string();
+                let new_norm = Self::normalize_migration_path(&new_path).to_string();
+                // Never treat a trailing-slash alias of the same directory as a
+                // move; doing so would miss children under `old_norm\...` and
+                // delete the entire subtree when clearing `new_norm\...`.
+                if old_norm == new_norm {
+                    return None;
+                }
+                Some((old_path, new_path, old_norm, new_norm))
+            })
+            .collect();
+        if normalized_moves.is_empty() {
             return Ok(());
         }
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        let mut temporary_moves = moves
+        let sep = std::path::MAIN_SEPARATOR.to_string();
+        let mut temporary_moves = normalized_moves
             .iter()
             .enumerate()
-            .map(|(index, (old_path, new_path))| {
-                (old_path, new_path, format!("{}.__lap_move_{}_{}", old_path, album_id, index))
+            .map(|(index, (old_path, new_path, old_norm, new_norm))| {
+                (
+                    old_path,
+                    new_path,
+                    old_norm,
+                    new_norm,
+                    format!("{}.__lap_move_{}_{}", old_norm, album_id, index),
+                )
             })
             .collect::<Vec<_>>();
         // Apply outer destination paths first so a folder moved into another
         // concurrently moved folder is not removed as stale destination data.
-        temporary_moves.sort_by_key(|(_, new_path, _)| new_path.len());
-        for (old_path, _, temporary_path) in &temporary_moves {
+        temporary_moves.sort_by_key(|(_, _, _, new_norm, _)| new_norm.len());
+        for (old_path, _, old_norm, _, temporary_path) in &temporary_moves {
             tx.execute(
                 "UPDATE afolders
-                 SET path = CONCAT(?2, SUBSTRING(path, LENGTH(?1) + 1))
-                 WHERE album_id = ?3
-                   AND (path = ?1 OR SUBSTR(path, 1, LENGTH(?1) + 1) = ?1 || ?4)",
-                params![
-                    old_path,
-                    temporary_path,
-                    album_id,
-                    std::path::MAIN_SEPARATOR.to_string(),
-                ],
+                 SET path = CASE
+                     WHEN path = ?1 OR path = ?2 THEN ?3
+                     ELSE CONCAT(?3, SUBSTRING(path, LENGTH(?2) + 1))
+                 END
+                 WHERE album_id = ?4
+                   AND (path = ?1 OR path = ?2 OR SUBSTR(path, 1, LENGTH(?2) + 1) = ?2 || ?5)",
+                params![old_path, old_norm, temporary_path, album_id, sep],
             )
             .map_err(|e| e.to_string())?;
         }
-        for (_, new_path, temporary_path) in &temporary_moves {
+        for (_, new_path, _, new_norm, temporary_path) in &temporary_moves {
             tx.execute(
                 "DELETE FROM afolders
                  WHERE album_id = ?1
-                   AND (path = ?2 OR SUBSTR(path, 1, LENGTH(?2) + 1) = ?2 || ?3)",
-                params![album_id, new_path, std::path::MAIN_SEPARATOR.to_string()],
+                   AND (path = ?2 OR path = ?3 OR SUBSTR(path, 1, LENGTH(?3) + 1) = ?3 || ?4)",
+                params![album_id, new_path, new_norm, sep],
             )
             .map_err(|e| e.to_string())?;
             tx.execute(
@@ -1483,16 +1559,21 @@ impl AFolder {
                    AND (path = ?1 OR SUBSTR(path, 1, LENGTH(?1) + 1) = ?1 || ?5)",
                 params![
                     temporary_path,
-                    new_path,
-                    t_utils::get_file_name(new_path),
+                    new_norm,
+                    t_utils::get_file_name(new_norm),
                     album_id,
-                    std::path::MAIN_SEPARATOR.to_string(),
+                    sep,
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for (old_path, new_path) in &moves {
-            tx.execute("UPDATE albums SET path=?3 WHERE id=?1 AND path=?2", params![album_id, old_path, new_path]).map_err(|e| e.to_string())?;
+        for (old_path, new_path, old_norm, new_norm) in &normalized_moves {
+            tx.execute(
+                "UPDATE albums SET path=?4 WHERE id=?1 AND (path=?2 OR path=?3)",
+                params![album_id, old_path, old_norm, new_norm],
+            )
+            .map_err(|e| e.to_string())?;
+            let _ = new_path;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
@@ -2189,6 +2270,39 @@ impl FolderScanState {
 
     pub const DEFERRED_ALBUM: &'static str = "deferred_album";
     pub const ALBUM_FAST_SKIP_SIG: &'static str = "album_fast_skip_sig";
+    pub const FAST_SKIP_SIG: &'static str = "fast_skip_sig";
+
+    /// Persist the scan configuration signature for individual completed folders
+    /// so interrupted or cancelled scans still fast-skip completed folders on resume.
+    pub fn save_folder_fast_skip_sigs(
+        conn: &mut Connection,
+        folder_ids: &[i64],
+        sig: i64,
+    ) -> Result<(), String> {
+        if folder_ids.is_empty() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO folder_scan_state (folder_id, scanner, version, updated_at)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(folder_id, scanner) DO UPDATE SET
+                        version = excluded.version,
+                        updated_at = excluded.updated_at
+                     WHERE version != excluded.version",
+                )
+                .map_err(|e| e.to_string())?;
+            for &folder_id in folder_ids {
+                stmt.execute(params![folder_id, Self::FAST_SKIP_SIG, sig, now])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        Ok(())
+    }
 
     /// Check whether the last completed album scan used the exact same scan configuration signature.
     pub fn album_fast_skip_sig_matches(
@@ -10748,7 +10862,7 @@ impl AThumb {
         Ok(result) // 0: already exists, ignore, 1: inserted
     }
 
-    fn hydrate_output_bytes_for_library(mut thumb: Self, library_id: &str) -> Result<Self, String> {
+    fn hydrate_raw_bytes_for_library(mut thumb: Self, library_id: &str) -> Result<Self, String> {
         if thumb.thumb_data.is_none() {
             if let Some(key) = thumb.thumb_key.as_ref() {
                 if let Some(file) = AFile::get_file_info(thumb.file_id)? {
@@ -10765,6 +10879,11 @@ impl AThumb {
                 }
             }
         }
+        Ok(thumb)
+    }
+
+    fn hydrate_output_bytes_for_library(thumb: Self, library_id: &str) -> Result<Self, String> {
+        let mut thumb = Self::hydrate_raw_bytes_for_library(thumb, library_id)?;
         thumb.thumb_data_base64 = thumb
             .thumb_data
             .as_ref()
@@ -11062,6 +11181,52 @@ impl AThumb {
         Self::fetch_many_for_library(file_ids, &library_id)
     }
 
+    pub(crate) fn fetch_many_raw_for_library(
+        file_ids: &[i64],
+        library_id: &str,
+    ) -> Result<HashMap<i64, Self>, String> {
+        if file_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let placeholders = std::iter::repeat_n("?", file_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let query = format!(
+            "SELECT id, file_id, error_code, thumb_data, thumb_key, thumb_mtime, thumb_size, updated_at
+            FROM athumbs WHERE file_id IN ({})",
+            placeholders
+        );
+        let conn = open_conn()?;
+        let mut stmt = conn.prepare(&query).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_from_iter(file_ids.iter()), |row| {
+                Ok(Self {
+                    id: Some(row.get(0)?),
+                    file_id: row.get(1)?,
+                    error_code: row.get(2)?,
+                    thumb_data: row.get(3)?,
+                    thumb_key: row.get(4)?,
+                    thumb_mtime: row.get(5)?,
+                    thumb_size: row.get(6)?,
+                    updated_at: row.get(7)?,
+                    thumb_data_base64: None,
+                    edit_version_id: None,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+
+        let mut thumbs = HashMap::with_capacity(file_ids.len());
+        for row in rows {
+            let thumb = Self::hydrate_raw_bytes_for_library(
+                row.map_err(|e| e.to_string())?,
+                library_id,
+            )?;
+            thumbs.insert(thumb.file_id, thumb);
+        }
+        Ok(thumbs)
+    }
+
     pub fn fetch_many_for_library(
         file_ids: &[i64],
         library_id: &str,
@@ -11123,6 +11288,19 @@ impl AThumb {
     pub(crate) fn is_stale(&self, file_path: &str) -> bool {
         // Scan/refresh checks the requested thumbnail size separately.
         let current_mtime = Self::get_source_mtime(file_path);
+        self.is_stale_for_mtime(current_mtime)
+    }
+
+    pub(crate) fn is_stale_with_metadata(&self, metadata: &fs::Metadata) -> bool {
+        let current_mtime = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64);
+        self.is_stale_for_mtime(current_mtime)
+    }
+
+    fn is_stale_for_mtime(&self, current_mtime: Option<i64>) -> bool {
         match (self.thumb_mtime, current_mtime) {
             (Some(cached_mtime), Some(source_mtime)) => cached_mtime != source_mtime,
             (None, Some(_)) => true,
@@ -14095,24 +14273,34 @@ pub struct Face {
 
 impl Face {
     /// Add a new face using an existing connection (avoids repeated open_conn during batch indexing)
+    #[cfg(test)]
     pub fn add_with_conn(
         conn: &Connection,
         file_id: i64,
         bbox: &str,
         embedding: &[f32],
     ) -> Result<i64, String> {
+        Self::add_with_quality_on(conn, file_id, bbox, embedding, None)
+    }
+
+    /// Add a new face (optionally setting `quality_score` and `embedding_version = 1`
+    /// in the same statement to avoid a second UPDATE per face during batch indexing).
+    pub(crate) fn add_with_quality_on(
+        conn: &Connection,
+        file_id: i64,
+        bbox: &str,
+        embedding: &[f32],
+        quality_score: Option<f32>,
+    ) -> Result<i64, String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
 
-        // Convert f32 embedding to bytes
         let embedding_bytes: Vec<u8> = embedding.iter().flat_map(|f| f.to_le_bytes()).collect();
 
-        // XMP-imported faces are geometry-only placeholders. A later scan must
-        // fill their embedding instead of creating a duplicate detection box.
         if let Ok(detected) = serde_json::from_str::<FaceBBoxWithConfidence>(bbox) {
-            if let Ok(mut statement) = conn.prepare(
+            if let Ok(mut statement) = conn.prepare_cached(
                 "SELECT id,bbox FROM faces
                  WHERE file_id=?1 AND embedding IS NULL
                    AND assignment_source IN (1,2) AND is_ignored=0",
@@ -14148,13 +14336,20 @@ impl Face {
                         }
                     }
                     if let Some((face_id, _)) = best {
-                        let changed = conn
-                            .execute(
+                        let changed = if let Some(score) = quality_score {
+                            conn.execute(
+                                "UPDATE faces SET embedding=?1, quality_score=?2, embedding_version=1
+                                 WHERE id=?3 AND embedding IS NULL",
+                                params![&embedding_bytes, score, face_id],
+                            )
+                        } else {
+                            conn.execute(
                                 "UPDATE faces SET embedding=?1, embedding_version=1
                                  WHERE id=?2 AND embedding IS NULL",
                                 params![&embedding_bytes, face_id],
                             )
-                            .map_err(|e| e.to_string())?;
+                        }
+                        .map_err(|e| e.to_string())?;
                         if changed == 1 {
                             return Ok(face_id);
                         }
@@ -14163,11 +14358,24 @@ impl Face {
             }
         }
 
-        conn.execute(
-            "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
-            params![file_id, bbox, embedding_bytes, now],
-        )
-        .map_err(|e| e.to_string())?;
+        if let Some(score) = quality_score {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO faces (file_id, bbox, embedding, created_at, quality_score, embedding_version)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 1)",
+                )
+                .map_err(|e| e.to_string())?;
+            stmt.execute(params![file_id, bbox, embedding_bytes, now, score])
+                .map_err(|e| e.to_string())?;
+        } else {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO faces (file_id, bbox, embedding, created_at) VALUES (?1, ?2, ?3, ?4)",
+                )
+                .map_err(|e| e.to_string())?;
+            stmt.execute(params![file_id, bbox, embedding_bytes, now])
+                .map_err(|e| e.to_string())?;
+        }
 
         Ok(conn.last_insert_rowid())
     }
@@ -15169,11 +15377,11 @@ impl Face {
         file_id: i64,
         status: i32,
     ) -> Result<(), String> {
-        conn.execute(
-            "UPDATE afiles SET has_faces = ?1 WHERE id = ?2",
-            params![status, file_id],
-        )
-        .map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare_cached("UPDATE afiles SET has_faces = ?1 WHERE id = ?2")
+            .map_err(|e| e.to_string())?;
+        stmt.execute(params![status, file_id])
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -20726,19 +20934,101 @@ mod people_management_tests {
             )
             .unwrap();
         }
-        let fast_skip = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512).unwrap();
+        let fast_skip = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, 0, true).unwrap();
         let info = fast_skip.get(&folder.path).unwrap();
         assert!(info.is_clean);
         assert_eq!(info.file_count, 4);
         assert_eq!(info.raw_count, 1);
         assert_eq!(info.image_count, 3);
+        assert_eq!(info.embedded_count, 4);
 
         // Clearing pairing restores the companion JPEG to visible counts.
         AFile::reconcile_raw_jpeg_pairs(false).unwrap();
         assert!(!AFile::is_paired_companion(comp_jpg_id).unwrap());
-        let fast_skip_unpaired = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512).unwrap();
+        let fast_skip_unpaired = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, 0, true).unwrap();
         let info_unpaired = fast_skip_unpaired.get(&folder.path).unwrap();
         assert_eq!(info_unpaired.file_count, 5);
         assert!(!info_unpaired.is_clean);
+    }
+
+    #[test]
+    fn migrate_path_by_inode_preserves_album_when_trailing_slash_root_shares_inode() {
+        let dir = std::env::temp_dir().join(format!("lap-inode-slash-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("catalog.db");
+        let db_str = db_path.to_str().unwrap().to_string();
+        let root = dir.join("Pictures").to_str().unwrap().to_string();
+        let child = dir.join("Pictures").join("Camera").to_str().unwrap().to_string();
+        let root_with_sep = format!("{root}{}", std::path::MAIN_SEPARATOR);
+        let inode: i64 = 4_611_686_018_427_394_645;
+
+        let mut conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE albums(id INTEGER PRIMARY KEY, path TEXT UNIQUE);
+             CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER REFERENCES albums(id) ON DELETE CASCADE, path TEXT, name TEXT, inode INTEGER);
+             CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER REFERENCES afolders(id) ON DELETE CASCADE, name TEXT, size INTEGER);",
+        )
+        .unwrap();
+        conn.execute("INSERT INTO albums(id, path) VALUES (1, ?1)", [&root])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (10, 1, ?1, '', ?2)",
+            params![&root, inode],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (11, 1, ?1, 'Camera', ?2)",
+            params![&child, inode + 1],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (13, 1, ?1, '', ?2)",
+            params![&root_with_sep, inode],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO afiles(id, folder_id, name, size) VALUES
+                (100, 10, 'root.jpg', 100),
+                (101, 11, 'a.jpg', 200),
+                (102, 11, 'b.jpg', 300);",
+        )
+        .unwrap();
+
+        TEST_DB_PATH.with(|path| path.replace(Some(db_str.clone())));
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                TEST_DB_PATH.with(|path| path.replace(None));
+            }
+        }
+        let _guard = Guard;
+
+        // Scanning the root directory must NOT treat the trailing-slash alias
+        // as a move that deletes the album subtree via ON DELETE CASCADE.
+        assert!(AFolder::migrate_path_by_inode(1, &root, Some(inode))
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afolders", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+
+        // Even calling apply_path_migrations directly with a trailing-slash alias
+        // must be a safe no-op rather than wiping child folders.
+        AFolder::apply_path_migrations(&mut conn, 1, vec![(root_with_sep, root.clone())]).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

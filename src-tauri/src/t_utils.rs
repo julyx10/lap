@@ -3245,6 +3245,8 @@ static INACCESSIBLE_ALBUM_IDS: Lazy<Mutex<AlbumAccessibilityCache>> =
     Lazy::new(|| Mutex::new(AlbumAccessibilityCache::default()));
 static ALBUM_SYNC_LOCKS: Lazy<Mutex<HashMap<i64, Arc<Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
+static ALBUM_SYNC_ASYNC_GATES: Lazy<Mutex<HashMap<i64, Arc<tokio::sync::Semaphore>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 static REMOVING_ALBUMS: Lazy<Mutex<HashMap<i64, usize>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
@@ -3323,10 +3325,20 @@ pub fn album_sync_lock(album_id: i64) -> Arc<Mutex<()>> {
         .clone()
 }
 
+fn album_sync_async_gate(album_id: i64) -> Arc<tokio::sync::Semaphore> {
+    ALBUM_SYNC_ASYNC_GATES
+        .lock()
+        .unwrap()
+        .entry(album_id)
+        .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(1)))
+        .clone()
+}
+
 /// Drop the per-album sync lock entry after deletion. Any stale queued sync
 /// revalidates the album before writing and exits safely.
 pub fn release_album_sync_lock(album_id: i64) {
     ALBUM_SYNC_LOCKS.lock().unwrap().remove(&album_id);
+    ALBUM_SYNC_ASYNC_GATES.lock().unwrap().remove(&album_id);
 }
 
 pub async fn wait_for_album_scan_end(album_id: i64) -> Result<(), String> {
@@ -4582,6 +4594,44 @@ mod folder_refresh_tests {
         assert_eq!(skip_excluded_image(&album, path.to_str().unwrap(), 1).unwrap(), Some(1));
         assert_eq!(skip_excluded_image(&album, path.to_str().unwrap(), 1).unwrap(), Some(0));
     }
+
+    #[test]
+    fn album_sync_async_gate_serializes_without_blocking_pool_starvation() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(4)
+            .enable_all()
+            .build()
+            .unwrap();
+        let album_id = 99_991i64;
+        let max_concurrent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        rt.block_on(async {
+            let mut handles = Vec::new();
+            for _ in 0..32 {
+                let active = Arc::clone(&active);
+                let max_concurrent = Arc::clone(&max_concurrent);
+                handles.push(tokio::spawn(async move {
+                    let _permit = album_sync_async_gate(album_id).acquire_owned().await.unwrap();
+                    tokio::task::spawn_blocking(move || {
+                        let cur = active.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                        max_concurrent.fetch_max(cur, std::sync::atomic::Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(2));
+                        active.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    })
+                    .await
+                    .unwrap();
+                }));
+            }
+            for h in handles {
+                h.await.unwrap();
+            }
+        });
+
+        assert_eq!(max_concurrent.load(std::sync::atomic::Ordering::SeqCst), 1);
+        release_album_sync_lock(album_id);
+    }
 }
 
 enum LibraryWork<T> {
@@ -4605,6 +4655,25 @@ where
 
 fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFileTask) {
     tauri::async_runtime::spawn(async move {
+        // Yield asynchronously while an explicit album scan is running so
+        // large folder-sync batches never contend with the scan.
+        while album_scan_active(task.album_id) && !album_removal_pending(task.album_id) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        if album_removal_pending(task.album_id) {
+            return;
+        }
+        // Serialize per album *asynchronously* before entering `spawn_blocking`.
+        // Without this async gate, queuing hundreds/thousands of newly synced
+        // files blocks all 512 Tokio blocking threads on `album_sync_lock`,
+        // starving `tokio::process` (ffmpeg/ffprobe) and active album scans.
+        let Ok(_album_gate) = album_sync_async_gate(task.album_id).acquire_owned().await else {
+            return;
+        };
+        if album_removal_pending(task.album_id) || album_scan_active(task.album_id) {
+            return;
+        }
+
         let thumb_result = retry_busy_library_work(|| {
             let task = task.clone();
             async move {
@@ -5609,6 +5678,7 @@ struct PendingScanItem {
     parent_path: String,
     ftype: i64,
     file_size: u64,
+    fs_meta: Option<std::fs::Metadata>,
 }
 
 const WALK_STREAM_CHANNEL_CAPACITY: usize = 4096;
@@ -5628,6 +5698,7 @@ enum WalkStreamEvent {
         parent_path: String,
         ftype: i64,
         file_size: u64,
+        fs_meta: Option<std::fs::Metadata>,
     },
     SkippedFile {
         parent_path: String,
@@ -5812,7 +5883,8 @@ where
                         continue;
                     }
                     let path_str = entry.path().to_string_lossy().to_string();
-                    let file_size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let fs_meta = entry.metadata().ok();
+                    let file_size = fs_meta.as_ref().map(|m| m.len()).unwrap_or(0);
                     if let Some(ftype) = get_file_type(&path_str) {
                         if !allows_file_type(ftype) {
                             continue;
@@ -5838,6 +5910,7 @@ where
                                 parent_path,
                                 ftype,
                                 file_size,
+                                fs_meta,
                             })
                             .is_err()
                         {
@@ -6101,15 +6174,113 @@ fn build_file_index_outcome(
     }
 }
 
+/// Scan-scoped directory cache of `.xmp` and Google Takeout `.json` sidecars.
+/// Performs at most one `std::fs::read_dir` per directory across the entire album
+/// scan (even across async Tokio worker hops), eliminating repeated XMP `read_dir`
+/// calls and O(N²) Google Takeout `read_dir` calls on SMB/NAS libraries.
+struct CachedDirSidecars {
+    xmp_by_stem: HashMap<String, (PathBuf, Option<std::fs::Metadata>)>,
+    json_names: HashSet<String>,
+}
+
+#[derive(Default)]
+struct ScanSidecarCache {
+    dirs: HashMap<String, CachedDirSidecars>,
+}
+
+impl ScanSidecarCache {
+    fn get_or_load(&mut self, parent_path: &str) -> &CachedDirSidecars {
+        self.dirs.entry(parent_path.to_string()).or_insert_with(|| {
+            let mut xmp_by_stem: HashMap<String, (PathBuf, Option<std::fs::Metadata>)> =
+                HashMap::new();
+            let mut json_names: HashSet<String> = HashSet::new();
+            if let Ok(entries) = std::fs::read_dir(parent_path) {
+                for entry in entries.flatten() {
+                    let file_name_os = entry.file_name();
+                    let Some(file_name) = file_name_os.to_str() else {
+                        continue;
+                    };
+                    if file_name.len() > 4
+                        && file_name[file_name.len() - 4..].eq_ignore_ascii_case(".xmp")
+                    {
+                        let path = entry.path();
+                        let meta = if entry.file_type().ok().is_some_and(|ft| ft.is_file()) {
+                            entry.metadata().ok()
+                        } else if path.is_file() {
+                            std::fs::metadata(&path).ok()
+                        } else {
+                            continue;
+                        };
+                        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                            match xmp_by_stem.get_mut(stem) {
+                                Some((chosen_path, chosen_meta)) => {
+                                    if path < *chosen_path {
+                                        *chosen_path = path;
+                                        *chosen_meta = meta;
+                                    }
+                                }
+                                None => {
+                                    xmp_by_stem.insert(stem.to_string(), (path, meta));
+                                }
+                            }
+                        }
+                    } else if file_name.len() > 5
+                        && file_name[file_name.len() - 5..].eq_ignore_ascii_case(".json")
+                    {
+                        json_names.insert(file_name.to_string());
+                    }
+                }
+            }
+            CachedDirSidecars {
+                xmp_by_stem,
+                json_names,
+            }
+        })
+    }
+
+    fn find_xmp(
+        &mut self,
+        parent_path: &str,
+        media_path: &Path,
+    ) -> Option<(PathBuf, Option<std::fs::Metadata>)> {
+        let file_name = media_path.file_name()?.to_str()?;
+        let stem = media_path.file_stem()?.to_str()?;
+        let dir = self.get_or_load(parent_path);
+        dir.xmp_by_stem
+            .get(file_name)
+            .or_else(|| dir.xmp_by_stem.get(stem))
+            .cloned()
+    }
+
+    fn has_takeout_json(&mut self, parent_path: &str, media_path: &Path) -> bool {
+        let Some(file_name) = media_path.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let dir = self.get_or_load(parent_path);
+        if dir.json_names.is_empty() {
+            return false;
+        }
+        crate::metadata::google_takeout::find_google_takeout_json_in_set(
+            Path::new(parent_path),
+            file_name,
+            &dir.json_names,
+        )
+        .is_some()
+    }
+}
+
 /// Returns `Some(fs_meta)` when an existing DB row is guaranteed unchanged on disk
 /// (including sidecars and legacy one-time backfill markers) and only needs `last_scan_time`
 /// touched. Returns `None` if the item must fall back to `index_single_file`.
 fn existing_scan_row_is_unchanged(
     item: &PendingScanItem,
     row: &crate::t_sqlite::ExistingScanRow,
-    takeout_dir_cache: &mut HashMap<String, bool>,
+    sidecar_cache: &mut ScanSidecarCache,
 ) -> Option<std::fs::Metadata> {
-    let fs_meta = std::fs::metadata(&item.path_str).ok()?;
+    let fs_meta = item
+        .fs_meta
+        .clone()
+        .or_else(|| std::fs::metadata(&item.path_str).ok())?;
     if !fs_meta.is_file() || row.inode.is_none() {
         return None;
     }
@@ -6152,10 +6323,13 @@ fn existing_scan_row_is_unchanged(
 
     // Sidecar checks (`aimage_edits`, `axmp_imports`, and optional Google Takeout JSON).
     let path = Path::new(&item.path_str);
-    let sidecar = crate::metadata::xmp::find_xmp_sidecar(path);
-    let sidecar_meta = match sidecar.as_ref().map(std::fs::metadata).transpose() {
-        Ok(meta) => meta,
-        Err(_) => return None,
+    let (sidecar, sidecar_meta) = match sidecar_cache.find_xmp(&item.parent_path, path) {
+        Some((sidecar_path, Some(meta))) => (Some(sidecar_path), Some(meta)),
+        Some((sidecar_path, None)) => match std::fs::metadata(&sidecar_path) {
+            Ok(meta) => (Some(sidecar_path), Some(meta)),
+            Err(_) => return None,
+        },
+        None => (None, None),
     };
 
     if !crate::t_image_edits::sidecar_is_unchanged(
@@ -6183,27 +6357,10 @@ fn existing_scan_row_is_unchanged(
         }
     }
 
-    if crate::metadata::google_takeout::is_google_takeout_import_enabled() {
-        let folder_has_json = *takeout_dir_cache
-            .entry(item.parent_path.clone())
-            .or_insert_with(|| {
-                std::fs::read_dir(&item.parent_path)
-                    .ok()
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .any(|entry| {
-                        entry
-                            .file_name()
-                            .to_str()
-                            .is_some_and(|n| n.len() > 5 && n[n.len() - 5..].eq_ignore_ascii_case(".json"))
-                    })
-            });
-        if folder_has_json
-            && crate::metadata::google_takeout::find_google_takeout_json(path).is_some()
-        {
-            return None;
-        }
+    if crate::metadata::google_takeout::is_google_takeout_import_enabled()
+        && sidecar_cache.has_takeout_json(&item.parent_path, path)
+    {
+        return None;
     }
 
     Some(fs_meta)
@@ -6220,6 +6377,7 @@ async fn process_phase1_batch(
     current_scan_time: i64,
     small_image_filter: i64,
     folder_id_cache: &mut HashMap<String, i64>,
+    sidecar_cache: &mut ScanSidecarCache,
 ) -> Result<Vec<(PendingScanItem, Option<FileIndexOutcome>)>, String> {
     if batch.is_empty() {
         return Ok(Vec::new());
@@ -6384,6 +6542,7 @@ async fn process_phase1_batch(
             current_scan_time,
             small_image_filter,
             folder_id_cache,
+            sidecar_cache,
             &mut results,
         )?;
     }
@@ -6447,18 +6606,18 @@ fn rescan_existing_phase1_items(
     current_scan_time: i64,
     small_image_filter: i64,
     folder_id_cache: &mut HashMap<String, i64>,
+    sidecar_cache: &mut ScanSidecarCache,
     results: &mut Vec<(PendingScanItem, Option<FileIndexOutcome>)>,
 ) -> Result<(), String> {
     crate::t_cmds::with_current_library(scan_library_id, || {
         let _xmp_scan = crate::metadata::xmp::sidecar_scan(current_scan_time);
-        let mut takeout_dir_cache = HashMap::<String, bool>::new();
         let mut unchanged = Vec::with_capacity(existing_items.len());
         let mut fallback = Vec::new();
 
         for (item, row_opt) in existing_items {
             if let Some(row) = row_opt
                 && let Some(fs_meta) =
-                    existing_scan_row_is_unchanged(&item, &row, &mut takeout_dir_cache)
+                    existing_scan_row_is_unchanged(&item, &row, sidecar_cache)
             {
                 unchanged.push((item, row, fs_meta));
             } else {
@@ -7253,23 +7412,23 @@ pub async fn index_album_worker(
         group_raw_jpeg_pairs,
     );
     let fast_skip_map: HashMap<String, crate::t_sqlite::FolderFastSkipInfo> =
-        if album.last_scan_time.unwrap_or(0) > 0 && skip_file_path.is_none() {
+        if skip_file_path.is_none() {
             crate::t_cmds::with_current_library(&scan_library_id, || {
                 let conn = crate::t_sqlite::open_conn()?;
-                if FolderScanState::album_fast_skip_sig_matches(
-                    &conn,
-                    album_id,
-                    &album.path,
-                    fast_skip_sig,
-                )? {
-                    crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(
+                let album_sig_matches = album.last_scan_time.unwrap_or(0) > 0
+                    && FolderScanState::album_fast_skip_sig_matches(
                         &conn,
                         album_id,
-                        thumbnail_size,
-                    )
-                } else {
-                    Ok(HashMap::new())
-                }
+                        &album.path,
+                        fast_skip_sig,
+                    )?;
+                crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(
+                    &conn,
+                    album_id,
+                    thumbnail_size,
+                    fast_skip_sig,
+                    album_sig_matches,
+                )
             })
             .unwrap_or_default()
         } else {
@@ -7369,8 +7528,10 @@ pub async fn index_album_worker(
     // unchanged directory just to decide whether to show its expand arrow.
     let mut folder_subfolder_states: Vec<FolderSubfolderState> = Vec::new();
     let mut directory_state_stack: Vec<usize> = Vec::new();
+    let mut completed_folder_indices: Vec<usize> = Vec::new();
     let mut directory_counts = HashMap::<String, crate::t_sqlite::FolderScanCounts>::new();
     let mut folder_id_cache = HashMap::<String, i64>::new();
+    let mut sidecar_cache = ScanSidecarCache::default();
     let mut skipped_folder_ids = Vec::<i64>::new();
     let mut pending_batch: Vec<PendingScanItem> = Vec::with_capacity(PHASE1_BATCH_SIZE);
     let mut thumbnail_join_set: JoinSet<Result<bool, String>> = JoinSet::new();
@@ -7435,7 +7596,7 @@ pub async fn index_album_worker(
                             tracker.modify(|snapshot| {
                                 snapshot.discovered += info.file_count;
                                 snapshot.processed += info.file_count;
-                                snapshot.search_ready += info.image_count + info.raw_count;
+                                snapshot.search_ready += info.embedded_count;
                                 snapshot.skipped += info.skipped_count;
                                 snapshot.skipped_size += info.skipped_size;
                                 snapshot.current_size += info.total_size + info.skipped_size;
@@ -7444,7 +7605,11 @@ pub async fn index_album_worker(
                         });
                     }
                 }
-                directory_state_stack.truncate(depth);
+                while directory_state_stack.len() > depth {
+                    if let Some(finished_index) = directory_state_stack.pop() {
+                        completed_folder_indices.push(finished_index);
+                    }
+                }
                 if let Some(&parent_index) = directory_state_stack.last() {
                     folder_subfolder_states[parent_index].has_subfolders = true;
                 }
@@ -7462,6 +7627,7 @@ pub async fn index_album_worker(
                 parent_path,
                 ftype,
                 file_size,
+                fs_meta,
             } => {
                 if skip_excluded_image(&album, &path_str, ftype)?.is_some() {
                     with_progress_tracker(&tracker, |tracker| {
@@ -7524,6 +7690,7 @@ pub async fn index_album_worker(
                         parent_path,
                         ftype,
                         file_size,
+                        fs_meta,
                     });
                 } else {
                     let counts = directory_counts.entry(parent_path).or_default();
@@ -7545,7 +7712,7 @@ pub async fn index_album_worker(
                         &mut pending_batch,
                         Vec::with_capacity(PHASE1_BATCH_SIZE),
                     );
-                    let Ok(batch_outcomes) = process_phase1_batch(
+                    let batch_outcomes = match process_phase1_batch(
                         batch,
                         &scan_library_id,
                         &album.path,
@@ -7556,10 +7723,20 @@ pub async fn index_album_worker(
                         current_scan_time,
                         album.small_image_filter,
                         &mut folder_id_cache,
+                        &mut sidecar_cache,
                     )
                     .await
-                    else {
-                        break;
+                    {
+                        Ok(outcomes) => outcomes,
+                        Err(error) => {
+                            eprintln!(
+                                "Album scan phase 1 batch failed for album {}: {}",
+                                album_id, error
+                            );
+                            traversal_failed = true;
+                            thumbnail_join_set.abort_all();
+                            break;
+                        }
                     };
                     apply_phase1_batch_outcomes(
                         batch_outcomes,
@@ -7606,7 +7783,7 @@ pub async fn index_album_worker(
 
     if !is_cancelled && !traversal_failed && !pending_batch.is_empty() {
         let batch = std::mem::take(&mut pending_batch);
-        if let Ok(batch_outcomes) = process_phase1_batch(
+        match process_phase1_batch(
             batch,
             &scan_library_id,
             &album.path,
@@ -7617,21 +7794,31 @@ pub async fn index_album_worker(
             current_scan_time,
             album.small_image_filter,
             &mut folder_id_cache,
+            &mut sidecar_cache,
         )
         .await
         {
-            apply_phase1_batch_outcomes(
-                batch_outcomes,
-                app_handle,
-                &processing_budget,
-                &tracker,
-                &mut thumbnail_join_set,
-                &mut directory_counts,
-                &mut image_indexed,
-                &mut raw_indexed,
-                &mut video_indexed,
-                &mut has_updated_files,
-            );
+            Ok(batch_outcomes) => {
+                apply_phase1_batch_outcomes(
+                    batch_outcomes,
+                    app_handle,
+                    &processing_budget,
+                    &tracker,
+                    &mut thumbnail_join_set,
+                    &mut directory_counts,
+                    &mut image_indexed,
+                    &mut raw_indexed,
+                    &mut video_indexed,
+                    &mut has_updated_files,
+                );
+            }
+            Err(error) => {
+                eprintln!(
+                    "Album scan final phase 1 batch failed for album {}: {}",
+                    album_id, error
+                );
+                traversal_failed = true;
+            }
         }
     }
 
@@ -7670,10 +7857,15 @@ pub async fn index_album_worker(
         .unwrap_or(true);
     let scan_complete = !is_cancelled && !scan_failed;
     let all_folders_unchanged = scan_complete
+        && album.last_scan_time.unwrap_or(0) > 0
         && !skipped_folder_ids.is_empty()
         && skipped_folder_ids.len() == folder_subfolder_states.len()
         && skipped_folder_ids.len() == fast_skip_map.len()
         && !has_updated_files;
+    let unflushed_parent_paths: HashSet<String> = pending_batch
+        .iter()
+        .map(|item| item.parent_path.clone())
+        .collect();
 
     let (merged_count, _merged_size) = crate::t_cmds::with_current_library(&scan_library_id, || -> Result<(u64, u64), String> {
         if all_folders_unchanged {
@@ -7691,8 +7883,20 @@ pub async fn index_album_worker(
             let _ = Album::update_progress(album_id, previous_indexed, previous_total);
         }
 
-        // Delete files that are in DB but not in file system (Mark-and-Sweep)
-        if scan_complete {
+        // Delete files that are in DB but not in file system (Mark-and-Sweep).
+        // Guard against wiping an existing catalog if every file failed during
+        // phase 1 (e.g. schema/permission error) with zero files processed.
+        let safe_to_prune_unseen = scan_complete
+            && !(final_snapshot.processed == 0
+                && skipped_folder_ids.is_empty()
+                && final_snapshot.failed > 0);
+        if scan_complete && !safe_to_prune_unseen {
+            eprintln!(
+                "Skipping stale cleanup for album {}: 0 files processed with {} failures",
+                album_id, final_snapshot.failed
+            );
+        }
+        if safe_to_prune_unseen {
             if !skipped_folder_ids.is_empty() {
                 let conn = crate::t_sqlite::open_conn()?;
                 AFile::batch_touch_last_scan_time_by_folders(
@@ -7756,6 +7960,49 @@ pub async fn index_album_worker(
             (0, 0)
         };
 
+        if is_cancelled && !scan_failed && !completed_folder_indices.is_empty() {
+            // Persist mtime, scan counts, and per-folder fast-skip signatures for
+            // folders whose full subtree walk finished before cancellation so the
+            // next scan resumes quickly instead of re-walking completed folders.
+            // Any folder whose thumbnails were aborted stays unclean automatically
+            // via `FolderFastSkipInfo::fetch_for_album` (`t.id IS NULL`).
+            let completed_states: Vec<FolderSubfolderState> = completed_folder_indices
+                .iter()
+                .filter_map(|&idx| folder_subfolder_states.get(idx))
+                .filter(|state| !unflushed_parent_paths.contains(&state.path))
+                .cloned()
+                .collect();
+            if !completed_states.is_empty() {
+                if let Err(error) = AFolder::ensure_subfolder_states(album_id, &completed_states) {
+                    eprintln!(
+                        "Failed to persist completed folder states on cancel for album {}: {}",
+                        album_id, error
+                    );
+                } else if let Ok(folders) = AFolder::get_in_album(album_id) {
+                    let completed_paths: HashSet<&str> =
+                        completed_states.iter().map(|s| s.path.as_str()).collect();
+                    let completed_folders: Vec<&AFolder> = folders
+                        .iter()
+                        .filter(|f| completed_paths.contains(f.path.as_str()))
+                        .collect();
+                    let _ = FolderScanState::save_counts(
+                        completed_folders
+                            .iter()
+                            .filter_map(|f| Some((f.id?, directory_counts.get(&f.path)?))),
+                    );
+                    let completed_ids: Vec<i64> =
+                        completed_folders.iter().filter_map(|f| f.id).collect();
+                    if let Ok(mut conn) = crate::t_sqlite::open_conn() {
+                        let _ = FolderScanState::save_folder_fast_skip_sigs(
+                            &mut conn,
+                            &completed_ids,
+                            fast_skip_sig,
+                        );
+                    }
+                }
+            }
+        }
+
         if scan_complete {
             // Only a successful explicit full scan restores automatic reconciliation.
             if final_snapshot.failed == 0 && metadata_failures.count() == 0 {
@@ -7765,13 +8012,21 @@ pub async fn index_album_worker(
             }
             // Update last scan time only after a complete filesystem traversal.
             let _ = Album::update_last_scan_time(album_id, current_scan_time);
-            if let Ok(conn) = crate::t_sqlite::open_conn() {
+            if let Ok(mut conn) = crate::t_sqlite::open_conn() {
                 let _ = FolderScanState::save_album_fast_skip_sig(
                     &conn,
                     album_id,
                     &album.path,
                     fast_skip_sig,
                 );
+                if let Ok(folders) = AFolder::get_in_album(album_id) {
+                    let folder_ids: Vec<i64> = folders.iter().filter_map(|f| f.id).collect();
+                    let _ = FolderScanState::save_folder_fast_skip_sigs(
+                        &mut conn,
+                        &folder_ids,
+                        fast_skip_sig,
+                    );
+                }
             }
             let _ = Album::update_last_scan_results(
                 album_id,
@@ -8623,13 +8878,18 @@ mod phase1_rescan_batch_tests {
         assert!(rows[3].is_some());
         assert!(rows[4].is_none(), "brand_new.jpg should partition as a new file");
 
-        let mut takeout_cache = HashMap::new();
-        let make_item = |p: &Path| PendingScanItem {
-            folder_id,
-            path_str: p.to_str().unwrap().to_string(),
-            parent_path: folder.path.clone(),
-            ftype: 1,
-            file_size: fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+        let mut sidecar_cache = ScanSidecarCache::default();
+        let make_item = |p: &Path| {
+            let meta = fs::metadata(p).ok();
+            let file_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            PendingScanItem {
+                folder_id,
+                path_str: p.to_str().unwrap().to_string(),
+                parent_path: folder.path.clone(),
+                ftype: 1,
+                file_size,
+                fs_meta: meta,
+            }
         };
 
         // Verify exact fast-path vs fallback classification:
@@ -8638,7 +8898,7 @@ mod phase1_rescan_batch_tests {
             existing_scan_row_is_unchanged(
                 &make_item(&p_unchanged),
                 rows[0].as_ref().unwrap(),
-                &mut takeout_cache,
+                &mut sidecar_cache,
             )
             .is_some(),
             "unchanged.jpg must take batched fast-path"
@@ -8647,7 +8907,7 @@ mod phase1_rescan_batch_tests {
             existing_scan_row_is_unchanged(
                 &make_item(&p_modified),
                 rows[1].as_ref().unwrap(),
-                &mut takeout_cache,
+                &mut sidecar_cache,
             )
             .is_none(),
             "modified.jpg must fall back"
@@ -8656,7 +8916,7 @@ mod phase1_rescan_batch_tests {
             existing_scan_row_is_unchanged(
                 &make_item(&p_sidecar),
                 rows[2].as_ref().unwrap(),
-                &mut takeout_cache,
+                &mut sidecar_cache,
             )
             .is_none(),
             "sidecar.jpg with newly added XMP must fall back"
@@ -8665,7 +8925,7 @@ mod phase1_rescan_batch_tests {
             existing_scan_row_is_unchanged(
                 &make_item(&p_relinked),
                 rows[3].as_ref().unwrap(),
-                &mut takeout_cache,
+                &mut sidecar_cache,
             )
             .is_none(),
             "relinked.jpg missing inode must fall back"
@@ -8690,6 +8950,7 @@ mod phase1_rescan_batch_tests {
             2000,
             0,
             &mut folder_cache,
+            &mut sidecar_cache,
             &mut results,
         )
         .unwrap();
@@ -8782,6 +9043,7 @@ mod phase1_rescan_batch_tests {
         let legacy_elapsed = legacy_start.elapsed();
 
         // Batched fast-path: `fetch_existing_scan_rows` + `rescan_existing_phase1_items`.
+        let mut sidecar_cache = ScanSidecarCache::default();
         let batched_start = Instant::now();
         for chunk in paths.chunks(PHASE1_BATCH_SIZE) {
             let lookups: Vec<(i64, String)> = chunk
@@ -8796,13 +9058,16 @@ mod phase1_rescan_batch_tests {
                 .iter()
                 .zip(rows)
                 .map(|(p, row)| {
+                    let meta = fs::metadata(p).ok();
+                    let file_size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
                     (
                         PendingScanItem {
                             folder_id,
                             path_str: p.to_str().unwrap().to_string(),
                             parent_path: folder.path.clone(),
                             ftype: 1,
-                            file_size: fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+                            file_size,
+                            fs_meta: meta,
                         },
                         row,
                     )
@@ -8819,6 +9084,7 @@ mod phase1_rescan_batch_tests {
                 3000,
                 0,
                 &mut folder_cache,
+                &mut sidecar_cache,
                 &mut results,
             )
             .unwrap();
@@ -8858,30 +9124,42 @@ mod phase1_rescan_batch_tests {
         let (f_dirty, _) = AFile::add_to_db(sub_id, p_dirty.to_str().unwrap(), 1, 1000).unwrap();
         let clean_id = f_clean.id.unwrap();
 
-        let conn = crate::t_sqlite::open_conn().unwrap();
-        // Set valid modified_at on both folders, and complete thumb + embedding only on root_folder.
+        let mut conn = crate::t_sqlite::open_conn().unwrap();
+        // Set valid modified_at on both folders, and complete thumb only on root_folder
+        // (intentionally leaving `embeds` NULL to verify async embeddings do not block fast-skip).
         conn.execute("UPDATE afolders SET modified_at = 1700000000 WHERE album_id = ?1", [album_id]).unwrap();
         conn.execute(
             "INSERT INTO athumbs(file_id, error_code, thumb_data, thumb_mtime, thumb_size, updated_at)
              VALUES (?1, 0, x'ffd8ffe0', 1700000000, 512, 1000)",
             [clean_id],
         ).unwrap();
-        conn.execute("UPDATE afiles SET embeds = x'01020304' WHERE id = ?1", [clean_id]).unwrap();
 
-        let map = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512).unwrap();
+        let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default(), false);
+        // Without a matching album or per-folder signature, neither folder may fast-skip.
+        let map_unsig = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, sig, false).unwrap();
+        assert!(!map_unsig.get(&root_folder.path).unwrap().is_clean);
+
+        // Saving per-folder fast-skip sig enables resumable fast-skip on root_folder even
+        // when `album_sig_matches == false` and even while `embeds IS NULL`.
+        FolderScanState::save_folder_fast_skip_sigs(&mut conn, &[root_id, sub_id], sig).unwrap();
+        let map = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, sig, false).unwrap();
         let root_info = map.get(&root_folder.path).unwrap();
         let sub_info = map.get(sub_dir.to_str().unwrap()).unwrap();
-        assert!(root_info.is_clean);
+        assert!(root_info.is_clean, "clean folder with per-folder sig must fast-skip even when embeds is NULL");
         assert_eq!(root_info.file_count, 1);
         assert_eq!(root_info.image_count, 1);
-        assert!(!sub_info.is_clean, "folder with missing thumb/embedding must not fast-skip");
+        assert_eq!(root_info.embedded_count, 0);
+        assert!(!sub_info.is_clean, "folder with missing thumb must not fast-skip");
 
-        // Changing thumbnail_size invalidates eligibility.
-        let map_256 = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 256).unwrap();
+        // Changing signature invalidates per-folder fast-skip.
+        let map_wrong_sig = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, sig ^ 1, false).unwrap();
+        assert!(!map_wrong_sig.get(&root_folder.path).unwrap().is_clean);
+
+        // Changing thumbnail_size invalidates eligibility even when album_sig_matches is true.
+        let map_256 = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 256, sig, true).unwrap();
         assert!(!map_256.get(&root_folder.path).unwrap().is_clean);
 
-        // Signature persistence & mismatch check.
-        let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default(), false);
+        // Album-level signature persistence & mismatch check.
         assert!(!FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
         FolderScanState::save_album_fast_skip_sig(&conn, album_id, &album.path, sig).unwrap();
         assert!(FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
@@ -8898,6 +9176,32 @@ mod phase1_rescan_batch_tests {
             Some(1000)
         );
         let _ = f_dirty;
+    }
+
+    #[test]
+    fn scan_sidecar_cache_resolves_xmp_and_takeout_json_once_per_directory() {
+        let dir = std::env::temp_dir().join(format!("lap-sidecar-cache-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("IMG_0001.JPG");
+        let xmp = dir.join("IMG_0001.xmp");
+        let takeout = dir.join("IMG_0001.JPG.supplemental-metadata.json");
+        let plain = dir.join("IMG_0002.JPG");
+        fs::write(&photo, b"jpg").unwrap();
+        fs::write(&xmp, b"<x:xmpmeta/>").unwrap();
+        fs::write(&takeout, b"{}").unwrap();
+        fs::write(&plain, b"jpg").unwrap();
+
+        let dir_str = dir.to_string_lossy().to_string();
+        let mut cache = ScanSidecarCache::default();
+        let found_xmp = cache.find_xmp(&dir_str, &photo).unwrap();
+        assert_eq!(found_xmp.0, xmp);
+        assert!(found_xmp.1.is_some());
+        assert!(cache.find_xmp(&dir_str, &plain).is_none());
+        assert!(cache.has_takeout_json(&dir_str, &photo));
+        assert!(!cache.has_takeout_json(&dir_str, &plain));
+        assert_eq!(cache.dirs.len(), 1);
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -9089,6 +9393,7 @@ mod streaming_album_discovery_tests {
                 image_count: 0,
                 video_count: 0,
                 raw_count: 1,
+                embedded_count: 1,
                 total_size: 200,
                 skipped_count: 0,
                 skipped_size: 0,
