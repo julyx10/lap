@@ -279,23 +279,21 @@ fn is_mp4_at(data: &[u8], offset: usize) -> bool {
 }
 
 fn has_jpeg_eoi_before(data: &[u8], offset: usize) -> bool {
-    data[..offset.min(data.len())]
-        .windows(2)
-        .any(|marker| marker == [0xFF, 0xD9])
+    find_subslice(&data[..offset.min(data.len())], &[0xFF, 0xD9]).is_some()
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
     }
-    haystack.windows(needle.len()).position(|w| w == needle)
+    memchr::memmem::find(haystack, needle)
 }
 
 fn find_subslice_last(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
     }
-    haystack.windows(needle.len()).rposition(|w| w == needle)
+    memchr::memmem::rfind(haystack, needle)
 }
 
 /// Find an `ftyp` box (4-byte size + `ftyp` + valid brand) in `data[start..end)`
@@ -305,29 +303,19 @@ fn find_ftyp_in_range(data: &[u8], start: usize, end: usize) -> Option<usize> {
     if start >= end {
         return None;
     }
-    let mut i = start;
-    while i + 8 <= end {
-        if is_valid_ftyp_box(data, i) && has_jpeg_eoi_before(data, i - 4) {
-            return Some(i.saturating_sub(4));
-        }
-        i += 1;
-    }
-    None
+    memchr::memmem::find_iter(&data[start..end], b"ftyp")
+        .map(|relative_pos| start + relative_pos)
+        .take_while(|pos| pos + 8 <= end)
+        .find(|&pos| is_valid_ftyp_box(data, pos) && has_jpeg_eoi_before(data, pos - 4))
+        .map(|pos| pos - 4)
 }
 
 /// Find the last MP4 `ftyp` box in the file, returning the box start offset.
 fn find_last_ftyp(data: &[u8], start: usize) -> Option<usize> {
-    let mut last: Option<usize> = None;
-    let mut i = start;
-    while i + 8 <= data.len() {
-        if is_valid_ftyp_box(data, i) && has_jpeg_eoi_before(data, i - 4) {
-            last = Some(i.saturating_sub(4));
-            i += 8;
-            continue;
-        }
-        i += 1;
-    }
-    last
+    memchr::memmem::rfind_iter(data.get(start..)?, b"ftyp")
+        .map(|relative_pos| start + relative_pos)
+        .find(|&pos| is_valid_ftyp_box(data, pos) && has_jpeg_eoi_before(data, pos - 4))
+        .map(|pos| pos - 4)
 }
 
 fn is_valid_ftyp_box(data: &[u8], ftyp_pos: usize) -> bool {
