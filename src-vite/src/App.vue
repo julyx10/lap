@@ -19,6 +19,7 @@ import { useLibraryStore } from '@/stores/libraryStore';
 import { useUIStore } from '@/stores/uiStore';
 import { isMac, SCALE_VALUES } from '@/common/utils';
 import { useAppTheme } from '@/composables/useAppearance';
+import { flushLastSelectedItemIndex } from '@/common/api';
 import { matchesShortcut } from '@/common/shortcuts';
 import ToastContainer from '@/components/ToastContainer.vue';
 
@@ -35,10 +36,13 @@ let isHandlingMainClose = false;
 // secondary windows hold a point-in-time snapshot and must not overwrite
 // newer state persisted by the main window).
 if (isMainWindow) {
+  let saveTimer = null;
   watch(() => libConfig.$state, () => {
-    if (libConfig._initialized) {
+    if (!libConfig._initialized || saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
       libConfig.save();
-    }
+    }, 300);
   }, { deep: true });
 }
 
@@ -86,6 +90,7 @@ onMounted(async () => {
           }
 
           try {
+            await flushLastSelectedItemIndex();
             if (libConfig._initialized) {
               await libConfig.save();
             }
@@ -100,8 +105,9 @@ onMounted(async () => {
       unlistenMainCloseRequested = await win.listen('tauri://close-requested', async () => {
         if (isMac) {
           await win.hide();
-        } else if (libConfig._initialized) {
-          await libConfig.save();
+        } else {
+          await flushLastSelectedItemIndex();
+          if (libConfig._initialized) await libConfig.save();
         }
       });
     }

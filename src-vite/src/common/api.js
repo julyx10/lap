@@ -102,14 +102,25 @@ export async function getFfmpegBackedImageExtensions() {
 }
 
 // set last selected item index
-export async function setLastSelectedItemIndex(index) {
-  try {
-    await invoke('set_last_selected_item_index', { index });
-    return true;
-  } catch (error) {
-    console.error('Failed to set last selected item index:', error);
-  }
-  return false;
+let pendingSelectedItemIndex = null;
+let selectedItemIndexTimer = null;
+let selectedItemIndexSave = Promise.resolve();
+
+export function setLastSelectedItemIndex(index) {
+  pendingSelectedItemIndex = index;
+  clearTimeout(selectedItemIndexTimer);
+  selectedItemIndexTimer = setTimeout(flushLastSelectedItemIndex, 300);
+}
+
+export function flushLastSelectedItemIndex() {
+  clearTimeout(selectedItemIndexTimer);
+  if (pendingSelectedItemIndex === null) return selectedItemIndexSave;
+  const index = pendingSelectedItemIndex;
+  pendingSelectedItemIndex = null;
+  selectedItemIndexSave = selectedItemIndexSave
+    .then(() => invoke('set_last_selected_item_index', { index }))
+    .catch(error => console.error('Failed to set last selected item index:', error));
+  return selectedItemIndexSave;
 }
 
 export async function getDbStorageDir() {
