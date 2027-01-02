@@ -1219,11 +1219,21 @@ impl FolderFastSkipInfo {
                 f.id,
                 f.modified_at,
                 f.inode,
-                COUNT(a.id) AS file_count,
-                COALESCE(SUM(CASE WHEN a.file_type = 1 THEN 1 ELSE 0 END), 0) AS image_count,
-                COALESCE(SUM(CASE WHEN a.file_type = 2 THEN 1 ELSE 0 END), 0) AS video_count,
-                COALESCE(SUM(CASE WHEN a.file_type = 3 THEN 1 ELSE 0 END), 0) AS raw_count,
-                COALESCE(SUM(CASE WHEN a.file_type IN (1, 3) AND a.embeds IS NOT NULL THEN 1 ELSE 0 END), 0) AS embedded_count,
+                COALESCE(SUM(CASE WHEN a.id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS file_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 1 AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS image_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 2 AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS video_count,
+                COALESCE(SUM(CASE WHEN a.file_type = 3 AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS raw_count,
+                COALESCE(SUM(CASE WHEN a.file_type IN (1, 3) AND a.embeds IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id
+                ) THEN 1 ELSE 0 END), 0) AS embedded_count,
                 COALESCE(SUM(CASE WHEN a.size > 0 THEN a.size ELSE 0 END), 0) AS total_size,
                 COALESCE(s.skipped_count, 0) AS skipped_count,
                 COALESCE(s.skipped_size, 0) AS skipped_size,
@@ -1233,7 +1243,11 @@ impl FolderFastSkipInfo {
                     WHEN a.id IS NOT NULL AND (
                         a.inode IS NULL
                         OR a.metadata_pending != 0
-                        OR (a.cloud_only = 0 AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2))
+                        OR (
+                            a.cloud_only = 0
+                            AND NOT EXISTS (SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id)
+                            AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2)
+                        )
                     )
                     THEN 1 ELSE 0
                 END), 0) AS unclean_files
@@ -5389,22 +5403,44 @@ impl AFile {
         Self::add_to_db_with_raw_info(folder_id, file_path, file_type, last_scan_time, None)
     }
 
+    /// SQL predicate for rows ready for background CLIP embedding without waiting
+    /// on thumbnail generation: either a valid thumbnail already exists, or the row is
+    /// a standard image format directly decodable by `preprocess_original_image_to_chw`.
+    fn embedding_ready_condition() -> &'static str {
+        "((t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0) OR (
+            a.file_type = 1 AND (
+                LOWER(a.name) LIKE '%.jpg'
+                OR LOWER(a.name) LIKE '%.jpeg'
+                OR LOWER(a.name) LIKE '%.png'
+                OR LOWER(a.name) LIKE '%.webp'
+                OR LOWER(a.name) LIKE '%.bmp'
+                OR LOWER(a.name) LIKE '%.gif'
+                OR LOWER(a.name) LIKE '%.tif'
+                OR LOWER(a.name) LIKE '%.tiff'
+            )
+        ))"
+    }
+
     pub(crate) fn count_pending_embeddings() -> Result<u64, String> {
         let conn = open_conn()?;
+        let sql = format!(
+            "SELECT COUNT(*)
+             FROM afiles a
+             JOIN afolders f ON f.id = a.folder_id
+             LEFT JOIN athumbs t ON t.file_id = a.id
+             WHERE a.embeds IS NULL
+               AND a.cloud_only = 0
+               AND a.file_type IN (1, 3)
+               AND {}
+               AND {}
+               AND {}{}",
+            Self::embedding_ready_condition(),
+            Self::search_exclusion_condition("f"),
+            Self::live_photo_companion_exclusion_condition(),
+            Self::album_filter_sql("a"),
+        );
         let count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*)
-                 FROM afiles a
-                 LEFT JOIN athumbs t ON t.file_id = a.id
-                 WHERE a.embeds IS NULL
-                   AND a.cloud_only = 0
-                   AND (
-                       a.file_type = 1
-                       OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
-                   )",
-                [],
-                |row| row.get(0),
-            )
+            .query_row(&sql, [], |row| row.get(0))
             .map_err(|e| e.to_string())?;
         Ok(count.max(0) as u64)
     }
@@ -5414,23 +5450,26 @@ impl AFile {
         limit: i64,
     ) -> Result<Vec<PendingEmbeddingRow>, String> {
         let conn = open_conn()?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT a.id, a.file_type, f.album_id, f.path, a.name, t.thumb_data, t.thumb_key, t.error_code
-                 FROM afiles a
-                 LEFT JOIN afolders f ON f.id = a.folder_id
-                 LEFT JOIN athumbs t ON t.file_id = a.id
-                 WHERE a.embeds IS NULL
-                   AND a.cloud_only = 0
-                   AND (
-                       a.file_type = 1
-                       OR (a.file_type = 3 AND t.file_id IS NOT NULL AND COALESCE(t.error_code, 0) = 0)
-                   )
-                   AND a.id > ?1
-                 ORDER BY a.id ASC
-                 LIMIT ?2",
-            )
-            .map_err(|e| e.to_string())?;
+        let sql = format!(
+            "SELECT a.id, a.file_type, f.album_id, f.path, a.name, t.thumb_data, t.thumb_key, t.error_code
+             FROM afiles a
+             JOIN afolders f ON f.id = a.folder_id
+             LEFT JOIN athumbs t ON t.file_id = a.id
+             WHERE a.embeds IS NULL
+               AND a.cloud_only = 0
+               AND a.file_type IN (1, 3)
+               AND {}
+               AND {}
+               AND {}{}
+               AND a.id > ?1
+             ORDER BY a.id ASC
+             LIMIT ?2",
+            Self::embedding_ready_condition(),
+            Self::search_exclusion_condition("f"),
+            Self::live_photo_companion_exclusion_condition(),
+            Self::album_filter_sql("a"),
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(params![after_id, limit], |row| {
                 Ok(PendingEmbeddingRow {
@@ -7204,48 +7243,219 @@ impl AFile {
         Ok(())
     }
 
-    pub fn pair_raw_jpeg_in_folder(folder_id: i64) -> Result<usize, String> {
-        if let Some(folder) = AFolder::get_by_id(folder_id)? {
-            let album = Album::get_album_by_id(folder.album_id)?;
-            if album.excludes_path(Path::new(&folder.path)) { return Ok(0); }
-            if album.file_types & 5 != 5 { return Self::clear_raw_jpeg_pairs_in_folder(folder_id); }
+    /// Returns true if `file_id` is hidden as a paired companion (Live Photo MOV
+    /// or RAW+JPEG companion JPEG/HEIC) of an album-visible primary file.
+    pub(crate) fn is_paired_companion(file_id: i64) -> Result<bool, String> {
+        let conn = open_conn()?;
+        conn.query_row(
+            &format!(
+                "SELECT EXISTS(
+                    SELECT 1 FROM afiles primary_file
+                    WHERE primary_file.live_photo_video_id = ?1
+                      AND {}
+                )",
+                Self::album_scan_predicate("primary_file")
+            ),
+            params![file_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// Returns all paired companion file IDs (`live_photo_video_id`) linked to a
+    /// primary file within any of `folder_ids`.
+    pub(crate) fn paired_companion_ids_in_folders(
+        conn: &Connection,
+        folder_ids: &[i64],
+    ) -> Result<HashSet<i64>, String> {
+        if folder_ids.is_empty() {
+            return Ok(HashSet::new());
         }
-        fn stem(name: &str) -> Option<String> { Path::new(name).file_stem()?.to_str().map(|value| value.to_ascii_lowercase()) }
-        fn ext(name: &str) -> String { Path::new(name).extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase() }
-        let files = Self::get_files_by_folder_id(folder_id)?;
-        let mut companions = HashMap::<String, Vec<i64>>::new();
+        let placeholders = std::iter::repeat_n("?", folder_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT DISTINCT live_photo_video_id
+             FROM afiles
+             WHERE folder_id IN ({placeholders})
+               AND live_photo_video_id IS NOT NULL"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params_from_iter(folder_ids.iter()), |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<HashSet<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn pair_raw_jpeg_in_folder(folder_id: i64) -> Result<usize, String> {
+        let small_image_filter = if let Some(folder) = AFolder::get_by_id(folder_id)? {
+            let album = Album::get_album_by_id(folder.album_id)?;
+            if album.excludes_path(Path::new(&folder.path)) {
+                return Ok(0);
+            }
+            if album.file_types & 5 != 5 {
+                return Self::clear_raw_jpeg_pairs_in_folder(folder_id);
+            }
+            album.small_image_filter.max(0) as u32
+        } else {
+            0
+        };
+        fn stem(name: &str) -> Option<String> {
+            Path::new(name)
+                .file_stem()?
+                .to_str()
+                .map(|value| value.to_ascii_lowercase())
+        }
+        fn ext(name: &str) -> String {
+            Path::new(name)
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase()
+        }
+        struct PairCandidateRow {
+            id: i64,
+            name: String,
+            file_type: i64,
+            width: u32,
+            height: u32,
+            media_subtype: Option<String>,
+            live_photo_video_id: Option<i64>,
+            has_embeds: bool,
+        }
+        let mut conn = open_conn()?;
+        let files: Vec<PairCandidateRow> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, name, COALESCE(file_type, 0), COALESCE(width, 0), COALESCE(height, 0),
+                            media_subtype, live_photo_video_id, embeds IS NOT NULL
+                     FROM afiles
+                     WHERE folder_id = ?1",
+                )
+                .map_err(|error| error.to_string())?;
+            let rows = stmt
+                .query_map(params![folder_id], |row| {
+                    Ok(PairCandidateRow {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        file_type: row.get(2)?,
+                        width: row.get::<_, i64>(3)?.max(0) as u32,
+                        height: row.get::<_, i64>(4)?.max(0) as u32,
+                        media_subtype: row.get(5)?,
+                        live_photo_video_id: row.get(6)?,
+                        has_embeds: row.get(7)?,
+                    })
+                })
+                .map_err(|error| error.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|error| error.to_string())?
+        };
+
+        let is_visible = |file: &PairCandidateRow| -> bool {
+            if !matches!(file.file_type, 1 | 3) {
+                return false;
+            }
+            if small_image_filter > 0
+                && file.width > 0
+                && file.height > 0
+                && file.width < small_image_filter
+                && file.height < small_image_filter
+            {
+                return false;
+            }
+            true
+        };
+
+        let mut companions = HashMap::<String, Vec<(i64, bool)>>::new();
         let mut raws = HashMap::<String, usize>::new();
         for file in &files {
-            if !file.album_visible { continue; }
-            if file.media_subtype.as_deref() != Some("live_photo")
-                && matches!(ext(&file.name).as_str(), "jpg" | "jpeg" | "heic" | "heif" | "hif")
-            {
-                if let (Some(id), Some(file_stem)) = (file.id, stem(&file.name)) { companions.entry(file_stem).or_default().push(id); }
+            if !is_visible(file) {
+                continue;
             }
-            if t_common::RAW_IMGS.iter().any(|raw| raw.eq_ignore_ascii_case(&ext(&file.name))) {
+            let file_ext = ext(&file.name);
+            if file.media_subtype.as_deref() != Some("live_photo")
+                && matches!(file_ext.as_str(), "jpg" | "jpeg" | "heic" | "heif" | "hif")
+            {
+                if let Some(file_stem) = stem(&file.name) {
+                    companions
+                        .entry(file_stem)
+                        .or_default()
+                        .push((file.id, file.has_embeds));
+                }
+            }
+            if t_common::RAW_IMGS
+                .iter()
+                .any(|raw| raw.eq_ignore_ascii_case(&file_ext))
+            {
                 if let Some(file_stem) = stem(&file.name) {
                     *raws.entry(file_stem).or_default() += 1;
                 }
             }
         }
         let mut updates = Vec::new();
+        let mut embed_transfers = Vec::new();
         for file in &files {
-            if !t_common::RAW_IMGS.iter().any(|raw| raw.eq_ignore_ascii_case(&ext(&file.name))) { continue; }
-            let (Some(id), Some(file_stem)) = (file.id, stem(&file.name)) else { continue; };
-            let candidates = companions.get(&file_stem).cloned().unwrap_or_default();
-            let desired = (file.album_visible && raws.get(&file_stem) == Some(&1) && candidates.len() == 1)
-                .then(|| candidates.first().copied())
+            let file_ext = ext(&file.name);
+            if !t_common::RAW_IMGS
+                .iter()
+                .any(|raw| raw.eq_ignore_ascii_case(&file_ext))
+            {
+                continue;
+            }
+            let Some(file_stem) = stem(&file.name) else {
+                continue;
+            };
+            let candidates = companions.get(&file_stem);
+            let desired = (is_visible(file)
+                && raws.get(&file_stem) == Some(&1)
+                && candidates.is_some_and(|c| c.len() == 1))
+            .then(|| candidates.and_then(|c| c.first().copied()))
+            .flatten();
+            let desired_id = desired.map(|(cid, _)| cid);
+            let current = (file.media_subtype.as_deref() == Some("raw_jpeg_pair"))
+                .then_some(file.live_photo_video_id)
                 .flatten();
-            let current = (file.media_subtype.as_deref() == Some("raw_jpeg_pair")).then_some(file.live_photo_video_id).flatten();
-            if desired != current { updates.push((id, desired)); }
+            if desired_id != current {
+                updates.push((file.id, desired_id));
+            }
+            if let Some((companion_id, companion_has_embeds)) = desired {
+                if !file.has_embeds && companion_has_embeds {
+                    embed_transfers.push((file.id, companion_id));
+                }
+            }
         }
-        if updates.is_empty() { return Ok(0); }
-        let mut conn = open_conn()?; let tx = conn.transaction().map_err(|error| error.to_string())?;
+        if updates.is_empty() && embed_transfers.is_empty() {
+            return Ok(0);
+        }
+        let tx = conn.transaction().map_err(|error| error.to_string())?;
         for (id, companion) in &updates {
-            if let Some(companion) = companion { tx.execute("UPDATE afiles SET media_subtype = 'raw_jpeg_pair', live_photo_video_id = ?1 WHERE id = ?2", params![companion, id]).map_err(|error| error.to_string())?; }
-            else { tx.execute("UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL WHERE id = ?1 AND media_subtype = 'raw_jpeg_pair'", params![id]).map_err(|error| error.to_string())?; }
+            if let Some(companion) = companion {
+                tx.execute(
+                    "UPDATE afiles SET media_subtype = 'raw_jpeg_pair', live_photo_video_id = ?1 WHERE id = ?2",
+                    params![companion, id],
+                )
+                .map_err(|error| error.to_string())?;
+            } else {
+                tx.execute(
+                    "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL WHERE id = ?1 AND media_subtype = 'raw_jpeg_pair'",
+                    params![id],
+                )
+                .map_err(|error| error.to_string())?;
+            }
         }
-        tx.commit().map_err(|error| error.to_string())?; Ok(updates.len())
+        for (raw_id, companion_id) in &embed_transfers {
+            tx.execute(
+                "UPDATE afiles
+                 SET embeds = (SELECT embeds FROM afiles WHERE id = ?1)
+                 WHERE id = ?2 AND embeds IS NULL
+                   AND EXISTS (SELECT 1 FROM afiles WHERE id = ?1 AND embeds IS NOT NULL)",
+                params![companion_id, raw_id],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(updates.len())
     }
 
     pub fn clear_raw_jpeg_pairs_in_folder(folder_id: i64) -> Result<usize, String> {
@@ -20625,6 +20835,120 @@ mod people_management_tests {
         )
         .unwrap();
         assert!(resolved.is_some());
+    }
+
+    #[test]
+    fn raw_jpeg_paired_companions_excluded_from_search_and_fast_skip() {
+        let catalog = Catalog::new();
+        let (album, folder) = catalog.album("raw_pair_bg", false);
+        let album_id = album.id.unwrap();
+        let folder_id = folder.id.unwrap();
+
+        let conn = open_conn().unwrap();
+        conn.execute(
+            "UPDATE afolders SET modified_at = 1000, inode = 999 WHERE id = ?1",
+            params![folder_id],
+        )
+        .unwrap();
+
+        let raw_id = add_file(&conn, folder_id, "IMG_0001.CR3");
+        let comp_jpg_id = add_file(&conn, folder_id, "IMG_0001.JPG");
+        let standalone_jpg_id = add_file(&conn, folder_id, "IMG_0002.JPG");
+        let unthumb_heic_id = add_file(&conn, folder_id, "IMG_0003.HEIC");
+        let unthumb_psd_id = add_file(&conn, folder_id, "IMG_0004.PSD");
+
+        conn.execute(
+            "UPDATE afiles SET file_type = 3, inode = 1, metadata_pending = 0 WHERE id = ?1",
+            params![raw_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE afiles SET file_type = 1, inode = 2, metadata_pending = 0, embeds = X'01020304' WHERE id = ?1",
+            params![comp_jpg_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE afiles SET file_type = 1, inode = 3, metadata_pending = 0 WHERE id = ?1",
+            params![standalone_jpg_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE afiles SET file_type = 1, inode = 4, metadata_pending = 0 WHERE id = ?1",
+            params![unthumb_heic_id],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE afiles SET file_type = 1, inode = 5, metadata_pending = 0 WHERE id = ?1",
+            params![unthumb_psd_id],
+        )
+        .unwrap();
+
+        // Give RAW and standalone JPG thumbnails; leave companion JPG, HEIC, and PSD without thumbnails.
+        for &fid in &[raw_id, standalone_jpg_id] {
+            conn.execute(
+                "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 0, 512)",
+                params![fid],
+            )
+            .unwrap();
+        }
+
+        // Before pairing: RAW (has thumb) and standalone JPG are pending; unthumbnailed HEIC/PSD wait for thumbs.
+        assert_eq!(AFile::count_pending_embeddings().unwrap(), 2);
+        let pending_before: Vec<i64> = AFile::fetch_pending_embedding_rows(0, 64)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.file_id)
+            .collect();
+        assert_eq!(pending_before, vec![raw_id, standalone_jpg_id]);
+
+        // Pair RAW+JPEG: companion becomes hidden AND transfers its CLIP embedding onto the RAW.
+        assert_eq!(AFile::pair_raw_jpeg_in_folder(folder_id).unwrap(), 1);
+        assert!(AFile::is_paired_companion(comp_jpg_id).unwrap());
+        assert!(!AFile::is_paired_companion(raw_id).unwrap());
+        let paired_set = AFile::paired_companion_ids_in_folders(&conn, &[folder_id]).unwrap();
+        assert_eq!(paired_set.len(), 1);
+        assert!(paired_set.contains(&comp_jpg_id));
+
+        // Only standalone JPG remains pending (RAW inherited companion's embedding).
+        assert_eq!(AFile::count_pending_embeddings().unwrap(), 1);
+        let pending_after: Vec<i64> = AFile::fetch_pending_embedding_rows(0, 64)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.file_id)
+            .collect();
+        assert_eq!(pending_after, vec![standalone_jpg_id]);
+
+        // Once non-companion files have thumbnails & embeddings, folder is clean for fast-skip
+        // even though the paired companion JPEG has no standalone thumbnail row.
+        for &fid in &[standalone_jpg_id, unthumb_heic_id, unthumb_psd_id] {
+            conn.execute(
+                "UPDATE afiles SET embeds = X'05060708' WHERE id = ?1",
+                params![fid],
+            )
+            .unwrap();
+        }
+        for &fid in &[unthumb_heic_id, unthumb_psd_id] {
+            conn.execute(
+                "INSERT INTO athumbs (file_id, error_code, thumb_size) VALUES (?1, 0, 512)",
+                params![fid],
+            )
+            .unwrap();
+        }
+        let fast_skip = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, 0, true).unwrap();
+        let info = fast_skip.get(&folder.path).unwrap();
+        assert!(info.is_clean);
+        assert_eq!(info.file_count, 4);
+        assert_eq!(info.raw_count, 1);
+        assert_eq!(info.image_count, 3);
+        assert_eq!(info.embedded_count, 4);
+
+        // Clearing pairing restores the companion JPEG to visible counts.
+        AFile::reconcile_raw_jpeg_pairs(false).unwrap();
+        assert!(!AFile::is_paired_companion(comp_jpg_id).unwrap());
+        let fast_skip_unpaired = FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, 0, true).unwrap();
+        let info_unpaired = fast_skip_unpaired.get(&folder.path).unwrap();
+        assert_eq!(info_unpaired.file_count, 5);
+        assert!(!info_unpaired.is_clean);
     }
 
     #[test]
