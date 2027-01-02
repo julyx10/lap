@@ -168,21 +168,13 @@ fn candidate_json_names_for_file(file_name: &str) -> Vec<String> {
     out
 }
 
-/// Find the matching Google Takeout JSON sidecar for a media file, if one exists.
-pub(crate) fn find_google_takeout_json(media_path: &Path) -> Option<PathBuf> {
-    let parent = media_path.parent()?;
-    let file_name = media_path.file_name()?.to_str()?;
-
-    // Collect only `.json` entries in the directory once so non-Takeout folders skip immediately.
-    let mut json_files: HashSet<String> = HashSet::new();
-    let entries = std::fs::read_dir(parent).ok()?;
-    for entry in entries.flatten() {
-        if let Some(name) = entry.file_name().to_str() {
-            if name.len() > 5 && name[name.len() - 5..].eq_ignore_ascii_case(".json") {
-                json_files.insert(name.to_string());
-            }
-        }
-    }
+/// Match a Google Takeout JSON sidecar against a pre-scanned set of `.json`
+/// filenames in `parent`, avoiding repeated `std::fs::read_dir` calls per file.
+pub(crate) fn find_google_takeout_json_in_set(
+    parent: &Path,
+    file_name: &str,
+    json_files: &HashSet<String>,
+) -> Option<PathBuf> {
     if json_files.is_empty() {
         return None;
     }
@@ -206,6 +198,24 @@ pub(crate) fn find_google_takeout_json(media_path: &Path) -> Option<PathBuf> {
     }
 
     None
+}
+
+/// Find the matching Google Takeout JSON sidecar for a media file, if one exists.
+pub(crate) fn find_google_takeout_json(media_path: &Path) -> Option<PathBuf> {
+    let parent = media_path.parent()?;
+    let file_name = media_path.file_name()?.to_str()?;
+
+    // Collect only `.json` entries in the directory once so non-Takeout folders skip immediately.
+    let mut json_files: HashSet<String> = HashSet::new();
+    let entries = std::fs::read_dir(parent).ok()?;
+    for entry in entries.flatten() {
+        if let Some(name) = entry.file_name().to_str() {
+            if name.len() > 5 && name[name.len() - 5..].eq_ignore_ascii_case(".json") {
+                json_files.insert(name.to_string());
+            }
+        }
+    }
+    find_google_takeout_json_in_set(parent, file_name, &json_files)
 }
 
 /// Import Google Takeout JSON sidecar metadata for a scanned file in fill-missing mode.
