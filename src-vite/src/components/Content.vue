@@ -195,8 +195,15 @@
               :title="$t('toolbar.filter.show_selection_panel')" @click="openSelectionPanel"
             >
               {{ selectedCount > 0 ? $t('toolbar.filter.select_count', { count: selectedCount.toLocaleString() }) : $t('info_panel.select_hint') }}
-              <IconChevronsRight class="size-4" />
             </button>
+            <ContextMenu
+              :iconMenu="IconMore"
+              :smallIcon="true"
+              :disabled="selectedCount === 0"
+              :tooltip="$t('info_panel.more')"
+              :menuItems="resolveSelectionContextMenuItems"
+              @click.stop
+            />
             <!-- <button class="btn btn-ghost btn-xs btn-square" :aria-label="$t('toolbar.filter.exit_selection_mode')"
               :title="`${$t('toolbar.filter.exit_selection_mode')} (Esc)`" @click="handleSelectMode(false)"
             ><IconClose class="size-4" /></button> -->
@@ -475,23 +482,12 @@
             :active-file-id="selectionPreviewActiveFileId"
             @preview-capacity="selectionPreviewCapacity = $event"
             :selected-count="selectedCount"
-            :originals-unavailable="selectionHasUnavailable"
-            :all-originals-unavailable="selectionAllUnavailable"
-            :clipboard-unavailable="selectionStorageUnavailable"
             :selected-size="selectedSize"
-            :query-source="currentCollectionId ? 'collection' : currentQuerySource"
-            :more-actions="selectionMenuItems"
+            :more-menu-items="resolveSelectionContextMenuItems"
             @close="handleSelectMode(false); config.rightPanel.show = false"
             @select-all="selectAllInCurrentList"
             @select-none="selectNoneInCurrentList"
             @select-invert="invertSelectionInCurrentList"
-            @move-within-library="!currentOriginalsUnavailable() && (showMoveTo = true)"
-            @move-to-folder="onMoveToFolder"
-            @copy-to-folder="onCopyToFolder"
-            @copy-to-clipboard="clickCopyImages()"
-            @remove-from-collection="removeSelectedFromCollection"
-            @trash="openFileDeletion()"
-            @rename="clickRename"
             @favorite-all="selectModeSetFavorites(true)"
             @unfavorite-all="selectModeSetFavorites(false)"
             @set-rating-all="selectModeSetRatings"
@@ -502,8 +498,6 @@
             @edit-location="openCaptureMetadataEditor('gps')"
             @unselect-file="unselectFileFromSelection"
             @focus-file="focusSelectionPreview"
-            @more-action="action => action()"
-            @more-action-menu="handleMoreActionMenu"
           />
           <FileInfo
             v-else-if="renderedRightPanelContent === 'info'"
@@ -652,6 +646,18 @@
     @cancel="pendingReadXmpIds = null"
   />
 
+  <!-- large batch confirmation -->
+  <MessageBox
+    v-if="largeBatchConfirm"
+    :title="$t('info_panel.large_batch.title')"
+    :message="$t('info_panel.large_batch.content', { count: largeBatchConfirm.count.toLocaleString() })"
+    :OkText="$t('info_panel.large_batch.ok')"
+    :cancelText="$t('msgbox.cancel')"
+    :warningOk="true"
+    @ok="resolveLargeBatchConfirm(true)"
+    @cancel="resolveLargeBatchConfirm(false)"
+  />
+
   <ExternalAppsDialog
     v-if="showExternalAppsDialog"
     @cancel="showExternalAppsDialog = false"
@@ -749,11 +755,9 @@
 
   <PrintImage ref="printImageView" />
 
-  <!-- Pops a More-actions submenu parent's children (e.g. "Open in external
-       app...") at the clicked toolbar button, reusing ContextMenu's submenu
-       rendering and the same multi-select menu actions. The trigger is empty;
-       it's opened at button coordinates by handleMoreActionMenu, and its popup
-       teleports to <body>. -->
+  <!-- Context menu popup for multi-select right-click actions. The trigger is
+       hidden; it's opened at pointer coordinates by handleSelectionContextMenu,
+       and its popup teleports to <body>. -->
   <div class="hidden">
     <ContextMenu
       ref="moreActionMenuRef"
@@ -947,7 +951,7 @@ import {
   IconSortingAsc,
   IconSortingDesc,
   IconFilter,
-  IconChevronsRight,
+  IconMore,
 } from '@/common/icons';
 
 const thumbnailPlaceholder = new URL('@/assets/images/image-file.png', import.meta.url).href;
@@ -1499,6 +1503,20 @@ const selectionMenuItems = useFileMenuItems(
 const moreActionMenuRef = ref<InstanceType<typeof ContextMenu> | null>(null);
 const moreActionMenuItems = ref<any[] | (() => Promise<any[]>)>([]);
 
+async function resolveSelectionContextMenuItems() {
+  if (!selectMode.value || selectedCount.value === 0) return [];
+  const libraryId = libConfig._libraryId;
+  const selectionVersion = selectedFilesVersion.value;
+  const files = await getSelectedItemsForClipboard(false);
+  if (!selectMode.value || libraryId !== libConfig._libraryId
+    || selectionVersion !== selectedFilesVersion.value) return [];
+
+  const clipboardUnavailable = !files || files.some(isOriginalStorageUnavailable);
+  return selectionMenuItems.value.map(item => item.action?.actionName === 'copy'
+    ? { ...item, disabled: item.disabled || clipboardUnavailable }
+    : item);
+}
+
 function handleSelectionContextMenu(index: number, event: MouseEvent) {
   if (!selectMode.value || uiStore.inputStack.length > 0) return;
   const openMenu = () => {
@@ -1510,35 +1528,11 @@ function handleSelectionContextMenu(index: number, event: MouseEvent) {
       setItemSelected(index, true);
     }
     selectedItemIndex.value = index;
-    moreActionMenuItems.value = async () => {
-      const libraryId = libConfig._libraryId;
-      const selectionVersion = selectedFilesVersion.value;
-      const files = await getSelectedItemsForClipboard(false);
-      if (!selectMode.value || libraryId !== libConfig._libraryId
-        || selectionVersion !== selectedFilesVersion.value) return [];
-
-      const clipboardUnavailable = !files || files.some(isOriginalStorageUnavailable);
-      return selectionMenuItems.value.map(item => item.action?.actionName === 'copy'
-        ? { ...item, disabled: item.disabled || clipboardUnavailable }
-        : item);
-    };
+    moreActionMenuItems.value = resolveSelectionContextMenuItems;
     void nextTick(() => moreActionMenuRef.value?.open?.(event.clientX, event.clientY, event));
   };
   if (index === selectedItemIndex.value) openMenu();
   else checkUnsavedChanges(openMenu);
-}
-// Opens a More-actions submenu parent's children (e.g. "Open in external
-// app...") at the clicked toolbar button, reusing ContextMenu's submenu
-// rendering and the same multi-select menu actions.
-function handleMoreActionMenu(item: any, event: MouseEvent) {
-  const children = item?.children;
-  if (!Array.isArray(children) || children.length === 0) return;
-  moreActionMenuItems.value = children;
-  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
-  const x = rect ? rect.left : event.clientX;
-  const y = rect ? rect.bottom : event.clientY;
-  // Let the bound menuItems prop flush to the child before it measures/opens.
-  void nextTick(() => moreActionMenuRef.value?.open?.(x, y));
 }
 
 const groupedModeActive = ref(false);
@@ -2646,18 +2640,24 @@ const createBatchPairWarningReporter = () => {
   };
 };
 
+const largeBatchConfirm = ref<{ count: number; resolve: (confirmed: boolean) => void } | null>(null);
+
+function resolveLargeBatchConfirm(confirmed: boolean) {
+  const pending = largeBatchConfirm.value;
+  if (!pending) return;
+  largeBatchConfirm.value = null;
+  pending.resolve(confirmed);
+}
+
 async function confirmLargeBatch(count: number) {
   if (count <= LARGE_BATCH_CONFIRM_THRESHOLD) return true;
-  return ask(
-    t('info_panel.large_batch.content', { count: count.toLocaleString() }),
-    {
-      title: t('info_panel.large_batch.title'),
-      kind: 'warning',
-      okLabel: t('info_panel.large_batch.ok'),
-      cancelLabel: t('msgbox.cancel'),
-    },
-  );
+  resolveLargeBatchConfirm(false);
+  return new Promise<boolean>((resolve) => {
+    largeBatchConfirm.value = { count, resolve };
+  });
 }
+
+onBeforeUnmount(() => resolveLargeBatchConfirm(false));
 
 async function runWithConcurrency<T, R>(
   items: T[],

@@ -371,7 +371,7 @@ test('selection context menu resolves unloaded clipboard candidates before displ
   const files = [{ id: 1 }];
   const deps = {
     selectMode: ref(true), uiStore: { inputStack: [] }, fileList: ref(files),
-    isRealFileItem: file => !!file, selectedFileIds: new Set([1, 2]), selectedItemIndex: ref(0),
+    isRealFileItem: file => !!file, selectedFileIds: new Set([1, 2]), selectedCount: ref(2), selectedItemIndex: ref(0),
     selectedFilesVersion: ref(1), libConfig, moreActionMenuItems: items,
     selectionMenuItems: ref([copy]), nextTick: () => {},
     getSelectedItemsForClipboard: async showError => {
@@ -381,7 +381,7 @@ test('selection context menu resolves unloaded clipboard candidates before displ
     isOriginalStorageUnavailable: file => !!file.offline,
   };
   const open = new Function(...Object.keys(deps),
-    extractFunction(contentSource, 'function handleSelectionContextMenu(', '// Opens a More-actions submenu')
+    extractFunction(contentSource, 'async function resolveSelectionContextMenuItems(', 'const groupedModeActive = ref(false);')
       + '; return handleSelectionContextMenu;'
   )(...Object.values(deps));
   open(0, { clientX: 0, clientY: 0 });

@@ -6,7 +6,7 @@ import { computed, effectScope, ref, watch } from 'vue';
 
 const content = await readFile(new URL('../src/components/Content.vue', import.meta.url), 'utf8');
 const dialog = await readFile(new URL('../src/components/BatchRenameDialog.vue', import.meta.url), 'utf8');
-const panel = await readFile(new URL('../src/components/SelectionPanel.vue', import.meta.url), 'utf8');
+const fileMenu = await readFile(new URL('../src/common/fileMenu.ts', import.meta.url), 'utf8');
 function load(source, start, end, values, result) {
   const offset = source.indexOf(start);
   assert.ok(offset >= 0);
@@ -27,8 +27,9 @@ function openingFixture() {
 }
 function open(f) { return load(content, 'async function openBatchRename()', 'function onBatchRenameDone', f, 'openBatchRename'); }
 
-test('panel entry precedes delete and rename routes selection to batch dialog', async () => {
-  assert.ok(panel.indexOf("$t('msgbox.batch_rename.title')") < panel.indexOf(':icon="IconTrash"'));
+test('selection menu batch rename precedes delete and rename routes selection to batch dialog', async () => {
+  assert.match(fileMenu, /localeMsg\.value\.menu\.file\.batch_rename/);
+  assert.ok(fileMenu.indexOf("item.action?.actionName === 'rename'") < fileMenu.indexOf("item.action?.actionName === 'trash'"));
   for (const selected of [true, false]) {
     let called = 0;
     const fileList = ref([{name:'photo.jpg'}]);

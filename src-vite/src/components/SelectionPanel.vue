@@ -15,9 +15,19 @@
       <section class="ui-section">
         <div class="ui-section-header">
           <span>{{ $t('info_panel.selected_items') }}</span>
-          <span class="ml-auto text-xs text-base-content/70" :title="selectionSummaryText" aria-live="polite">
-            {{ selectionSummaryText }}
-          </span>
+          <div class="ml-auto flex items-center gap-1">
+            <span class="text-xs text-base-content/70" :title="selectionSummaryText" aria-live="polite">
+              {{ selectionSummaryText }}
+            </span>
+            <ContextMenu
+              :iconMenu="IconMore"
+              :smallIcon="true"
+              :disabled="selectedCount === 0"
+              :tooltip="$t('info_panel.more')"
+              :menuItems="resolveMoreMenuItems"
+              @click.stop
+            />
+          </div>
         </div>
         <div class="flex flex-wrap items-center gap-1">
           <PanelActionButton
@@ -143,108 +153,27 @@
           </PanelActionButton>
         </div>
       </section>
-
-      <!-- file actions -->
-      <section class="ui-section">
-        <div class="ui-section-header">
-          <h2 >{{ $t('info_panel.file_actions') }}</h2>
-        </div>
-        <div class="flex flex-wrap items-center gap-1">
-          <PanelActionButton
-            :icon="IconRename"
-            :disabled="selectedCount === 0 || originalsUnavailable"
-            @click="$emit('rename')"
-          >
-            {{ $t('menu.file.rename') }}
-          </PanelActionButton>
-          <PanelActionButton
-            :icon="IconCopy"
-            :disabled="selectedCount === 0 || clipboardUnavailable"
-            @click="$emit('copyToClipboard')"
-          >
-            {{ $t('menu.file.copy') }}
-          </PanelActionButton>
-          <PanelActionButton
-            :icon="IconMoveTo"
-            :disabled="selectedCount === 0 || originalsUnavailable"
-            @click="$emit('moveWithinLibrary')"
-          >
-            {{ $t('menu.file.move_within_library') }}
-          </PanelActionButton>
-          <PanelActionButton
-            :icon="IconFolderMoveTo"
-            :disabled="selectedCount === 0 || originalsUnavailable"
-            @click="$emit('moveToFolder')"
-          >
-            {{ $t('menu.file.move_to_folder') }}
-          </PanelActionButton>
-          <PanelActionButton
-            :disabled="selectedCount === 0 || allOriginalsUnavailable"
-            @click="$emit('copyToFolder')"
-          >
-            {{ $t('menu.file.copy_to_folder') }}
-          </PanelActionButton>
-          <PanelActionButton
-            :icon="IconTrash"
-            :disabled="selectedCount === 0 || originalsUnavailable"
-            danger
-            @click="$emit('trash')"
-          >
-            {{ $t(config.settings.fileDeleteBehavior === 'permanent' ? 'menu.file.delete' : 'msgbox.move_to_trash.title') }}
-          </PanelActionButton>
-        </div>
-      </section>
-
-      <!-- more actions mirrored from the multi-select context menu -->
-      <section v-if="visibleMoreActions.length > 0 || querySource === 'collection'" class="ui-section">
-        <div class="ui-section-header">
-          <h2 >{{ $t('info_panel.more_actions') }}</h2>
-        </div>
-        <div class="flex flex-wrap items-center gap-1">
-          <PanelActionButton
-            v-for="item in visibleMoreActions"
-            :key="item.label"
-            :icon="item.icon"
-            :disabled="selectedCount === 0 || Boolean(item.disabled)"
-            @click="onMoreActionClick(item, $event)"
-          >
-            {{ item.label }}
-          </PanelActionButton>
-          <PanelActionButton
-            v-if="querySource === 'collection'"
-            :icon="IconCollection"
-            :disabled="selectedCount === 0"
-            @click="$emit('removeFromCollection')"
-          >
-            {{ $t('menu.file.remove_from_collection') }}
-          </PanelActionButton>
-        </div>
-      </section>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import PanelHeader from '@/components/PanelHeader.vue';
-import { config } from '@/common/config';
 import { computed, ref, watch, onMounted, onBeforeUnmount, type CSSProperties } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { formatFileSize, formatTimestamp, isMac } from '@/common/utils';
+import { formatFileSize } from '@/common/utils';
 import {
   IconSelectAll,
   IconDeselect,
   IconClose,
-  IconCopy,
-  IconMoveTo,
-  IconFolderMoveTo,
+  IconMore,
   IconTag,
-  IconTrash,
-  IconRename,
   IconCollection,
   IconCalendar,
   IconLocation,
 } from '@/common/icons';
 import TButton from '@/components/TButton.vue';
+import ContextMenu from '@/components/ContextMenu.vue';
 import FavoriteRatingControl from '@/components/FavoriteRatingControl.vue';
 import PanelActionButton from '@/components/PanelActionButton.vue';
 
@@ -257,9 +186,6 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
-  clipboardUnavailable: { type: Boolean, default: false },
-  originalsUnavailable: { type: Boolean, default: false },
-  allOriginalsUnavailable: { type: Boolean, default: false },
   selectedCount: {
     type: Number,
     default: 0,
@@ -272,13 +198,9 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
-  querySource: {
-    type: String,
-    default: '',
-  },
-  moreActions: {
-    type: Array as () => any[],
-    default: () => [],
+  moreMenuItems: {
+    type: Function as unknown as () => (() => Promise<any[]> | any[]),
+    default: null,
   },
 });
 
@@ -288,11 +210,6 @@ const emit = defineEmits([
   'selectAll',
   'selectNone',
   'selectInvert',
-  'moveWithinLibrary',
-  'moveToFolder',
-  'copyToFolder',
-  'trash',
-  'rename',
   'favoriteAll',
   'unfavoriteAll',
   'setRatingAll',
@@ -301,16 +218,11 @@ const emit = defineEmits([
   'addToCollection',
   'editTakenDate',
   'editLocation',
-  'copyToClipboard',
-  'removeFromCollection',
   'unselectFile',
   'focusFile',
-  'moreAction',
-  'moreActionMenu',
 ]);
 
-const { locale, messages, t } = useI18n();
-const localeMsg = computed(() => messages.value[locale.value] as any);
+const { t } = useI18n();
 
 const thumbnailArea = ref<HTMLElement | null>(null);
 const thumbnailColumns = ref(1);
@@ -341,27 +253,6 @@ function getSelectedThumbnailStyle(file: any): CSSProperties {
   return { rotate: `${Number(file?.rotate || 0)}deg` };
 }
 
-const multiSelectDateRange = computed(() => {
-  if (props.selectedFiles.length === 0) return '';
-  const dates = props.selectedFiles
-    .map((f: any) => f.created_at)
-    .filter(Boolean)
-    .sort();
-  if (dates.length === 0) return '';
-  const first = formatTimestamp(dates[0], 'date');
-  const last = formatTimestamp(dates[dates.length - 1], 'date');
-  return first === last ? first : `${first} - ${last}`;
-});
-
-const multiSelectTypeBreakdown = computed(() => {
-  const images = props.selectedFiles.filter((f: any) => f.file_type === 1).length;
-  const videos = props.selectedFiles.filter((f: any) => f.file_type === 2).length;
-  const parts = [];
-  if (images > 0) parts.push(`${images} ${images === 1 ? localeMsg.value.info_panel.type_image : localeMsg.value.info_panel.type_images}`);
-  if (videos > 0) parts.push(`${videos} ${videos === 1 ? localeMsg.value.info_panel.type_video : localeMsg.value.info_panel.type_videos}`);
-  return parts.join(' · ');
-});
-
 const multiSelectRating = computed(() => {
   if (!props.selectedFiles.length) return 0;
   const ratings = props.selectedFiles.map((f: any) => Number(f.rating || 0));
@@ -383,16 +274,6 @@ const multiSelectCulling = computed(() => {
   return cullingFlags.every((cullingFlag: number) => cullingFlag === first) ? first : null;
 });
 
-const visibleMoreActions = computed(() =>
-  props.moreActions.filter((item: any) => item?.label && !item.hidden && !item.hideInSelectionPanel && (item.action || item.children?.length))
-);
-
-// Items with a direct action fire immediately; submenu parents (e.g. "Open in
-// external app...") hand the click to the parent so it can pop the same
-// ContextMenu submenu the right-click menu uses.
-function onMoreActionClick(item: any, event: MouseEvent) {
-  if (item?.children?.length) emit('moreActionMenu', item, event);
-  else emit('moreAction', item.action);
-}
+const resolveMoreMenuItems = () => (props.moreMenuItems ? props.moreMenuItems() : []);
 
 </script>

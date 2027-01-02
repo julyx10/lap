@@ -127,13 +127,16 @@ export const useFileMenuItems = (
               || (requiresAvailableFile(child.action?.actionName || '') && actionUnavailable(child.action.actionName, null)),
           }))
         : item.children;
+      const label = item.action?.actionName === 'rename'
+        ? String(localeMsg.value.menu.file.batch_rename || item.label)
+        : item.label;
       return {
         ...item,
+        label,
         children,
         disabled: selectionCount === 0
           || (requiresAvailableFile(item.action?.actionName || '') && actionUnavailable(item.action.actionName, null))
           || (allUnavailable && isMoveCopy),
-        hideInSelectionPanel: true,
       };
     });
 
@@ -170,7 +173,7 @@ export const useFileMenuItems = (
         disabled: selectionCount === 0,
         children: [
           {
-            label: String(localeMsg.value.file_info?.edit_metadata || 'Edit metadata'),
+            label: String(localeMsg.value.menu.file.edit_metadata || localeMsg.value.file_info?.edit_metadata || 'Edit metadata...'),
             icon: markRaw(IconEdit),
             shortcut: shortcut('meta.edit'),
             disabled: selectionCount === 0,
@@ -197,7 +200,6 @@ export const useFileMenuItems = (
         hidden: !options?.selectionInCollection?.value,
         disabled: selectionCount === 0,
         action: createAction('remove-selected-from-collection'),
-        hideInSelectionPanel: true,
       },
       ...batchItems.filter(item => item.action?.actionName === 'trash'),
     ];
@@ -309,7 +311,7 @@ export const useFileMenuItems = (
         label: String(localeMsg.value.file_info?.metadata || 'Metadata'),
         children: [
           {
-            label: String(localeMsg.value.file_info?.edit_metadata || 'Edit metadata'),
+            label: String(localeMsg.value.menu.file.edit_metadata || localeMsg.value.file_info?.edit_metadata || 'Edit metadata...'),
             icon: markRaw(IconEdit),
             shortcut: shortcut('meta.edit'),
             action: createAction('comment'),

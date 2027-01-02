@@ -149,3 +149,47 @@ test('select all preserves the existing panel for both flat and grouped lists', 
     }
   }
 });
+
+test('floating selection bar and selection panel share the multi-select context menu without duplicating file actions', async () => {
+  const panelSource = await readFile(new URL('../src/components/SelectionPanel.vue', import.meta.url), 'utf8');
+  const floatingBarStart = source.indexOf('<Transition name="selection-bar"');
+  const floatingBarEnd = source.indexOf('</Transition>', floatingBarStart);
+  const floatingBar = source.slice(floatingBarStart, floatingBarEnd);
+  assert.match(floatingBar, /<ContextMenu[\s\S]*?:iconMenu="IconMore"[\s\S]*?:menuItems="resolveSelectionContextMenuItems"/);
+  assert.match(source, /<SelectionPanel[\s\S]*?:more-menu-items="resolveSelectionContextMenuItems"/);
+  assert.match(source, /moreActionMenuItems\.value = resolveSelectionContextMenuItems;/);
+
+  // Panel header keeps only Close; More menu sits in the Selected items header beside the count summary.
+  const panelHeaderActions = panelSource.slice(
+    panelSource.indexOf('<template #actions>'),
+    panelSource.indexOf('</template>', panelSource.indexOf('<template #actions>')),
+  );
+  assert.doesNotMatch(panelHeaderActions, /IconMore/);
+  const selectedHeaderStart = panelSource.indexOf("info_panel.selected_items");
+  const selectedHeaderEnd = panelSource.indexOf('</div>', panelSource.indexOf('ContextMenu', selectedHeaderStart));
+  const selectedHeader = panelSource.slice(selectedHeaderStart, selectedHeaderEnd);
+  assert.match(selectedHeader, /selectionSummaryText[\s\S]*?<ContextMenu[\s\S]*?:iconMenu="IconMore"[\s\S]*?:menuItems="resolveMoreMenuItems"/);
+
+  // File actions, More actions, and Remove from collection are delegated to the More/context menu.
+  assert.doesNotMatch(panelSource, /info_panel\.file_actions/);
+  assert.doesNotMatch(panelSource, /info_panel\.more_actions/);
+  assert.doesNotMatch(panelSource, /removeFromCollection/);
+});
+
+test('large batch confirmation uses MessageBox instead of native ask dialog', async () => {
+  assert.match(source, /<MessageBox[\s\S]*?v-if="largeBatchConfirm"[\s\S]*?@ok="resolveLargeBatchConfirm\(true\)"[\s\S]*?@cancel="resolveLargeBatchConfirm\(false\)"/);
+  const start = source.indexOf('const largeBatchConfirm =');
+  const end = source.indexOf('async function runWithConcurrency', start);
+  const code = ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 });
+  const api = new Function('ref', 'LARGE_BATCH_CONFIRM_THRESHOLD', 'onBeforeUnmount', `${code}; return { largeBatchConfirm, confirmLargeBatch, resolveLargeBatchConfirm };`)(ref, 1000, () => {});
+  assert.equal(await api.confirmLargeBatch(500), true);
+  assert.equal(api.largeBatchConfirm.value, null);
+  const okPromise = api.confirmLargeBatch(1500);
+  assert.equal(api.largeBatchConfirm.value?.count, 1500);
+  api.resolveLargeBatchConfirm(true);
+  assert.equal(await okPromise, true);
+  assert.equal(api.largeBatchConfirm.value, null);
+  const cancelPromise = api.confirmLargeBatch(2000);
+  api.resolveLargeBatchConfirm(false);
+  assert.equal(await cancelPromise, false);
+});

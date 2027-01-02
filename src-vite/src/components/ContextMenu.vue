@@ -281,6 +281,7 @@ const open = async (x, y, triggerEvent) => {
     document.removeEventListener('mousedown', cancelPendingOpen, { capture: true });
   }
   if (openRequestId !== requestId) return;
+  if (!Array.isArray(resolvedMenuItems.value) || resolvedMenuItems.value.length === 0) return;
   isDropDown.value = true;
 
   await nextTick(); // Ensure menu is rendered before measuring
