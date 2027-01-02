@@ -22,8 +22,6 @@
         @click="clickFolder(albumId, child)"
         @dblclick="!isFolderFiltering && expandFolder(child)"
         @contextmenu.prevent.stop="(e: MouseEvent) => handleFolderContextMenu(child, e)"
-        @mouseenter="hoveredFolderPath = child.path"
-        @mouseleave="hoveredFolderPath === child.path && (hoveredFolderPath = '')"
       >
         <IconRight
           class="album-tree-chevron"
@@ -82,13 +80,25 @@
             >
               {{ getFolderFileCount(child.path).toLocaleString() }}
             </span>
-            <ContextMenu v-if="allowContextMenu && !isRenamingFolder && !isCreatingFolder"
-              v-show="shouldShowFolderMenu(child)"
-              :ref="(el: any) => { if (el) folderContextMenus[child.path] = el }"
-              :iconMenu="IconMore"
-              :menuItems="() => getMenuItemsForFolder(child)"
-              :smallIcon="true"
-            />
+            <template v-if="allowContextMenu && !isRenamingFolder && !isCreatingFolder">
+              <ContextMenu v-if="menuFolderPath === child.path"
+                :ref="(el: any) => { if (el) activeFolderMenu = el }"
+                :class="folderMenuClass(child)"
+                :iconMenu="IconMore"
+                :menuItems="() => getMenuItemsForFolder(child)"
+                :smallIcon="true"
+              />
+              <button v-else
+                type="button"
+                tabindex="-1"
+                class="btn btn-ghost btn-square btn-xs rounded-box border-0 shadow-none! text-base-content/70 hover:text-base-content hover:bg-base-100/30"
+                :class="folderMenuClass(child)"
+                @click.stop="openFolderMenu(child, $event)"
+                @dblclick.stop
+              >
+                <IconMore class="w-4 h-4" />
+              </button>
+            </template>
           </div>
         </template>
       </div>
@@ -330,11 +340,18 @@ const folderTrashFailureMessage = computed(() => {
     ? `\n\n${t('msgbox.trash_failed.folder_partial_warning')}` : '';
   return `${message}${partialWarning}\n\n${folderTrashFailure.value?.error || ''}`;
 });
-const folderContextMenus = ref<Record<string, any>>({});
+const menuFolderPath = ref('');
+let activeFolderMenu: any = null;
+
+async function openFolderMenu(folder: Folder, event: MouseEvent, x?: number, y?: number) {
+  menuFolderPath.value = folder.path;
+  await nextTick();
+  activeFolderMenu?.open?.(x, y, event);
+}
 
 function handleFolderContextMenu(folder: Folder, event: MouseEvent) {
   clickFolder(props.albumId, folder);
-  folderContextMenus.value[folder.path]?.open?.(event.clientX, event.clientY, event);
+  void openFolderMenu(folder, event, event.clientX, event.clientY);
 }
 type FileConflictPolicy = 'skip' | 'keep_both' | 'replace';
 const fileConflictDialog = ref({
@@ -511,17 +528,16 @@ const getMenuItemsForFolder = async (folder: any) => {
 
 /// click folder to select
 const clickFolder = async (albumIdVal: number, folder: Folder) => {
-  console.log('AlbumFolder.vue-clickFolder:', albumIdVal, folder);
   if (props.allowContextMenu) {
     uiStore.setActivePane('left-sidebar');
   }
   await selection.selectFolder(albumIdVal, folder);
 };
 
-const hoveredFolderPath = ref('');
-const shouldShowFolderMenu = (folder: Folder) =>
-  (!selection.selected.value && selection.folderPath.value === folder.path) ||
-  hoveredFolderPath.value === folder.path;
+const folderMenuClass = (folder: Folder) =>
+  !selection.selected.value && selection.folderPath.value === folder.path
+    ? 'inline-flex'
+    : 'hidden! group-hover/folder:inline-flex!';
 
 const toggleFolderFavorite = async (folder: Folder) => {
   const persistedFolder = await selectFolderInDb(props.albumId, folder.path);

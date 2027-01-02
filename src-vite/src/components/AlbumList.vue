@@ -1491,7 +1491,6 @@ const toggleAlbumExpansion = async (album: Album) => {
 
 /// click folder to select
 const clickFolder = async (albumIdVal: number, folder: Folder) => {
-  console.log('AlbumList.vue-clickFolder:', folder);
   if (isMainPane.value) {
     uiStore.setActivePane('left-sidebar');
   }

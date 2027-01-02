@@ -163,7 +163,7 @@ test('partial-operation warning is shown only when a trash attempt may have part
   const f = fixture();
   f.deps.pendingFolderDelete.value = { ...folder, libraryId: 'one', identity: 'identity-one' };
   f.deps.folderTrashFailure.value = { canDeletePermanently: true, error: 'Unknown', mayHavePartiallyCompleted: true };
-  const messageSource = source.slice(source.indexOf('const folderTrashFailureMessage ='), source.indexOf('const folderContextMenus ='));
+  const messageSource = source.slice(source.indexOf('const folderTrashFailureMessage ='), source.indexOf('const menuFolderPath ='));
   const deps = { ...f.deps, computed };
   const message = new Function(...Object.keys(deps), ts.transpile(messageSource) + ';return folderTrashFailureMessage;')(...Object.values(deps));
   assert.match(message.value, /folder_partial_warning/);
