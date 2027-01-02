@@ -296,7 +296,9 @@ pub fn register_protocols(builder: Builder<Wry>) -> Builder<Wry> {
                     ));
                     return;
                 }
-                let canonical_str = canonical_path.to_string_lossy().into_owned();
+                let canonical_str = crate::t_utils::strip_windows_verbatim_prefix(canonical_path)
+                    .to_string_lossy()
+                    .into_owned();
                 tauri::async_runtime::spawn(async move {
                     if is_raw {
                         let response = match t_image::get_raw_preview_cached(&canonical_str, options, full_size, raw_request).await {

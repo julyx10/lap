@@ -34,7 +34,7 @@ const char* lap_get_drag_file_paths(void) {
 
         NSData *json = [NSJSONSerialization dataWithJSONObject:paths options:0 error:nil];
         if (!json) return NULL;
-        NSString *value = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+        NSString *value = [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease];
         return value ? strdup([value UTF8String]) : NULL;
     }
 }
@@ -55,7 +55,7 @@ bool lap_copy_files_and_image_to_clipboard(
         NSImage *image = nil;
         if (image_bytes && image_length > 0) {
             imageData = [NSData dataWithBytes:image_bytes length:image_length];
-            image = [[NSImage alloc] initWithData:imageData];
+            image = [[[NSImage alloc] initWithData:imageData] autorelease];
         }
 
         NSMutableArray *objects = [NSMutableArray arrayWithCapacity:paths.count];
@@ -64,7 +64,7 @@ bool lap_copy_files_and_image_to_clipboard(
             if ([path isKindOfClass:[NSString class]]) {
                 NSURL *fileURL = [NSURL fileURLWithPath:path];
                 if (index == 0 && image) {
-                    NSPasteboardItem *item = [[NSPasteboardItem alloc] init];
+                    NSPasteboardItem *item = [[[NSPasteboardItem alloc] init] autorelease];
                     [item setString:[fileURL absoluteString] forType:NSPasteboardTypeFileURL];
                     [item setData:imageData forType:NSPasteboardTypePNG];
                     NSData *tiffData = [image TIFFRepresentation];

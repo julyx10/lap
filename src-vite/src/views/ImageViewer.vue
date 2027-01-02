@@ -682,10 +682,10 @@ onMounted(async() => {
   fileIndex.value = Number(urlParams.get('fileIndex'));
   fileCount.value = Number(urlParams.get('fileCount'));
   listTotalFileSize.value = Number(urlParams.get('totalFileSize') || '0');
-  nextFilePath.value = decodeURIComponent(urlParams.get('nextFilePath') || '');
+  nextFilePath.value = urlParams.get('nextFilePath') || '';
   const initialRightFileId = Number(urlParams.get('rightFileId') || '0');
   const initialRightFileIndex = Number(urlParams.get('rightFileIndex') || '-1');
-  rightNextFilePath.value = decodeURIComponent(urlParams.get('rightNextFilePath') || '');
+  rightNextFilePath.value = urlParams.get('rightNextFilePath') || '';
   const forceSplitCount = normalizeSplitCount(urlParams.get('forceSplitCount'));
   isCompareModeSession.value = urlParams.get('compareMode') === '1';
   compareFileCount.value = isCompareModeSession.value ? Number(urlParams.get('compareFileCount') || '0') : 0;
@@ -1676,7 +1676,7 @@ watch(() => isFullScreen.value, async (newFullScreen) => {
       }
       if (!newFullScreen) await appWindow.setResizable(true);
     }).catch(error => console.error('Failed to switch viewer fullscreen', error));
-  } else if (isMac) {
+  } else {
       if (newFullScreen !== await appWindow.isFullscreen()) {
         await appWindow.setFullscreen(newFullScreen);
     }

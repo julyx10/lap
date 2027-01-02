@@ -288,12 +288,6 @@ if (isMainWindow) {
   listen('settings-viewBackground-changed', (event) => {
     config.setViewBackground(event.payload)
   })
-  listen('settings-slideShowTransition-changed', (event) => {
-    config.setSlideShowTransition(event.payload)
-  })
-  listen('settings-slideShowTransitionSpeed-changed', (event) => {
-    config.setSlideShowTransitionSpeed(event.payload)
-  })
   listen('settings-imageSearchThresholdIndex-changed', (event) => {
     config.setImageSearchThresholdIndex(event.payload)
   })
@@ -311,10 +305,16 @@ if (isMainWindow) {
   })
 }
 
-// Open viewers need the new fit mode as soon as Settings changes it.
+// Open viewers need updated fit mode and slideshow settings as soon as Settings changes them.
 if (currentWindowLabel !== 'settings') {
   listen('settings-imageFitMode-changed', ({ payload }) => {
     config.settings.imageFitMode = payload
+  })
+  listen('settings-slideShowTransition-changed', (event) => {
+    config.setSlideShowTransition(event.payload)
+  })
+  listen('settings-slideShowTransitionSpeed-changed', (event) => {
+    config.setSlideShowTransitionSpeed(event.payload)
   })
 }
 
@@ -328,5 +328,18 @@ if (currentWindowLabel !== 'settings') {
     config.setLightThemeId(payload.lightThemeId)
     config.setDarkThemeId(payload.darkThemeId)
     config.setCustomThemes(payload.customThemes)
+  })
+}
+
+// Secondary windows still receive macOS Edit -> Select All (Cmd+A) from the native menu;
+// forward it to the focused text input instead of letting it select photos in the main window.
+if (!isMainWindow) {
+  getCurrentWebviewWindow().listen('menu-select-all', () => {
+    const active = document.activeElement
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      active.select()
+    } else if (active instanceof HTMLElement && active.isContentEditable) {
+      document.execCommand('selectAll')
+    }
   })
 }

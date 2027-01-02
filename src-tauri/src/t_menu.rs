@@ -84,8 +84,12 @@ pub fn install_app_menu<R: Runtime>(_app: &AppHandle<R>) -> tauri::Result<()> {
 pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     match event.id().0.as_ref() {
         "select_all" => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.emit("menu-select-all", ());
+            let focused = app
+                .webview_windows()
+                .into_values()
+                .find(|w| w.is_focused().unwrap_or(false));
+            if let Some(window) = focused.or_else(|| app.get_webview_window("main")) {
+                let _ = app.emit_to(window.label(), "menu-select-all", ());
             }
         }
         "about" => {

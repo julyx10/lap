@@ -68,9 +68,11 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
                         // backend reports 1), so only UPDATE moves the zoom.
                         gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_UPDATE if pinch.n_fingers() == 2 => {
                             if let Some(delta) = wheel_delta(applied.get(), pinch.scale()) {
-                                applied.set(scale_after(applied.get(), delta));
                                 let (x, y) = pinch.position();
-                                let _ = page.eval(wheel_script(x, y, delta));
+                                if x.is_finite() && y.is_finite() {
+                                    applied.set(scale_after(applied.get(), delta));
+                                    let _ = page.eval(wheel_script(x, y, delta));
+                                }
                             }
                         }
                         _ => {

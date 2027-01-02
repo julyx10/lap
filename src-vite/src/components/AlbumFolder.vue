@@ -1106,8 +1106,14 @@ const clickTrashFolder = async () => {
       }
 
       // Navigate to parent folder (derive parent path from deleted folder's path)
-      const lastSlashIndex = deletedFolderPath.lastIndexOf('/');
-      const parentPath = lastSlashIndex > 0 ? deletedFolderPath.substring(0, lastSlashIndex) : props.rootPath;
+      const lastSlashIndex = Math.max(
+        deletedFolderPath.lastIndexOf('/'),
+        deletedFolderPath.lastIndexOf('\\'),
+      );
+      const isWindowsDriveChild = lastSlashIndex <= 2 && /^[A-Za-z]:[\\/]/.test(deletedFolderPath);
+      const parentPath = lastSlashIndex > 0 && !isWindowsDriveChild
+        ? deletedFolderPath.substring(0, lastSlashIndex)
+        : props.rootPath;
       selection.folderPath.value = parentPath;
 
       // Try to find parent folder to get its id

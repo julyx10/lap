@@ -108,12 +108,7 @@ async fn main() {
 
     let standalone_launch_path = std::env::args()
         .skip(1)
-        .find(|arg| {
-            !arg.starts_with('-') && {
-                let p = std::path::Path::new(arg);
-                p.is_file() && t_cmds::classify_standalone_file_type(p).is_some()
-            }
-        });
+        .find_map(|arg| resolve_standalone_launch_arg(&arg));
     let is_standalone_launch = standalone_launch_path.is_some();
 
     let run_result = builder
@@ -616,6 +611,7 @@ async fn main() {
                         if let Some(win) = app_handle.get_webview_window("standalone-viewer") {
                             let _ = win.emit("standalone-open-file", path);
                             let _ = win.show();
+                            let _ = win.unminimize();
                             let _ = win.set_focus();
                         } else {
                             open_standalone_viewer_window(app_handle);
@@ -641,6 +637,25 @@ async fn main() {
     }
 }
 
+fn resolve_standalone_launch_arg(arg: &str) -> Option<String> {
+    if arg.is_empty() || arg.starts_with('-') {
+        return None;
+    }
+    let raw_path = if arg.starts_with("file://") {
+        tauri::Url::parse(arg)
+            .ok()
+            .and_then(|url| url.to_file_path().ok())?
+    } else {
+        std::path::PathBuf::from(arg)
+    };
+    let resolved = std::fs::canonicalize(&raw_path)
+        .or_else(|_| std::path::absolute(&raw_path))
+        .ok()?;
+    let clean = t_utils::strip_windows_verbatim_prefix(resolved);
+    (clean.is_file() && t_cmds::classify_standalone_file_type(&clean).is_some())
+        .then(|| clean.to_string_lossy().into_owned())
+}
+
 fn open_standalone_viewer_window(app_handle: &tauri::AppHandle) {
     if let Some(win) = app_handle.get_webview_window("standalone-viewer") {
         let _ = win.show();
@@ -664,8 +679,13 @@ fn open_standalone_viewer_window(app_handle: &tauri::AppHandle) {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .accept_first_mouse(true);
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.decorations(false).transparent(true);
+    #[cfg(target_os = "windows")]
+    let builder = builder
+        .decorations(false)
+        .transparent(true)
+        .zoom_hotkeys_enabled(true);
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let builder = builder.decorations(false).transparent(false);
     match builder.build() {
         Ok(window) => {
             let handle = app_handle.clone();
@@ -722,5 +742,31 @@ mod windows_fullscreen {
             }
         }
         unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+    }
+}
+
+#[cfg(test)]
+mod standalone_launch_tests {
+    use super::resolve_standalone_launch_arg;
+
+    #[test]
+    fn resolves_file_uri_and_relative_paths_to_absolute_file() {
+        let dir = std::env::temp_dir().join(format!("lap-standalone-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("sample photo.jpg");
+        std::fs::write(&file, b"\xFF\xD8\xFF\xD9").unwrap();
+
+        let uri = tauri::Url::from_file_path(&file).unwrap().to_string();
+        let resolved_from_uri = resolve_standalone_launch_arg(&uri).expect("file:// URI resolves");
+        assert!(std::path::Path::new(&resolved_from_uri).is_absolute());
+        assert_eq!(
+            std::fs::canonicalize(&resolved_from_uri).unwrap(),
+            std::fs::canonicalize(&file).unwrap()
+        );
+
+        let flag = resolve_standalone_launch_arg("--flag");
+        assert!(flag.is_none());
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

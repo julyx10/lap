@@ -12,6 +12,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "acceptFirstMouse": true,
+        "visible": false,
         "dragDropEnabled": false
       }
     ]

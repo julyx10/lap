@@ -211,7 +211,7 @@
 import { defineAsyncComponent, ref, computed, onBeforeUnmount, onMounted, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { emit, listen } from '@tauri-apps/api/event';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { WebviewWindow, getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getName } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { applyAlbumAccess, recheckOfflineAlbums } from '@/common/albumRecovery';
@@ -560,7 +560,17 @@ onMounted(async () => {
   unlistenOpenAbout = await listen('app-open-about', () => {
     void clickSettings(SETTINGS_TAB.ABOUT);
   });
-  unlistenMenuSelectAll = await listen('menu-select-all', () => {
+  unlistenMenuSelectAll = await getCurrentWebviewWindow().listen('menu-select-all', () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      active.select();
+      return;
+    }
+    if (active instanceof HTMLElement && active.isContentEditable) {
+      document.execCommand('selectAll');
+      return;
+    }
+    if (uiStore.isInputActive()) return;
     contentRef.value?.selectAll?.();
   });
 
