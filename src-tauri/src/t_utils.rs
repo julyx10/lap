@@ -3245,6 +3245,8 @@ static INACCESSIBLE_ALBUM_IDS: Lazy<Mutex<AlbumAccessibilityCache>> =
     Lazy::new(|| Mutex::new(AlbumAccessibilityCache::default()));
 static ALBUM_SYNC_LOCKS: Lazy<Mutex<HashMap<i64, Arc<Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
+static ALBUM_SYNC_ASYNC_GATES: Lazy<Mutex<HashMap<i64, Arc<tokio::sync::Semaphore>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 static REMOVING_ALBUMS: Lazy<Mutex<HashMap<i64, usize>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
@@ -3323,10 +3325,20 @@ pub fn album_sync_lock(album_id: i64) -> Arc<Mutex<()>> {
         .clone()
 }
 
+fn album_sync_async_gate(album_id: i64) -> Arc<tokio::sync::Semaphore> {
+    ALBUM_SYNC_ASYNC_GATES
+        .lock()
+        .unwrap()
+        .entry(album_id)
+        .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(1)))
+        .clone()
+}
+
 /// Drop the per-album sync lock entry after deletion. Any stale queued sync
 /// revalidates the album before writing and exits safely.
 pub fn release_album_sync_lock(album_id: i64) {
     ALBUM_SYNC_LOCKS.lock().unwrap().remove(&album_id);
+    ALBUM_SYNC_ASYNC_GATES.lock().unwrap().remove(&album_id);
 }
 
 pub async fn wait_for_album_scan_end(album_id: i64) -> Result<(), String> {
@@ -4568,6 +4580,44 @@ mod folder_refresh_tests {
         assert_eq!(skip_excluded_image(&album, path.to_str().unwrap(), 1).unwrap(), Some(1));
         assert_eq!(skip_excluded_image(&album, path.to_str().unwrap(), 1).unwrap(), Some(0));
     }
+
+    #[test]
+    fn album_sync_async_gate_serializes_without_blocking_pool_starvation() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(4)
+            .enable_all()
+            .build()
+            .unwrap();
+        let album_id = 99_991i64;
+        let max_concurrent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        rt.block_on(async {
+            let mut handles = Vec::new();
+            for _ in 0..32 {
+                let active = Arc::clone(&active);
+                let max_concurrent = Arc::clone(&max_concurrent);
+                handles.push(tokio::spawn(async move {
+                    let _permit = album_sync_async_gate(album_id).acquire_owned().await.unwrap();
+                    tokio::task::spawn_blocking(move || {
+                        let cur = active.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                        max_concurrent.fetch_max(cur, std::sync::atomic::Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(2));
+                        active.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    })
+                    .await
+                    .unwrap();
+                }));
+            }
+            for h in handles {
+                h.await.unwrap();
+            }
+        });
+
+        assert_eq!(max_concurrent.load(std::sync::atomic::Ordering::SeqCst), 1);
+        release_album_sync_lock(album_id);
+    }
 }
 
 enum LibraryWork<T> {
@@ -4591,6 +4641,25 @@ where
 
 fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFileTask) {
     tauri::async_runtime::spawn(async move {
+        // Yield asynchronously while an explicit album scan is running so
+        // large folder-sync batches never contend with the scan.
+        while album_scan_active(task.album_id) && !album_removal_pending(task.album_id) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        if album_removal_pending(task.album_id) {
+            return;
+        }
+        // Serialize per album *asynchronously* before entering `spawn_blocking`.
+        // Without this async gate, queuing hundreds/thousands of newly synced
+        // files blocks all 512 Tokio blocking threads on `album_sync_lock`,
+        // starving `tokio::process` (ffmpeg/ffprobe) and active album scans.
+        let Ok(_album_gate) = album_sync_async_gate(task.album_id).acquire_owned().await else {
+            return;
+        };
+        if album_removal_pending(task.album_id) || album_scan_active(task.album_id) {
+            return;
+        }
+
         let thumb_result = retry_busy_library_work(|| {
             let task = task.clone();
             async move {
