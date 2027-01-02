@@ -1732,7 +1732,12 @@
         "Přiblížení",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Délka přechodu",
+      "slide_show_transition_speed": "Rychlost přechodu",
+      "slide_show_transition_speed_options": [
+        "Rychlá",
+        "Normální",
+        "Pomalá"
+      ],
       "section_video": "Video",
       "auto_play_video": "Automaticky přehrávat video",
       "loop_video": "Přehrávat video ve smyčce"

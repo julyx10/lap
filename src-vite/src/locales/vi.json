@@ -1732,7 +1732,12 @@
         "Thu phóng",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Thời gian chuyển",
+      "slide_show_transition_speed": "Tốc độ chuyển cảnh",
+      "slide_show_transition_speed_options": [
+        "Nhanh",
+        "Bình thường",
+        "Chậm"
+      ],
       "section_video": "Video",
       "auto_play_video": "Tự động phát video",
       "loop_video": "Lặp lại video"

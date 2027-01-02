@@ -1732,7 +1732,12 @@
         "ズーム",
         "Ken Burns 効果"
       ],
-      "slide_show_transition_duration": "切り替え時間",
+      "slide_show_transition_speed": "切り替え速度",
+      "slide_show_transition_speed_options": [
+        "速い",
+        "標準",
+        "遅い"
+      ],
       "section_video": "ビデオ",
       "auto_play_video": "動画自動再生",
       "loop_video": "動画を繰り返す"

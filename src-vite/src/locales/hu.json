@@ -1732,7 +1732,12 @@
         "Nagyítás",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Áttűnés időtartama",
+      "slide_show_transition_speed": "Áttűnés sebessége",
+      "slide_show_transition_speed_options": [
+        "Gyors",
+        "Normál",
+        "Lassú"
+      ],
       "section_video": "Videó",
       "auto_play_video": "Videó automatikus lejátszása",
       "loop_video": "Videó ismétlése"

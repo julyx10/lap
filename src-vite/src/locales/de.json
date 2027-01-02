@@ -1732,7 +1732,12 @@
         "Zoom",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Übergangsdauer",
+      "slide_show_transition_speed": "Übergangsgeschwindigkeit",
+      "slide_show_transition_speed_options": [
+        "Schnell",
+        "Normal",
+        "Langsam"
+      ],
       "section_video": "Video",
       "auto_play_video": "Video Autoplay",
       "loop_video": "Video wiederholen"

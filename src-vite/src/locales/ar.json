@@ -1732,7 +1732,12 @@
         "تكبير",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "مدة الانتقال",
+      "slide_show_transition_speed": "سرعة الانتقال",
+      "slide_show_transition_speed_options": [
+        "سريع",
+        "عادي",
+        "بطيء"
+      ],
       "section_video": "الفيديو",
       "auto_play_video": "تشغيل الفيديو تلقائيًا",
       "loop_video": "تكرار الفيديو"

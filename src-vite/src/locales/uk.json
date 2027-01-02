@@ -1732,7 +1732,12 @@
         "Масштаб",
         "Ефект Кена Бернса"
       ],
-      "slide_show_transition_duration": "Тривалість переходу",
+      "slide_show_transition_speed": "Швидкість переходу",
+      "slide_show_transition_speed_options": [
+        "Швидко",
+        "Звичайно",
+        "Повільно"
+      ],
       "section_video": "Відео",
       "auto_play_video": "Автоматично відтворювати відео",
       "loop_video": "Повторювати відео"

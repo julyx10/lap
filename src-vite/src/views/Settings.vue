@@ -275,13 +275,12 @@
                   <option v-for="(option, index) in slideShowTransitionOptions" :key="index" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
-            <div class="ui-section-row">
+            <div v-if="config.settings.slideShowTransition !== SLIDE_SHOW_TRANSITION.NONE" class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
-                <div>{{ $t('settings.image_view.slide_show_transition_duration') }}</div>
+                <div>{{ $t('settings.image_view.slide_show_transition_speed') }}</div>
               </div>
-              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.slideShowTransitionDuration"
-                :disabled="config.settings.slideShowTransition === SLIDE_SHOW_TRANSITION.NONE">
-                <option v-for="duration in SLIDE_SHOW_TRANSITION_DURATIONS" :key="duration" :value="duration">{{ formatTransitionDuration(duration) }}</option>
+              <select class="select select-bordered select-sm min-w-32" v-model="config.settings.slideShowTransitionSpeed">
+                <option v-for="option in slideShowTransitionSpeedOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
               </select>
             </div>
           </div>
@@ -920,7 +919,7 @@ import { ask } from '@tauri-apps/plugin-dialog';
 import { useI18n } from 'vue-i18n';
 import { config, libConfig } from '@/common/config';
 import { normalizeThumbnailSize } from '@/common/thumbnailProfiles';
-import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, SLIDE_SHOW_TRANSITION, SLIDE_SHOW_TRANSITION_ORDER, SLIDE_SHOW_TRANSITION_DURATIONS } from '@/common/constants';
+import { THUMBNAIL_BADGE, GRID_LABEL_ORDER, MAP_MARKER_SIZES, SETTINGS_TAB, SETTINGS_BASE_WIDTH, SETTINGS_BASE_HEIGHT, SLIDE_SHOW_TRANSITION, SLIDE_SHOW_TRANSITION_ORDER, SLIDE_SHOW_TRANSITION_SPEED_ORDER } from '@/common/constants';
 import {
   getAppConfig,
   getXmpPersonGroupMapping,
@@ -1509,8 +1508,12 @@ const slideShowTransitionOptions = computed(() => {
     .filter(value => options[value])
     .map(value => ({ label: options[value], value }));
 });
-const formatTransitionDuration = (ms: number) =>
-  `${(ms / 1000).toLocaleString(String(locale.value), { maximumFractionDigits: 1 })} s`;
+const slideShowTransitionSpeedOptions = computed(() => {
+  const options = localeMsg.value.settings.image_view.slide_show_transition_speed_options;
+  return SLIDE_SHOW_TRANSITION_SPEED_ORDER
+    .filter(value => options?.[value])
+    .map(value => ({ label: options[value], value }));
+});
 
 // Define the similarity options
 const similarityOptions = computed(() => {
@@ -2097,8 +2100,8 @@ watch(() => config.settings.viewBackground, (newValue) => {
 watch(() => config.settings.slideShowTransition, (newValue) => {
   emit('settings-slideShowTransition-changed', newValue);
 });
-watch(() => config.settings.slideShowTransitionDuration, (newValue) => {
-  emit('settings-slideShowTransitionDuration-changed', newValue);
+watch(() => config.settings.slideShowTransitionSpeed, (newValue) => {
+  emit('settings-slideShowTransitionSpeed-changed', newValue);
 });
 watch(() => config.settings.autoPlayVideo, (newValue) => {
   emit('settings-autoPlayVideo-changed', newValue);

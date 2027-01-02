@@ -1732,7 +1732,12 @@
         "Powiększenie",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Czas przejścia",
+      "slide_show_transition_speed": "Szybkość przejścia",
+      "slide_show_transition_speed_options": [
+        "Szybkie",
+        "Normalne",
+        "Wolne"
+      ],
       "section_video": "Wideo",
       "auto_play_video": "Automatycznie odtwarzaj filmy",
       "loop_video": "Zapętlaj filmy"

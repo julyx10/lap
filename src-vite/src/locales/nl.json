@@ -1732,7 +1732,12 @@
         "Zoomen",
         "Ken Burns"
       ],
-      "slide_show_transition_duration": "Duur van overgang",
+      "slide_show_transition_speed": "Overgangssnelheid",
+      "slide_show_transition_speed_options": [
+        "Snel",
+        "Normaal",
+        "Langzaam"
+      ],
       "section_video": "Video",
       "auto_play_video": "Video automatisch afspelen",
       "loop_video": "Video herhalen"

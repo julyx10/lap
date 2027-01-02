@@ -160,7 +160,24 @@ export const PANEL_ANIMATION_MS = 200;
 // Persisted values; new transitions are appended so stored settings keep their meaning.
 export const SLIDE_SHOW_TRANSITION = { SLIDE: 0, FADE: 1, NONE: 2, ZOOM: 3, KEN_BURNS: 4 } as const;
 export const SLIDE_SHOW_TRANSITION_ORDER = [0, 1, 3, 4, 2]; // settings menu order
-export const SLIDE_SHOW_TRANSITION_DURATIONS = [300, 600, 1000, 1500, 2000]; // ms
+export const SLIDE_SHOW_TRANSITION_SPEED = { FAST: 0, NORMAL: 1, SLOW: 2 } as const;
+export const SLIDE_SHOW_TRANSITION_SPEED_ORDER = [0, 1, 2];
+const SLIDE_SHOW_TRANSITION_DURATION_TABLE: Record<number, readonly [number, number, number]> = {
+  [SLIDE_SHOW_TRANSITION.SLIDE]: [250, 400, 650],
+  [SLIDE_SHOW_TRANSITION.FADE]: [400, 700, 1100],
+  [SLIDE_SHOW_TRANSITION.ZOOM]: [400, 700, 1100],
+  [SLIDE_SHOW_TRANSITION.KEN_BURNS]: [500, 800, 1200],
+};
+export function resolveSlideShowTransitionDuration(mode: number, speed: number, intervalSec?: number): number {
+  if (mode === SLIDE_SHOW_TRANSITION.NONE) return 0;
+  const speedIndex = speed === 0 || speed === 1 || speed === 2 ? speed : SLIDE_SHOW_TRANSITION_SPEED.NORMAL;
+  const durations = SLIDE_SHOW_TRANSITION_DURATION_TABLE[mode] ?? SLIDE_SHOW_TRANSITION_DURATION_TABLE[SLIDE_SHOW_TRANSITION.FADE];
+  const baseMs = durations[speedIndex];
+  if (intervalSec && intervalSec > 0) {
+    return Math.min(baseMs, Math.round(intervalSec * 1000 * 0.4));
+  }
+  return baseMs;
+}
 export const MONTAGE_MAX_PHOTOS = 100;
 export const MONTAGE_MAX_PAGE_SIDE = 12000;
 export const MONTAGE_MAX_PAGE_PIXELS = 40_000_000;
