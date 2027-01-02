@@ -151,6 +151,15 @@
             </div>
             <div class="ui-section-row">
               <div class="flex flex-col gap-0.5 ui-section-label">
+                <div>{{ $t('settings.grid.card_layout') || 'Card view layout' }}</div>
+              </div>
+              <select class="select select-bordered select-sm min-w-36" v-model="config.settings.grid.cardLayout">
+                <option value="grid">{{ localeMsg.settings.grid.card_layout_options?.grid || 'Uniform grid (crop)' }}</option>
+                <option value="flow">{{ localeMsg.settings.grid.card_layout_options?.flow || 'Uncropped flow' }}</option>
+              </select>
+            </div>
+            <div class="ui-section-row">
+              <div class="flex flex-col gap-0.5 ui-section-label">
                 <div>{{ $t('settings.grid.scaling') }}</div>
               </div>
               <select class="select select-bordered select-sm min-w-32" v-model="config.settings.grid.scaling">
@@ -1258,6 +1267,7 @@ const tiandituTokenInput = ref(String(config.settings.tiandituToken || ''));
 const tiandituTokenStatus = ref<'idle' | 'saved' | 'empty'>('idle');
 let unlistenImageSearchModelDownloadProgress: (() => void) | null = null;
 let unlistenGridHoverInfoTooltip: (() => void) | null = null;
+let unlistenGridCardLayout: (() => void) | null = null;
 
 const onRestoreDone = () => {
   showRestoreDialog.value = false;
@@ -1899,6 +1909,9 @@ onMounted(async () => {
   unlistenGridHoverInfoTooltip = await listen('settings-gridHoverInfoTooltip-changed', (event) => {
     config.settings.grid.hoverInfoTooltip = Boolean(event.payload);
   });
+  unlistenGridCardLayout = await listen('settings-gridCardLayout-changed', (event) => {
+    config.settings.grid.cardLayout = event.payload === 'flow' ? 'flow' : 'grid';
+  });
   await syncImageSearchModelStatus();
   applyWindowScale(Number(config.settings.scale || 1));
   dbStorageDir.value = (await getDbStorageDir()) || '';
@@ -1961,6 +1974,10 @@ onUnmounted(() => {
   if (unlistenGridHoverInfoTooltip) {
     unlistenGridHoverInfoTooltip();
     unlistenGridHoverInfoTooltip = null;
+  }
+  if (unlistenGridCardLayout) {
+    unlistenGridCardLayout();
+    unlistenGridCardLayout = null;
   }
   if (unlistenXmpWriteback) {
     unlistenXmpWriteback();
@@ -2053,6 +2070,9 @@ watch(() => config.settings.mapProvider, (newValue) => {
 });
 watch(() => config.settings.tiandituToken, (newValue) => {
   emit('settings-tiandituToken-changed', newValue);
+});
+watch(() => config.settings.grid.cardLayout, (newValue) => {
+  emit('settings-gridCardLayout-changed', newValue === 'flow' ? 'flow' : 'grid');
 });
 watch(() => config.settings.grid.scaling, (newValue) => {
   emit('settings-gridScaling-changed', newValue);

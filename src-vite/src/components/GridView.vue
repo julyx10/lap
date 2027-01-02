@@ -105,20 +105,22 @@
           class="grid-placeholder-delayed border-2 border-transparent flex flex-col items-center pointer-events-none select-none"
           :class="[
             placeholderCornerClass,
-            config.settings.grid.style === 0 ? 'p-1 w-fit h-fit' : 'w-full h-full',
+            config.settings.grid.style === 0
+              ? (isCardFlowMode ? 'p-1 w-full h-full' : 'p-1 w-fit h-fit')
+              : 'w-full h-full',
           ]"
           aria-hidden="true"
         >
           <div
             class="flex items-center justify-center overflow-hidden bg-base-100/70"
-            :class="placeholderCornerClass"
-            :style="placeholderBoxStyle"
+            :class="[placeholderCornerClass, { 'w-full flex-1 min-h-0': isCardFlowMode }]"
+            :style="isCardFlowMode ? undefined : placeholderBoxStyle"
           >
             <IconPhoto class="size-8 text-base-content/20" />
           </div>
           <div
             v-if="config.settings.grid.style === 0 && cardMetrics.labelHeight > 0"
-            class="w-full"
+            class="w-full shrink-0"
             :style="{ height: `${cardMetrics.labelHeight}px` }"
           ></div>
         </div>
@@ -158,7 +160,16 @@ import Thumbnail from '@/components/Thumbnail.vue';
 import VirtualScroll from '@/components/VirtualScroll.vue';
 import { GROUP, GROUP_HEADER_HEIGHT, GRID_LABEL, type CardLabels } from '@/common/constants';
 import { pickViewportAnchorFileId } from '@/common/viewportAnchor';
-import { calculateJustifiedLayout, calculateLinearRowLayout, calculateLinearColumnLayout, calculateMasonryLayout, type Geometry } from '@/common/layout';
+import {
+  calculateJustifiedLayout,
+  calculateLinearRowLayout,
+  calculateLinearColumnLayout,
+  calculateMasonryLayout,
+  calculateCardFlowLayout,
+  calculateLinearCardRowLayout,
+  calculateLinearCardColumnLayout,
+  type Geometry,
+} from '@/common/layout';
 import { thumbnailSpacing, cardItemMetrics } from '@/common/thumbnailSpacing';
 import { buildFolderBreadcrumbs, formatFolderBreadcrumb, isWithinRootPath, getDisplayGeometry } from '@/common/utils';
 import Breadcrumb from '@/components/Breadcrumb.vue';
@@ -337,9 +348,25 @@ function onDocumentPointerUp(event: PointerEvent) {
   clearPointerDragListeners();
 }
 
+const isCardFlowMode = computed(() => config.settings.grid.style === 0 && config.settings.grid.cardLayout === 'flow');
+
 function isGeometryGridStyle(style: number) {
-  return style === 2 || style === 3;
+  return style === 2 || style === 3 || (style === 0 && config.settings.grid.cardLayout === 'flow');
 }
+
+const cardFlowOptions = computed(() => {
+  const scale = Number(config.settings.scale || 1);
+  return {
+    chromeX: cardMetrics.value.paddingAndBorder,
+    chromeY: cardMetrics.value.paddingAndBorder + cardMetrics.value.labelHeight,
+    minImageWidth: Math.max(76 * scale, props.gridSize * 0.42),
+  };
+});
+
+const cardFlowSpacing = computed(() => {
+  const scale = Number(config.settings.scale || 1);
+  return Math.max(Math.round(4 * scale), spacing.value.pixels);
+});
 
 const isFilmstripView = computed(() => config.settings.grid.viewMode === 'filmstrip');
 const spacing = computed(() => thumbnailSpacing(config.settings.grid.spacing, config.settings.scale));
@@ -498,9 +525,11 @@ const groupedLayoutGeometryResult = computed(() => {
 
   const flushGroup = () => {
     if (groupFiles.length === 0) return;
-    const result = style === 3
-      ? calculateMasonryLayout(groupFiles, containerWidth.value, size + spacing.value.pixels, spacing.value.pixels)
-      : calculateJustifiedLayout(groupFiles, containerWidth.value, size, spacing.value.pixels);
+    const result = style === 0
+      ? calculateCardFlowLayout(groupFiles, containerWidth.value, size, cardFlowSpacing.value, cardFlowOptions.value)
+      : style === 3
+        ? calculateMasonryLayout(groupFiles, containerWidth.value, size + spacing.value.pixels, spacing.value.pixels)
+        : calculateJustifiedLayout(groupFiles, containerWidth.value, size, spacing.value.pixels);
     result.boxes.forEach((box, index) => {
       boxes[groupRowIndices[index]] = {
         ...box,
@@ -543,6 +572,15 @@ const layoutGeometryResult = computed(previous => {
   if (isFilmstripView.value) {
     if (isGeometryGridStyle(style)) {
       const isVertical = config.settings.grid.previewPosition >= 2;
+      if (isCardFlowMode.value) {
+        if (isVertical) {
+          if (containerWidth.value <= 0) return { boxes: [], contentSize: 0 };
+          const result = calculateLinearCardColumnLayout(getGeometryItems(), containerWidth.value, cardFlowSpacing.value, cardFlowOptions.value);
+          return { boxes: result.boxes, contentSize: result.containerHeight };
+        }
+        const result = calculateLinearCardRowLayout(getGeometryItems(), size, cardFlowSpacing.value, cardFlowOptions.value);
+        return { boxes: result.boxes, contentSize: result.containerWidth };
+      }
       if (isVertical) {
         if (containerWidth.value <= 0) return { boxes: [], contentSize: 0 };
         const result = calculateLinearColumnLayout(getGeometryItems(), containerWidth.value, spacing.value.pixels);
@@ -552,6 +590,10 @@ const layoutGeometryResult = computed(previous => {
       return { boxes: result.boxes, contentSize: result.containerWidth };
     }
   } else {
+    if (isCardFlowMode.value && containerWidth.value > 0) {
+      const result = calculateCardFlowLayout(getGeometryItems(), containerWidth.value, size, cardFlowSpacing.value, cardFlowOptions.value);
+      return { boxes: result.boxes, contentSize: result.containerHeight };
+    }
     if (style === 2 && containerWidth.value > 0) {
       const result = calculateJustifiedLayout(getGeometryItems(), containerWidth.value, size, spacing.value.pixels);
       return { boxes: result.boxes, contentSize: result.containerHeight };
@@ -673,7 +715,16 @@ watch(() => props.layoutSuspended, suspended => {
   isLayoutTransitioning.value = false;
 });
 
-watch(() => [props.gridSize, config.settings.grid.style, config.settings.grid.spacing, config.settings.scale, isFilmstripView.value], async () => {
+watch(() => [
+  props.gridSize,
+  config.settings.grid.style,
+  config.settings.grid.cardLayout,
+  config.settings.grid.spacing,
+  config.settings.grid.labelPrimary,
+  config.settings.grid.labelSecondary,
+  config.settings.scale,
+  isFilmstripView.value,
+], async () => {
   if (isInitialLayout) {
     isInitialLayout = false;
     updateColumnCount();

@@ -1624,6 +1624,12 @@
         "Vue justifiée",
         "Vue Masonry"
       ],
+      "card_layout": "Disposition de la vue cartes",
+      "card_layout_options": {
+        "grid": "Grille uniforme (recadrage)",
+        "flow": "Flux sans recadrage"
+      },
+      "card_flow_label": "Vue cartes (flux)",
       "size": "Taille",
       "scaling": "Mise à l'échelle",
       "scaling_options": [

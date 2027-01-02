@@ -1624,6 +1624,12 @@
         "Sorkitöltő nézet",
         "Mozaiknézet"
       ],
+      "card_layout": "Kártyanézet elrendezése",
+      "card_layout_options": {
+        "grid": "Egységes rács (vágás)",
+        "flow": "Vágás nélküli folyamat"
+      },
+      "card_flow_label": "Kártyanézet (folyam)",
       "size": "Bélyegkép mérete",
       "scaling": "Bélyegkép méretezése",
       "scaling_options": [

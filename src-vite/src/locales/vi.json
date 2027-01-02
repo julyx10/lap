@@ -1624,6 +1624,12 @@
         "Dạng căn đều",
         "Dạng Masonry"
       ],
+      "card_layout": "Bố cục chế độ thẻ",
+      "card_layout_options": {
+        "grid": "Lưới đồng đều (cắt ảnh)",
+        "flow": "Dòng chảy không cắt"
+      },
+      "card_flow_label": "Chế độ thẻ (dòng chảy)",
       "size": "Kích thước ảnh thu nhỏ",
       "scaling": "Co giãn ảnh thu nhỏ",
       "scaling_options": [

@@ -1624,6 +1624,12 @@
         "齊行檢視",
         "瀑布流檢視"
       ],
+      "card_layout": "卡片檢視版面",
+      "card_layout_options": {
+        "grid": "統一格線（裁切）",
+        "flow": "無裁切流式版面"
+      },
+      "card_flow_label": "卡片檢視（流式）",
       "size": "縮圖大小",
       "scaling": "縮圖縮放",
       "scaling_options": [

@@ -1624,6 +1624,12 @@
         "Uitgevulde weergave",
         "Metselweergave"
       ],
+      "card_layout": "Indeling kaartweergave",
+      "card_layout_options": {
+        "grid": "Uniform raster (bijsnijden)",
+        "flow": "Ongesneden stroom"
+      },
+      "card_flow_label": "Kaartweergave (stroom)",
       "size": "Miniatuurgrootte",
       "scaling": "Miniatuurschaling",
       "scaling_options": [

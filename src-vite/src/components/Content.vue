@@ -87,7 +87,7 @@
                 :iconStyle="{
                   transform: `rotate(${config.settings.grid.style === 3 ? 90 : 0}deg)`,
                 }"
-                :tooltip="localeMsg.settings.grid.style_options[config.settings.grid.style]"
+                :tooltip="isCardFlowMode ? (localeMsg.settings.grid.card_flow_label || 'Card view (Flow)') : localeMsg.settings.grid.style_options[config.settings.grid.style]"
                 :selected="isGridLayoutView"
                 :hasDropdown="true"
                 :disabled="tempViewMode === 'map'"
@@ -3326,10 +3326,12 @@ const containerWidth = ref(0);    // container width
 const layoutContentHeight = ref(0); // reported content height from GridView
 const layoutVersion = ref(0);     // version to force layout update
 let layoutRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
+const isCardFlowMode = computed(() => config.settings.grid.style === 0 && config.settings.grid.cardLayout === 'flow');
+const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3 || isCardFlowMode.value);
 const usesGeometryNavigation = computed(() =>
   (groupedModeActive.value && !isFilmstripView.value) ||
   config.settings.grid.style === 2 ||
+  isCardFlowMode.value ||
   (!isFilmstripView.value && config.settings.grid.style === 3)
 );
 
@@ -8053,7 +8055,7 @@ watch(() => selectedItemIndex.value, (newIndex, oldIndex) => {
 });
 
 // watch for show preview or layout change
-watch(() => config.settings.grid.style, () => {
+watch(() => [config.settings.grid.style, config.settings.grid.cardLayout], () => {
   updateSelectedImage(selectedItemIndex.value);
   stopSlideShow();
 });
@@ -8091,13 +8093,33 @@ watch(gridSize, (newSize, oldSize) => {
   }
 });
 
-const gridStyleMenuItems = computed(() =>
-  (localeMsg.value.settings.grid.style_options || []).map((label: string, index: number) => ({
-    label,
-    icon: config.settings.grid.style === index ? markRaw(IconDot) : undefined,
-    action: () => selectGridStyle(index),
-  }))
-);
+const gridStyleMenuItems = computed(() => {
+  const options = localeMsg.value.settings.grid.style_options || [];
+  const cardLabel = options[0] || 'Card view';
+  const cardFlowLabel = localeMsg.value.settings.grid.card_flow_label || `${cardLabel} (Flow)`;
+  const isCard = config.settings.grid.style === 0;
+  const isFlow = config.settings.grid.cardLayout === 'flow';
+  return [
+    {
+      label: cardLabel,
+      icon: isCard && !isFlow ? markRaw(IconDot) : undefined,
+      action: () => selectGridStyle(0, 'grid'),
+    },
+    {
+      label: cardFlowLabel,
+      icon: isCard && isFlow ? markRaw(IconDot) : undefined,
+      action: () => selectGridStyle(0, 'flow'),
+    },
+    ...options.slice(1).map((label: string, offset: number) => {
+      const index = offset + 1;
+      return {
+        label,
+        icon: config.settings.grid.style === index ? markRaw(IconDot) : undefined,
+        action: () => selectGridStyle(index),
+      };
+    }),
+  ];
+});
 
 const filmstripPositionMenuItems = computed(() =>
   (localeMsg.value.settings.grid.filmstrip_view?.preview_position_options || []).map((label: string, index: number) => ({
@@ -8239,9 +8261,13 @@ function handleGridButtonClick(toggle: (event?: Event) => void, event?: Event) {
   toggle(event);
 }
 
-function selectGridStyle(style: number) {
+function selectGridStyle(style: number, cardLayout?: 'grid' | 'flow') {
   showQuickView.value = false;
   config.settings.grid.viewMode = 'grid';
+  if (style === 0 && cardLayout && config.settings.grid.cardLayout !== cardLayout) {
+    config.settings.grid.cardLayout = cardLayout;
+    void tauriEmit('settings-gridCardLayout-changed', cardLayout);
+  }
   if (config.settings.grid.style === style) return;
   config.settings.grid.style = style;
   void tauriEmit('settings-gridStyle-changed', style);

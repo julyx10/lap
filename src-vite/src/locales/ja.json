@@ -1624,6 +1624,12 @@
         "整列表示",
         "メイソンリー表示"
       ],
+      "card_layout": "カード表示レイアウト",
+      "card_layout_options": {
+        "grid": "均一グリッド（切り抜き）",
+        "flow": "切り抜きなしフロー"
+      },
+      "card_flow_label": "カード表示（フロー）",
       "size": "サイズ",
       "scaling": "スケーリング",
       "scaling_options": [

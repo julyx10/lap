@@ -1624,6 +1624,12 @@
         "Vista justificada",
         "Vista Masonry"
       ],
+      "card_layout": "Diseño de vista de tarjetas",
+      "card_layout_options": {
+        "grid": "Cuadrícula uniforme (recorte)",
+        "flow": "Flujo sin recortar"
+      },
+      "card_flow_label": "Vista de tarjetas (flujo)",
       "size": "Tamaño miniatura",
       "scaling": "Escalado",
       "scaling_options": [
