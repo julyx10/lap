@@ -1,6 +1,7 @@
 #include "libraw/libraw.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -173,15 +174,19 @@ class LapCachedFileDatastream : public LibRaw_abstract_datastream {
     if (sz == 0 || nmemb == 0) {
       return 0;
     }
-    size_t total = sz * nmemb;
     if (pos_ >= file_size_) {
       hit_eof_ = true;
       return 0;
     }
     INT64 avail = file_size_ - pos_;
-    if (static_cast<INT64>(total) > avail) {
-      total = static_cast<size_t>(avail);
+    uint64_t avail_u = avail > 0 ? static_cast<uint64_t>(avail) : 0;
+    size_t total = 0;
+    if (sz > SIZE_MAX / nmemb || static_cast<uint64_t>(sz * nmemb) > avail_u) {
+      total = static_cast<size_t>(
+          std::min<uint64_t>(avail_u, static_cast<uint64_t>(SIZE_MAX)));
       hit_eof_ = true;
+    } else {
+      total = sz * nmemb;
     }
 
     unsigned char *dst = static_cast<unsigned char *>(ptr);
@@ -458,9 +463,10 @@ void lap_libraw_data_error_callback(void *callback_data, const char *file,
 }
 
 void *lap_libraw_open_file(const char *utf8_path, int *err) {
+  std::unique_ptr<LapCachedFileDatastream> stream;
   libraw_data_t *raw = nullptr;
   try {
-    auto stream = std::make_unique<LapCachedFileDatastream>(utf8_path);
+    stream = std::make_unique<LapCachedFileDatastream>(utf8_path);
     if (!stream->valid()) {
       if (err) {
         *err = LIBRAW_IO_ERROR;
@@ -769,10 +775,22 @@ int lap_libraw_render_preview(void *handle, int half_size,
       raw->params.half_size = 1;
     }
 
+    struct LapDataErrorHandlerGuard {
+      libraw_data_t *raw;
+      bool active;
+      ~LapDataErrorHandlerGuard() {
+        if (active && raw) {
+          libraw_set_dataerror_handler(raw, nullptr, nullptr);
+        }
+      }
+    };
+
     LapLibRawDataErrorState data_error = {false};
+    LapDataErrorHandlerGuard data_error_guard = {raw, false};
     if (strict_data_error) {
       libraw_set_dataerror_handler(raw, lap_libraw_data_error_callback,
                                    &data_error);
+      data_error_guard.active = true;
     }
 
     int ret = libraw_unpack(raw);

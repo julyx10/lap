@@ -262,30 +262,46 @@ fn decode_primary_rgb(file_path: &str) -> Result<(Vec<u8>, u32, u32, u32, Option
             return Err("libheif returned empty plane".to_string());
         }
 
-        let stride_u = stride as u32;
-        let decoded_row_bytes = width.saturating_mul(if has_alpha { 4 } else { 3 });
-        if stride_u < decoded_row_bytes {
+        let stride_usize = usize::try_from(stride)
+            .map_err(|_| "libheif returned invalid stride".to_string())?;
+        let width_usize = width as usize;
+        let height_usize = height as usize;
+        let row_rgb_bytes = width_usize
+            .checked_mul(3)
+            .ok_or_else(|| "libheif image dimensions overflow".to_string())?;
+        let decoded_row_bytes = width_usize
+            .checked_mul(if has_alpha { 4 } else { 3 })
+            .ok_or_else(|| "libheif image dimensions overflow".to_string())?;
+        if stride_usize < decoded_row_bytes {
             return Err("libheif returned invalid stride".to_string());
         }
 
-        let src = slice::from_raw_parts(ptr_plane, (stride_u * height) as usize);
-        let mut out = vec![0u8; (width * height * 3) as usize];
-        for y in 0..height {
-            let src_off = (y * stride_u) as usize;
-            let dst_off = (y * width * 3) as usize;
+        let src_len = stride_usize
+            .checked_mul(height_usize)
+            .ok_or_else(|| "libheif plane size overflow".to_string())?;
+        let dst_len = row_rgb_bytes
+            .checked_mul(height_usize)
+            .ok_or_else(|| "libheif output size overflow".to_string())?;
+        let src = slice::from_raw_parts(ptr_plane, src_len);
+        let mut out = vec![0u8; dst_len];
+        for y in 0..height_usize {
+            let src_off = y * stride_usize;
+            let dst_off = y * row_rgb_bytes;
             if has_alpha {
-                let src_row = &src[src_off..src_off + decoded_row_bytes as usize];
-                let dst_row = &mut out[dst_off..dst_off + (width * 3) as usize];
+                let src_row = &src[src_off..src_off + decoded_row_bytes];
+                let dst_row = &mut out[dst_off..dst_off + row_rgb_bytes];
                 for (i, pixel) in src_row.chunks_exact(4).enumerate() {
                     dst_row[i * 3..i * 3 + 3].copy_from_slice(&pixel[0..3]);
                 }
             } else {
-                out[dst_off..dst_off + (width * 3) as usize]
-                    .copy_from_slice(&src[src_off..src_off + (width * 3) as usize]);
+                out[dst_off..dst_off + row_rgb_bytes]
+                    .copy_from_slice(&src[src_off..src_off + row_rgb_bytes]);
             }
         }
 
-        Ok((out, width, height, width * 3, icc_profile))
+        let out_stride = u32::try_from(row_rgb_bytes)
+            .map_err(|_| "libheif output stride overflow".to_string())?;
+        Ok((out, width, height, out_stride, icc_profile))
     }
 }
 

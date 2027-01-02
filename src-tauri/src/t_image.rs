@@ -25,7 +25,6 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
@@ -407,7 +406,7 @@ pub fn get_image_orientation(file_path: &str) -> i32 {
     scan_orientation_binary(&data).unwrap_or(1)
 }
 
-fn apply_orientation(img: DynamicImage, orientation: i32) -> DynamicImage {
+pub(crate) fn apply_orientation(img: DynamicImage, orientation: i32) -> DynamicImage {
     match orientation {
         2 => img.fliph(),
         3 => img.rotate180(),
@@ -2035,7 +2034,7 @@ const FILE_IMAGE_RESULT_CACHE_MAX: usize = 8;
 
 #[derive(Clone)]
 struct FileImageCacheEntry {
-    signature: (u64, u128),
+    signature: (u64, i128),
     prefer_embedded_raw_preview: RawDisplayOptions,
     data: Vec<u8>,
 }
@@ -2056,7 +2055,7 @@ impl FileImageResultCache {
     fn get(
         &mut self,
         file_path: &str,
-        signature: (u64, u128),
+        signature: (u64, i128),
         prefer_embedded_raw_preview: RawDisplayOptions,
     ) -> Option<Vec<u8>> {
         let entry = self.entries.get(file_path)?;
@@ -2076,7 +2075,7 @@ impl FileImageResultCache {
     fn insert(
         &mut self,
         file_path: String,
-        signature: (u64, u128),
+        signature: (u64, i128),
         prefer_embedded_raw_preview: RawDisplayOptions,
         data: Vec<u8>,
     ) {
@@ -2122,16 +2121,13 @@ pub fn get_cached_preview_bytes(path: &str, options: RawDisplayOptions) -> Optio
         .map(|entry| entry.data.clone())
 }
 
-pub(crate) fn get_file_signature(file_path: &str) -> Result<(u64, u128), String> {
+pub(crate) fn get_file_signature(file_path: &str) -> Result<(u64, i128), String> {
     let metadata = fs::metadata(file_path)
         .map_err(|e| format!("Failed to read file metadata for cache: {}", e))?;
     let modified = metadata
         .modified()
-        .map_err(|e| format!("Failed to read file modified time for cache: {}", e))?
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| format!("Invalid file modified time for cache: {}", e))?
-        .as_millis();
-    Ok((metadata.len(), modified))
+        .map_err(|e| format!("Failed to read file modified time for cache: {}", e))?;
+    Ok((metadata.len(), t_utils::systemtime_to_millis(modified)))
 }
 
 pub async fn get_file_image_bytes_cached(
@@ -2277,7 +2273,7 @@ fn get_raw_preview_with_source(path: &str, options: RawDisplayOptions, full_size
 
 // Keep decoder work off the async runtime and bound concurrent full RAW previews.
 type RawPreviewResult = (Vec<u8>, &'static str, bool);
-static RAW_PREVIEW_CACHE: Lazy<Mutex<VecDeque<(String, (u64, u128), RawDisplayOptions, RawPreviewResult, bool)>>> = Lazy::new(|| Mutex::new(VecDeque::new()));
+static RAW_PREVIEW_CACHE: Lazy<Mutex<VecDeque<(String, (u64, i128), RawDisplayOptions, RawPreviewResult, bool)>>> = Lazy::new(|| Mutex::new(VecDeque::new()));
 static RAW_PREVIEW_PERMITS: Lazy<Vec<std::sync::Arc<tokio::sync::Semaphore>>> = Lazy::new(|| (0..2).map(|_| std::sync::Arc::new(tokio::sync::Semaphore::new(1))).collect());
 static RAW_PREVIEW_LOCKS: Lazy<Vec<tokio::sync::Mutex<()>>> = Lazy::new(|| (0..64).map(|_| tokio::sync::Mutex::new(())).collect());
 static RAW_PREVIEW_REQUESTS: Lazy<Mutex<HashMap<String, std::sync::Weak<std::sync::atomic::AtomicBool>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
@@ -2293,7 +2289,7 @@ pub fn register_raw_preview_request(viewer: &str) -> std::sync::Arc<std::sync::a
     active
 }
 
-fn raw_preview_disk_path(path: &str, signature: (u64, u128), options: RawDisplayOptions, full_size: bool) -> Result<std::path::PathBuf, String> {
+fn raw_preview_disk_path(path: &str, signature: (u64, i128), options: RawDisplayOptions, full_size: bool) -> Result<std::path::PathBuf, String> {
     let key = blake3::hash(format!("raw-preview-v6:{}:{path}:{signature:?}:{options:?}:{full_size}", options.cache_tag()).as_bytes());
     Ok(crate::t_config::get_app_cache_dir()?.join("raw-previews").join(key.to_hex().as_str()))
 }

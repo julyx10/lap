@@ -210,7 +210,8 @@ pub(crate) fn find_google_takeout_json(media_path: &Path) -> Option<PathBuf> {
     let entries = std::fs::read_dir(parent).ok()?;
     for entry in entries.flatten() {
         if let Some(name) = entry.file_name().to_str() {
-            if name.len() > 5 && name[name.len() - 5..].eq_ignore_ascii_case(".json") {
+            let bytes = name.as_bytes();
+            if bytes.len() > 5 && bytes[bytes.len() - 5..].eq_ignore_ascii_case(b".json") {
                 json_files.insert(name.to_string());
             }
         }

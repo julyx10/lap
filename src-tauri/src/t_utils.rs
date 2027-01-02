@@ -20,6 +20,7 @@ use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -4525,8 +4526,8 @@ mod folder_refresh_tests {
         let modified = systemtime_to_timestamp(fs::metadata(&file).unwrap().modified().ok());
         TEST_DB_PATH.with(|path| path.replace(Some(root.0.join("catalog.db").to_str().unwrap().to_string())));
         let conn = open_conn().unwrap();
-        conn.execute_batch("CREATE TABLE afiles (folder_id INTEGER, name TEXT, size INTEGER, modified_at INTEGER);").unwrap();
-        conn.execute("INSERT INTO afiles VALUES (1, 'image.jpg', 8, ?1)", [modified]).unwrap();
+        conn.execute_batch("CREATE TABLE afiles (folder_id INTEGER, name TEXT, size INTEGER, modified_at INTEGER, last_scan_time INTEGER);").unwrap();
+        conn.execute("INSERT INTO afiles VALUES (1, 'image.jpg', 8, ?1, 1000)", [modified]).unwrap();
         let album: Album = serde_json::from_value(serde_json::json!({
             "name": "photos", "path": folder_path, "file_types": 7,
             "small_image_filter": 0, "excluded_folders": [],
@@ -5114,6 +5115,17 @@ pub fn systemtime_to_timestamp(time: Option<SystemTime>) -> Option<i64> {
     }
 }
 
+/// Convert a SystemTime to a signed millisecond timestamp since UNIX_EPOCH.
+/// Post-1970 values match `duration_since(UNIX_EPOCH).as_millis()`; pre-1970
+/// values (including Windows `FILETIME=0`) return negative milliseconds instead
+/// of failing.
+pub(crate) fn systemtime_to_millis(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_millis() as i128,
+        Err(err) => -(err.duration().as_millis() as i128),
+    }
+}
+
 /// Convert an EXIF or ISO 8601 date string to a i64 timestamp
 pub fn meta_date_to_timestamp(date: &str) -> Option<i64> {
     // Try to parse as ISO 8601 (RFC 3339) first, which video metadata often uses
@@ -5125,6 +5137,20 @@ pub fn meta_date_to_timestamp(date: &str) -> Option<i64> {
     // `2025-12-31T13:36:26+0100`.
     if let Ok(datetime) = DateTime::parse_from_str(date, "%Y-%m-%dT%H:%M:%S%z") {
         return Some(datetime.timestamp());
+    }
+
+    // XMP editors (Lightroom, Photoshop, DigiKam) routinely write naive ISO 8601
+    // without a timezone offset, such as `2024-06-15T14:30:00` or `.250`.
+    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(date, "%Y-%m-%dT%H:%M:%S%.f")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(date, "%Y-%m-%dT%H:%M"))
+    {
+        let local_dt = match Local.from_local_datetime(&dt) {
+            chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t,
+            chrono::LocalResult::None => Local
+                .from_local_datetime(&(dt + chrono::Duration::hours(1)))
+                .earliest()?,
+        };
+        return Some(local_dt.timestamp());
     }
 
     // Fallback to EXIF format: YYYY:MM:DD HH:MM:SS
@@ -6186,10 +6212,16 @@ struct CachedDirSidecars {
 #[derive(Default)]
 struct ScanSidecarCache {
     dirs: HashMap<String, CachedDirSidecars>,
+    revision: u64,
 }
 
 impl ScanSidecarCache {
     fn get_or_load(&mut self, parent_path: &str) -> &CachedDirSidecars {
+        let rev = crate::metadata::xmp::sidecar_revision();
+        if self.revision != rev {
+            self.dirs.clear();
+            self.revision = rev;
+        }
         self.dirs.entry(parent_path.to_string()).or_insert_with(|| {
             let mut xmp_by_stem: HashMap<String, (PathBuf, Option<std::fs::Metadata>)> =
                 HashMap::new();
@@ -6200,8 +6232,9 @@ impl ScanSidecarCache {
                     let Some(file_name) = file_name_os.to_str() else {
                         continue;
                     };
-                    if file_name.len() > 4
-                        && file_name[file_name.len() - 4..].eq_ignore_ascii_case(".xmp")
+                    let name_bytes = file_name.as_bytes();
+                    if name_bytes.len() > 4
+                        && name_bytes[name_bytes.len() - 4..].eq_ignore_ascii_case(b".xmp")
                     {
                         let path = entry.path();
                         let meta = if entry.file_type().ok().is_some_and(|ft| ft.is_file()) {
@@ -6224,8 +6257,8 @@ impl ScanSidecarCache {
                                 }
                             }
                         }
-                    } else if file_name.len() > 5
-                        && file_name[file_name.len() - 5..].eq_ignore_ascii_case(".json")
+                    } else if name_bytes.len() > 5
+                        && name_bytes[name_bytes.len() - 5..].eq_ignore_ascii_case(b".json")
                     {
                         json_names.insert(file_name.to_string());
                     }
@@ -6635,11 +6668,7 @@ fn rescan_existing_phase1_items(
                     let album_is_accessible = album_accessible(album_id);
                     let cache_access = crate::t_cache_storage::access().ok();
                     for (item, row, fs_meta) in unchanged {
-                        let thumb_source_mtime = fs_meta
-                            .modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs() as i64);
+                        let thumb_source_mtime = systemtime_to_timestamp(fs_meta.modified().ok());
                         let content_is_readable = !row.cloud_only;
                         let needs_thumbnail_regeneration =
                             crate::t_sqlite::AThumb::existing_scan_needs_refresh(
@@ -7217,21 +7246,24 @@ pub fn spawn_background_embedding_worker(app_handle: tauri::AppHandle, library_i
                             switched = true;
                             break;
                         }
-                        let batch_saved =
-                            (prepared.ready_ids.len() + prepared.fallback_ids.len()) as u64;
-                        let batch_committed = if let Err(error) =
-                            crate::t_cmds::with_current_library(&library_id, || {
+                        let batch_committed = match crate::t_cmds::with_current_library(
+                            &library_id,
+                            || {
                                 crate::t_sqlite::AFile::run_and_save_prepared_embeddings(
                                     &ai_state,
                                     &prepared.ready_ids,
                                     prepared.tensor,
                                     &prepared.fallback_ids,
                                 )
-                            }) {
-                            eprintln!("Failed to generate background embedding batch: {error}");
-                            0
-                        } else {
-                            batch_saved
+                            },
+                        ) {
+                            Ok(saved) => saved as u64,
+                            Err(error) => {
+                                eprintln!(
+                                    "Failed to generate background embedding batch: {error}"
+                                );
+                                0
+                            }
                         };
                         let prev_hundred = done / 100;
                         done = (done + batch_committed).min(total);
@@ -7411,29 +7443,37 @@ pub async fn index_album_worker(
         prefer_embedded_raw_thumbnail,
         group_raw_jpeg_pairs,
     );
-    let fast_skip_map: HashMap<String, crate::t_sqlite::FolderFastSkipInfo> =
-        if skip_file_path.is_none() {
-            crate::t_cmds::with_current_library(&scan_library_id, || {
-                let conn = crate::t_sqlite::open_conn()?;
-                let album_sig_matches = album.last_scan_time.unwrap_or(0) > 0
-                    && FolderScanState::album_fast_skip_sig_matches(
-                        &conn,
-                        album_id,
-                        &album.path,
-                        fast_skip_sig,
-                    )?;
-                crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(
+    let (fast_skip_map, album_sig_matches, relink_protected, fast_skip_loaded): (
+        HashMap<String, crate::t_sqlite::FolderFastSkipInfo>,
+        bool,
+        bool,
+        bool,
+    ) = if skip_file_path.is_none() {
+        match crate::t_cmds::with_current_library(&scan_library_id, || {
+            let conn = crate::t_sqlite::open_conn()?;
+            let album_sig_matches = album.last_scan_time.unwrap_or(0) > 0
+                && FolderScanState::album_fast_skip_sig_matches(
                     &conn,
                     album_id,
-                    thumbnail_size,
+                    &album.path,
                     fast_skip_sig,
-                    album_sig_matches,
-                )
-            })
-            .unwrap_or_default()
-        } else {
-            HashMap::new()
-        };
+                )?;
+            let relink_protected = Album::relink_is_protected(album_id).unwrap_or(true);
+            let map = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(
+                &conn,
+                album_id,
+                thumbnail_size,
+                fast_skip_sig,
+                album_sig_matches,
+            )?;
+            Ok((map, album_sig_matches, relink_protected, true))
+        }) {
+            Ok(loaded) => loaded,
+            Err(_) => (HashMap::new(), false, true, false),
+        }
+    } else {
+        (HashMap::new(), false, true, false)
+    };
 
     // Seed progress totals from preloaded folder stats when rescanning an unchanged-settings
     // album, or start at zero for a brand-new / settings-changed scan and stream live totals
@@ -7857,6 +7897,8 @@ pub async fn index_album_worker(
         .unwrap_or(true);
     let scan_complete = !is_cancelled && !scan_failed;
     let all_folders_unchanged = scan_complete
+        && album_sig_matches
+        && !relink_protected
         && album.last_scan_time.unwrap_or(0) > 0
         && !skipped_folder_ids.is_empty()
         && skipped_folder_ids.len() == folder_subfolder_states.len()
@@ -7960,16 +8002,28 @@ pub async fn index_album_worker(
             (0, 0)
         };
 
-        if is_cancelled && !scan_failed && !completed_folder_indices.is_empty() {
-            // Persist mtime, scan counts, and per-folder fast-skip signatures for
-            // folders whose full subtree walk finished before cancellation so the
-            // next scan resumes quickly instead of re-walking completed folders.
-            // Any folder whose thumbnails were aborted stays unclean automatically
-            // via `FolderFastSkipInfo::fetch_for_album` (`t.id IS NULL`).
+        if is_cancelled
+            && !scan_failed
+            && skip_file_path.is_none()
+            && fast_skip_loaded
+            && !completed_folder_indices.is_empty()
+        {
+            // Persist mtime, scan counts, and per-folder fast-skip signatures ONLY for
+            // newly discovered (or previously empty) folders whose full subtree walk
+            // finished before cancellation so an interrupted initial scan resumes quickly.
+            // Folders that already had catalog rows must NOT be marked clean on cancel
+            // because `delete_unseen_in_album` does not run when cancelled — persisting
+            // their updated directory mtime would otherwise fast-skip them on future scans
+            // and permanently orphan deleted files.
             let completed_states: Vec<FolderSubfolderState> = completed_folder_indices
                 .iter()
                 .filter_map(|&idx| folder_subfolder_states.get(idx))
-                .filter(|state| !unflushed_parent_paths.contains(&state.path))
+                .filter(|state| {
+                    !unflushed_parent_paths.contains(&state.path)
+                        && fast_skip_map
+                            .get(&state.path)
+                            .is_none_or(|info| info.file_count == 0)
+                })
                 .cloned()
                 .collect();
             if !completed_states.is_empty() {
@@ -9127,11 +9181,12 @@ mod phase1_rescan_batch_tests {
         let mut conn = crate::t_sqlite::open_conn().unwrap();
         // Set valid modified_at on both folders, and complete thumb only on root_folder
         // (intentionally leaving `embeds` NULL to verify async embeddings do not block fast-skip).
+        let clean_mtime = f_clean.modified_at.unwrap_or(1700000000);
         conn.execute("UPDATE afolders SET modified_at = 1700000000 WHERE album_id = ?1", [album_id]).unwrap();
         conn.execute(
             "INSERT INTO athumbs(file_id, error_code, thumb_data, thumb_mtime, thumb_size, updated_at)
-             VALUES (?1, 0, x'ffd8ffe0', 1700000000, 512, 1000)",
-            [clean_id],
+             VALUES (?1, 0, x'ffd8ffe0', ?2, 512, 1000)",
+            rusqlite::params![clean_id, clean_mtime],
         ).unwrap();
 
         let sig = compute_album_fast_skip_signature(&album, 512, RawDisplayOptions::default(), false);
@@ -9158,6 +9213,15 @@ mod phase1_rescan_batch_tests {
         // Changing thumbnail_size invalidates eligibility even when album_sig_matches is true.
         let map_256 = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 256, sig, true).unwrap();
         assert!(!map_256.get(&root_folder.path).unwrap().is_clean);
+
+        // Stale or NULL thumb_mtime (e.g. after mark_stale_on or aborted regen) invalidates fast-skip.
+        conn.execute("UPDATE athumbs SET thumb_mtime = NULL WHERE file_id = ?1", [clean_id]).unwrap();
+        let map_null_mtime = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, sig, true).unwrap();
+        assert!(!map_null_mtime.get(&root_folder.path).unwrap().is_clean);
+        conn.execute("UPDATE athumbs SET thumb_mtime = ?2 WHERE file_id = ?1", rusqlite::params![clean_id, clean_mtime - 10]).unwrap();
+        let map_old_mtime = crate::t_sqlite::FolderFastSkipInfo::fetch_for_album(&conn, album_id, 512, sig, true).unwrap();
+        assert!(!map_old_mtime.get(&root_folder.path).unwrap().is_clean);
+        conn.execute("UPDATE athumbs SET thumb_mtime = ?2 WHERE file_id = ?1", rusqlite::params![clean_id, clean_mtime]).unwrap();
 
         // Album-level signature persistence & mismatch check.
         assert!(!FolderScanState::album_fast_skip_sig_matches(&conn, album_id, &album.path, sig).unwrap());
@@ -9466,6 +9530,42 @@ mod streaming_album_discovery_tests {
         });
         // Dropping without draining must unblock and join immediately.
         drop(stream);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn scan_sidecar_cache_and_takeout_handle_non_ascii_filenames() {
+        let root = std::env::temp_dir().join(format!(
+            "lap-utf8-sidecar-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        // Multi-byte UTF-8 names where `len - 4` or `len - 5` is not a char boundary
+        // (e.g. "照片.jpg" is 10 bytes, index 5 is inside '片'; "Café.jpg" is 9 bytes, index 4 is inside 'é').
+        let zh_jpg = root.join("照片.jpg");
+        let fr_jpg = root.join("Café.jpg");
+        let zh_xmp = root.join("照片.jpg.xmp");
+        let zh_json = root.join("照片.jpg.supplemental-metadata.json");
+        let short_utf8 = root.join("IMG_照片");
+        fs::write(&zh_jpg, b"jpg").unwrap();
+        fs::write(&fr_jpg, b"jpg").unwrap();
+        fs::write(&zh_xmp, b"<x:xmpmeta/>").unwrap();
+        fs::write(&zh_json, b"{}").unwrap();
+        fs::write(&short_utf8, b"raw").unwrap();
+
+        let dir_str = root.to_str().unwrap();
+        let mut cache = ScanSidecarCache::default();
+        let found_xmp = cache.find_xmp(dir_str, &zh_jpg);
+        assert_eq!(found_xmp.map(|(p, _)| p), Some(zh_xmp));
+        assert!(cache.find_xmp(dir_str, &fr_jpg).is_none());
+        assert!(cache.has_takeout_json(dir_str, &zh_jpg));
+        assert!(!cache.has_takeout_json(dir_str, &fr_jpg));
+        assert_eq!(
+            crate::metadata::google_takeout::find_google_takeout_json(&zh_jpg),
+            Some(zh_json)
+        );
+        assert!(crate::metadata::google_takeout::find_google_takeout_json(&fr_jpg).is_none());
+
         fs::remove_dir_all(root).unwrap();
     }
 }

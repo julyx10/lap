@@ -1,3 +1,4 @@
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -224,25 +225,39 @@ int lap_jpeg_decode_rgb8(const char *file_path, unsigned int target_width,
 
   *out_data = nullptr;
 
-  std::vector<unsigned char> file_data;
-  if (!lap_read_file(file_path, file_data)) {
+  try {
+    std::vector<unsigned char> file_data;
+    if (!lap_read_file(file_path, file_data)) {
+      if (err_buf && err_buf_len > 0) {
+        std::snprintf(err_buf, err_buf_len, "Could not open file: %s", file_path);
+      }
+      return 0;
+    }
+
+    if (file_data.empty()) {
+      if (err_buf && err_buf_len > 0) {
+        std::snprintf(err_buf, err_buf_len, "File is empty: %s", file_path);
+      }
+      return 0;
+    }
+
+    if (file_data.size() > static_cast<size_t>(ULONG_MAX)) {
+      if (err_buf && err_buf_len > 0) {
+        std::snprintf(err_buf, err_buf_len, "JPEG file too large: %s", file_path);
+      }
+      return 0;
+    }
+
+    return lap_jpeg_decode_memory_rgb8(
+        file_data.data(), static_cast<unsigned long>(file_data.size()),
+        target_width, target_height, out_width, out_height, out_data, err_buf,
+        err_buf_len);
+  } catch (...) {
     if (err_buf && err_buf_len > 0) {
-      std::snprintf(err_buf, err_buf_len, "Could not open file: %s", file_path);
+      std::snprintf(err_buf, err_buf_len, "Unexpected C++ error reading JPEG");
     }
     return 0;
   }
-
-  if (file_data.empty()) {
-    if (err_buf && err_buf_len > 0) {
-      std::snprintf(err_buf, err_buf_len, "File is empty: %s", file_path);
-    }
-    return 0;
-  }
-
-  return lap_jpeg_decode_memory_rgb8(
-      file_data.data(), static_cast<unsigned long>(file_data.size()),
-      target_width, target_height, out_width, out_height, out_data, err_buf,
-      err_buf_len);
 }
 
 int lap_jpeg_transform_lossless(const unsigned char *in_data,
@@ -357,8 +372,10 @@ int lap_jpeg_transform_lossless(const unsigned char *in_data,
 
   jpeg_finish_compress(&dstinfo);
   jpeg_destroy_compress(&dstinfo);
+  dst_created = false;
   jpeg_finish_decompress(&srcinfo);
   jpeg_destroy_decompress(&srcinfo);
+  src_created = false;
 
   *out_data = mem_buf;
   *out_len = mem_size;

@@ -220,7 +220,8 @@ impl AiEngine {
                                 .with_compute_units(
                                     ort::execution_providers::coreml::CoreMLComputeUnits::All,
                                 )
-                                .build(),
+                                .build()
+                                .error_on_failure(),
                         ])
                     })
                     .and_then(|b| b.commit_from_file(path));
@@ -249,7 +250,9 @@ impl AiEngine {
                     .and_then(|b| b.with_memory_pattern(false))
                     .and_then(|b| {
                         b.with_execution_providers([
-                            ort::execution_providers::DirectMLExecutionProvider::default().build(),
+                            ort::execution_providers::DirectMLExecutionProvider::default()
+                                .build()
+                                .error_on_failure(),
                         ])
                     })
                     .and_then(|b| b.commit_from_file(path));

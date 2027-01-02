@@ -111,11 +111,12 @@ fn revision(text: Option<&str>) -> String {
 fn source_revision_from_metadata(metadata: &fs::Metadata) -> Result<String, String> {
     let modified = metadata
         .modified()
-        .map_err(|e| format!("Failed to read file modified time for cache: {e}"))?
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| format!("Invalid file modified time for cache: {e}"))?
-        .as_millis();
-    Ok(format!("{}:{modified}", metadata.len()))
+        .map_err(|e| format!("Failed to read file modified time for cache: {e}"))?;
+    Ok(format!(
+        "{}:{}",
+        metadata.len(),
+        crate::t_utils::systemtime_to_millis(modified)
+    ))
 }
 
 fn source_revision(path: &str) -> Result<String, String> {

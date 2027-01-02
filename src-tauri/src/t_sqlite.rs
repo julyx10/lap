@@ -32,7 +32,7 @@ use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, State};
@@ -82,6 +82,7 @@ fn with_query_cache_invalidation_suppressed<T>(f: impl FnOnce() -> T) -> T {
 struct QueryCacheKey {
     db_path: String,
     generation: u64,
+    today_month_day: u32,
     params_json: String,
 }
 
@@ -131,14 +132,15 @@ fn lru_put<V>(cache: &Mutex<VecDeque<(QueryCacheKey, V)>>, key: QueryCacheKey, v
     }
 }
 
-fn note_catalog_table_mutation(generation: &AtomicU64, table: &str) {
+fn note_catalog_table_mutation(generation: &AtomicU64, table: &str) -> bool {
     if table == "athumbs"
         || table == "axmp_write_queue"
         || SUPPRESS_QUERY_CACHE_INVALIDATION.with(|c| c.get())
     {
-        return;
+        return false;
     }
     generation.fetch_add(1, Ordering::Release);
+    true
 }
 
 fn invalidate_query_page_caches() {
@@ -170,11 +172,18 @@ fn make_query_cache_key(params: &QueryParams) -> Result<(QueryCacheKey, Arc<Atom
     let db_path = current_cache_db_path()?;
     let gen_counter = catalog_write_gen_for_path(&db_path);
     let generation = gen_counter.load(Ordering::Acquire);
+    let today_month_day = if params.start_date == -1 && params.end_date == -1 {
+        let now = chrono::Local::now();
+        now.month() * 100 + now.day()
+    } else {
+        0
+    };
     let params_json = serde_json::to_string(params).map_err(|e| e.to_string())?;
     Ok((
         QueryCacheKey {
             db_path,
             generation,
+            today_month_day,
             params_json,
         },
         gen_counter,
@@ -1246,7 +1255,12 @@ impl FolderFastSkipInfo {
                         OR (
                             a.cloud_only = 0
                             AND NOT EXISTS (SELECT 1 FROM afiles p WHERE p.folder_id = f.id AND p.live_photo_video_id = a.id)
-                            AND (t.id IS NULL OR t.error_code != 0 OR t.thumb_size != ?2)
+                            AND (
+                                t.id IS NULL
+                                OR t.error_code != 0
+                                OR t.thumb_size != ?2
+                                OR (a.modified_at IS NOT NULL AND (t.thumb_mtime IS NULL OR t.thumb_mtime != a.modified_at))
+                            )
                         )
                     )
                     THEN 1 ELSE 0
@@ -7223,11 +7237,35 @@ impl AFile {
 
     pub(crate) fn reconcile_raw_jpeg_pairs(enabled: bool) -> Result<(), String> {
         if !enabled {
-            open_conn()?.execute(
+            let mut conn = open_conn()?;
+            let tx = conn.transaction().map_err(|error| error.to_string())?;
+            // Preserve searchability when ungrouping: copy the primary RAW's CLIP
+            // embedding back to any companion (including .heic/.heif/.hif) that
+            // skipped background embedding while paired.
+            tx.execute(
+                "UPDATE afiles
+                 SET embeds = (
+                     SELECT p.embeds FROM afiles p
+                     WHERE p.media_subtype = 'raw_jpeg_pair'
+                       AND p.live_photo_video_id = afiles.id
+                       AND p.embeds IS NOT NULL
+                     LIMIT 1
+                 )
+                 WHERE embeds IS NULL
+                   AND id IN (
+                     SELECT p.live_photo_video_id FROM afiles p
+                     WHERE p.media_subtype = 'raw_jpeg_pair'
+                       AND p.live_photo_video_id IS NOT NULL
+                       AND p.embeds IS NOT NULL
+                 )",
+                [],
+            ).map_err(|error| error.to_string())?;
+            tx.execute(
                 "UPDATE afiles SET media_subtype = NULL, live_photo_video_id = NULL
                  WHERE media_subtype = 'raw_jpeg_pair'",
                 [],
             ).map_err(|error| error.to_string())?;
+            tx.commit().map_err(|error| error.to_string())?;
             return Ok(());
         }
         // Visit every folder so pairs whose companion disappeared are cleared,
@@ -9966,13 +10004,14 @@ impl AFile {
         if entries.is_empty() {
             return Ok(0);
         }
-        let conn = open_conn()?;
+        let mut conn = open_conn()?;
         with_query_cache_invalidation_suppressed(|| {
-            conn.execute_batch("BEGIN IMMEDIATE")
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(|e| e.to_string())?;
             let mut updated = 0usize;
             {
-                let mut stmt = conn
+                let mut stmt = tx
                     .prepare("UPDATE afiles SET embeds = ?1 WHERE id = ?2")
                     .map_err(|e| e.to_string())?;
                 for (file_id, embedding) in entries {
@@ -9985,10 +10024,7 @@ impl AFile {
                         .map_err(|e| e.to_string())?;
                 }
             }
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                let _ = conn.execute_batch("ROLLBACK");
-                return Err(error.to_string());
-            }
+            tx.commit().map_err(|e| e.to_string())?;
             Ok(updated)
         })
     }
@@ -10332,9 +10368,7 @@ impl AThumb {
     fn get_source_mtime(file_path: &str) -> Option<i64> {
         fs::metadata(file_path)
             .ok()
-            .and_then(|m| m.modified().ok())
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
+            .and_then(|m| t_utils::systemtime_to_timestamp(m.modified().ok()))
     }
 
     fn get_current_library_id() -> String {
@@ -10384,8 +10418,15 @@ impl AThumb {
                 hasher.update(path.as_bytes());
                 if let Ok(metadata) = fs::metadata(path) {
                     hasher.update(&metadata.len().to_le_bytes());
-                    let modified = metadata.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
-                    hasher.update(&modified.map(|time| time.as_nanos()).unwrap_or_default().to_le_bytes());
+                    let modified_nanos: i128 = metadata
+                        .modified()
+                        .ok()
+                        .map(|time| match time.duration_since(UNIX_EPOCH) {
+                            Ok(d) => d.as_nanos() as i128,
+                            Err(e) => -(e.duration().as_nanos() as i128),
+                        })
+                        .unwrap_or(0);
+                    hasher.update(&modified_nanos.to_le_bytes());
                 }
             };
             match companion_override {
@@ -11292,11 +11333,7 @@ impl AThumb {
     }
 
     pub(crate) fn is_stale_with_metadata(&self, metadata: &fs::Metadata) -> bool {
-        let current_mtime = metadata
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64);
+        let current_mtime = t_utils::systemtime_to_timestamp(metadata.modified().ok());
         self.is_stale_for_mtime(current_mtime)
     }
 
@@ -11664,11 +11701,7 @@ impl AThumb {
             return Ok(());
         }
         let before_sig = (before_meta.len(), before_meta.modified().ok());
-        let source_mtime = before_meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64);
+        let source_mtime = t_utils::systemtime_to_timestamp(before_meta.modified().ok());
 
         let library_id = Self::get_current_library_id();
         let file_type = file.file_type.unwrap_or(0);
@@ -15870,16 +15903,23 @@ pub(crate) struct PooledConn(
     Option<(String, Connection)>,
     t_storage::DbConnectionLease,
     Arc<crate::metadata::xmp::writeback::QueueNotification>,
+    Arc<AtomicU64>,
+    Arc<AtomicBool>,
 );
 
 impl PooledConn {
     fn new(entry: (String, Connection), lease: t_storage::DbConnectionLease) -> Self {
         let generation = catalog_write_gen_for_path(&entry.0);
+        let catalog_dirty = Arc::new(AtomicBool::new(false));
+        let hook_gen = Arc::clone(&generation);
+        let hook_dirty = Arc::clone(&catalog_dirty);
         let notification =
             crate::metadata::xmp::writeback::observe_queue_with_callback(&entry.1, move |table| {
-                note_catalog_table_mutation(&generation, table);
+                if note_catalog_table_mutation(&hook_gen, table) {
+                    hook_dirty.store(true, Ordering::Release);
+                }
             });
-        Self(Some(entry), lease, notification)
+        Self(Some(entry), lease, notification, generation, catalog_dirty)
     }
 }
 
@@ -15890,6 +15930,19 @@ thread_local! {
 
 impl Drop for PooledConn {
     fn drop(&mut self) {
+        if let Some((_, conn)) = &mut self.0 {
+            // Never return a connection with an uncommitted transaction to the pool.
+            if !conn.is_autocommit() {
+                let _ = conn.execute_batch("ROLLBACK");
+            }
+        }
+        // `update_hook` fires before COMMIT, so a concurrent WAL reader can observe
+        // the pre-commit snapshot under the pre-commit generation. Bump generation
+        // again after the connection finishes its transaction so any stale snapshot
+        // cached during the write is invalidated immediately.
+        if self.4.swap(false, Ordering::AcqRel) {
+            self.3.fetch_add(1, Ordering::Release);
+        }
         if let Some((path, _)) = &self.0 {
             self.2.returned(path);
         }
@@ -15898,10 +15951,12 @@ impl Drop for PooledConn {
             return;
         }
         if let Some(entry) = self.0.take() {
-            if let Ok(mut pool) = CONN_POOL.lock() {
-                // Excess idle connections retain database/WAL file descriptors.
-                if pool.len() < MAX_IDLE_DB_CONNECTIONS {
-                    pool.push(entry);
+            if entry.1.is_autocommit() {
+                if let Ok(mut pool) = CONN_POOL.lock() {
+                    // Excess idle connections retain database/WAL file descriptors.
+                    if pool.len() < MAX_IDLE_DB_CONNECTIONS {
+                        pool.push(entry);
+                    }
                 }
             }
         }

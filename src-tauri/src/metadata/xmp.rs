@@ -97,6 +97,10 @@ const MAX_XML_EXPANDED_BYTES: usize = 32 * 1024 * 1024;
 static SIDECAR_REVISION: AtomicU64 = AtomicU64::new(0);
 type SidecarIndex = (i64, PathBuf, u64, HashMap<String, PathBuf>);
 
+pub(crate) fn sidecar_revision() -> u64 {
+    SIDECAR_REVISION.load(Ordering::Acquire)
+}
+
 /// Filesystem lifecycle mutations invalidate every thread/session lazily.
 /// Update a current, small scan index in-place so batch imports avoid rescanning
 /// the whole destination directory for each newly copied sidecar.
@@ -1081,13 +1085,25 @@ fn metadata_from_properties_with_raw(properties: &[&XmlNode]) -> (XmpMetadata, b
     (meta, rejected)
 }
 
+/// Single-pass extraction from one or more embedded XMP packets.
+pub(crate) struct PacketMetadata {
+    pub(crate) xmp: XmpMetadata,
+    pub(crate) source: super::model::SourceText,
+    pub(crate) gps: Option<Gps>,
+    pub(crate) date: Option<String>,
+    pub(crate) dc_description: Option<String>,
+}
+
 /// Standard and referenced extended packets form one logical metadata record.
 #[cfg(test)]
 pub(crate) fn metadata_from_packets(packets: &[String]) -> XmpMetadata {
-    metadata_and_source_text_from_packets(packets, None).0
+    metadata_and_source_text_from_packets(packets, None).xmp
 }
 
-pub(crate) fn metadata_and_source_text_from_packets(packets: &[String], standard_description: Option<String>) -> (XmpMetadata, super::model::SourceText) {
+pub(crate) fn metadata_and_source_text_from_packets(
+    packets: &[String],
+    standard_description: Option<String>,
+) -> PacketMetadata {
     let roots: Vec<_> = packets
         .iter()
         .filter_map(|packet| parse_xml(packet).ok())
@@ -1097,15 +1113,30 @@ pub(crate) fn metadata_and_source_text_from_packets(packets: &[String], standard
     for root in roots.iter().rev() {
         collect_properties(root, &mut properties);
     }
-    let mut meta = metadata_from_properties(&properties);
+    let mut xmp = metadata_from_properties(&properties);
+    let dc_description = properties
+        .iter()
+        .find(|node| schema::DESCRIPTION[0].matches(&node.uri, &node.name))
+        .map(|node| node.value());
     // Embedded IPTC/EXIF descriptions outrank legacy XMP comment aliases.
     // An explicitly empty dc:description still clears lower-priority values.
-    meta.description = properties.iter()
-        .find(|node| schema::DESCRIPTION[0].matches(&node.uri, &node.name))
-        .map(|node| node.value())
+    xmp.description = dc_description
+        .clone()
         .or(standard_description)
-        .or(meta.description);
-    (meta, source_text_from_properties(&properties))
+        .or(xmp.description);
+    let gps = gps_from_properties(&properties);
+    let date = properties
+        .iter()
+        .find(|node| node.uri == schema::NS_EXIF && node.name == "DateTimeOriginal")
+        .map(|node| node.value().trim().to_owned())
+        .filter(|value| !value.is_empty());
+    PacketMetadata {
+        xmp,
+        source: source_text_from_properties(&properties),
+        gps,
+        date,
+        dc_description: dc_description.filter(|v| !v.trim().is_empty()),
+    }
 }
 
 #[cfg(test)]

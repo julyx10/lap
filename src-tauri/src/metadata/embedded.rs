@@ -204,7 +204,7 @@ fn read_uncached_with_header(
         let header_is_whole_file = hdr.len() as u64 == file_len;
         if let Some((has_app13, end_offset)) = jpeg_header_status(hdr) {
             if !has_app13 {
-                return Ok(from_embedded(&hdr[..end_offset], &[]));
+                return Ok(from_jpeg_fast(&hdr[..end_offset]));
             }
             // All pre-scan metadata segments (EXIF, XMP, ICC, APP13/IPTC, SOF)
             // sit before SOS (`0xFFDA`). Feed them directly to `exiftool-rs`
@@ -222,7 +222,7 @@ fn read_uncached_with_header(
         }
         if hdr.starts_with(&[0xFF, 0xD8]) && header_is_whole_file {
             if !jpeg_has_app13(hdr) {
-                return Ok(from_embedded(hdr, &[]));
+                return Ok(from_jpeg_fast(hdr));
             }
             let tags = READER
                 .with(|reader| reader.extract_info(path))
@@ -263,14 +263,19 @@ fn read_uncached_with_header(
     };
 
     // Pure-Rust fast path for standard JPEGs without legacy APP13 (binary IPTC):
-    // EXIF is already parsed by kamadak-exif, and XMP packets are parsed directly
-    // by `from_embedded` without invoking the exiftool-rs interpreter.
+    // EXIF is parsed by kamadak-exif, and XMP/SOF/ICC markers are parsed directly
+    // without invoking the exiftool-rs interpreter. Bound the slice to SOS so
+    // EXIF fallback scans never traverse multi-MB compressed image payloads.
     if magic.starts_with(&[0xFF, 0xD8]) {
         let map_or_buf = unsafe { memmap2::Mmap::map(file_ref) };
         match map_or_buf {
             Ok(bytes) => {
-                if !jpeg_has_app13(&bytes) {
-                    return Ok(from_embedded(&bytes, &[]));
+                if let Some((has_app13, end_offset)) = jpeg_header_status(&bytes) {
+                    if !has_app13 {
+                        return Ok(from_jpeg_fast(&bytes[..end_offset]));
+                    }
+                } else if !jpeg_has_app13(&bytes) {
+                    return Ok(from_jpeg_fast(&bytes));
                 }
                 let tags = READER
                     .with(|reader| reader.extract_info(path))
@@ -279,8 +284,12 @@ fn read_uncached_with_header(
             }
             Err(_) => {
                 let bytes = std::fs::read(path)?;
-                if !jpeg_has_app13(&bytes) {
-                    return Ok(from_embedded(&bytes, &[]));
+                if let Some((has_app13, end_offset)) = jpeg_header_status(&bytes) {
+                    if !has_app13 {
+                        return Ok(from_jpeg_fast(&bytes[..end_offset]));
+                    }
+                } else if !jpeg_has_app13(&bytes) {
+                    return Ok(from_jpeg_fast(&bytes));
                 }
                 let tags = READER
                     .with(|reader| reader.extract_info(path))
@@ -330,7 +339,12 @@ fn from_embedded(bytes: &[u8], tags: &[Tag]) -> Metadata {
     let mut metadata = map_tags(tags, packets.is_empty());
     if !packets.is_empty() {
         // One bounded packet extraction and URI-aware parse for every schema.
-        let (xmp, source) = crate::metadata::xmp::metadata_and_source_text_from_packets(&packets, embedded_description(tags, schema::EMBEDDED_DESCRIPTION));
+        let pkt = crate::metadata::xmp::metadata_and_source_text_from_packets(
+            &packets,
+            embedded_description(tags, schema::EMBEDDED_DESCRIPTION),
+        );
+        let xmp = pkt.xmp;
+        let source = pkt.source;
         metadata.title = source.title.or(metadata.title);
         metadata.headline = source.headline.or(metadata.headline);
         metadata.artist = source.creator.or(metadata.artist);
@@ -341,6 +355,14 @@ fn from_embedded(bytes: &[u8], tags: &[Tag]) -> Metadata {
         metadata.state = source.state.or(metadata.state);
         metadata.country = source.country.or(metadata.country);
         metadata.country_code = source.country_code.or(metadata.country_code);
+        if let Some((lat, lon, _)) = pkt.gps {
+            metadata.latitude = Some(lat);
+            metadata.longitude = Some(lon);
+        }
+        if let Some(d) = pkt.date.filter(|d| crate::t_utils::meta_date_to_timestamp(d).is_some()) {
+            metadata.date = Some(d);
+        }
+        metadata.organization.rating = xmp.rating.or(metadata.organization.rating);
         metadata.organization.culling_flag =
             xmp.culling_flag.or(metadata.organization.culling_flag);
         metadata.organization.favorite = xmp.favorite;
@@ -363,6 +385,442 @@ fn from_embedded(bytes: &[u8], tags: &[Tag]) -> Metadata {
             }
         }
     }
+
+    metadata
+}
+
+fn exif_ascii_text(field: &exif::Field) -> Option<String> {
+    if let exif::Value::Ascii(ref vecs) = field.value {
+        let mut parts: Vec<String> = Vec::new();
+        for raw in vecs {
+            let trimmed = raw.split(|&b| b == 0).next().unwrap_or(raw);
+            let s = String::from_utf8_lossy(trimmed);
+            let s = s.trim();
+            if !s.is_empty() {
+                parts.push(s.to_owned());
+            }
+        }
+        if !parts.is_empty() {
+            return Some(if parts.len() == 1 {
+                parts.remove(0)
+            } else {
+                parts.join(", ")
+            });
+        }
+    }
+    None
+}
+
+fn exif_user_comment_text(field: &exif::Field, little_endian: bool) -> Option<String> {
+    let raw = match &field.value {
+        exif::Value::Undefined(bytes, _) | exif::Value::Byte(bytes) => bytes.as_slice(),
+        exif::Value::Ascii(_) => return exif_ascii_text(field),
+        _ => return None,
+    };
+    let decode_c_text = |payload: &[u8]| -> Option<String> {
+        let before_nul = payload.split(|&b| b == 0).next().unwrap_or(payload);
+        let s = String::from_utf8_lossy(before_nul);
+        let trimmed = s.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    };
+    let text = if raw.len() >= 8 && raw.starts_with(b"ASCII\0\0\0") {
+        decode_c_text(&raw[8..])
+    } else if raw.len() >= 8 && raw.starts_with(b"UNICODE\0") {
+        let payload = &raw[8..];
+        let (payload, is_le) = if payload.starts_with(&[0xFE, 0xFF]) {
+            (&payload[2..], false)
+        } else if payload.starts_with(&[0xFF, 0xFE]) {
+            (&payload[2..], true)
+        } else {
+            (payload, little_endian)
+        };
+        decode_utf16_bytes(payload, is_le).map(|s| s.trim().to_owned())
+    } else if raw.len() >= 8 && raw[..8].iter().all(|&b| b == 0) {
+        decode_c_text(&raw[8..])
+    } else {
+        decode_c_text(raw)
+    }?;
+    (!text.is_empty() && !text.contains('\0')).then_some(text)
+}
+
+fn decode_utf16_bytes(bytes: &[u8], little_endian: bool) -> Option<String> {
+    if bytes.len() % 2 != 0 {
+        return None;
+    }
+    let utf16: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|b| {
+            if little_endian {
+                u16::from_le_bytes([b[0], b[1]])
+            } else {
+                u16::from_be_bytes([b[0], b[1]])
+            }
+        })
+        .take_while(|c| *c != 0)
+        .collect();
+    String::from_utf16(&utf16).ok()
+}
+
+fn exif_windows_utf16_text(field: &exif::Field) -> Option<String> {
+    match &field.value {
+        exif::Value::Byte(bytes) | exif::Value::Undefined(bytes, _) => {
+            decode_utf16_bytes(bytes, true)
+        }
+        exif::Value::Ascii(_) => exif_ascii_text(field),
+        _ => None,
+    }
+}
+
+/// Extracts JPEG SOF sample precision (`bit_depth`) and ICC profile description
+/// (`desc` tag from APP2 `ICC_PROFILE\0` chunks, supporting both ICC v2 `desc`
+/// and ICC v4 `mluc`) directly from JPEG markers without invoking `exiftool-rs`.
+fn jpeg_bit_depth_and_icc_profile(bytes: &[u8]) -> (Option<u16>, Option<String>) {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return (None, None);
+    }
+    let mut pos = 2usize;
+    let mut bit_depth: Option<u16> = None;
+    let mut icc_chunks: Vec<(u8, &[u8])> = Vec::new();
+    let mut icc_total: u8 = 0;
+
+    while pos + 1 < bytes.len() {
+        if bytes[pos] != 0xFF {
+            break;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        if marker == 0x00 || marker == 0xDA || marker == 0xD9 {
+            break;
+        }
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        if pos + 2 > bytes.len() {
+            break;
+        }
+        let len = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+        if len < 2 || pos + len > bytes.len() {
+            break;
+        }
+        let payload = &bytes[pos + 2..pos + len];
+        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+        if bit_depth.is_none()
+            && matches!(
+                marker,
+                0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
+            )
+            && !payload.is_empty()
+        {
+            let depth = u16::from(payload[0]);
+            if (1..=64).contains(&depth) {
+                bit_depth = Some(depth);
+            }
+        } else if marker == 0xE2 && payload.len() > 14 && payload.starts_with(b"ICC_PROFILE\0") {
+            let seq = payload[12];
+            let total = payload[13];
+            if seq >= 1
+                && total >= 1
+                && seq <= total
+                && (icc_total == 0 || icc_total == total)
+                && !icc_chunks.iter().any(|(existing_seq, _)| *existing_seq == seq)
+                && icc_chunks.len() < 255
+            {
+                icc_total = total;
+                icc_chunks.push((seq, &payload[14..]));
+            }
+        }
+        pos += len;
+    }
+
+    let icc_profile = if !icc_chunks.is_empty() && icc_chunks.len() == usize::from(icc_total) {
+        icc_chunks.sort_by_key(|(seq, _)| *seq);
+        let contiguous = icc_chunks
+            .iter()
+            .enumerate()
+            .all(|(idx, (seq, _))| usize::from(*seq) == idx + 1);
+        let assembled_len: usize = icc_chunks.iter().map(|(_, c)| c.len()).sum();
+        if contiguous && assembled_len >= 132 && assembled_len <= 16 * 1024 * 1024 {
+            let mut icc = Vec::with_capacity(assembled_len);
+            for (_, chunk) in icc_chunks {
+                icc.extend_from_slice(chunk);
+            }
+            parse_icc_profile_description(&icc)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    (bit_depth, icc_profile)
+}
+
+fn parse_icc_profile_description(icc: &[u8]) -> Option<String> {
+    if icc.len() < 132 {
+        return None;
+    }
+    let tag_count = u32::from_be_bytes(icc[128..132].try_into().ok()?) as usize;
+    let table_end = 132usize.checked_add(tag_count.min(256).checked_mul(12)?)?;
+    if table_end > icc.len() {
+        return None;
+    }
+    for i in 0..tag_count.min(256) {
+        let entry = 132 + i * 12;
+        if &icc[entry..entry + 4] != b"desc" {
+            continue;
+        }
+        let offset = u32::from_be_bytes(icc[entry + 4..entry + 8].try_into().ok()?) as usize;
+        let size = u32::from_be_bytes(icc[entry + 8..entry + 12].try_into().ok()?) as usize;
+        let end = offset.checked_add(size)?;
+        if end > icc.len() || size < 12 {
+            return None;
+        }
+        let tag = &icc[offset..end];
+        if tag.starts_with(b"desc") {
+            let ascii_len = u32::from_be_bytes(tag[8..12].try_into().ok()?) as usize;
+            let text_end = 12usize.checked_add(ascii_len)?.min(tag.len());
+            let raw_text = &tag[12..text_end];
+            let trimmed_bytes = raw_text
+                .split(|&b| b == 0)
+                .next()
+                .unwrap_or(raw_text);
+            let s = String::from_utf8_lossy(trimmed_bytes);
+            let trimmed = s.trim();
+            return (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+        if tag.starts_with(b"mluc") && tag.len() >= 28 {
+            let rec_count = u32::from_be_bytes(tag[8..12].try_into().ok()?) as usize;
+            let rec_size = u32::from_be_bytes(tag[12..16].try_into().ok()?) as usize;
+            if rec_count == 0 || rec_size < 12 {
+                return None;
+            }
+            let mut en_fallback: Option<String> = None;
+            let mut first_valid: Option<String> = None;
+            for rec_idx in 0..rec_count.min(256) {
+                let rec_off = match 16usize
+                    .checked_add(rec_idx.checked_mul(rec_size)?)
+                {
+                    Some(o) if o.checked_add(12).is_some_and(|e| e <= tag.len()) => o,
+                    _ => break,
+                };
+                let lang_country = &tag[rec_off..rec_off + 4];
+                let str_len =
+                    u32::from_be_bytes(tag[rec_off + 4..rec_off + 8].try_into().ok()?) as usize;
+                let str_off =
+                    u32::from_be_bytes(tag[rec_off + 8..rec_off + 12].try_into().ok()?) as usize;
+                let Some(str_end) = str_off.checked_add(str_len) else {
+                    continue;
+                };
+                if str_end > tag.len() || str_len % 2 != 0 {
+                    continue;
+                }
+                let utf16: Vec<u16> = tag[str_off..str_end]
+                    .chunks_exact(2)
+                    .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                    .take_while(|c| *c != 0)
+                    .collect();
+                let Ok(s) = String::from_utf16(&utf16) else {
+                    continue;
+                };
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if lang_country == b"enUS" {
+                    return Some(trimmed.to_owned());
+                }
+                if en_fallback.is_none() && &lang_country[..2] == b"en" {
+                    en_fallback = Some(trimmed.to_owned());
+                }
+                if first_valid.is_none() {
+                    first_valid = Some(trimmed.to_owned());
+                }
+            }
+            return en_fallback.or(first_valid);
+        }
+    }
+    None
+}
+
+/// Pure-Rust fast path for standard JPEGs without legacy APP13 (IPTC) segments.
+/// Reads EXIF via `kamadak-exif` and XMP packets directly without invoking `exiftool-rs`.
+fn from_jpeg_fast(bytes: &[u8]) -> Metadata {
+    let mut metadata = Metadata::default();
+    let mut exif_image_description: Option<String> = None;
+    let mut exif_rating_rejected = false;
+
+    if let Some(exif_data) = crate::t_image::read_exif_from_bytes_permissive(bytes) {
+        let primary_ascii = |tag: exif::Tag| {
+            exif_data
+                .get_field(tag, exif::In::PRIMARY)
+                .or_else(|| exif_data.fields().find(|f| f.tag == tag))
+                .and_then(exif_ascii_text)
+        };
+
+        metadata.make = primary_ascii(exif::Tag::Make);
+        metadata.model = primary_ascii(exif::Tag::Model);
+        metadata.lens_make = primary_ascii(exif::Tag::LensMake);
+        metadata.lens_model = primary_ascii(exif::Tag::LensModel);
+        metadata.artist = primary_ascii(exif::Tag::Artist);
+        metadata.copyright = primary_ascii(exif::Tag::Copyright);
+        metadata.software = primary_ascii(exif::Tag::Software);
+        metadata.date = primary_ascii(exif::Tag::DateTimeOriginal);
+        metadata.digitized_date = primary_ascii(exif::Tag::DateTimeDigitized);
+        exif_image_description = primary_ascii(exif::Tag::ImageDescription);
+        metadata.description = exif_image_description.clone();
+
+        let exif_little_endian = exif_data.little_endian();
+        let exif_user_comment = exif_data
+            .get_field(exif::Tag::UserComment, exif::In::PRIMARY)
+            .or_else(|| exif_data.fields().find(|f| f.tag == exif::Tag::UserComment))
+            .and_then(|f| exif_user_comment_text(f, exif_little_endian));
+
+        metadata.organization.description = exif_image_description
+            .clone()
+            .or(exif_user_comment);
+
+        // EXIF Rating (tag 0x4746 / 18246)
+        const EXIF_TAG_RATING: exif::Tag = exif::Tag(exif::Context::Tiff, 0x4746);
+        if let Some(rating_field) = exif_data
+            .get_field(EXIF_TAG_RATING, exif::In::PRIMARY)
+            .or_else(|| exif_data.fields().find(|f| f.tag == EXIF_TAG_RATING))
+        {
+            let raw_rating: Option<i32> = match &rating_field.value {
+                exif::Value::Short(v) => v.first().map(|&n| n as i16 as i32),
+                exif::Value::SShort(v) => v.first().map(|&n| n as i32),
+                exif::Value::Long(v) => v.first().map(|&n| n as i32),
+                exif::Value::SLong(v) => v.first().copied(),
+                _ => None,
+            };
+            if let Some(val) = raw_rating.filter(|v| (-1..=5).contains(v)) {
+                metadata.organization.rating = Some(val.max(0));
+                if val == -1 {
+                    exif_rating_rejected = true;
+                }
+            }
+        }
+
+        // Windows Explorer UTF-16LE EXIF tags: XPKeywords (40094) and XPComment (40092)
+        const EXIF_TAG_XP_COMMENT: exif::Tag = exif::Tag(exif::Context::Tiff, 40092);
+        const EXIF_TAG_XP_KEYWORDS: exif::Tag = exif::Tag(exif::Context::Tiff, 40094);
+        if let Some(xp_kw) = exif_data
+            .fields()
+            .find(|f| f.tag == EXIF_TAG_XP_KEYWORDS)
+            .and_then(exif_windows_utf16_text)
+        {
+            let tags = metadata.organization.tags.get_or_insert_with(Vec::new);
+            for kw in xp_kw.split(';') {
+                push_keyword(kw, tags);
+            }
+        }
+        if metadata
+            .organization
+            .description
+            .as_deref()
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            if let Some(xp_comment) = exif_data
+                .fields()
+                .find(|f| f.tag == EXIF_TAG_XP_COMMENT)
+                .and_then(exif_windows_utf16_text)
+                .filter(|v| !v.trim().is_empty())
+            {
+                metadata.organization.description = Some(xp_comment);
+            }
+        }
+
+        // EXIF ColorSpace
+        if let Some(cs_field) = exif_data
+            .get_field(exif::Tag::ColorSpace, exif::In::PRIMARY)
+            .or_else(|| exif_data.fields().find(|f| f.tag == exif::Tag::ColorSpace))
+        {
+            metadata.color_space = match cs_field.value.get_uint(0) {
+                Some(1) => Some("sRGB".to_owned()),
+                Some(2) => Some("Adobe RGB".to_owned()),
+                Some(0xFFFF) => Some("Uncalibrated".to_owned()),
+                _ => None,
+            };
+        }
+
+        // EXIF GPS coordinates (require a valid bounded lat/lon pair)
+        let (lat, lon, _) = crate::t_sqlite::AFile::extract_gps_data(&Some(exif_data));
+        if let (Some(lat), Some(lon)) = (lat, lon) {
+            if lat.is_finite() && lon.is_finite() && lat.abs() <= 90.0 && lon.abs() <= 180.0 {
+                metadata.latitude = Some(lat);
+                metadata.longitude = Some(lon);
+            }
+        }
+    }
+
+    let (bit_depth, icc_profile) = jpeg_bit_depth_and_icc_profile(bytes);
+    metadata.bit_depth = bit_depth;
+    metadata.icc_profile = icc_profile;
+
+    let mut xmp_overrode_rating = false;
+    let packets = embedded_packets(bytes, &[]);
+    if !packets.is_empty() {
+        let pkt = crate::metadata::xmp::metadata_and_source_text_from_packets(
+            &packets,
+            exif_image_description,
+        );
+        let xmp = pkt.xmp;
+        let source = pkt.source;
+        xmp_overrode_rating = xmp.rating.is_some();
+        metadata.title = source.title.or(metadata.title);
+        metadata.headline = source.headline.or(metadata.headline);
+        metadata.artist = source.creator.or(metadata.artist);
+        metadata.copyright = source.copyright.or(metadata.copyright);
+        metadata.software = source.software.or(metadata.software);
+        metadata.description = pkt.dc_description.or(metadata.description);
+        metadata.sublocation = source.sublocation.or(metadata.sublocation);
+        metadata.city = source.city.or(metadata.city);
+        metadata.state = source.state.or(metadata.state);
+        metadata.country = source.country.or(metadata.country);
+        metadata.country_code = source.country_code.or(metadata.country_code);
+        if let Some((lat, lon, _)) = pkt.gps {
+            metadata.latitude = Some(lat);
+            metadata.longitude = Some(lon);
+        }
+        if let Some(d) = pkt.date.filter(|d| crate::t_utils::meta_date_to_timestamp(d).is_some()) {
+            metadata.date = Some(d);
+        }
+        metadata.organization.rating = xmp.rating.or(metadata.organization.rating);
+        metadata.organization.culling_flag =
+            xmp.culling_flag.or(metadata.organization.culling_flag);
+        metadata.organization.favorite = xmp.favorite;
+        if xmp.description.is_some() {
+            metadata.organization.description = xmp.description;
+        }
+        if let Some(values) = xmp.tags {
+            let tags = metadata.organization.tags.get_or_insert_with(Vec::new);
+            for value in values {
+                push_keyword(&value, tags);
+            }
+        }
+        if let Some(values) = xmp.hierarchical_tags {
+            let paths = metadata
+                .organization
+                .hierarchical_tags
+                .get_or_insert_with(Vec::new);
+            for value in values {
+                push_keyword(&value, paths);
+            }
+        }
+    }
+
+    if exif_rating_rejected
+        && !xmp_overrode_rating
+        && metadata.organization.culling_flag.is_none()
+    {
+        metadata.organization.culling_flag = Some(2);
+    }
+
     metadata
 }
 
@@ -1024,7 +1482,7 @@ pub(crate) mod tests {
             ("<xmpDM:pick>-1</xmpDM:pick>", Some(2)),
             (
                 "<xmpDM:pick>0</xmpDM:pick><xmpDM:good>False</xmpDM:good><xmp:Rating>-1</xmp:Rating>",
-                Some(0),
+                Some(2),
             ),
             ("<xmpDM:good>True</xmpDM:good>", Some(1)),
             ("<xmpDM:good>False</xmpDM:good>", Some(2)),
@@ -1335,6 +1793,106 @@ mod mapped_read_tests {
 
         // Non-JPEG returns None.
         assert_eq!(jpeg_header_status(b"II\x2a\x00\x08\x00\x00\x00"), None);
+    }
+
+    #[test]
+    fn jpeg_fast_path_extracts_sof_bit_depth_and_icc_v2_v4_profiles() {
+        // Helper: wrap an ICC payload in APP2 + SOF0 (8-bit) + EOI.
+        let build_jpeg = |icc: &[u8]| {
+            let mut jpg = vec![0xFF, 0xD8];
+            let mut app2 = b"ICC_PROFILE\0".to_vec();
+            app2.push(1);
+            app2.push(1);
+            app2.extend_from_slice(icc);
+            jpg.extend_from_slice(&[0xFF, 0xE2]);
+            jpg.extend_from_slice(&((app2.len() + 2) as u16).to_be_bytes());
+            jpg.extend_from_slice(&app2);
+            // SOF0: precision = 8
+            jpg.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x0B, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]);
+            jpg.extend_from_slice(&[0xFF, 0xD9]);
+            jpg
+        };
+
+        // ICC v2 `desc` tag ("sRGB IEC61966-2.1")
+        let mut icc_v2 = vec![0u8; 144];
+        icc_v2[128..132].copy_from_slice(&1u32.to_be_bytes());
+        icc_v2[132..136].copy_from_slice(b"desc");
+        icc_v2[136..140].copy_from_slice(&144u32.to_be_bytes());
+        let label = b"sRGB IEC61966-2.1\0";
+        let mut desc_tag = Vec::new();
+        desc_tag.extend_from_slice(b"desc\0\0\0\0");
+        desc_tag.extend_from_slice(&(label.len() as u32).to_be_bytes());
+        desc_tag.extend_from_slice(label);
+        icc_v2[140..144].copy_from_slice(&(desc_tag.len() as u32).to_be_bytes());
+        icc_v2.extend_from_slice(&desc_tag);
+        let meta_v2 = from_jpeg_fast(&build_jpeg(&icc_v2));
+        assert_eq!(meta_v2.bit_depth, Some(8));
+        assert_eq!(meta_v2.icc_profile.as_deref(), Some("sRGB IEC61966-2.1"));
+
+        // ICC v4 `mluc` tag ("Display P3")
+        let mut icc_v4 = vec![0u8; 144];
+        icc_v4[128..132].copy_from_slice(&1u32.to_be_bytes());
+        icc_v4[132..136].copy_from_slice(b"desc");
+        icc_v4[136..140].copy_from_slice(&144u32.to_be_bytes());
+        let p3_utf16: Vec<u8> = "Display P3"
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect();
+        let mut mluc_tag = Vec::new();
+        mluc_tag.extend_from_slice(b"mluc\0\0\0\0");
+        mluc_tag.extend_from_slice(&1u32.to_be_bytes());
+        mluc_tag.extend_from_slice(&12u32.to_be_bytes());
+        mluc_tag.extend_from_slice(b"enUS");
+        mluc_tag.extend_from_slice(&(p3_utf16.len() as u32).to_be_bytes());
+        mluc_tag.extend_from_slice(&28u32.to_be_bytes());
+        mluc_tag.extend_from_slice(&p3_utf16);
+        icc_v4[140..144].copy_from_slice(&(mluc_tag.len() as u32).to_be_bytes());
+        icc_v4.extend_from_slice(&mluc_tag);
+        let meta_v4 = from_jpeg_fast(&build_jpeg(&icc_v4));
+        assert_eq!(meta_v4.bit_depth, Some(8));
+        assert_eq!(meta_v4.icc_profile.as_deref(), Some("Display P3"));
+
+        // Multi-locale ICC v4 `mluc` (non-English record 0, `enUS` record 1) prefers `enUS`.
+        let mut icc_ml = vec![0u8; 144];
+        icc_ml[128..132].copy_from_slice(&1u32.to_be_bytes());
+        icc_ml[132..136].copy_from_slice(b"desc");
+        icc_ml[136..140].copy_from_slice(&144u32.to_be_bytes());
+        let fr_utf16: Vec<u8> = "Affichage P3"
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect();
+        let mut ml_tag = Vec::new();
+        ml_tag.extend_from_slice(b"mluc\0\0\0\0");
+        ml_tag.extend_from_slice(&2u32.to_be_bytes());
+        ml_tag.extend_from_slice(&12u32.to_be_bytes());
+        // Record 0: frFR at offset 40
+        ml_tag.extend_from_slice(b"frFR");
+        ml_tag.extend_from_slice(&(fr_utf16.len() as u32).to_be_bytes());
+        ml_tag.extend_from_slice(&40u32.to_be_bytes());
+        // Record 1: enUS after frFR
+        let en_off = 40u32 + fr_utf16.len() as u32;
+        ml_tag.extend_from_slice(b"enUS");
+        ml_tag.extend_from_slice(&(p3_utf16.len() as u32).to_be_bytes());
+        ml_tag.extend_from_slice(&en_off.to_be_bytes());
+        ml_tag.extend_from_slice(&fr_utf16);
+        ml_tag.extend_from_slice(&p3_utf16);
+        icc_ml[140..144].copy_from_slice(&(ml_tag.len() as u32).to_be_bytes());
+        icc_ml.extend_from_slice(&ml_tag);
+        let meta_ml = from_jpeg_fast(&build_jpeg(&icc_ml));
+        assert_eq!(meta_ml.icc_profile.as_deref(), Some("Display P3"));
+
+        // Naive ISO-8601 XMP DateTimeOriginal without timezone is preserved on JPEG fast path.
+        let xmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:DateTimeOriginal=\"2024-06-15T14:30:00\"/></rdf:RDF></x:xmpmeta>";
+        let mut xmp_jpg = vec![0xFF, 0xD8];
+        let mut app1 = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+        app1.extend_from_slice(xmp.as_bytes());
+        xmp_jpg.extend_from_slice(&[0xFF, 0xE1]);
+        xmp_jpg.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+        xmp_jpg.extend_from_slice(&app1);
+        xmp_jpg.extend_from_slice(&[0xFF, 0xD9]);
+        let meta_xmp = from_jpeg_fast(&xmp_jpg);
+        assert_eq!(meta_xmp.date.as_deref(), Some("2024-06-15T14:30:00"));
+        assert!(crate::t_utils::meta_date_to_timestamp("2024-06-15T14:30:00").is_some());
     }
 }
 

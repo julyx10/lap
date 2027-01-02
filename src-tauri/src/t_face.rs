@@ -266,15 +266,33 @@ fn decode_bytes_to_rgb8(image_bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), Strin
 }
 
 fn decode_path_to_rgb8(file_path: &str) -> Result<(Vec<u8>, u32, u32), String> {
+    let orientation = crate::t_image::get_image_orientation(file_path);
     // Fast path: libjpeg-turbo DCT downscaling (up to 1/8) for full-res JPEGs.
     if crate::t_image::is_jpeg_path(file_path) {
         if let Ok((rgb, w, h)) =
             crate::t_jpeg::decode_rgb8_scaled(file_path, FACE_DET_FIXED_SIZE, FACE_DET_FIXED_SIZE)
         {
-            return Ok((rgb, w, h));
+            if (2..=8).contains(&orientation) {
+                if let Some(buf) = image::RgbImage::from_raw(w, h, rgb) {
+                    let oriented = crate::t_image::apply_orientation(
+                        DynamicImage::ImageRgb8(buf),
+                        orientation,
+                    )
+                    .into_rgb8();
+                    let (ow, oh) = oriented.dimensions();
+                    return Ok((oriented.into_raw(), ow, oh));
+                }
+            } else {
+                return Ok((rgb, w, h));
+            }
         }
     }
     let img = image::open(file_path).map_err(|e| format!("Failed to open image: {}", e))?;
+    let img = if (2..=8).contains(&orientation) {
+        crate::t_image::apply_orientation(img, orientation)
+    } else {
+        img
+    };
     let rgb = match img {
         DynamicImage::ImageRgb8(rgb) => rgb,
         other => other.into_rgb8(),
@@ -442,7 +460,7 @@ impl FaceEngine {
     }
 
     pub fn load_models(&mut self, app: &AppHandle) -> Result<(), String> {
-        if self.detection_model.is_some() {
+        if self.is_loaded() {
             return Ok(());
         }
 
@@ -478,12 +496,9 @@ impl FaceEngine {
             ));
         }
 
-        // Load Detection Model (SCRFD-10G). On Windows, try DirectML at fixed 640x640
-        // (matching the model's static [12800, 3200, 800] output heads) and verify with
-        // a 1-frame probe; fall back seamlessly to CPU if unsupported.
+        // Load both sessions before committing either to `self`, so a partial
+        // load failure never leaves `detection_model` set without `embedding_model`.
         let (det_session, det_fixed_640) = Self::load_detection_session(detection_model_path)?;
-        self.detection_model = Some(det_session);
-        self.detection_fixed_640 = det_fixed_640;
 
         // Load Embedding Model (MobileFaceNet — fixed 112x112 spatial input).
         // On Windows DirectML, `w600k_mbf.onnx` binds a static batch=1 Conv_0 kernel
@@ -499,6 +514,8 @@ impl FaceEngine {
             "AI face embedding batching: {}",
             if supports_batch { "enabled (up to 32)" } else { "batch=1" }
         );
+        self.detection_model = Some(det_session);
+        self.detection_fixed_640 = det_fixed_640;
         self.embedding_model = Some(emb_session);
         self.embedding_supports_batch = supports_batch;
 
@@ -566,6 +583,9 @@ impl FaceEngine {
         let Ok(outputs) = session.run(inputs!["input.1" => val]) else {
             return false;
         };
+        if outputs.len() == 0 {
+            return false;
+        }
         let Ok((_, data)) = outputs[0].try_extract_tensor::<f32>() else {
             return false;
         };
@@ -589,7 +609,8 @@ impl FaceEngine {
                             .with_compute_units(
                                 ort::execution_providers::coreml::CoreMLComputeUnits::All,
                             )
-                            .build(),
+                            .build()
+                            .error_on_failure(),
                     ])
                 })
                 .and_then(|b| b.commit_from_file(path));
@@ -616,7 +637,9 @@ impl FaceEngine {
                 .and_then(|b| b.with_memory_pattern(false))
                 .and_then(|b| {
                     b.with_execution_providers([
-                        ort::execution_providers::DirectMLExecutionProvider::default().build(),
+                        ort::execution_providers::DirectMLExecutionProvider::default()
+                            .build()
+                            .error_on_failure(),
                     ])
                 })
                 .and_then(|b| b.commit_from_file(path));
@@ -704,6 +727,12 @@ impl FaceEngine {
             ];
             let confidence_threshold = 0.5f32;
 
+            if outputs.len() < 6 {
+                return Err(format!(
+                    "Unexpected face detection model outputs count: {}",
+                    outputs.len()
+                ));
+            }
             for (i, &stride) in strides.iter().enumerate() {
                 let (score_idx, box_idx, _) = indices[i];
                 let (_, scores_data) = outputs[score_idx]
@@ -789,6 +818,9 @@ impl FaceEngine {
                 .run(inputs!["input.1" => input_value])
                 .map_err(|e| format!("Embedding inference error: {}", e))?;
 
+            if outputs.len() == 0 {
+                return Err("Face embedding model returned no outputs".to_string());
+            }
             let (_, embedding_data) = outputs[0]
                 .try_extract_tensor::<f32>()
                 .map_err(|e| format!("Failed to extract embedding: {}", e))?;
@@ -968,10 +1000,11 @@ fn prepare_chunk_items(
 
     let process_one = |item: &t_sqlite::UnprocessedImageFile| -> PreparedItemOutcome {
         let presence = {
-            // Fast single-stat check; fall back to locked album_accessible cache only on error/miss.
+            // Fast single-stat check for regular files; symlinks and errors fall back
+            // to `inspect_album_file` so targets and album accessibility are verified.
             match std::fs::symlink_metadata(&item.file_path) {
-                Ok(meta) => t_sqlite::AlbumFilePresence::Present(meta),
-                Err(_) => {
+                Ok(meta) if meta.is_file() => t_sqlite::AlbumFilePresence::Present(meta),
+                _ => {
                     let mut guard = album_accessible.lock().unwrap_or_else(|e| e.into_inner());
                     t_sqlite::inspect_album_file(
                         &mut guard,
@@ -1178,31 +1211,42 @@ pub fn run_face_indexing(
             return;
         }
 
-        // 2. Preparation (Get files and stats)
-        let (processed_count, existing_faces_count) = match t_sqlite::Face::get_stats() {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("Failed to get stats: {}", e);
-                (0, 0)
-            }
-        };
-
-        let files = match t_sqlite::Face::get_unprocessed_image_files() {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("Failed to get unprocessed files: {}", e);
-                let _ = app_handle.emit(
-                    "face_index_finished",
-                    serde_json::json!({
-                        "total_faces": 0,
-                        "total_persons": 0,
-                        "cancelled": false,
-                        "error": e
-                    }),
-                );
-                return;
-            }
-        };
+        // 2. Preparation (Get files and stats scoped to the original library)
+        let (processed_count, existing_faces_count, files) =
+            match crate::t_cmds::with_current_library(&scan_library_id, || {
+                let stats = t_sqlite::Face::get_stats().unwrap_or_else(|e| {
+                    eprintln!("Failed to get stats: {}", e);
+                    (0, 0)
+                });
+                let files = t_sqlite::Face::get_unprocessed_image_files()?;
+                Ok((stats.0, stats.1, files))
+            }) {
+                Ok(res) => res,
+                Err(_) if is_cancelled_or_switched() => {
+                    let _ = app_handle.emit(
+                        "face_index_finished",
+                        serde_json::json!({
+                            "total_faces": 0,
+                            "total_persons": 0,
+                            "cancelled": true
+                        }),
+                    );
+                    return;
+                }
+                Err(e) => {
+                    eprintln!("Failed to get unprocessed files: {}", e);
+                    let _ = app_handle.emit(
+                        "face_index_finished",
+                        serde_json::json!({
+                            "total_faces": 0,
+                            "total_persons": 0,
+                            "cancelled": false,
+                            "error": e
+                        }),
+                    );
+                    return;
+                }
+            };
 
         let total_files = processed_count + files.len();
         let mut total_faces = existing_faces_count;
@@ -1231,22 +1275,46 @@ pub fn run_face_indexing(
                 }),
             );
 
-            let mut db_conn = match t_sqlite::open_conn() {
-                Ok(conn) => conn,
-                Err(e) => {
-                    eprintln!("Failed to open DB connection for face indexing: {}", e);
-                    let _ = app_handle.emit(
-                        "face_index_finished",
-                        serde_json::json!({
-                            "total_faces": 0,
-                            "total_persons": 0,
-                            "cancelled": false,
-                            "error": e
-                        }),
-                    );
-                    return;
-                }
-            };
+            if is_cancelled_or_switched() {
+                let _ = app_handle.emit(
+                    "face_index_finished",
+                    serde_json::json!({
+                        "total_faces": total_faces,
+                        "total_persons": 0,
+                        "cancelled": true
+                    }),
+                );
+                return;
+            }
+
+            let mut db_conn =
+                match crate::t_cmds::with_current_library(&scan_library_id, t_sqlite::open_conn) {
+                    Ok(conn) => conn,
+                    Err(_) if is_cancelled_or_switched() => {
+                        let _ = app_handle.emit(
+                            "face_index_finished",
+                            serde_json::json!({
+                                "total_faces": total_faces,
+                                "total_persons": 0,
+                                "cancelled": true
+                            }),
+                        );
+                        return;
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to open DB connection for face indexing: {}", e);
+                        let _ = app_handle.emit(
+                            "face_index_finished",
+                            serde_json::json!({
+                                "total_faces": 0,
+                                "total_persons": 0,
+                                "cancelled": false,
+                                "error": e
+                            }),
+                        );
+                        return;
+                    }
+                };
 
             // Bounded channel (depth 2) overlaps batch thumbnail fetch + parallel JPEG decode/SIMD
             // preprocessing for chunk N+1 while chunk N runs ONNX inference and SQLite commit.

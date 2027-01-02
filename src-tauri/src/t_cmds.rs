@@ -3893,6 +3893,8 @@ async fn guarded_get(url: &str) -> Result<reqwest::Response, String> {
             return Err("Downloads from this computer or link-local addresses are blocked".to_string());
         }
         let response = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .read_timeout(std::time::Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
             .resolve_to_addrs(&host, &addresses)
             .build()
@@ -7965,7 +7967,7 @@ mod culling_persistence_tests {
                 geo_name TEXT, geo_admin1 TEXT, geo_admin2 TEXT, geo_cc TEXT,
                 e_sublocation TEXT, e_city TEXT, e_state TEXT, e_country TEXT, e_country_code TEXT,
                 is_favorite INTEGER DEFAULT 0, rating INTEGER DEFAULT 0, culling_flag INTEGER DEFAULT 0,
-                comments TEXT, has_tags INTEGER DEFAULT 0
+                comments TEXT, has_tags INTEGER DEFAULT 0, live_photo_video_id INTEGER
              );
              CREATE TABLE atags(id INTEGER PRIMARY KEY, name TEXT, source TEXT, parent_id INTEGER);
              CREATE TABLE afile_tags(file_id INTEGER, tag_id INTEGER);",
