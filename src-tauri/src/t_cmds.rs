@@ -6011,6 +6011,7 @@ pub async fn get_file_thumb(
         album_id,
         force_regenerate,
         thumbnail_seek_percent,
+        None,
     );
 
     Ok(None)
@@ -6063,6 +6064,7 @@ pub async fn get_file_thumb_by_id(
         file.album_id.unwrap_or(0),
         force_regenerate,
         None,
+        None,
     );
 
     Ok(None)
@@ -6076,8 +6078,13 @@ pub async fn get_file_thumbs(
     thumbnail_size: u32,
     raw_display_options: RawDisplayOptions,
     force_regenerate: bool,
+    view_id: Option<u64>,
 ) -> Result<Vec<Option<AThumb>>, String> {
     let library = t_config::current_library_id()?;
+    let view_id = view_id.filter(|_| !force_regenerate);
+    if let Some(view_id) = view_id {
+        AThumb::set_current_thumb_view(view_id);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         with_current_library(&library, || {
             let ids: Vec<_> = files
@@ -6138,6 +6145,7 @@ pub async fn get_file_thumbs(
                         album_id,
                         force_regenerate,
                         None,
+                        view_id,
                     );
                 }
                 thumbs.push(None);

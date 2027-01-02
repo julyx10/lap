@@ -40,7 +40,8 @@ use tokio::sync::Semaphore;
 use walkdir::WalkDir;
 
 static THUMB_GENERATION_LOCKS: OnceLock<ThumbGenerationLocks> = OnceLock::new();
-static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static THUMB_BACKGROUND_TASKS: OnceLock<Mutex<HashMap<String, Option<u64>>>> = OnceLock::new();
+static CURRENT_THUMB_VIEW: AtomicU64 = AtomicU64::new(0);
 static THUMB_BACKGROUND_GENERATION_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
 const MAX_BACKGROUND_THUMB_GENERATIONS: usize = 4;
 
@@ -299,8 +300,8 @@ fn thumb_generation_locks() -> &'static ThumbGenerationLocks {
     })
 }
 
-fn thumb_background_tasks() -> &'static Mutex<HashSet<String>> {
-    THUMB_BACKGROUND_TASKS.get_or_init(|| Mutex::new(HashSet::new()))
+fn thumb_background_tasks() -> &'static Mutex<HashMap<String, Option<u64>>> {
+    THUMB_BACKGROUND_TASKS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 pub(crate) fn thumb_background_generation_permits() -> Arc<Semaphore> {
@@ -10316,16 +10317,38 @@ impl AThumb {
         }
     }
 
-    pub(crate) fn try_begin_background_task(file_id: i64, thumbnail_size: u32) -> bool {
+    pub(crate) fn set_current_thumb_view(view_id: u64) {
+        CURRENT_THUMB_VIEW.fetch_max(view_id, Ordering::AcqRel);
+    }
+
+    pub(crate) fn try_begin_background_task(
+        file_id: i64,
+        thumbnail_size: u32,
+        view_id: Option<u64>,
+    ) -> bool {
         let key = Self::generation_lock_key(file_id, thumbnail_size);
         let Ok(mut tasks) = thumb_background_tasks().lock() else {
             return false;
         };
-        if tasks.contains(&key) {
+        if let Some(queued_view) = tasks.get_mut(&key) {
+            *queued_view = queued_view.zip(view_id).map(|(queued, new)| queued.max(new));
             return false;
         }
-        tasks.insert(key);
+        tasks.insert(key, view_id);
         true
+    }
+
+    fn drop_stale_background_task(file_id: i64, thumbnail_size: u32) -> bool {
+        let key = Self::generation_lock_key(file_id, thumbnail_size);
+        let Ok(mut tasks) = thumb_background_tasks().lock() else {
+            return false;
+        };
+        let current_view = CURRENT_THUMB_VIEW.load(Ordering::Acquire);
+        let stale = matches!(tasks.get(&key), Some(Some(view_id)) if *view_id < current_view);
+        if stale {
+            tasks.remove(&key);
+        }
+        stale
     }
 
     pub(crate) fn finish_background_task(file_id: i64, thumbnail_size: u32) {
@@ -11460,11 +11483,12 @@ impl AThumb {
         album_id: i64,
         force_regenerate: bool,
         seek_percent: Option<u8>,
+        view_id: Option<u64>,
     ) {
         if !t_utils::album_accessible(album_id) {
             return;
         }
-        if !Self::try_begin_background_task(file_id, thumbnail_size) {
+        if !Self::try_begin_background_task(file_id, thumbnail_size, view_id) {
             return;
         }
 
@@ -11476,6 +11500,9 @@ impl AThumb {
                 Self::finish_background_task(file_id, thumbnail_size);
                 return;
             };
+            if Self::drop_stale_background_task(file_id, thumbnail_size) {
+                return;
+            }
             let event_library = library_id.clone();
             let generated = tauri::async_runtime::spawn_blocking(move || {
                 crate::t_cmds::with_current_library(&library_id, || {
@@ -21046,6 +21073,27 @@ mod people_management_tests {
 #[cfg(test)]
 mod folder_switch_performance_tests {
     use super::*;
+
+    #[test]
+    fn leaving_a_view_drops_only_its_queued_thumbnails() {
+        let base = 1_000_000;
+        let ids = [-9001, -9002, -9003];
+        AThumb::set_current_thumb_view(base);
+        assert!(AThumb::try_begin_background_task(ids[0], 512, Some(base)));
+        assert!(AThumb::try_begin_background_task(ids[1], 512, Some(base)));
+        assert!(AThumb::try_begin_background_task(ids[2], 512, None));
+        assert!(!AThumb::drop_stale_background_task(ids[0], 512));
+
+        AThumb::set_current_thumb_view(base + 1);
+        assert!(!AThumb::try_begin_background_task(ids[1], 512, Some(base + 1)));
+        assert!(AThumb::drop_stale_background_task(ids[0], 512));
+        assert!(!AThumb::drop_stale_background_task(ids[1], 512));
+        assert!(!AThumb::drop_stale_background_task(ids[2], 512));
+        assert!(AThumb::try_begin_background_task(ids[0], 512, Some(base + 1)));
+        for id in ids {
+            AThumb::finish_background_task(id, 512);
+        }
+    }
 
     #[test]
     fn reselecting_a_known_folder_does_not_wait_for_a_writer() {

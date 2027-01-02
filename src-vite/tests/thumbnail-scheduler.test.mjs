@@ -189,7 +189,7 @@ test('production batch API propagates IPC errors and rejects malformed responses
   let args;
   await batchApi(async (command, payload) => { args = payload; return [null]; })([{ fileId: 1 }], 512, true);
   assert.deepEqual(args, { files: [{ fileId: 1 }], thumbnailSize: 512,
-    rawDisplayOptions: {}, forceRegenerate: true });
+    rawDisplayOptions: {}, forceRegenerate: true, viewId: null });
 });
 
 const adapter = ts.transpile(source.slice(source.indexOf('// Track current thumbnail request'),
@@ -425,7 +425,7 @@ test('thumbnail-only repair clears frontend caches without fetching file info or
     libConfig: { _libraryId: 'library' }, config: { settings: { thumbnailSize: 512 } },
     fileList: { value: [file] }, selectedItemIndex: { value: 0 },
     activeSelectedFile: { get value() { return deps.fileList.value[deps.selectedItemIndex.value]; } },
-    totalFileSize: { value: 12 }, fileInfoRevision: revision,
+    totalFileSize: { value: 12 }, fileInfoRevision: revision, addPairedRawIds: () => {},
     clearCachedThumbnailDataUrl: (...args) => cleared.push(args),
     getFileListThumb: (...args) => loaded.push(args),
     getFileInfo: () => { throw new Error('Thumbnail repair must not fetch file info'); },
@@ -443,6 +443,29 @@ test('thumbnail-only repair clears frontend caches without fetching file info or
   assert.equal(deps.totalFileSize.value, 12);
 });
 
+test('ready thumbnails are batched into one reload and dropped after a library switch', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const start = source.indexOf('const pendingReadyThumbnailIds =');
+  const end = source.indexOf('onBeforeUnmount(', start);
+  const loaded = [];
+  const files = [
+    { id: 1 }, { id: 2 }, { id: 3, thumbnail: 'done' },
+    { id: 4, media_subtype: 'raw_jpeg_pair', live_photo_video_id: 9 },
+  ];
+  const libConfig = { _libraryId: 'one' };
+  const queue = new Function('libConfig', 'fileList', 'getFileListThumb',
+    ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + ';return queueReadyThumbnails;')(
+    libConfig, { value: files }, (...args) => loaded.push(args));
+  for (const id of [1, 2, 3, 9]) queue(new Set([id]));
+  assert.equal(loaded.length, 0);
+  t.mock.timers.tick(50);
+  assert.equal(loaded.length, 1);
+  assert.deepEqual(loaded[0][0].map(file => file.id), [1, 2, 4]);
+  queue(new Set([1]));
+  libConfig._libraryId = 'two';
+  t.mock.timers.tick(50);
+  assert.equal(loaded.length, 1);
+});
 
 test('single-file Refresh rereads an already displayed thumbnail without regenerating it', async () => {
   const policies = [];
