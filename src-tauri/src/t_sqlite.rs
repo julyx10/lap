@@ -1385,6 +1385,18 @@ impl FolderSubfolderState {
 }
 
 impl AFolder {
+    fn normalize_migration_path(path: &str) -> &str {
+        let trimmed = path.trim_end_matches(['/', '\\']);
+        if trimmed.is_empty() {
+            return path;
+        }
+        #[cfg(windows)]
+        if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' {
+            return path;
+        }
+        trimmed
+    }
+
     pub fn migrate_path_by_inode(
         album_id: i64,
         path: &str,
@@ -1394,16 +1406,39 @@ impl AFolder {
             return Ok(None);
         };
         let mut conn = open_conn()?;
-        let old_path = conn
+        let target_norm = Self::normalize_migration_path(path);
+        // If this path (or its normalized equivalent) already exists in the
+        // album, do not treat a trailing-slash or duplicate-inode row as a
+        // folder move, which would otherwise delete the existing destination
+        // subtree via ON DELETE CASCADE.
+        let target_already_exists: Option<String> = conn
             .query_row(
-                "SELECT path FROM afolders WHERE album_id = ?1 AND inode = ?2 AND path <> ?3",
-                params![album_id, inode, path],
-                |row| row.get::<_, String>(0),
+                "SELECT path FROM afolders
+                 WHERE album_id = ?1 AND (path = ?2 OR path = ?3)
+                 LIMIT 1",
+                params![album_id, path, target_norm],
+                |row| row.get(0),
             )
             .optional()
             .map_err(|e| e.to_string())?;
+        if target_already_exists.is_some() {
+            return Ok(None);
+        }
+
+        let candidates: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT path FROM afolders WHERE album_id = ?1 AND inode = ?2 AND path <> ?3")
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![album_id, inode, path], |row| row.get(0))
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+        };
+        let old_path = candidates
+            .into_iter()
+            .find(|candidate| Self::normalize_migration_path(candidate) != target_norm);
         match old_path {
-            Some(old_path) if old_path != path => {
+            Some(old_path) => {
                 Self::apply_path_migrations(
                     &mut conn,
                     album_id,
@@ -1411,7 +1446,7 @@ impl AFolder {
                 )?;
                 Ok(Some(old_path))
             }
-            _ => Ok(None),
+            None => Ok(None),
         }
     }
 
@@ -1420,42 +1455,61 @@ impl AFolder {
         album_id: i64,
         moves: Vec<(String, String)>,
     ) -> Result<(), String> {
-        if moves.is_empty() {
+        let normalized_moves: Vec<(String, String, String, String)> = moves
+            .into_iter()
+            .filter_map(|(old_path, new_path)| {
+                let old_norm = Self::normalize_migration_path(&old_path).to_string();
+                let new_norm = Self::normalize_migration_path(&new_path).to_string();
+                // Never treat a trailing-slash alias of the same directory as a
+                // move; doing so would miss children under `old_norm\...` and
+                // delete the entire subtree when clearing `new_norm\...`.
+                if old_norm == new_norm {
+                    return None;
+                }
+                Some((old_path, new_path, old_norm, new_norm))
+            })
+            .collect();
+        if normalized_moves.is_empty() {
             return Ok(());
         }
 
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        let mut temporary_moves = moves
+        let sep = std::path::MAIN_SEPARATOR.to_string();
+        let mut temporary_moves = normalized_moves
             .iter()
             .enumerate()
-            .map(|(index, (old_path, new_path))| {
-                (old_path, new_path, format!("{}.__lap_move_{}_{}", old_path, album_id, index))
+            .map(|(index, (old_path, new_path, old_norm, new_norm))| {
+                (
+                    old_path,
+                    new_path,
+                    old_norm,
+                    new_norm,
+                    format!("{}.__lap_move_{}_{}", old_norm, album_id, index),
+                )
             })
             .collect::<Vec<_>>();
         // Apply outer destination paths first so a folder moved into another
         // concurrently moved folder is not removed as stale destination data.
-        temporary_moves.sort_by_key(|(_, new_path, _)| new_path.len());
-        for (old_path, _, temporary_path) in &temporary_moves {
+        temporary_moves.sort_by_key(|(_, _, _, new_norm, _)| new_norm.len());
+        for (old_path, _, old_norm, _, temporary_path) in &temporary_moves {
             tx.execute(
                 "UPDATE afolders
-                 SET path = CONCAT(?2, SUBSTRING(path, LENGTH(?1) + 1))
-                 WHERE album_id = ?3
-                   AND (path = ?1 OR SUBSTR(path, 1, LENGTH(?1) + 1) = ?1 || ?4)",
-                params![
-                    old_path,
-                    temporary_path,
-                    album_id,
-                    std::path::MAIN_SEPARATOR.to_string(),
-                ],
+                 SET path = CASE
+                     WHEN path = ?1 OR path = ?2 THEN ?3
+                     ELSE CONCAT(?3, SUBSTRING(path, LENGTH(?2) + 1))
+                 END
+                 WHERE album_id = ?4
+                   AND (path = ?1 OR path = ?2 OR SUBSTR(path, 1, LENGTH(?2) + 1) = ?2 || ?5)",
+                params![old_path, old_norm, temporary_path, album_id, sep],
             )
             .map_err(|e| e.to_string())?;
         }
-        for (_, new_path, temporary_path) in &temporary_moves {
+        for (_, new_path, _, new_norm, temporary_path) in &temporary_moves {
             tx.execute(
                 "DELETE FROM afolders
                  WHERE album_id = ?1
-                   AND (path = ?2 OR SUBSTR(path, 1, LENGTH(?2) + 1) = ?2 || ?3)",
-                params![album_id, new_path, std::path::MAIN_SEPARATOR.to_string()],
+                   AND (path = ?2 OR path = ?3 OR SUBSTR(path, 1, LENGTH(?3) + 1) = ?3 || ?4)",
+                params![album_id, new_path, new_norm, sep],
             )
             .map_err(|e| e.to_string())?;
             tx.execute(
@@ -1466,16 +1520,21 @@ impl AFolder {
                    AND (path = ?1 OR SUBSTR(path, 1, LENGTH(?1) + 1) = ?1 || ?5)",
                 params![
                     temporary_path,
-                    new_path,
-                    t_utils::get_file_name(new_path),
+                    new_norm,
+                    t_utils::get_file_name(new_norm),
                     album_id,
-                    std::path::MAIN_SEPARATOR.to_string(),
+                    sep,
                 ],
             )
             .map_err(|e| e.to_string())?;
         }
-        for (old_path, new_path) in &moves {
-            tx.execute("UPDATE albums SET path=?3 WHERE id=?1 AND path=?2", params![album_id, old_path, new_path]).map_err(|e| e.to_string())?;
+        for (old_path, new_path, old_norm, new_norm) in &normalized_moves {
+            tx.execute(
+                "UPDATE albums SET path=?4 WHERE id=?1 AND (path=?2 OR path=?3)",
+                params![album_id, old_path, old_norm, new_norm],
+            )
+            .map_err(|e| e.to_string())?;
+            let _ = new_path;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(())
@@ -20508,5 +20567,86 @@ mod people_management_tests {
         )
         .unwrap();
         assert!(resolved.is_some());
+    }
+
+    #[test]
+    fn migrate_path_by_inode_preserves_album_when_trailing_slash_root_shares_inode() {
+        let dir = std::env::temp_dir().join(format!("lap-inode-slash-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("catalog.db");
+        let db_str = db_path.to_str().unwrap().to_string();
+        let root = dir.join("Pictures").to_str().unwrap().to_string();
+        let child = dir.join("Pictures").join("Camera").to_str().unwrap().to_string();
+        let root_with_sep = format!("{root}{}", std::path::MAIN_SEPARATOR);
+        let inode: i64 = 4_611_686_018_427_394_645;
+
+        let mut conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE albums(id INTEGER PRIMARY KEY, path TEXT UNIQUE);
+             CREATE TABLE afolders(id INTEGER PRIMARY KEY, album_id INTEGER REFERENCES albums(id) ON DELETE CASCADE, path TEXT, name TEXT, inode INTEGER);
+             CREATE TABLE afiles(id INTEGER PRIMARY KEY, folder_id INTEGER REFERENCES afolders(id) ON DELETE CASCADE, name TEXT, size INTEGER);",
+        )
+        .unwrap();
+        conn.execute("INSERT INTO albums(id, path) VALUES (1, ?1)", [&root])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (10, 1, ?1, '', ?2)",
+            params![&root, inode],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (11, 1, ?1, 'Camera', ?2)",
+            params![&child, inode + 1],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO afolders(id, album_id, path, name, inode) VALUES (13, 1, ?1, '', ?2)",
+            params![&root_with_sep, inode],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO afiles(id, folder_id, name, size) VALUES
+                (100, 10, 'root.jpg', 100),
+                (101, 11, 'a.jpg', 200),
+                (102, 11, 'b.jpg', 300);",
+        )
+        .unwrap();
+
+        TEST_DB_PATH.with(|path| path.replace(Some(db_str.clone())));
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                TEST_DB_PATH.with(|path| path.replace(None));
+            }
+        }
+        let _guard = Guard;
+
+        // Scanning the root directory must NOT treat the trailing-slash alias
+        // as a move that deletes the album subtree via ON DELETE CASCADE.
+        assert!(AFolder::migrate_path_by_inode(1, &root, Some(inode))
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afolders", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+
+        // Even calling apply_path_migrations directly with a trailing-slash alias
+        // must be a safe no-op rather than wiping child folders.
+        AFolder::apply_path_migrations(&mut conn, 1, vec![(root_with_sep, root.clone())]).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM afiles", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
