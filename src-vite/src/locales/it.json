@@ -1622,6 +1622,12 @@
         "Vista giustificata",
         "Vista a mosaico"
       ],
+      "card_layout": "Layout vista schede",
+      "card_layout_options": {
+        "grid": "Griglia uniforme (ritaglio)",
+        "flow": "Flusso non ritagliato"
+      },
+      "card_flow_label": "Vista schede (flusso)",
       "size": "Dimensione miniatura",
       "scaling": "Ridimensionamento miniatura",
       "scaling_options": [

@@ -14,7 +14,9 @@
           'border-2 flex flex-col items-center cursor-pointer group',
       thumbnailCornerClass,
       isTransitionDisabled ? 'transition-none' : 'transition-[background-color,color] ease-in-out duration-150 ',
-      config.settings.grid.style === 0 ? 'p-1 w-fit h-fit' : 'w-full h-full',
+      config.settings.grid.style === 0
+        ? (isCardFlowMode ? 'p-1 w-full h-full' : 'p-1 w-fit h-fit')
+        : 'w-full h-full',
       isActive
         ? (isContentActive ? 'border-primary' : 'border-primary/50')
         : 'border-transparent',
@@ -28,7 +30,8 @@
   >
     <div
       class="relative flex items-center justify-center"
-      :style="layoutStyle"
+      :class="{ 'w-full flex-1 min-h-0': isCardFlowMode }"
+      :style="isCardFlowMode ? undefined : layoutStyle"
     >
       <template v-if="file?._sequence">
         <div
@@ -56,9 +59,9 @@
         :src="thumbnailSrc"
         draggable="false"
         :class="[thumbnailCornerClass, {
-          'object-contain': fitRawPairPreview || (!isGeometryGridStyle && config.settings.grid.scaling === 0),
-          'object-cover': !fitRawPairPreview && (isGeometryGridStyle || config.settings.grid.scaling === 1),
-          'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
+          'object-contain': isCardFlowMode || fitRawPairPreview || (!isGeometryGridStyle && config.settings.grid.scaling === 0),
+          'object-cover': !isCardFlowMode && !fitRawPairPreview && (isGeometryGridStyle || config.settings.grid.scaling === 1),
+          'object-fill': !isCardFlowMode && !isGeometryGridStyle && config.settings.grid.scaling === 2,
           'transition-all': !isTransitionDisabled && normalizedRotate === 0,
           'transition-transform': !isTransitionDisabled && normalizedRotate !== 0,
           'opacity-0': !isThumbnailLoaded,
@@ -74,9 +77,9 @@
         ref="previewVideoRef"
         class="pointer-events-none absolute inset-0 transition-[transform,opacity] duration-200"
         :class="[thumbnailCornerClass, {
-          'object-contain': !isGeometryGridStyle && config.settings.grid.scaling === 0,
-          'object-cover': isGeometryGridStyle || config.settings.grid.scaling === 1,
-          'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
+          'object-contain': isCardFlowMode || (!isGeometryGridStyle && config.settings.grid.scaling === 0),
+          'object-cover': !isCardFlowMode && (isGeometryGridStyle || config.settings.grid.scaling === 1),
+          'object-fill': !isCardFlowMode && !isGeometryGridStyle && config.settings.grid.scaling === 2,
           'opacity-100': isVideoPreviewReady,
           'opacity-0': !isVideoPreviewReady,
         }]"
@@ -98,9 +101,9 @@
         draggable="false"
         class="pointer-events-none absolute inset-0 transition-[transform,opacity] duration-200"
         :class="[thumbnailCornerClass, {
-          'object-contain': !isGeometryGridStyle && config.settings.grid.scaling === 0,
-          'object-cover': isGeometryGridStyle || config.settings.grid.scaling === 1,
-          'object-fill': !isGeometryGridStyle && config.settings.grid.scaling === 2,
+          'object-contain': isCardFlowMode || (!isGeometryGridStyle && config.settings.grid.scaling === 0),
+          'object-cover': !isCardFlowMode && (isGeometryGridStyle || config.settings.grid.scaling === 1),
+          'object-fill': !isCardFlowMode && !isGeometryGridStyle && config.settings.grid.scaling === 2,
           'opacity-100': isAnimatedImagePreviewReady,
           'opacity-0': !isAnimatedImagePreviewReady,
         }]"
@@ -255,10 +258,11 @@
       v-if="config.settings.grid.style === 0" 
       class="flex flex-col items-center" 
       :class="{ 
+        'w-full shrink-0': isCardFlowMode,
         'text-primary': isSelected && isContentActive,
         'text-primary/50': isSelected && !isContentActive,
       }"
-      :style="{ width: layoutStyle.width }"
+      :style="isCardFlowMode ? undefined : { width: layoutStyle.width }"
     >
       <span 
         class="w-full text-sm leading-5 text-center whitespace-pre text-nowrap text-ellipsis overflow-hidden"
@@ -423,6 +427,7 @@ const isGifFile = computed(() => getFileExtension(props.file?.name || props.file
 const animatedImagePreviewSrc = computed(() => getAssetSrc(props.file?.file_path || '', Number(props.file?.modified_at || 0)));
 const canPreviewAnimatedImage = computed(() => !originalUnavailable.value && !props.file?.cloud_only
   && !getActiveEditVersion(props.file) && isAnimatableImageFile.value && !!animatedImagePreviewSrc.value);
+const isCardFlowMode = computed(() => config.settings.grid.style === 0 && config.settings.grid.cardLayout === 'flow');
 const isGeometryGridStyle = computed(() => config.settings.grid.style === 2 || config.settings.grid.style === 3);
 const isHovered = ref(false);
 // In normal mode `isSelected` marks the active item, not a multi-selection.
@@ -504,7 +509,7 @@ onBeforeUnmount(() => {
   stopMediaPreview();
 });
 
-watch(() => config.settings.grid.style, () => {
+watch(() => [config.settings.grid.style, config.settings.grid.cardLayout], () => {
   isTransitionDisabled.value = true;
   if (transitionTimeout) {
     clearTimeout(transitionTimeout);
@@ -731,7 +736,10 @@ function handleContextMenu(event: MouseEvent) {
 const layoutStyle = computed(() => {
   const { style } = config.settings.grid;
   const size = props.gridSize;
-  if (style === 0) return { width: `${size}px`, height: `${size}px` };
+  if (style === 0) {
+    if (isCardFlowMode.value) return { width: '100%', height: '100%' };
+    return { width: `${size}px`, height: `${size}px` };
+  }
   if (style === 1) return { width: '100%', height: `${size}px` };
   return { width: '100%', height: '100%' };
 });
@@ -746,7 +754,7 @@ const imgStyle = computed((): CSSProperties => {
     let h = containerHeight.value;
 
     // Optimization: For fixed-size grid (style 0), we know dimensions immediately
-    if ((w === 0 || h === 0) && style === 0) {
+    if ((w === 0 || h === 0) && style === 0 && !isCardFlowMode.value) {
       w = size;
       h = size;
     }

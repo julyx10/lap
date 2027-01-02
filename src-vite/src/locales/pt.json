@@ -1622,6 +1622,12 @@
         "Visualização justificada",
         "Visualização Masonry"
       ],
+      "card_layout": "Layout da visualização em cartões",
+      "card_layout_options": {
+        "grid": "Grade uniforme (recorte)",
+        "flow": "Fluxo sem recorte"
+      },
+      "card_flow_label": "Cartões (fluxo)",
       "size": "Tamanho",
       "scaling": "Escala",
       "scaling_options": [

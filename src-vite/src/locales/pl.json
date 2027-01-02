@@ -1622,6 +1622,12 @@
         "Widok justowany",
         "Widok mozaikowy"
       ],
+      "card_layout": "Układ widoku kart",
+      "card_layout_options": {
+        "grid": "Jednolita siatka (przycinanie)",
+        "flow": "Płynny bez przycinania"
+      },
+      "card_flow_label": "Widok kart (płynny)",
       "size": "Rozmiar miniatur",
       "scaling": "Skalowanie miniatur",
       "scaling_options": [

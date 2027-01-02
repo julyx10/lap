@@ -1622,6 +1622,12 @@
         "自适应视图",
         "瀑布流视图"
       ],
+      "card_layout": "卡片视图布局",
+      "card_layout_options": {
+        "grid": "统一网格（裁剪）",
+        "flow": "无裁剪流式布局"
+      },
+      "card_flow_label": "卡片视图（流式）",
       "size": "缩略图大小",
       "scaling": "缩略图缩放",
       "scaling_options": [

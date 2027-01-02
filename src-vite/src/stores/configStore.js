@@ -200,6 +200,7 @@ export const useConfigStore = defineStore('configStore', {
       grid: {
         sizePosition: 0,         // grid size slider position (0-1)
         style: 0,                // 0: card view, 1: tile view, 2: justified view, 3: masonry view
+        cardLayout: 'grid',      // card view layout: 'grid' (uniform rectangular cells) | 'flow' (uncropped justified card rows)
         viewMode: 'grid',        // grid | filmstrip | map
         scaling: 1,              // 0: Fit Entire Image, 1: Crop to Fill, 2: Stretch to Fill
         thumbnailCorners: 0,     // 0: Follow theme, 1: Square
@@ -399,6 +400,9 @@ export const useConfigStore = defineStore('configStore', {
     },
     setGridStyle(gridStyle) {
       this.settings.grid.style = gridStyle;
+    },
+    setGridCardLayout(cardLayout) {
+      this.settings.grid.cardLayout = cardLayout === 'flow' ? 'flow' : 'grid';
     },
     setGridScaling(gridScaling) {
       this.settings.grid.scaling = gridScaling;

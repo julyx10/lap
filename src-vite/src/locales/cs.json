@@ -1622,6 +1622,12 @@
         "Zobrazení se zarovnanými okraji",
         "Zobrazení ve stylu zdiva"
       ],
+      "card_layout": "Rozvržení zobrazení karet",
+      "card_layout_options": {
+        "grid": "Jednotná mřížka (ořez)",
+        "flow": "Neoříznutý tok"
+      },
+      "card_flow_label": "Karty (tok)",
       "size": "Velikost miniatur",
       "scaling": "Přizpůsobení miniatur",
       "scaling_options": [

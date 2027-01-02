@@ -1622,6 +1622,12 @@
         "Justified view",
         "Masonry view"
       ],
+      "card_layout": "Card view layout",
+      "card_layout_options": {
+        "grid": "Uniform grid (crop)",
+        "flow": "Uncropped flow"
+      },
+      "card_flow_label": "Card view (Flow)",
       "size": "Thumbnail size",
       "scaling": "Thumbnail scaling",
       "scaling_options": [

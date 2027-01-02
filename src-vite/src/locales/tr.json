@@ -1622,6 +1622,12 @@
         "Hizalı görünüm",
         "Masonry görünümü"
       ],
+      "card_layout": "Kart görünümü düzeni",
+      "card_layout_options": {
+        "grid": "Eşit ızgara (kırpma)",
+        "flow": "Kırpmasız akış"
+      },
+      "card_flow_label": "Kart görünümü (akış)",
       "size": "Küçük resim boyutu",
       "scaling": "Küçük resim ölçekleme",
       "scaling_options": [
