@@ -914,10 +914,14 @@ export function scrollToFolder(root: HTMLElement | null, folderPath: string, ret
   }
 }
 
-let originalMediaBaseUrl = '';
+// Kept on globalThis so a dev HMR re-evaluation of this module does not reset it to ''
+// (main.js only initializes it once at startup).
+const ORIGINAL_MEDIA_BASE_URL_KEY = '__lapOriginalMediaBaseUrl';
+let originalMediaBaseUrl: string = (globalThis as any)[ORIGINAL_MEDIA_BASE_URL_KEY] || '';
 
 export async function initializeOriginalMedia() {
   originalMediaBaseUrl = await invoke<string>('original_media_base_url');
+  (globalThis as any)[ORIGINAL_MEDIA_BASE_URL_KEY] = originalMediaBaseUrl;
 }
 
 // get image file asset source url with version number
