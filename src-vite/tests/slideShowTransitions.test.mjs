@@ -113,14 +113,16 @@ test('slide show honors selected transition durations within the playback interv
   assert.equal(duration.value, 800);
 });
 
-test('every locale names all slide show transitions and the duration setting', async () => {
+test('every locale names all slide show transitions and the speed setting', async () => {
   const dir = new URL('../src/locales/', import.meta.url);
   for (const name of (await readdir(dir)).filter(file => file.endsWith('.json'))) {
     const imageView = JSON.parse(await readFile(new URL(name, dir), 'utf8')).settings.image_view;
     // Indexes are persisted: 0 Slide, 1 Fade, 2 None, 3 Zoom, 4 Ken Burns.
     assert.equal(imageView.slide_show_transition_options.length, 5, name);
     assert.ok(imageView.slide_show_transition_options.every(label => typeof label === 'string' && label), name);
-    assert.ok(imageView.slide_show_transition_duration, name);
+    assert.ok(imageView.slide_show_transition_speed, name);
+    assert.equal(imageView.slide_show_transition_speed_options.length, 3, name);
+    assert.ok(imageView.slide_show_transition_speed_options.every(label => typeof label === 'string' && label), name);
   }
 });
 

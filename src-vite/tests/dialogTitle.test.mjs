@@ -130,7 +130,7 @@ test('dialogs use action title + target subtitle while standalone windows keep s
   }
 
   const appCss = await fs.readFile(new URL('../src/assets/app.css', import.meta.url), 'utf8');
-  assert.ok(appCss.includes('.modal-dialog ::-webkit-scrollbar:vertical'), 'app.css should hide vertical scrollbars inside dialogs');
+  assert.ok(appCss.includes('.no-scrollbar::-webkit-scrollbar'), 'app.css should define .no-scrollbar utility');
   assert.ok(appCss.includes('mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%)'), 'app.css should fade sidebar-panel and scroll-fade-bottom edges');
   for (const rel of ['../src/components/FileInfo.vue', '../src/components/SelectionPanel.vue']) {
     const src = await fs.readFile(new URL(rel, import.meta.url), 'utf8');

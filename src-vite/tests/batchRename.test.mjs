@@ -31,9 +31,12 @@ test('panel entry precedes delete and rename routes selection to batch dialog', 
   assert.ok(panel.indexOf("$t('msgbox.batch_rename.title')") < panel.indexOf(':icon="IconTrash"'));
   for (const selected of [true, false]) {
     let called = 0;
+    const fileList = ref([{name:'photo.jpg'}]);
+    const selectedItemIndex = ref(0);
     const f = {currentOriginalsUnavailable: () => false, uiStore: {inputStack: []}, selectMode: ref(selected),
       openBatchRename: () => {called++;}, renamingFileName: ref(''), showRenameMsgbox: ref(false),
-      fileList: ref([{name:'photo.jpg'}]), selectedItemIndex: ref(0), extractFileName: name => name.split('.')[0]};
+      fileList, selectedItemIndex, activeSelectedFile: computed(() => fileList.value[selectedItemIndex.value]),
+      extractFileName: name => name.split('.')[0]};
     load(content, 'function clickRename()', 'async function clickSetAlbumCover', f, 'clickRename')();
     assert.equal(called, selected ? 1 : 0);
     assert.equal(f.showRenameMsgbox.value, !selected);

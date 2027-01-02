@@ -167,12 +167,13 @@ export const useFileMenuItems = (
       },
       {
         label: String(localeMsg.value.file_info?.metadata || 'Metadata'),
+        disabled: selectionCount === 0,
         children: [
           {
             label: String(localeMsg.value.file_info?.edit_metadata || 'Edit metadata'),
             icon: markRaw(IconEdit),
             shortcut: shortcut('meta.edit'),
-            disabled: unavailable || selectionCount === 0,
+            disabled: selectionCount === 0,
             action: createAction('comment'),
           },
           { label: '-', action: null },

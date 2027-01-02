@@ -76,7 +76,8 @@ test('Tag pointer and focus activation enable Escape after leaving content', asy
  assert.match(source, /@focusin="activateTagPanel"/);
  const ui={activePane:'content',inputStack:[],setActivePane(value){this.activePane=value;}};
  const lib={activePane:'collection',tag:{multi:true}};
- const activateSource=source.slice(source.indexOf('function activateTagPanel('),source.indexOf('function isTagSelected('));
+ const activateStart=source.indexOf('function activateTagPanel(');
+ const activateSource=ts.transpile(source.slice(activateStart,source.indexOf('\n}\n',activateStart)+3),{target:ts.ScriptTarget.ES2022});
  const activate=new Function('uiStore','libConfig',`${activateSource};return activateTagPanel;`)(ui,lib);
  activate();assert.equal(ui.activePane,'left-sidebar');assert.equal(lib.activePane,'main');
  const start=source.indexOf('async function handleFilterEscape(');

@@ -508,6 +508,20 @@ export const useConfigStore = defineStore('configStore', {
           }
           delete settings.lightTheme;
           delete settings.darkTheme;
+          if (
+            settings.slideShowTransitionSpeed === undefined &&
+            settings.slideShowTransitionDuration !== undefined &&
+            settings.slideShowTransitionDuration !== null &&
+            settings.slideShowTransitionDuration !== ''
+          ) {
+            const legacyDuration = Number(settings.slideShowTransitionDuration);
+            if (Number.isFinite(legacyDuration)) {
+              if (legacyDuration <= 450) settings.slideShowTransitionSpeed = 0;
+              else if (legacyDuration >= 1200) settings.slideShowTransitionSpeed = 2;
+              else settings.slideShowTransitionSpeed = 1;
+            }
+          }
+          delete settings.slideShowTransitionDuration;
         }
         const info = state?.infoPanel;
         if (info) {

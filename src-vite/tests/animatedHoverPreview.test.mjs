@@ -12,10 +12,10 @@ function fixture() {
   const props = { file: { file_path: '/first.gif' } };
   const show = { value: false };
   const api = new Function('props', 'canPreviewAnimatedImage', 'isCloudOnlyFile', 'setTimeout', 'clearTimeout',
-    'showAnimatedImagePreview', 'isAnimatedImagePreviewReady',
+    'showAnimatedImagePreview', 'isAnimatedImagePreviewReady', 'useAlbumRootPath', 'computed',
     'let animatedImagePreviewTimer = null; ' + body + '; return {startAnimatedImagePreview, stopAnimatedImagePreview};')(
     props, { value: true }, path => new Promise(resolve => checks.push({ path, resolve })),
-    callback => { timer = callback; return 1; }, () => { timer = null; }, show, { value: false });
+    callback => { timer = callback; return 1; }, () => { timer = null; }, show, { value: false }, () => ({ value: '' }), fn => ({ get value() { return fn(); } }));
   return { ...api, props, show, checks, fireTimer: () => { const callback = timer; timer = null; return callback(); } };
 }
 
@@ -55,7 +55,7 @@ test('a new hover request supersedes the previous request even for the same file
 });
 
 test('unmount and file-change cleanup invalidate pending animated previews', async () => {
-  for (const start of ['onBeforeUnmount(() => {', 'watch(() => [props.file.file_path, props.file.live_photo_video_path], () => {']) {
+  for (const start of ['onBeforeUnmount(() => {', 'watch(() => [props.file.file_path, props.file.live_photo_video_path, getActiveEditVersion(props.file)], () => {']) {
     const begin = source.indexOf(start);
     assert.notEqual(begin, -1);
     const cleanup = source.slice(begin + start.length, source.indexOf('});', begin));

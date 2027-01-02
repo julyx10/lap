@@ -72,7 +72,7 @@ test('returning during loading invalidates pending queries and clears the pendin
     isLoading: true, contentReady: false, contentTitle: 'Folder', selectedItemIndex: 0, scrollPosition: 0,
     timelineData: [], currentQueryParams: {}, currentQuerySource: 'query', currentSmartQueryParams: null,
     currentCollectionId: null, currentSearchFileIds: [], tempViewMode: 'album', showQuickView: false,
-    gridViewRef: null,
+    gridViewRef: null, activeTagBreadcrumbs: [],
   };
   const refs = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, ref(value)]));
   const harness = new Function(...Object.keys(refs), `

@@ -15,7 +15,7 @@ test('sidebar query and collection totals ignore browser file type without chang
         getQueryCountAndSum: p => { received = p; } };
       const fn = new Function(...Object.keys(deps), body + ';return getSidebarQueryCountAndSum;')(...Object.values(deps));
       await fn();
-      assert.deepEqual(received, { ...params, searchFileType: 0 });
+      assert.deepEqual(received, { ...params, searchFileType: 0, browserFilters: {} });
       assert.equal(params.searchFileType, mask);
     }
   }
@@ -27,6 +27,7 @@ test('search sidebar count queries All and deduplicates text and visual matches'
   const text = { searchFileType: 2, searchFileName: 'cat' };
   const image = { fileType: 2, searchText: 'cat' };
   const deps = { currentQueryParams: {value: text}, currentImageSearchParams: {value: image},
+    searchScopeCountAndSum: null, config: { main: { sidebarIndex: 0 } }, SIDEBAR: { LIBRARY: 1 }, libConfig: { library: { item: 'all' } }, LIB_ITEM: { SUBJECTS: 'subjects' },
     getMediaItemSize: file => Number(file?.size ?? 0) + Number(file?.companion_size ?? 0),
     imageSearchLanguageUnsupported: {value: false}, passesAlbumFilters: f => f.id !== 4,
     getQueryFiles: async p => { assert.equal(p.searchFileType, 0); return [{id:1,size:10},{id:2,size:20}]; },

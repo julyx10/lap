@@ -1157,12 +1157,32 @@ const isPendingFileItem = (item: any) => !item || item.isPlaceholder;
 type CachedSlotGeometry = { width: number; height: number; rotate: number };
 const VIEW_SLOT_GEOMETRY_CACHE_MAX = 8;
 const viewSlotGeometryCache = new Map<string, { count: number; dims: Map<number, CachedSlotGeometry> }>();
+// Snapshot of the geometry cache key for the currently displayed `fileList`.
+// Captured when slots are created so changing reactive sort/filter state before
+// `updateContent()` never saves the old `fileList` under the new sort/filter key.
+let displayedViewSlotGeometryKey: string | null = null;
 
-function rememberViewSlotGeometry(viewKey: string | null) {
-  if (!viewKey || !isGeometryGridStyle.value || groupedModeActive.value) return;
+function getViewSlotGeometryKey(viewKey: string | null | undefined): string | null {
+  if (!viewKey || isRandomSort.value || isToolbarSearchActive()) return null;
+  return [
+    viewKey,
+    config.search.sortType,
+    config.search.sortOrder,
+    Number(config.search.fileType || 0),
+    config.search.favoritesOnly ? 1 : 0,
+    config.settings.groupRawJpegPairs ? 1 : 0,
+    config.settings.rawPairDisplaySource || 'jpeg',
+    config.settings.showSubfolderFiles ? 1 : 0,
+    JSON.stringify(browserFilters),
+  ].join('|');
+}
+
+function rememberViewSlotGeometry() {
+  const cacheKey = displayedViewSlotGeometryKey;
+  if (!cacheKey || !isGeometryGridStyle.value || groupedModeActive.value) return;
   const list = fileList.value;
   if (!list.length) return;
-  const existing = viewSlotGeometryCache.get(viewKey);
+  const existing = viewSlotGeometryCache.get(cacheKey);
   const dims = existing && existing.count === list.length
     ? existing.dims
     : new Map<number, CachedSlotGeometry>();
@@ -1177,8 +1197,8 @@ function rememberViewSlotGeometry(viewKey: string | null) {
     }
   }
   if (dims.size === 0) return;
-  viewSlotGeometryCache.delete(viewKey);
-  viewSlotGeometryCache.set(viewKey, { count: list.length, dims });
+  viewSlotGeometryCache.delete(cacheKey);
+  viewSlotGeometryCache.set(cacheKey, { count: list.length, dims });
   if (viewSlotGeometryCache.size > VIEW_SLOT_GEOMETRY_CACHE_MAX) {
     const oldest = viewSlotGeometryCache.keys().next().value;
     if (oldest) viewSlotGeometryCache.delete(oldest);
@@ -1187,9 +1207,14 @@ function rememberViewSlotGeometry(viewKey: string | null) {
 
 function createVirtualFileSlots(count: number, viewKey?: string | null) {
   const n = Math.max(0, Number(count || 0));
+  if (n === 0 && isRestoringViewScroll.value) {
+    clearRestoringViewScroll();
+  }
   const slots = new Array(n).fill(null);
-  if (viewKey && n > 0 && isGeometryGridStyle.value) {
-    const cached = viewSlotGeometryCache.get(viewKey);
+  const cacheKey = getViewSlotGeometryKey(viewKey);
+  displayedViewSlotGeometryKey = n > 0 ? cacheKey : null;
+  if (cacheKey && n > 0 && isGeometryGridStyle.value) {
+    const cached = viewSlotGeometryCache.get(cacheKey);
     if (cached && cached.count === n) {
       for (const [idx, dim] of cached.dims.entries()) {
         if (idx >= 0 && idx < n) {
@@ -1808,7 +1833,7 @@ function rememberViewFocus() {
     : (previous?.scrollTop ?? null);
   const savedLayoutKey = layoutKey ?? previous?.layoutKey ?? null;
   viewFocusHistory.remember(displayedViewFocusKey, anchorId, scrollTop, savedLayoutKey, selectedFileId);
-  rememberViewSlotGeometry(displayedViewFocusKey);
+  rememberViewSlotGeometry();
 }
 
 function scheduleRememberViewFocus() {
@@ -2126,6 +2151,8 @@ function resetGroupingState() {
 function clearContentRows() {
   resetGroupingState();
   fileList.value = [];
+  displayedViewSlotGeometryKey = null;
+  if (isRestoringViewScroll.value) clearRestoringViewScroll();
 }
 
 function createViewBackup() {
@@ -3307,6 +3334,7 @@ const usesGeometryNavigation = computed(() =>
 );
 
 function refreshFileGeometryLayout() {
+  viewSlotGeometryCache.clear();
   if (isGeometryGridStyle.value) layoutVersion.value++;
 }
 function scheduleLayoutRefresh() {
@@ -7152,6 +7180,7 @@ onMounted( async() => {
         const refreshedId = Number((event.payload as any).fileId);
         const refreshedFile = (event.payload as any).file;
         if (refreshedId > 0 && refreshedFile) {
+          viewSlotGeometryCache.clear();
           const file = fileList.value.find(item => isRealFileItem(item) && Number(item.id) === refreshedId);
           if (file) Object.assign(file, refreshedFile);
           const session = imageViewerSession.value;
@@ -7899,6 +7928,7 @@ watch(
     if (previousView !== undefined && nextView !== previousView) {
       rememberViewFocus();
       displayedViewFocusKey = null;
+      displayedViewSlotGeometryKey = null;
       lastShownViewFocusKey = null;
       viewFocusRestoreEntry = null;
       pendingScopeSelectionChange = true;
@@ -8448,15 +8478,16 @@ async function fetchDataRange(start: number, end: number, reverse = false, await
               }
 
               // Preserve client-side state when upgrading placeholder -> real item.
+              // Never inherit `rotate` from a geometry placeholder: placeholders may
+              // carry stale angles from an earlier visit or sort order.
               const fileId = Number(newFiles[j]?.id || 0);
               const isSelected = Boolean(existingItem?.isSelected) || (fileId > 0 && selectedFileIds.has(fileId));
-              const rotate = existingItem ? (existingItem.rotate || 0) : 0;
               const thumbnail = existingItem?.thumbnail;
 
               fileList.value[chunkStart + j] = {
                 ...newFiles[j],
                 isSelected,
-                rotate: rotate || newFiles[j].rotate || 0,
+                rotate: Number(newFiles[j].rotate || 0),
                 thumbnail,
               };
               if (isSelected && fileId > 0 && !selectedFileIds.has(fileId)) {
@@ -8799,7 +8830,9 @@ async function hydrateRangeForSelection(startIndex: number, endIndex: number) {
         fileList.value[targetIndex] = {
           ...loadedFiles[i],
           isSelected,
-          rotate: existingItem?.rotate || loadedFiles[i].rotate || 0,
+          rotate: existingItem && !existingItem.isPlaceholder
+            ? (existingItem.rotate || loadedFiles[i].rotate || 0)
+            : Number(loadedFiles[i].rotate || 0),
         };
         if (isSelected && fileId > 0 && !selectedFileIds.has(fileId)) {
           selectedFileIds.add(fileId);
@@ -9726,6 +9759,7 @@ let contentUpdateSeq = 0;
 async function updateContent(force = false, preserveMultiSelection = selectMode.value, preserveQuickView = false) {
   rememberViewFocus();
   displayedViewFocusKey = null;
+  displayedViewSlotGeometryKey = null;
   deferredVisibleRange = null;
   pendingScopeSelectionChange = false;
   const updateSeq = ++contentUpdateSeq;
@@ -12056,7 +12090,7 @@ const rotateSelected = async (rotateDelta: number, singleFile = false) => {
     return;
   }
 
-  if (selectedItemIndex.value >= 0) {
+  if (selectedItemIndex.value >= 0 && isRealFileItem(activeSelectedFile.value)) {
     activeSelectedFile.value.rotate = (Number(activeSelectedFile.value.rotate) || 0) + rotateDelta;
     refreshFileGeometryLayout();
 

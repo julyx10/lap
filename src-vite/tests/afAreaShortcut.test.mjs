@@ -17,33 +17,38 @@ class HTMLElementStub {
   }
 }
 const event = (extra = {}) => ({ key: 'a', code: 'KeyA', repeat: false,
-  ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false,
+  ctrlKey: false, metaKey: false, altKey: true, shiftKey: false, defaultPrevented: false,
   target: new HTMLElementStub(),
   preventDefault() { this.defaultPrevented = true; }, ...extra });
 
 function hostHandler(viewer, mode, toggle, overrides = {}) {
   const source = read(viewer ? '../src/views/ImageViewer.vue' : '../src/components/Content.vue');
   const start = source.indexOf(viewer ? 'function handleKeyDown(event:' : 'function handleLocalKeyDown(event:');
-  const end = source.indexOf(viewer ? "  if (matchesShortcut('meta.favorite'" : "  if (getActivePreviewMode() !== 'none' && matchesShortcut('view.zoomFit'", start);
-  const deps = { HTMLElement: HTMLElementStub, matchesShortcut, shortcutPlatform: 'mac', uiStore: { inputStack: [], activePane: 'content' },
+  const end = source.indexOf(viewer ? "  if (!isStandalone.value && matchesShortcut('meta.favorite'" : "  if (getActivePreviewMode() !== 'none' && matchesShortcut('view.zoomFit'", start);
+  const fileList = { value: [{ file_type: 1 }] };
+  const selectedItemIndex = { value: 0 };
+  const uiStore = { inputStack: [], activePane: 'content', isInputActive() { return this.inputStack.length > 0; }, ...(overrides.uiStore || {}) };
+  const deps = { HTMLElement: HTMLElementStub, matchesShortcut, shortcutPlatform: 'mac', uiStore,
+    isStandalone: { value: false },
     isUpdatingRawGrouping: { value: false }, isSlideShow: { value: false }, splitCount: { value: 2 }, isMapVisible: { value: false },
-    selectedItemIndex: { value: 0 }, fileList: { value: [{ file_type: 1 }] }, selectMode: { value: false },
+    selectedItemIndex, fileList, activeSelectedFile: { get value() { return fileList.value[selectedItemIndex.value]; } }, selectMode: { value: false },
     showQuickView: { value: mode === 'quick-view' }, getActivePreviewMode: () => mode,
     getActivePreviewMediaRef: () => ({ toggleAfAreas: toggle }),
     getActivePane: () => 'right', getViewerRef: pane => { assert.equal(pane, 'right'); return { toggleAfAreas: toggle }; },
     getMatchedViewBackground: () => null, getMatchedRating: () => null, getMatchedCulling: () => null,
-    ...overrides };
+    ...overrides, uiStore };
   return new Function(...Object.keys(deps), ts.transpile(source.slice(start, end) + '\n}',
     { target: ts.ScriptTarget.ES2022 }) + `;return ${viewer ? 'handleKeyDown' : 'handleLocalKeyDown'};`)(...Object.values(deps));
 }
 
-test('A is available across preview contexts without conflicting with Select All or keyboard layouts', () => {
+test('Alt+A is available across preview contexts without conflicting with Select All or keyboard layouts', () => {
   for (const platform of ['mac', 'windows', 'linux']) {
     assert.equal(matchesShortcut('view.toggleAfAreas', event(), platform), true);
-    assert.equal(getShortcutLabel('view.toggleAfAreas', platform), 'A');
-    assert.equal(matchesShortcut('view.toggleAfAreas', event({ key: 'a', code: 'KeyQ' }), platform), true);
-    assert.equal(matchesShortcut('view.toggleAfAreas', event({ key: 'q', code: 'KeyA' }), platform), false);
-    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) {
+    assert.equal(getShortcutLabel('view.toggleAfAreas', platform), platform === 'mac' ? '⌥A' : 'Alt+A');
+    assert.equal(matchesShortcut('view.toggleAfAreas', event({ key: 'å', code: 'KeyA' }), platform), true);
+    assert.equal(matchesShortcut('view.toggleAfAreas', event({ key: 'q', code: 'KeyQ' }), platform), false);
+    assert.equal(matchesShortcut('view.toggleAfAreas', event({ altKey: false }), platform), false);
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey']) {
       assert.equal(matchesShortcut('view.toggleAfAreas', event({ [modifier]: true }), platform), false);
     }
     for (const context of ['content', 'media-viewer', 'image-viewer']) {
@@ -82,7 +87,7 @@ test('grid-only browsing, dialogs, and slideshow never toggle AF through A', () 
 test('exposed button action respects media availability and arms feedback for the current image', () => {
   const source = read('../src/components/MediaViewer.vue');
   const start = source.indexOf('function toggleAfAreas()');
-  const end = source.indexOf('const isHoverLeft =', start);
+  const end = source.indexOf('const showFaces =', start);
   const props = { fileIndex: 0, canInteract: true, file: { file_type: 1, file_path: '/a.jpg', modified_at: 10 } };
   const state = { value: false }, feedback = { value: null };
   const toggle = new Function('props', 'showAfAreas', 'afAreaFeedbackRequest', ts.transpile(source.slice(start, end),
@@ -101,7 +106,7 @@ test('exposed button action respects media availability and arms feedback for th
 test('the shared toolbar delegates AF toggling to the active image pane', () => {
   const source = read('../src/components/MediaViewer.vue');
   const start = source.indexOf('function toggleAfAreas()');
-  const end = source.indexOf('const isHoverLeft =', start);
+  const end = source.indexOf('const showFaces =', start);
   const events = [];
   const state = { value: false }, feedback = { value: null };
   const toggle = new Function('props', 'showAfAreas', 'afAreaFeedbackRequest', 'emit', ts.transpile(source.slice(start, end),

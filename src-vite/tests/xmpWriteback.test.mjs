@@ -21,6 +21,9 @@ const deps = {
 };
 const useFileMenuItems = new Function(...Object.keys(deps), menuCode + ';return useFileMenuItems;')(...Object.values(deps));
 
+const flattenMenuItems = items =>
+  items.flatMap(item => (Array.isArray(item.children) ? [item, ...flattenMenuItems(item.children)] : [item]));
+
 test('single and selection menus offer XMP save and read actions with unavailable and sidecar gating', () => {
   for (const selected of [false, true]) {
     const calls = [];
@@ -28,21 +31,24 @@ test('single and selection menus offer XMP save and read actions with unavailabl
     const options = { selectMode: ref(selected), selectionCount: ref(2), selectionHasUnavailable: ref(false), selectionMediaKind: ref('image'), hasXmpSidecar };
     const file = ref({ id: 1, name: 'photo.jpg', file_type: 1 });
     const menu = useFileMenuItems(file, ref(locale), true, key => key, action => calls.push(action), options);
-    const saveItem = menu.value.find(item => item.action?.actionName === 'save-xmp');
-    const readItem = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    const findAction = name => flattenMenuItems(menu.value).find(item => item.action?.actionName === name);
+    const saveItem = findAction('save-xmp');
+    const readItem = findAction('read-xmp');
     assert.ok(saveItem);
     assert.ok(readItem);
     saveItem.action();
     readItem.action();
     assert.deepEqual(calls, ['save-xmp', 'read-xmp']);
     hasXmpSidecar.value = false;
-    const readWithoutSidecar = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    const readWithoutSidecar = findAction('read-xmp');
     assert.equal(readWithoutSidecar.disabled, !selected);
     hasXmpSidecar.value = true;
     file.value.unavailable = true;
     options.selectionHasUnavailable.value = true;
-    const blockedSave = menu.value.find(item => item.action?.actionName === 'save-xmp');
-    const blockedRead = menu.value.find(item => item.action?.actionName === 'read-xmp');
+    const blockedSave = findAction('save-xmp');
+    const blockedRead = findAction('read-xmp');
+    const editMetadata = findAction('comment');
+    assert.equal(editMetadata.disabled, false);
     assert.equal(blockedSave.disabled, true);
     assert.equal(blockedRead.disabled, true);
     blockedSave.action();

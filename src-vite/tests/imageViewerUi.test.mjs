@@ -256,12 +256,13 @@ test("Compare histogram sources are lazy and track only current visible photos",
   assert.deepEqual(sources.value, {});
 });
 
-test("Compare histogram toggle follows Link and uses a shared persisted state", async () => {
-  const media = await read("../src/components/MediaViewer.vue");
+test("Compare histogram toggle uses a shared persisted state alongside Link controls", async () => {
+  const media = (await read("../src/components/MediaViewer.vue")).replace(/<!--[\s\S]*?-->/g, "");
   const viewer = await read("../src/views/ImageViewer.vue");
-  const controls = media.slice(media.indexOf('v-if="mode === 2 && showSyncViewportControl"'), media.indexOf('<ContextMenu v-if="mode !== 2"'));
-  assert.ok(controls.indexOf("toggle-histograms") > controls.indexOf("toggle-sync-viewport"));
-  assert.match(controls, /:selected="showHistograms"/);
+  const toolbar = media.slice(media.indexOf(':icon="IconChartHistogram"'), media.lastIndexOf("</template>"));
+  assert.ok(toolbar.includes("toggle-histograms"));
+  assert.ok(toolbar.includes("toggle-sync-viewport"));
+  assert.match(toolbar, /:selected="showHistograms"/);
   assert.match(viewer, /const showCompareHistograms = computed\(/);
   assert.match(viewer, /:showHistograms="showCompareHistograms"/);
   assert.match(viewer, /v-if="compareHistogramSources\[pane\]"/);

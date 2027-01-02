@@ -330,9 +330,11 @@ test('grid rollback updates the current file object after list replacement', asy
   const gates = [];
   const metadataWriters = { rating: { tracker: createMetadataSyncTracker('rating'),
     persist: () => new Promise(resolve => gates.push(resolve)) } };
-  const set = new Function('metadataWriters', 'fileList', 'libConfig', 'selectedItemIndex', 'isRealFileItem',
+  const selectedItemIndex = { value: 0 };
+  const set = new Function('metadataWriters', 'fileList', 'libConfig', 'selectedItemIndex', 'activeSelectedFile', 'isRealFileItem',
     'currentContentRequestId', 'syncFileMetaToImageViewer', 'tauriEmit', 'advanceAfterMetadataShortcut', 'toast', 't',
-    `${snippet}; return setSelectedMetadata;`)(metadataWriters, fileList, libConfig, { value: 0 }, file => file?.id > 0,
+    `${snippet}; return setSelectedMetadata;`)(metadataWriters, fileList, libConfig, selectedItemIndex,
+      { get value() { return fileList.value[selectedItemIndex.value]; } }, file => file?.id > 0,
       1, () => {}, () => {}, () => {}, { error: () => {} }, key => key);
   const first = set('rating', 3, false);
   const old = fileList.value[0];

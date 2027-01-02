@@ -42,7 +42,7 @@ test('RAW clipboard paths follow the grouping switch', async () => {
 test('clipboard copy reaches policy validation even when the RAW primary is unavailable', () => {
   const source = readFileSync(new URL('../src/common/availability.ts', import.meta.url), 'utf8');
   const functions = source.slice(source.indexOf('const originalActions ='))
-    .replace('export function requiresOriginalAction', 'function requiresOriginalAction');
+    .replaceAll('export ', '');
   const requiresOriginal = new Function(ts.transpile(functions, {target: ts.ScriptTarget.ES2022})
     + ';return requiresOriginalAction;')();
   assert.equal(requiresOriginal('copy'), false);

@@ -205,7 +205,32 @@ function query(params = {}, collectionId) {
         ({ pick: 1, reject: 2, unreviewed: 0 })[f.culling] ===
         Number(p.culling_flag),
     );
-  if (p.tag_id > 0) {
+  if (p.tag_filter && typeof p.tag_filter === "object") {
+    const includeIds = Array.isArray(p.tag_filter.ids)
+      ? p.tag_filter.ids.map(Number).filter((id) => id > 0)
+      : [];
+    const excludeIds = Array.isArray(p.tag_filter.exclude)
+      ? p.tag_filter.exclude.map(Number).filter((id) => id > 0)
+      : [];
+    if (includeIds.length > 0) {
+      if (p.tag_filter.any) {
+        const union = includeIds.flatMap((id) => subtreeTags(id));
+        list = filesWithTags(union, list);
+      } else {
+        for (const id of includeIds) {
+          list = filesWithTags(subtreeTags(id), list);
+        }
+      }
+    } else if (excludeIds.length === 0) {
+      list = [];
+    }
+    if (excludeIds.length > 0) {
+      const excludedNames = new Set(
+        excludeIds.flatMap((id) => subtreeTags(id)).map((id) => db.tagNames[id - 1]),
+      );
+      list = list.filter((f) => !f.tags.some((tag) => excludedNames.has(tag)));
+    }
+  } else if (p.tag_id > 0) {
     list = filesWithTags(subtreeTags(p.tag_id), list);
   }
   if (p.person_id > 0) list = list.filter((f) => f.person);

@@ -27,7 +27,7 @@ function fixture() {
     nextTick: async () => {}, folderInputRef: ref(null),
   };
   const run = () => new Function(...Object.keys(deps), body +
-    '; return { startDeleteFolder, startRenameFolder, clickTrashFolder, confirmTrashFailedFolderDelete };')(...Object.values(deps));
+    '; return { startDeleteFolder, startRenameFolder, clickTrashFolder };')(...Object.values(deps));
   return { deps, calls, run };
 }
 const folder = { path: '/album/child', name: 'child' };
@@ -40,8 +40,7 @@ test('opening deletion captures its own target without any prior rename', async 
   await actions.clickTrashFolder();
   assert.deepEqual(f.calls, [['trash', folder.path, 'one', 'identity-one']]);
   assert.equal(f.deps.showTrashFailedFolderMsgbox.value, true);
-  await actions.confirmTrashFailedFolderDelete();
-  assert.deepEqual(f.calls[1], ['permanent', folder.path, 'one', 'identity-one']);
+  assert.equal(f.deps.folderTrashFailure.value.error, 'Recycle Bin unavailable');
 });
 
 test('a prior rename cannot supply the deletion target', async () => {
@@ -89,8 +88,7 @@ test('backend errors release the busy state without offering permanent deletion'
   await actions.clickTrashFolder();
   assert.equal(f.deps.isDeletingFolder.value, false);
   assert.equal(f.deps.showTrashFailedFolderMsgbox.value, true);
-  assert.equal(f.deps.folderTrashFailure.value.canDeletePermanently, false);
-  await actions.confirmTrashFailedFolderDelete();
+  assert.match(f.deps.folderTrashFailure.value.error, /Rejected/);
   assert.deepEqual(f.calls, []);
 });
 
@@ -123,23 +121,20 @@ for (const error of ['Permission denied', 'File is in use', 'Network disconnecte
     await actions.clickTrashFolder();
     assert.equal(f.deps.showTrashFailedFolderMsgbox.value, true);
     assert.equal(f.deps.folderTrashFailure.value.error, error);
-    await actions.confirmTrashFailedFolderDelete();
     assert.deepEqual(f.calls, []);
   });
 }
 
-test('an eligible unknown failure permits only an explicit retry of the original target', async () => {
+test('an eligible unknown failure reports partial completion without automatic permanent deletion', async () => {
   const f = fixture();
   f.deps.deleteFolder = async () => ({ deletedCount: 0, canDeletePermanently: true, error: 'Unknown failure', mayHavePartiallyCompleted: true });
   const actions = f.run();
   await actions.startDeleteFolder(folder);
   await actions.clickTrashFolder();
   assert.deepEqual(f.calls, []);
+  assert.equal(f.deps.showTrashFailedFolderMsgbox.value, true);
   assert.equal(f.deps.folderTrashFailure.value.error, 'Unknown failure');
   assert.equal(f.deps.folderTrashFailure.value.mayHavePartiallyCompleted, true);
-  f.deps.selection.folderPath.value = '/album';
-  await actions.confirmTrashFailedFolderDelete();
-  assert.deepEqual(f.calls, [['permanent', folder.path, 'one', 'identity-one']]);
 });
 
 test('failure to identify the directory prevents opening a destructive confirmation', async () => {

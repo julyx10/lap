@@ -43,6 +43,7 @@ function load(files, ids, overrides = {}) {
     nextTick: fn => Promise.resolve().then(fn),
     dragMoveSelectionScrollSuppressed: flag,
     selectedItemIndex: { value: 1 },
+    activeSelectedFile: { get value() { return state.fileList.value[state.selectedItemIndex.value]; } },
     invalidateThumbnailRequests: () => {}, pendingRequests: new Set(['old']), visibleRangeSeqId: 0,
     lastVisibleRange: { start: 0, end: 2 }, countedFolderRequestId: { value: 7 },
     recomputeLoadedGroupSelectedCounts: () => {}, syncSelectionVersions: () => {},

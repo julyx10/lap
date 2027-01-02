@@ -73,12 +73,13 @@ test('Dedup navigation selects a standalone JPEG or falls back to its visible RA
   const start = content.indexOf('async function resolveFileIndexForDedup(');
   const end = content.indexOf('const handleDedupSelectFile', start);
   assert.ok(start >= 0 && end > start);
-  const resolver = new Function('fileList', 'groupedModeActive', 'getCurrentQueryFilePosition',
+  const resolver = new Function('fileList', 'findActiveIndexByFileId', 'groupedModeActive', 'getCurrentQueryFilePosition',
     'totalFileCount', 'config', ts.transpile(content.slice(start, end)) + '; return resolveFileIndexForDedup;');
   const files = ref([{ id: 10 }]);
-  const findIndex = resolver(files, ref(false), async () => -1, ref(1), { settings: { groupRawJpegPairs: true } });
+  const findById = id => files.value.findIndex(f => f?.id === id);
+  const findIndex = resolver(files, findById, ref(false), async () => -1, ref(1), { settings: { groupRawJpegPairs: true } });
   assert.equal(await findIndex(11, 10), 0);
-  const findAfterMissingPosition = resolver(files, ref(false), async () => undefined, ref(1), { settings: { groupRawJpegPairs: true } });
+  const findAfterMissingPosition = resolver(files, findById, ref(false), async () => undefined, ref(1), { settings: { groupRawJpegPairs: true } });
   assert.equal(await findAfterMissingPosition(11, 10), 0);
   files.value = [{ id: 11 }];
   assert.equal(await findIndex(11), 0);

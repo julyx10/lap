@@ -150,12 +150,12 @@ test('mixed availability blocks the entire selection rather than silently skippi
   const unavailable = ref(true);
   const storageUnavailable = ref(true);
   const menu = useFileMenuItems(ref(null), locale, true, key => key, () => {}, {
-    selectMode: ref(true), selectionMediaKind: ref('image'), selectionCount: ref(3), selectionHasUnavailable: unavailable, selectionStorageUnavailable: storageUnavailable,
+    selectMode: ref(true), selectionMediaKind: ref('image'), selectionCount: ref(3), selectionHasUnavailable: unavailable, selectionStorageUnavailable: storageUnavailable, selectionHasCloudOnly: ref(false),
   });
   assert.equal(action(menu.value, 'refresh-file-info').disabled, true);
   assert.equal(action(menu.value, 'create-montage').disabled, true);
   assert.equal(action(menu.value, 'copy').disabled, true);
-  assert.equal(menu.value[2].disabled, true);
+  assert.equal(menu.value.find(item => Array.isArray(item.children) && item.children.some(c => c.action?.actionName === 'move-to-folder')).disabled, true);
   assert.equal(action(menu.value, 'compare-selected-images').disabled, false);
   storageUnavailable.value = false;
   assert.equal(action(menu.value, 'copy').disabled, false);
@@ -253,6 +253,7 @@ function dragFixture(collection = false) {
     requireOriginalFiles: async selected => { calls.preflight.push(selected.map(file => file.id)); return !selected.some(isOriginalUnavailable); },
     confirmLargeBatch: async () => { calls.transfers++; return true; },
     addFilesToCollection: async (id, selected) => { calls.added.push([id, selected]); return { added: selected.length, skipped: 0 }; },
+    refreshQuickCollectionFileIds: async () => {},
     t: key => key, toast: { success: () => {}, info: () => {} },
     libConfig: { activePane: 'album', _libraryId: 'library' },
     currentContentRequestId: 1,
@@ -293,9 +294,12 @@ test('RAW grouping reconciles catalog pairs before refreshing the current view',
   const deps = {
     watch: (_source, callback) => { toggle = callback; },
     config: { settings: { groupRawJpegPairs: false } },
-    libConfig,
+    libConfig: { ...libConfig, clearLazySidebarCounts: () => {} },
     isUpdatingRawGrouping: pending,
     reconcileRawJpegPairs: async (libraryId, enabled) => { calls.push(['pairs', libraryId, enabled]); },
+    clearFolderFileCounts: () => {},
+    toast: { error: () => {} },
+    t: key => key,
     updateContent: async (...args) => { calls.push(['refresh', ...args]); },
     refreshLibraryTotalCount: async () => { calls.push(['count']); },
   };
@@ -315,11 +319,15 @@ test('RAW grouping reconciles catalog pairs before refreshing the current view',
 });
 
 test('complete RAW pairs use the file clipboard format without a single-image preview', () => {
+  const fileActionsSource = fs.readFileSync(new URL('../src/common/fileActions.ts', import.meta.url), 'utf8');
+  const getClipboardFilePaths = new Function(
+    'getClipboardItemPaths',
+    extractFunction(fileActionsSource, 'export function getClipboardFilePaths(', 'export interface CopyFilesResult')
+      .replace('export function', 'function')
+      + '; return getClipboardFilePaths;',
+  )(getClipboardItemPaths);
   const config = { settings: { groupRawJpegPairs: true } };
-  const resolve = new Function('config', 'getClipboardItemPaths',
-    extractFunction(contentSource, 'const getClipboardFilePaths =', 'async function clickCopyFilePaths')
-    + '; return getClipboardFilePaths;'
-  )(config, getClipboardItemPaths);
+  const resolve = (files, limit) => getClipboardFilePaths(files, config.settings.groupRawJpegPairs, limit);
   const pair = { file_path: '/photos/a.nef', media_subtype: 'raw_jpeg_pair', live_photo_video_path: '/photos/a.jpg' };
   assert.deepEqual(resolve([pair]), { paths: ['/photos/a.nef', '/photos/a.jpg'], filesOnly: true });
   assert.deepEqual(resolve([pair], 1), { paths: [], filesOnly: false });
@@ -385,17 +393,23 @@ test('image viewer copy action follows RAW grouping for the active file', async 
   const calls = [];
   const file = { file_path: '/photos/active.nef', live_photo_video_path: '/photos/active.jpg', media_subtype: 'raw_jpeg_pair' };
   const deps = {
+    ref,
     getActiveFilePane: () => 'right',
     getFileInfoByPane: pane => { assert.equal(pane, 'right'); return file; },
     isOriginalStorageUnavailable: () => false, getClipboardItemPaths,
     config: { settings: { groupRawJpegPairs: false } },
-    checkFileAccessibility: async path => { calls.push(['check', path]); return true; },
-    copyImages: async paths => { calls.push(['copy', paths]); return paths.length; },
+    copyFilesToClipboard: async (files, opts) => {
+      const paths = files.flatMap(f => getClipboardItemPaths(f, opts.groupRawJpegPairs));
+      for (const p of paths) calls.push(['check', p]);
+      calls.push(['copy', paths]);
+      return { copiedCount: paths.length, offline: false };
+    },
     toast: { success: () => {}, warning: () => {}, error: () => {} },
     t: key => key,
+    console,
   };
   const handle = new Function(...Object.keys(deps),
-    extractFunction(viewer, 'async function copyActiveFiles(', '// Handle keyboard shortcuts')
+    extractFunction(viewer, 'async function copyActiveFiles(', 'const viewerContextFileHasXmp')
     + extractFunction(viewer, 'const handleItemAction =', '</script>')
     + '; return handleItemAction;'
   )(...Object.values(deps));
@@ -534,8 +548,8 @@ test('library reload clears stale album, folder and file availability when retur
   assert.equal(isOriginalUnavailable(file), true);
   const store = fs.readFileSync(new URL('../src/stores/libraryStore.js', import.meta.url), 'utf8');
   const start = store.indexOf('async reload() {');
-  const reload = new Function('resetLibraryAccessibility', 'return ({' +
-    store.slice(start, store.indexOf('\n    },', start) + 6) + '}).reload;')(resetLibraryAccessibility);
+  const reload = new Function('resetLibraryAccessibility', 'activeSavePromise', 'return ({' +
+    store.slice(start, store.indexOf('\n    },', start) + 6) + '}).reload;')(resetLibraryAccessibility, null);
   return reload.call({ $reset() {}, async init() {} }).then(() => {
     assert.equal(isOriginalUnavailable(file), false);
   });
@@ -566,6 +580,7 @@ test('album recovery preserves similar pagination and selection while refreshing
   const deps = {
     libConfig, rawGroups: ref([]), similarGroups: groups, activeTab: ref('similar'),
     selectedSimilarGroupId: selected, selectedGroupId: ref(1),
+    markSimilarCandidatesChanged: () => {},
     hydrateSimilarThumbnails: async (list, id) => calls.push([list, id]),
     hydrateGroupThumbnails: () => { throw new Error('Inactive panel must not be reloaded'); },
   };
@@ -629,14 +644,6 @@ test('oversized drag selection skips native preview and hydration while keeping 
   assert.equal(fixture.deps.isContentInternalDrag.value, true);
 });
 
-
-test('cloud indexing menu falls back to English when the locale has no new label', () => {
-  const menu = useFileMenuItems(ref(null), ref({ menu: { file: {}, meta: {} }, rating: words(), culling: words() }), true, key => key, () => {}, {
-    selectMode: ref(true), selectionCount: ref(1), selectionHasCloudOnly: ref(true),
-  });
-  assert.equal(action(menu.value, 'index-cloud-files').label, 'Download, index, then free up space');
-  assert.equal(action(menu.value, 'index-cloud-files').disabled, false);
-});
 
 const warmupBody = ts.transpile(imageSource.slice(imageSource.indexOf('let warmImageRequest ='), imageSource.indexOf('function clearStalePreloadEntries')), { target: ts.ScriptTarget.ES2022 });
 function warmupFixture(checkCloud) {

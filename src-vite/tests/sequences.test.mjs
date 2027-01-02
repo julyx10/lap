@@ -10,12 +10,13 @@ await module.link(() => { throw new Error('Unexpected dependency'); });
 await module.evaluate();
 const { collapseSequences, formatSequenceDuration } = module.namespace;
 
-const mk = (id, name, taken_date, dir = '/photos/trip') => ({
+const mk = (id, name, taken_date, dir = '/photos/trip', e_date_time = '2025:01:01 00:00:00') => ({
   id,
   name,
   file_path: `${dir}/${name}`,
   file_type: 1,
   taken_date,
+  e_date_time,
 });
 
 test('groups 3-frame exposure bracket into one card', () => {
@@ -78,6 +79,17 @@ test('does not group casual street shots with irregular 6-16s gaps (R0000049-R00
   ];
   const out = collapseSequences(files);
   assert.equal(out.length, 4);
+  assert.equal(out[0]._sequence, undefined);
+});
+
+test('does not group files lacking EXIF e_date_time', () => {
+  const files = [
+    mk(1, 'DSC_0100.ARW', 1000, '/photos/trip', ''),
+    mk(2, 'DSC_0101.ARW', 1001, '/photos/trip', ''),
+    mk(3, 'DSC_0102.ARW', 1002, '/photos/trip', ''),
+  ];
+  const out = collapseSequences(files);
+  assert.equal(out.length, 3);
   assert.equal(out[0]._sequence, undefined);
 });
 

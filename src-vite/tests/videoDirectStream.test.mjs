@@ -8,7 +8,7 @@ const start = source.indexOf('  const loadDirect = async');
 const code = ts.transpile(source.slice(start, source.indexOf('  // Matroska files', start)), { target: ts.ScriptTarget.ES2022 });
 
 const utils = fs.readFileSync(new URL('../src/common/utils.ts', import.meta.url), 'utf8');
-const mediaUrlStart = utils.indexOf('let originalMediaBaseUrl');
+const mediaUrlStart = utils.indexOf('const ORIGINAL_MEDIA_BASE_URL_KEY');
 const mediaUrlCode = ts.transpile(
   utils.slice(mediaUrlStart, utils.indexOf('// get country name', mediaUrlStart)).replaceAll('export ', ''),
   { target: ts.ScriptTarget.ES2022 },

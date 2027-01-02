@@ -15,8 +15,10 @@ function fixture({ show = true, grid = true, hydrated = true } = {}) {
   const values = {
     config: { rightPanel: { show, mode: 'info' } },
     isGridLayoutView: ref(grid), selectionPanelOpen: ref(false), selectMode: ref(false),
+    isSequenceCollapsedView: ref(false),
     selectedItemIndex: ref(0), lastSelectedIndex: ref(0), showQuickView: ref(false),
     fileList: ref([{ id: 1 }, { id: 2 }, { id: 3 }]),
+    activeFileList: computed(() => values.fileList.value),
     groupSelectedCountMap: ref({}), groupSelectedSizeMap: ref({}),
     hydrateSelectionRange: async () => hydrated,
     clearLoadedSelectionFlags() {}, resetSelectionSummary() {}, stopSlideShow() {},

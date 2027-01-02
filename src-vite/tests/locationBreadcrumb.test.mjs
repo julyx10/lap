@@ -50,7 +50,14 @@ test('Hong Kong country breadcrumb clears the skipped region and place', () => {
   );
 });
 
-import { buildCountryChildren } from '../src/common/locationTree.js';
+const locationTreeSource = fs.readFileSync(new URL('../src/common/locationTree.js', import.meta.url), 'utf8')
+  .replace(/^import\s+.*from\s+['"][^'"]+['"];?\n?/gm, '')
+  .replaceAll('export ', '');
+const { buildCountryChildren } = new Function(
+  'getLocalizedAdmin1',
+  'getLocalizedCity',
+  ts.transpile(locationTreeSource, { target: ts.ScriptTarget.ES2022 }) + '; return { buildCountryChildren };',
+)((_cc, val) => val, (_cc, val) => val);
 
 test('regions and direct places sort together by name and count', () => {
   const regions = [

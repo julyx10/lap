@@ -106,6 +106,7 @@ test('Content.vue onMetadataSaved and onCaptureMetadataSaved ignore null and pla
   const fn = new Function(
     'fileList',
     'selectedItemIndex',
+    'activeSelectedFile',
     'showCommentMsgbox',
     'captureEditDialog',
     'fileInfoRevision',
@@ -144,6 +145,7 @@ test('Content.vue onMetadataSaved and onCaptureMetadataSaved ignore null and pla
   const { onMetadataSaved, onCaptureMetadataSaved } = fn(
     fileList,
     selectedItemIndex,
+    { get value() { return fileList.value[selectedItemIndex.value]; } },
     showCommentMsgbox,
     captureEditDialog,
     fileInfoRevision,
@@ -308,7 +310,7 @@ test('computeShiftOffsetSeconds clamps negative and non-finite inputs to zero', 
 
 test('EditCaptureMetadataDialog places lat/lon inputs above the map and handles Escape globally', async () => {
   const dialogSource = await readFile(new URL('../src/components/EditCaptureMetadataDialog.vue', import.meta.url), 'utf8');
-  const latInputIndex = dialogSource.indexOf('v-model="latInput"');
+  const latInputIndex = dialogSource.indexOf('v-model="coordsInput"');
   const mapIndex = dialogSource.indexOf('<MapView');
   const clearIndex = dialogSource.indexOf('@click="clearValue"');
   const cancelIndex = dialogSource.indexOf('@click="close"');

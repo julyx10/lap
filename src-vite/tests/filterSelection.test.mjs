@@ -43,6 +43,7 @@ function fixture(index = 1) {
   const selectedSize = ref(0);
   const selectedFileIds = new Set();
   const deps = { config, libConfig, selectedItemIndex, fileList, contentReady, totalFileCount, watch, ref,
+    activeSelectedFile: { get value() { return fileList.value[selectedItemIndex.value]; } },
     selectMode, selectedCount, selectedSize, selectedFileIds, scrollPosition: ref(0), console,
     suppressImageViewerSync: false, pendingRestoreScrollTop: ref(null), syncSelectionToImageViewer() {},
     showQuickView: ref(false),
@@ -55,12 +56,17 @@ function fixture(index = 1) {
     getCurrentQueryFilePosition: id => positionQuery(id), resolveGroupedFileIndex: id => positionQuery(id),
     waitForGroupedGridLayout: () => layoutWait(), getGroupedRowIndexForFileIndex: index => index,
     isGeometryGridStyle: ref(false),
-    gridViewRef: ref({ scrollToPosition() {}, scrollToItem: index => scrolled.push(index), scrollToRowIndex: index => scrolled.push(index) }),
+    clearRestoringViewScroll() {},
+    getCurrentViewLayoutKey: () => null,
+    flushDeferredVisibleRange() {},
+    findActiveIndexByFileId: id => fileList.value.findIndex(f => f?.id === id),
+    gridViewRef: ref({ getScrollTop: () => 0, scrollToPosition() {}, scrollToItem: index => scrolled.push(index), scrollToRowIndex: index => scrolled.push(index) }),
     clearSelectionForFileListUpdate() { selectMode.value = false; selectedCount.value = 0; selectedFileIds.clear(); },
     openImageViewer() {} };
   const scope = effectScope();
   const state = scope.run(() => new Function(...Object.keys(deps), ts.transpile(
     'let pendingFocusedFileId = null; let pendingSelectionRestore = null; let pendingScopeSelectionChange = false;'
+    + 'let displayedViewSlotGeometryKey = null;'
     + 'let isRestoringFocusedFile = false; let isRestoringSelection = false; let currentContentRequestId = 1;'
     + 'let pendingInitialSelectedIndex = -1; let hasRestoredInitialSelection = false;'
     + 'function updateContent() { pendingScopeSelectionChange = false; contentReady.value = false; currentContentRequestId++; }'
