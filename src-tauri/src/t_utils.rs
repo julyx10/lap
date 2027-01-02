@@ -3344,37 +3344,124 @@ pub fn album_sync_lock(album_id: i64) -> Arc<Mutex<()>> {
         .clone()
 }
 
-static WAITING_FOLDER_SYNCS: Lazy<Mutex<HashMap<i64, usize>>> =
+#[derive(Default)]
+struct ForegroundSyncCounts {
+    waiting: usize,
+    active: usize,
+}
+
+static FOREGROUND_FOLDER_SYNCS: Lazy<Mutex<HashMap<i64, ForegroundSyncCounts>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+static FOREGROUND_SYNC_NOTIFY: Lazy<tokio::sync::Notify> = Lazy::new(tokio::sync::Notify::new);
+static NEXT_FOLDER_SYNC_TOKEN: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+static LATEST_FOLDER_SYNC_TOKENS: Lazy<Mutex<HashMap<(i64, i64), u64>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
-struct WaitingFolderSync(i64);
+pub fn begin_foreground_folder_sync(album_id: i64, folder_id: i64) -> u64 {
+    let token = NEXT_FOLDER_SYNC_TOKEN.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    LATEST_FOLDER_SYNC_TOKENS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((album_id, folder_id), token);
+    token
+}
+
+pub fn folder_sync_is_latest(album_id: i64, folder_id: i64, token: u64) -> bool {
+    LATEST_FOLDER_SYNC_TOKENS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&(album_id, folder_id))
+        .copied()
+        == Some(token)
+}
+
+struct WaitingFolderSync {
+    album_id: i64,
+    activated: bool,
+}
 
 impl WaitingFolderSync {
     fn register(album_id: i64) -> Self {
-        *WAITING_FOLDER_SYNCS.lock().unwrap().entry(album_id).or_default() += 1;
-        Self(album_id)
+        FOREGROUND_FOLDER_SYNCS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(album_id)
+            .or_default()
+            .waiting += 1;
+        Self {
+            album_id,
+            activated: false,
+        }
+    }
+
+    fn activate(&mut self) {
+        if self.activated {
+            return;
+        }
+        let mut map = FOREGROUND_FOLDER_SYNCS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let entry = map.entry(self.album_id).or_default();
+        entry.waiting = entry.waiting.saturating_sub(1);
+        entry.active += 1;
+        self.activated = true;
     }
 }
 
 impl Drop for WaitingFolderSync {
     fn drop(&mut self) {
-        let mut waiting = WAITING_FOLDER_SYNCS.lock().unwrap();
-        if let Some(count) = waiting.get_mut(&self.0) {
-            *count -= 1;
-            if *count == 0 {
-                waiting.remove(&self.0);
+        let should_notify = {
+            let mut map = FOREGROUND_FOLDER_SYNCS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = map.get_mut(&self.album_id) {
+                if self.activated {
+                    entry.active = entry.active.saturating_sub(1);
+                } else {
+                    entry.waiting = entry.waiting.saturating_sub(1);
+                }
+                if entry.waiting == 0 && entry.active == 0 {
+                    map.remove(&self.album_id);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
             }
+        };
+        if should_notify {
+            FOREGROUND_SYNC_NOTIFY.notify_waiters();
         }
     }
 }
 
 fn folder_sync_waiting(album_id: i64) -> bool {
-    WAITING_FOLDER_SYNCS.lock().unwrap().contains_key(&album_id)
+    FOREGROUND_FOLDER_SYNCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&album_id)
+        .is_some_and(|counts| counts.waiting > 0)
+}
+
+fn folder_sync_foreground_busy(album_id: i64) -> bool {
+    FOREGROUND_FOLDER_SYNCS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&album_id)
+        .is_some_and(|counts| counts.waiting > 0 || counts.active > 0)
 }
 
 pub async fn yield_to_waiting_folder_sync(album_id: i64) {
-    while folder_sync_waiting(album_id) {
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    loop {
+        let notified = FOREGROUND_SYNC_NOTIFY.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !folder_sync_foreground_busy(album_id) {
+            return;
+        }
+        notified.await;
     }
 }
 
@@ -3392,6 +3479,11 @@ fn album_sync_async_gate(album_id: i64) -> Arc<tokio::sync::Semaphore> {
 pub fn release_album_sync_lock(album_id: i64) {
     ALBUM_SYNC_LOCKS.lock().unwrap().remove(&album_id);
     ALBUM_SYNC_ASYNC_GATES.lock().unwrap().remove(&album_id);
+    LATEST_FOLDER_SYNC_TOKENS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|&(aid, _), _| aid != album_id);
+    FOREGROUND_SYNC_NOTIFY.notify_waiters();
 }
 
 pub async fn wait_for_album_scan_end(album_id: i64) -> Result<(), String> {
@@ -4245,11 +4337,17 @@ pub fn sync_single_folder(
         return unavailable();
     }
     let album_sync_lock = album_sync_lock(album_id);
-    let waiting_sync = (!refresh_tree && !resuming).then(|| WaitingFolderSync::register(album_id));
+    // Keep `foreground_sync` alive until AFTER `_album_sync_guard` drops so
+    // resuming syncs and background thumb/embedding tasks stay parked until
+    // this foreground folder sync finishes and releases the album lock.
+    let mut foreground_sync =
+        (!refresh_tree && !resuming).then(|| WaitingFolderSync::register(album_id));
     let _album_sync_guard = album_sync_lock
         .lock()
         .map_err(|_| format!("Album sync lock poisoned: {}", album_id))?;
-    drop(waiting_sync);
+    if let Some(sync) = foreground_sync.as_mut() {
+        sync.activate();
+    }
     if album_scan_active(album_id) || album_removal_pending(album_id) {
         return unavailable();
     }
@@ -4369,6 +4467,19 @@ pub fn sync_single_folder(
         } else {
             (0, Vec::new(), false)
         };
+        if superseded {
+            // Queue thumbnail/embedding processing for files already inserted during
+            // this partial pass (background tasks yield while newer foreground syncs
+            // are active), but defer RAW/JPEG pair reconciliation until the folder
+            // finishes scanning so an incomplete snapshot never pairs/unpairs early.
+            if !synced_tasks.is_empty() {
+                for task in synced_tasks {
+                    schedule_synced_file_processing(app_handle.clone(), task);
+                }
+            }
+            result.superseded = true;
+            return Ok(());
+        }
         let raw_pairing_changed = reconcile_raw_pairs_in_folder(resolved_folder_id, group_raw_jpeg_pairs)? > 0;
         if !synced_tasks.is_empty() {
             let paired_companions = crate::t_sqlite::open_conn()
@@ -4380,10 +4491,6 @@ pub fn sync_single_folder(
                 }
                 schedule_synced_file_processing(app_handle.clone(), task);
             }
-        }
-        if superseded {
-            result.superseded = true;
-            return Ok(());
         }
         if refresh_tree && failed_file_count > 0 {
             return Err(format!("Failed to synchronize {failed_file_count} file(s)"));
@@ -4495,6 +4602,39 @@ mod folder_refresh_tests {
         waiting.borrow_mut().take();
         assert!(!folder_sync_waiting(album_id));
         assert_eq!(refresh.new_file_count, 3);
+    }
+
+    #[tokio::test]
+    async fn active_foreground_sync_keeps_yield_parked_and_supersedes_older_folder_tokens() {
+        let album_id = 9_876_543;
+        let folder_id = 42;
+        let t1 = begin_foreground_folder_sync(album_id, folder_id);
+        assert!(folder_sync_is_latest(album_id, folder_id, t1));
+        let t2 = begin_foreground_folder_sync(album_id, folder_id);
+        assert!(!folder_sync_is_latest(album_id, folder_id, t1));
+        assert!(folder_sync_is_latest(album_id, folder_id, t2));
+
+        let mut guard = WaitingFolderSync::register(album_id);
+        assert!(folder_sync_waiting(album_id));
+        assert!(folder_sync_foreground_busy(album_id));
+
+        guard.activate();
+        assert!(!folder_sync_waiting(album_id));
+        assert!(folder_sync_foreground_busy(album_id));
+
+        let waiter = tokio::spawn(async move {
+            yield_to_waiting_folder_sync(album_id).await;
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!waiter.is_finished());
+
+        drop(guard);
+        assert!(!folder_sync_foreground_busy(album_id));
+        tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .expect("yield waiter should wake when active foreground sync finishes")
+            .unwrap();
+        release_album_sync_lock(album_id);
     }
 
     #[tokio::test]

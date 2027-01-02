@@ -25,6 +25,7 @@ static CONFIG_CACHE: RwLock<Option<(ConfigFileStamp, Arc<AppConfig>)>> = RwLock:
 #[cfg(test)]
 thread_local! {
     static TEST_LIBRARY_ID: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static TEST_APP_DATA_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
@@ -477,6 +478,10 @@ impl Default for AppConfig {
 
 /// Get the AppData directory for app
 pub fn get_app_data_dir() -> Result<PathBuf, String> {
+    #[cfg(test)]
+    if let Some(dir) = TEST_APP_DATA_DIR.with(|cell| cell.borrow().clone()) {
+        return Ok(dir);
+    }
     let app_dir_name = get_app_data_folder_name();
     dirs::data_local_dir()
         .ok_or_else(|| "Failed to get the local AppData directory".to_string())
@@ -540,8 +545,8 @@ pub(crate) fn load_shared_app_config() -> Result<Arc<AppConfig>, String> {
     if let Some(config) = cached_app_config(&config_path) {
         return Ok(config);
     }
-    let stamp = ConfigFileStamp::read(&config_path);
     let config = Arc::new(load_app_config_locked()?);
+    let stamp = ConfigFileStamp::read(&config_path);
     *CURRENT_LIBRARY_ID.write().map_err(|e| e.to_string())? = Some(config.current_library_id.clone());
     *CONFIG_CACHE.write().map_err(|e| e.to_string())? = stamp.map(|stamp| (stamp, config.clone()));
     Ok(config)
@@ -679,6 +684,9 @@ fn save_app_config_locked(config: &AppConfig) -> Result<(), String> {
     write_atomic(&config_path, &content)
         .map_err(|e| format!("Failed to write config file: {}", e))?;
     *CURRENT_LIBRARY_ID.write().map_err(|e| e.to_string())? = Some(config.current_library_id.clone());
+    if let Ok(mut cache) = CONFIG_CACHE.write() {
+        *cache = ConfigFileStamp::read(&config_path).map(|stamp| (stamp, Arc::new(config.clone())));
+    }
     Ok(())
 }
 
@@ -1174,9 +1182,43 @@ mod config_update_tests {
         let first = ConfigFileStamp::read(&path);
         assert!(first.is_some());
         assert!(first == ConfigFileStamp::read(&path));
+        // On Unix, atomic replacement changes the inode even for same-length files;
+        // on non-Unix (Windows), inode is 0 and NTFS mtime may share the same tick,
+        // so change the length to test stamp invalidation cross-platform.
+        #[cfg(unix)]
         write_atomic(&path, "bbbb").unwrap();
+        #[cfg(not(unix))]
+        write_atomic(&path, "bbbbb").unwrap();
         assert!(first != ConfigFileStamp::read(&path));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn update_app_config_refreshes_cached_config_even_for_same_length_writes() {
+        let root = std::env::temp_dir().join(format!("lap-config-cache-{}", Uuid::new_v4()));
+        TEST_APP_DATA_DIR.with(|dir| {
+            *dir.borrow_mut() = Some(root.clone());
+        });
+        let result = std::panic::catch_unwind(|| {
+            update_app_config(|cfg| {
+                cfg.last_selected_item_index = 11;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(load_shared_app_config().unwrap().last_selected_item_index, 11);
+
+            update_app_config(|cfg| {
+                cfg.last_selected_item_index = 22;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(load_shared_app_config().unwrap().last_selected_item_index, 22);
+        });
+        TEST_APP_DATA_DIR.with(|dir| {
+            *dir.borrow_mut() = None;
+        });
+        let _ = fs::remove_dir_all(&root);
+        result.unwrap();
     }
 
     #[test]

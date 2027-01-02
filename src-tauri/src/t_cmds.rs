@@ -2642,6 +2642,7 @@ pub async fn sync_album_folder_mtimes(
     on_first_batch: tauri::ipc::Channel<()>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
     let first_batch_size = first_batch_size.unwrap_or(32).clamp(1, 256);
+    let sync_token = crate::t_utils::begin_foreground_folder_sync(album_id, folder_id);
     let mut result = {
         let (app_handle, library_id, folder_path) =
             (app_handle.clone(), library_id.clone(), folder_path.clone());
@@ -2664,6 +2665,12 @@ pub async fn sync_album_folder_mtimes(
     };
     while result.superseded {
         t_utils::yield_to_waiting_folder_sync(album_id).await;
+        // If the user reopened this same folder while we were superseded, a newer
+        // foreground sync now owns it — exit instead of running a duplicate pass.
+        if !t_utils::folder_sync_is_latest(album_id, folder_id, sync_token) {
+            result.superseded = false;
+            break;
+        }
         let (app_handle, library_id, folder_path) =
             (app_handle.clone(), library_id.clone(), folder_path.clone());
         let next = tauri::async_runtime::spawn_blocking(move || {
