@@ -119,7 +119,7 @@ pub fn get_current_db_path() -> Result<String, String> {
     if is_db_migration_in_progress() {
         return Err("Database storage migration is in progress.".to_string());
     }
-    let config = t_config::load_app_config()?;
+    let config = t_config::load_shared_app_config()?;
     get_library_db_path_from_config(&config, &config.current_library_id)
 }
 

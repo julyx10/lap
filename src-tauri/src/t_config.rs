@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -20,6 +20,7 @@ use crate::t_storage;
 static APP_IDENTIFIER: OnceLock<String> = OnceLock::new();
 static CONFIG_IO_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static CURRENT_LIBRARY_ID: RwLock<Option<String>> = RwLock::new(None);
+static CONFIG_CACHE: RwLock<Option<(ConfigFileStamp, Arc<AppConfig>)>> = RwLock::new(None);
 
 #[cfg(test)]
 thread_local! {
@@ -525,12 +526,58 @@ pub fn get_config_file_path() -> Result<PathBuf, String> {
 
 /// Load app config from file, create default if not exists
 pub fn load_app_config() -> Result<AppConfig, String> {
+    load_shared_app_config().map(|config| (*config).clone())
+}
+
+pub(crate) fn load_shared_app_config() -> Result<Arc<AppConfig>, String> {
+    let config_path = get_config_file_path()?;
+    if let Some(config) = cached_app_config(&config_path) {
+        return Ok(config);
+    }
     let _guard = config_io_lock()
         .lock()
         .map_err(|_| "Config lock poisoned".to_string())?;
-    let config = load_app_config_locked()?;
+    if let Some(config) = cached_app_config(&config_path) {
+        return Ok(config);
+    }
+    let stamp = ConfigFileStamp::read(&config_path);
+    let config = Arc::new(load_app_config_locked()?);
     *CURRENT_LIBRARY_ID.write().map_err(|e| e.to_string())? = Some(config.current_library_id.clone());
+    *CONFIG_CACHE.write().map_err(|e| e.to_string())? = stamp.map(|stamp| (stamp, config.clone()));
     Ok(config)
+}
+
+#[derive(PartialEq)]
+struct ConfigFileStamp {
+    path: PathBuf,
+    len: u64,
+    modified: SystemTime,
+    inode: u64,
+}
+
+impl ConfigFileStamp {
+    fn read(path: &Path) -> Option<Self> {
+        let metadata = fs::metadata(path).ok()?;
+        #[cfg(unix)]
+        let inode = std::os::unix::fs::MetadataExt::ino(&metadata);
+        #[cfg(not(unix))]
+        let inode = 0;
+        Some(Self {
+            path: path.to_path_buf(),
+            len: metadata.len(),
+            modified: metadata.modified().ok()?,
+            inode,
+        })
+    }
+}
+
+fn cached_app_config(path: &Path) -> Option<Arc<AppConfig>> {
+    let stamp = ConfigFileStamp::read(path)?;
+    let cache = CONFIG_CACHE.read().ok()?;
+    cache
+        .as_ref()
+        .filter(|(cached_stamp, _)| *cached_stamp == stamp)
+        .map(|(_, config)| config.clone())
 }
 
 fn load_app_config_locked() -> Result<AppConfig, String> {
@@ -1118,6 +1165,19 @@ pub fn reorder_libraries(ids: Vec<String>) -> Result<(), String> {
 #[cfg(test)]
 mod config_update_tests {
     use super::*;
+
+    #[test]
+    fn replacing_the_config_file_changes_its_cache_stamp() {
+        let root = std::env::temp_dir().join(format!("lap-config-stamp-{}", Uuid::new_v4()));
+        let path = root.join("app-config.json");
+        write_atomic(&path, "aaaa").unwrap();
+        let first = ConfigFileStamp::read(&path);
+        assert!(first.is_some());
+        assert!(first == ConfigFileStamp::read(&path));
+        write_atomic(&path, "bbbb").unwrap();
+        assert!(first != ConfigFileStamp::read(&path));
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn tag_state_preserves_tree_folding_and_accepts_legacy_groups() {
