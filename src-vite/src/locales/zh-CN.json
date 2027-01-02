@@ -980,7 +980,8 @@
       "title": "复制到文件夹",
       "success": "已将 '{source}' 复制到 '{dest}'。",
       "error": "将 '{source}' 复制到 '{dest}' 失败。",
-      "index_error": "{count} 个文件已复制，但无法添加到库索引。"
+      "index_error": "{count} 个文件已复制，但无法添加到库索引。",
+      "missing_skipped": "已跳过 {count} 个原图缺失的文件。"
     },
     "file_conflict": {
       "title": "文件已存在",

@@ -980,7 +980,8 @@
       "title": "複製到資料夾",
       "success": "已將「{source}」複製到「{dest}」。",
       "error": "無法將「{source}」複製到「{dest}」。",
-      "index_error": "已複製 {count} 個檔案，但無法加入媒體庫索引。"
+      "index_error": "已複製 {count} 個檔案，但無法加入媒體庫索引。",
+      "missing_skipped": "已略過 {count} 個找不到原圖的檔案。"
     },
     "file_conflict": {
       "title": "檔案已存在",

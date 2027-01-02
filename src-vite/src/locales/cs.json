@@ -980,7 +980,8 @@
       "title": "Kopírovat do složky",
       "success": "Zkopírováno „{source}“ do „{dest}“.",
       "error": "Nepodařilo se zkopírovat „{source}“ do „{dest}“.",
-      "index_error": "Soubory byly zkopírovány ({count}), ale nepodařilo se je přidat do indexu knihovny."
+      "index_error": "Soubory byly zkopírovány ({count}), ale nepodařilo se je přidat do indexu knihovny.",
+      "missing_skipped": "Bylo přeskočeno {count} souborů, protože nebyl nalezen jejich původní soubor."
     },
     "file_conflict": {
       "title": "Soubor již existuje",

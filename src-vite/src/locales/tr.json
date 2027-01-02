@@ -980,7 +980,8 @@
       "title": "Klasöre kopyala",
       "success": "'{source}', '{dest}' konumuna kopyalandı.",
       "error": "'{source}', '{dest}' konumuna kopyalanamadı.",
-      "index_error": "{count} dosya kopyalandı ancak kitaplık dizinine eklenemedi."
+      "index_error": "{count} dosya kopyalandı ancak kitaplık dizinine eklenemedi.",
+      "missing_skipped": "Orijinal dosya bulunamadığı için {count} dosya atlandı."
     },
     "file_conflict": {
       "title": "Dosya zaten var",

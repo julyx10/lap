@@ -980,7 +980,8 @@
       "title": "Copiar a carpeta",
       "success": "Se copió '{source}' a '{dest}'.",
       "error": "Error al copiar '{source}' a '{dest}'.",
-      "index_error": "Se copiaron {count} archivo(s), pero no se pudieron añadir al índice de la biblioteca."
+      "index_error": "Se copiaron {count} archivo(s), pero no se pudieron añadir al índice de la biblioteca.",
+      "missing_skipped": "Se omitieron {count} archivo(s) porque no se encontró el archivo original."
     },
     "file_conflict": {
       "title": "El archivo ya existe",

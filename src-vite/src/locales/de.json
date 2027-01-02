@@ -980,7 +980,8 @@
       "title": "In Ordner kopieren",
       "success": "'{source}' nach '{dest}' kopiert.",
       "error": "Fehler beim Kopieren von '{source}' nach '{dest}'.",
-      "index_error": "{count} Datei(en) wurden kopiert, konnten aber nicht zum Bibliotheksindex hinzugefügt werden."
+      "index_error": "{count} Datei(en) wurden kopiert, konnten aber nicht zum Bibliotheksindex hinzugefügt werden.",
+      "missing_skipped": "{count} Datei(en) wurden übersprungen, da die Originaldatei nicht gefunden wurde."
     },
     "file_conflict": {
       "title": "Datei existiert bereits",

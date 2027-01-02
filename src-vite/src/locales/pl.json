@@ -980,7 +980,8 @@
       "title": "Kopiuj do folderu",
       "success": "Skopiowano „{source}” do „{dest}”.",
       "error": "Nie udało się skopiować „{source}” do „{dest}”.",
-      "index_error": "Skopiowano {count} plik(ów), ale nie udało się dodać ich do indeksu biblioteki."
+      "index_error": "Skopiowano {count} plik(ów), ale nie udało się dodać ich do indeksu biblioteki.",
+      "missing_skipped": "Pominięto {count} plik(ów), ponieważ nie można było znaleźć pliku oryginalnego."
     },
     "file_conflict": {
       "title": "Plik już istnieje",

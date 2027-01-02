@@ -980,7 +980,8 @@
       "title": "Sao chép đến thư mục",
       "success": "Đã sao chép “{source}” đến “{dest}”.",
       "error": "Không thể sao chép “{source}” đến “{dest}”.",
-      "index_error": "Đã sao chép {count} tệp nhưng không thể thêm vào chỉ mục thư viện."
+      "index_error": "Đã sao chép {count} tệp nhưng không thể thêm vào chỉ mục thư viện.",
+      "missing_skipped": "Đã bỏ qua {count} tệp vì không tìm thấy tệp gốc."
     },
     "file_conflict": {
       "title": "Tệp đã tồn tại",

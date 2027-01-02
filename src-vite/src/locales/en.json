@@ -980,7 +980,8 @@
       "title": "Copy to folder",
       "success": "Copied '{source}' to '{dest}'.",
       "error": "Failed to copy '{source}' to '{dest}'.",
-      "index_error": "{count} file(s) were copied but could not be added to the library index."
+      "index_error": "{count} file(s) were copied but could not be added to the library index.",
+      "missing_skipped": "{count} file(s) were skipped because their original file could not be found."
     },
     "file_conflict": {
       "title": "File already exists",

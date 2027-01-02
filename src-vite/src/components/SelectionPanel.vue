@@ -179,7 +179,7 @@
             {{ $t('menu.file.move_to_folder') }}
           </PanelActionButton>
           <PanelActionButton
-            :disabled="selectedCount === 0 || originalsUnavailable"
+            :disabled="selectedCount === 0 || allOriginalsUnavailable"
             @click="$emit('copyToFolder')"
           >
             {{ $t('menu.file.copy_to_folder') }}
@@ -259,6 +259,7 @@ const props = defineProps({
   },
   clipboardUnavailable: { type: Boolean, default: false },
   originalsUnavailable: { type: Boolean, default: false },
+  allOriginalsUnavailable: { type: Boolean, default: false },
   selectedCount: {
     type: Number,
     default: 0,

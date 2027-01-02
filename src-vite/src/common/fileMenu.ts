@@ -44,6 +44,7 @@ export const useFileMenuItems = (
     selectionMediaKind?: Ref<'image' | 'video' | 'mixed' | 'empty'>;
     selectionCount?: Ref<number>;
     selectionHasUnavailable?: Ref<boolean>;
+    selectionAllUnavailable?: Ref<boolean>;
     selectionHasCloudOnly?: Ref<boolean>;
     selectionStorageUnavailable?: Ref<boolean>;
     selectionInCollection?: Ref<boolean>;
@@ -59,9 +60,13 @@ export const useFileMenuItems = (
     const cloudOnly = options?.selectMode?.value ? options.selectionHasCloudOnly?.value : target?.cloud_only;
     if (cloudOnly && requiresLocalContent(action)) return true;
     if (options?.selectMode?.value) {
-      return action === 'copy'
-        ? (options.selectionStorageUnavailable?.value ?? options.selectionHasUnavailable?.value)
-        : requiresOriginalAction(action) && options.selectionHasUnavailable?.value;
+      if (action === 'copy') {
+        return options.selectionStorageUnavailable?.value ?? options.selectionHasUnavailable?.value;
+      }
+      if (action === 'copy-to-folder') {
+        return options.selectionAllUnavailable?.value ?? options.selectionHasUnavailable?.value;
+      }
+      return requiresOriginalAction(action) && options.selectionHasUnavailable?.value;
     }
     return action === 'copy'
       ? isOriginalStorageUnavailable(target)
@@ -104,6 +109,7 @@ export const useFileMenuItems = (
     const externalAppKind = kind === 'image' || kind === 'video' ? kind : undefined;
     const selectionCount = options?.selectionCount?.value ?? 0;
     const unavailable = options?.selectionHasUnavailable?.value === true;
+    const allUnavailable = options?.selectionAllUnavailable?.value ?? unavailable;
     const batchActions = new Set([
       'rename', 'copy', 'trash',
     ]);
@@ -112,13 +118,24 @@ export const useFileMenuItems = (
     ]);
     const batchItems = buildSingleFileMenu({}).filter(item =>
       batchActions.has(item.action?.actionName) || batchLabels.has(item.label)
-    ).map(item => ({
-      ...item,
-      disabled: selectionCount === 0
-        || (requiresAvailableFile(item.action?.actionName || '') && actionUnavailable(item.action.actionName, null))
-        || (unavailable && item.label === translate('menu.file.move_copy')),
-      hideInSelectionPanel: true,
-    }));
+    ).map(item => {
+      const isMoveCopy = item.label === translate('menu.file.move_copy');
+      const children = isMoveCopy && Array.isArray(item.children)
+        ? item.children.map((child: any) => ({
+            ...child,
+            disabled: selectionCount === 0
+              || (requiresAvailableFile(child.action?.actionName || '') && actionUnavailable(child.action.actionName, null)),
+          }))
+        : item.children;
+      return {
+        ...item,
+        children,
+        disabled: selectionCount === 0
+          || (requiresAvailableFile(item.action?.actionName || '') && actionUnavailable(item.action.actionName, null))
+          || (allUnavailable && isMoveCopy),
+        hideInSelectionPanel: true,
+      };
+    });
 
     return [
       {

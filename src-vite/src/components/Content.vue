@@ -476,6 +476,7 @@
             @preview-capacity="selectionPreviewCapacity = $event"
             :selected-count="selectedCount"
             :originals-unavailable="selectionHasUnavailable"
+            :all-originals-unavailable="selectionAllUnavailable"
             :clipboard-unavailable="selectionStorageUnavailable"
             :selected-size="selectedSize"
             :query-source="currentCollectionId ? 'collection' : currentQuerySource"
@@ -1402,6 +1403,13 @@ const selectionAccessPending = ref(false);
 const selectionHasUnavailable = computed(() => selectionAccessPending.value
   || selectionAccessFiles.value.some(isOriginalUnavailable)
   || getActionableSelectedItems().some(isOriginalUnavailable));
+const selectionAllUnavailable = computed(() => {
+  if (selectionAccessPending.value) return true;
+  const files = selectionAccessFiles.value.length > 0
+    ? selectionAccessFiles.value
+    : getActionableSelectedItems();
+  return files.length > 0 && files.every(isOriginalUnavailable);
+});
 const selectionHasCloudOnly = computed(() => selectionAccessPending.value
   || selectionAccessFiles.value.some(file => file.cloud_only)
   || getActionableSelectedItems().some(file => file.cloud_only));
@@ -1456,6 +1464,7 @@ const selectionMenuItems = useFileMenuItems(
     selectionMediaKind,
     selectionCount: selectedCount,
     selectionHasUnavailable,
+    selectionAllUnavailable,
     selectionStorageUnavailable,
     selectionHasCloudOnly,
     selectionInCollection: computed(() => currentCollectionId.value !== null),
@@ -5469,6 +5478,38 @@ async function requireCurrentOriginals() {
   return !!files?.length && await requireOriginalFiles(files);
 }
 
+async function partitionAvailableOriginalFiles(files: any[]): Promise<{ available: any[]; missing: any[] } | null> {
+  const available: any[] = [];
+  const missing: any[] = [];
+  const toCheck: any[] = [];
+  for (const file of files) {
+    if (!file?.file_path || isOriginalUnavailable(file)) {
+      missing.push(file);
+    } else {
+      toCheck.push(file);
+    }
+  }
+  const libraryId = libConfig._libraryId;
+  for (let i = 0; i < toCheck.length; i += 8) {
+    const batch = toCheck.slice(i, i + 8);
+    const results = await Promise.all(batch.map(async file => {
+      try {
+        const ok = await checkFileAccessibility(file.file_path);
+        if (libraryId === libConfig._libraryId) setFileAccessibility(file.file_path, ok);
+        return ok;
+      } catch {
+        return false;
+      }
+    }));
+    if (libraryId !== libConfig._libraryId) return null;
+    results.forEach((ok, idx) => {
+      if (ok) available.push(batch[idx]);
+      else missing.push(batch[idx]);
+    });
+  }
+  return { available, missing };
+}
+
 const batchRenameSelection = ref<{ files: any[]; libraryId: string } | null>(null);
 let batchRenameOpening = false;
 async function openBatchRename() {
@@ -5548,7 +5589,10 @@ function handleItemAction(payload: { action: string, index: number }) {
 
   const { action, index } = payload;
   if (index >= 0) selectedItemIndex.value = index; // Panel actions have no thumbnail index.
-  if (currentOriginalsUnavailable() && requiresOriginalAction(action)) return;
+  const originalsBlocked = action === 'copy-to-folder' && selectMode.value
+    ? selectionAllUnavailable.value
+    : currentOriginalsUnavailable();
+  if (originalsBlocked && requiresOriginalAction(action)) return;
 
   const actionMap = {
     'open': () => openImageViewer(selectedItemIndex.value, true),
@@ -10966,12 +11010,21 @@ const onMoveToFolder = () => withFileTransferAction(async () => {
 });
 
 const onCopyToFolder = () => withFileTransferAction(async () => {
-  if (!await requireCurrentOriginals()) return;
+  const rawFiles = await getFilesForFolderAction();
+  if (!rawFiles || rawFiles.length === 0) return;
+
+  const partitioned = await partitionAvailableOriginalFiles(rawFiles);
+  if (!partitioned) return;
+  const files = partitioned.available;
+  const missingCount = partitioned.missing.length;
+  if (files.length === 0) {
+    toast.warning(t('offline.requires_original'));
+    return;
+  }
+
   const destPath = await selectSystemDestination(t('msgbox.copy_to_folder.title'));
   if (!destPath) return;
 
-  const files = await getFilesForFolderAction();
-  if (!files || files.length === 0) return;
   if (!await confirmLargeBatch(files.length)) return;
 
   const libraryDestination = await resolveLibraryDestination(destPath);
@@ -11023,6 +11076,9 @@ const onCopyToFolder = () => withFileTransferAction(async () => {
 
   if (successCount > 0) {
     toast.success(t('msgbox.copy_to_folder.success', { source: sourceLabel, dest: destLabel }));
+  }
+  if (missingCount > 0) {
+    toast.warning(t('msgbox.copy_to_folder.missing_skipped', { count: missingCount.toLocaleString() }));
   }
   if (libraryDestination && (successCount > 0 || indexFailureCount > 0)) {
     await refreshFolderSidebarCounts([destPath]);

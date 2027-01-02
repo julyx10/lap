@@ -980,7 +980,8 @@
       "title": "Másolás mappába",
       "success": "„{source}” másolva ide: „{dest}”.",
       "error": "„{source}” nem másolható ide: „{dest}”.",
-      "index_error": "{count} fájlt másolt, de nem lehetett hozzáadni a könyvtár indexéhez."
+      "index_error": "{count} fájlt másolt, de nem lehetett hozzáadni a könyvtár indexéhez.",
+      "missing_skipped": "{count} fájl kihagyva, mert az eredeti fájl nem található."
     },
     "file_conflict": {
       "title": "A fájl már létezik",

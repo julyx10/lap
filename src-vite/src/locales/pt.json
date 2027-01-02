@@ -980,7 +980,8 @@
       "title": "Copiar para pasta",
       "success": "'{source}' copiado para '{dest}'.",
       "error": "Falha ao copiar '{source}' para '{dest}'.",
-      "index_error": "{count} arquivo(s) foram copiados, mas não puderam ser adicionados ao índice da biblioteca."
+      "index_error": "{count} arquivo(s) foram copiados, mas não puderam ser adicionados ao índice da biblioteca.",
+      "missing_skipped": "{count} arquivo(s) foram ignorados porque o arquivo original não foi encontrado."
     },
     "file_conflict": {
       "title": "Arquivo já existe",

@@ -980,7 +980,8 @@
       "title": "Copia nella cartella",
       "success": "'{source}' copiato in '{dest}'.",
       "error": "Impossibile copiare '{source}' in '{dest}'.",
-      "index_error": "{count} file sono stati copiati ma non è stato possibile aggiungerli all'indice della libreria."
+      "index_error": "{count} file sono stati copiati ma non è stato possibile aggiungerli all'indice della libreria.",
+      "missing_skipped": "{count} file saltato/i perché il file originale non è stato trovato."
     },
     "file_conflict": {
       "title": "Il file esiste già",

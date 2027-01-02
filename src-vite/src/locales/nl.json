@@ -980,7 +980,8 @@
       "title": "Kopiëren naar map",
       "success": "'{source}' gekopieerd naar '{dest}'.",
       "error": "Kan '{source}' niet kopiëren naar '{dest}'.",
-      "index_error": "{count} bestand(en) gekopieerd, maar niet toegevoegd aan de bibliotheekindex."
+      "index_error": "{count} bestand(en) gekopieerd, maar niet toegevoegd aan de bibliotheekindex.",
+      "missing_skipped": "{count} bestand(en) overgeslagen omdat het originele bestand niet kon worden gevonden."
     },
     "file_conflict": {
       "title": "Bestand bestaat al",
