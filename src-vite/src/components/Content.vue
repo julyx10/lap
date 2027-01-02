@@ -9945,8 +9945,8 @@ async function updateContent(force = false, preserveMultiSelection = selectMode.
             const syncKey = `${syncLibraryId}:${album.id}:${folderId}:${folderPath}`;
             if (folderId > 0 && folderPath && (lastSyncedAlbumFolder !== syncKey || pendingFolderSyncs.has(syncKey))) {
               pendingFolderSyncRequest.value = requestId;
+              let sync = lastSyncedAlbumFolder === syncKey ? pendingFolderSyncs.get(syncKey) : undefined;
               lastSyncedAlbumFolder = syncKey;
-              let sync = pendingFolderSyncs.get(syncKey);
               if (!sync) {
                 let signalFirstBatch!: (ready: boolean) => void;
                 const firstBatch = new Promise<boolean>(resolve => { signalFirstBatch = resolve; });

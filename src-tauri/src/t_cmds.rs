@@ -2641,23 +2641,41 @@ pub async fn sync_album_folder_mtimes(
     first_batch_size: Option<u32>,
     on_first_batch: tauri::ipc::Channel<()>,
 ) -> Result<crate::t_utils::FolderMtimeSyncResult, String> {
-    let sync_app_handle = app_handle.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let notify = || {
-            let _ = on_first_batch.send(());
-        };
-        crate::t_utils::sync_single_folder(
-            &sync_app_handle,
-            &library_id,
-            album_id,
-            Some(folder_id),
-            &folder_path,
-            group_raw_jpeg_pairs,
-            Some((first_batch_size.unwrap_or(32).clamp(1, 256), &notify)),
-        )
-    })
-    .await
-    .map_err(|e| format!("folder sync task failed: {}", e))??;
+    let first_batch_size = first_batch_size.unwrap_or(32).clamp(1, 256);
+    let mut result = {
+        let (app_handle, library_id, folder_path) =
+            (app_handle.clone(), library_id.clone(), folder_path.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            let notify = || {
+                let _ = on_first_batch.send(());
+            };
+            crate::t_utils::sync_single_folder(
+                &app_handle,
+                &library_id,
+                album_id,
+                Some(folder_id),
+                &folder_path,
+                group_raw_jpeg_pairs,
+                Some((first_batch_size, &notify)),
+            )
+        })
+        .await
+        .map_err(|e| format!("folder sync task failed: {}", e))??
+    };
+    while result.superseded {
+        t_utils::yield_to_waiting_folder_sync(album_id).await;
+        let (app_handle, library_id, folder_path) =
+            (app_handle.clone(), library_id.clone(), folder_path.clone());
+        let next = tauri::async_runtime::spawn_blocking(move || {
+            t_utils::sync_single_folder(
+                &app_handle, &library_id, album_id, Some(folder_id), &folder_path,
+                group_raw_jpeg_pairs, None,
+            )
+        })
+        .await
+        .map_err(|e| format!("folder sync task failed: {}", e))??;
+        result = result.resumed_with(next);
+    }
     if !result.folder_path_migrations.is_empty() {
         let _ = app_handle.emit(
             "album-folder-paths-migrated",

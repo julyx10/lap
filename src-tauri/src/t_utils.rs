@@ -3181,6 +3181,24 @@ pub struct FolderMtimeSyncResult {
     pub folder_path_migrations: Vec<FolderPathMigration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh_error: Option<String>,
+    #[serde(skip)]
+    pub superseded: bool,
+}
+
+impl FolderMtimeSyncResult {
+    pub fn resumed_with(mut self, next: Self) -> Self {
+        self.new_folder_count += next.new_folder_count;
+        self.new_file_count += next.new_file_count;
+        self.updated_file_count += next.updated_file_count;
+        self.deleted_file_count += next.deleted_file_count;
+        self.rename_count += next.rename_count;
+        self.deleted_folder_count += next.deleted_folder_count;
+        self.folder_path_migrations.extend(next.folder_path_migrations);
+        self.refresh_error = next.refresh_error;
+        self.superseded = next.superseded;
+        self.dirty_folder_count = 1;
+        self
+    }
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -3211,6 +3229,7 @@ struct FolderSyncOutcome {
     failed_file_count: u32,
     counts: crate::t_sqlite::FolderScanCounts,
     tasks: Vec<SyncedFileTask>,
+    superseded: bool,
 }
 
 const FOLDER_SYNC_THUMBNAIL_SIZE: u32 = 512;
@@ -3323,6 +3342,40 @@ pub fn album_sync_lock(album_id: i64) -> Arc<Mutex<()>> {
         .entry(album_id)
         .or_insert_with(|| Arc::new(Mutex::new(())))
         .clone()
+}
+
+static WAITING_FOLDER_SYNCS: Lazy<Mutex<HashMap<i64, usize>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+struct WaitingFolderSync(i64);
+
+impl WaitingFolderSync {
+    fn register(album_id: i64) -> Self {
+        *WAITING_FOLDER_SYNCS.lock().unwrap().entry(album_id).or_default() += 1;
+        Self(album_id)
+    }
+}
+
+impl Drop for WaitingFolderSync {
+    fn drop(&mut self) {
+        let mut waiting = WAITING_FOLDER_SYNCS.lock().unwrap();
+        if let Some(count) = waiting.get_mut(&self.0) {
+            *count -= 1;
+            if *count == 0 {
+                waiting.remove(&self.0);
+            }
+        }
+    }
+}
+
+fn folder_sync_waiting(album_id: i64) -> bool {
+    WAITING_FOLDER_SYNCS.lock().unwrap().contains_key(&album_id)
+}
+
+pub async fn yield_to_waiting_folder_sync(album_id: i64) {
+    while folder_sync_waiting(album_id) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 fn album_sync_async_gate(album_id: i64) -> Arc<tokio::sync::Semaphore> {
@@ -3598,6 +3651,7 @@ fn sync_dirty_folders_by_mtime(
             deleted_folder_count,
             folder_path_migrations,
             refresh_error: None,
+            superseded: false,
         },
         tasks,
     ))
@@ -3731,6 +3785,7 @@ fn sync_folder_direct_files(
     // Helper to check background cancellation (generation 0 = foreground, never cancels).
     let is_cancelled =
         || generation != 0 && (!sync_generation_valid(generation) || album_scan_active(album_id));
+    let mut superseded = false;
 
     // Build a map of file_id → (db_id, db_name) for rename detection.
     // Use the stored inode from the DB record — this works even when the
@@ -3760,6 +3815,10 @@ fn sync_folder_direct_files(
         .into_iter()
         .filter_entry(is_visible_or_root)
     {
+        if generation == 0 && !explicit_refresh && folder_sync_waiting(album_id) {
+            superseded = true;
+            break;
+        }
         let entry = entry.map_err(|error| error.to_string())?;
         if !entry.file_type().is_file() { continue; }
         if let Some(report) = on_progress {
@@ -3918,7 +3977,7 @@ fn sync_folder_direct_files(
         ));
     }
     // Keep unmatched metadata throughout Relink protection, including manual refreshes.
-    let deleted_count: u32 = if relink_protected { 0 } else {
+    let deleted_count: u32 = if relink_protected || superseded { 0 } else {
         let mut count = 0u32;
         for file in AFile::get_files_by_folder_id(folder_id)? {
             if !file.album_visible || seen_names.contains(&file.name) {
@@ -3953,6 +4012,7 @@ fn sync_folder_direct_files(
         count
     };
 
+    let full_live_photo_reindex = full_live_photo_reindex && !superseded;
     if full_live_photo_reindex {
         let files = AFile::get_files_by_folder_id(folder_id).map_err(|error| {
             format!(
@@ -4008,6 +4068,7 @@ fn sync_folder_direct_files(
         failed_file_count,
         counts,
         tasks,
+        superseded,
     })
 }
 
@@ -4172,6 +4233,7 @@ pub fn sync_single_folder(
     // album. Skip foreground refreshes until it finishes to avoid concurrent
     // writes based on different filesystem snapshots.
     let refresh_tree = folder_id.is_none();
+    let resuming = !refresh_tree && on_first_batch.is_none();
     let unavailable = || {
         if refresh_tree {
             Err("Album scan or removal is already in progress.".to_string())
@@ -4183,9 +4245,11 @@ pub fn sync_single_folder(
         return unavailable();
     }
     let album_sync_lock = album_sync_lock(album_id);
+    let waiting_sync = (!refresh_tree && !resuming).then(|| WaitingFolderSync::register(album_id));
     let _album_sync_guard = album_sync_lock
         .lock()
         .map_err(|_| format!("Album sync lock poisoned: {}", album_id))?;
+    drop(waiting_sync);
     if album_scan_active(album_id) || album_removal_pending(album_id) {
         return unavailable();
     }
@@ -4284,7 +4348,7 @@ pub fn sync_single_folder(
         let needs_file_sync = refresh_tree || scan_failed.is_none() || folder_ts != folder.modified_at
             || needs_live_photo_reindex || needs_cloud_indexing
             || (scan_failed != Some(true) && folder_files_changed(&album, resolved_folder_id, folder_path, false)?);
-        let (failed_file_count, synced_tasks) = if needs_file_sync {
+        let (failed_file_count, synced_tasks, superseded) = if needs_file_sync {
             let outcome = sync_folder_direct_files(
                 resolved_folder_id,
                 album_id,
@@ -4294,14 +4358,16 @@ pub fn sync_single_folder(
                     on_first_batch, on_progress: Some(&report_progress), ..Default::default()
                 },
             )?;
-            FolderScanState::save_counts([(resolved_folder_id, &outcome.counts)])?;
+            if !outcome.superseded {
+                FolderScanState::save_counts([(resolved_folder_id, &outcome.counts)])?;
+            }
             result.new_file_count = outcome.new_file_count;
             result.updated_file_count = outcome.updated_file_count;
             result.deleted_file_count = outcome.deleted_file_count;
             result.rename_count = outcome.rename_count;
-            (outcome.failed_file_count, outcome.tasks)
+            (outcome.failed_file_count, outcome.tasks, outcome.superseded)
         } else {
-            (0, Vec::new())
+            (0, Vec::new(), false)
         };
         let raw_pairing_changed = reconcile_raw_pairs_in_folder(resolved_folder_id, group_raw_jpeg_pairs)? > 0;
         if !synced_tasks.is_empty() {
@@ -4314,6 +4380,10 @@ pub fn sync_single_folder(
                 }
                 schedule_synced_file_processing(app_handle.clone(), task);
             }
+        }
+        if superseded {
+            result.superseded = true;
+            return Ok(());
         }
         if refresh_tree && failed_file_count > 0 {
             return Err(format!("Failed to synchronize {failed_file_count} file(s)"));
@@ -4400,6 +4470,31 @@ mod folder_refresh_tests {
             FolderSyncOptions { on_first_batch: Some((1, &notify)), ..Default::default() }).unwrap();
         assert_eq!(second.new_file_count, 0);
         assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn a_waiting_folder_sync_stops_the_running_one_and_the_next_visit_finishes_it() {
+        use crate::t_sqlite::scan_test_support::Catalog;
+        let fixture = Catalog::new();
+        let (album, folder) = fixture.album("photos", false);
+        let (album_id, folder_id) = (album.id.unwrap(), folder.id.unwrap());
+        for i in 0..5 {
+            image::RgbImage::new(4, 4).save(fixture.0.join(format!("photos/{i}.png"))).unwrap();
+        }
+        let waiting = std::cell::RefCell::new(None);
+        let notify = || { *waiting.borrow_mut() = Some(WaitingFolderSync::register(album_id)); };
+        let first = sync_folder_direct_files(folder_id, album_id, &folder.path,
+            FolderSyncOptions { on_first_batch: Some((2, &notify)), ..Default::default() }).unwrap();
+        assert!(first.superseded);
+        assert_eq!(first.new_file_count, 2);
+        assert_eq!(first.deleted_file_count, 0);
+
+        let refresh = sync_folder_direct_files(folder_id, album_id, &folder.path,
+            FolderSyncOptions { explicit_refresh: true, ..Default::default() }).unwrap();
+        assert!(!refresh.superseded);
+        waiting.borrow_mut().take();
+        assert!(!folder_sync_waiting(album_id));
+        assert_eq!(refresh.new_file_count, 3);
     }
 
     #[tokio::test]
@@ -4674,6 +4769,7 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
             return;
         }
 
+        yield_to_waiting_folder_sync(task.album_id).await;
         let thumb_result = retry_busy_library_work(|| {
             let task = task.clone();
             async move {
@@ -4708,6 +4804,7 @@ fn schedule_synced_file_processing(app_handle: tauri::AppHandle, task: SyncedFil
         }));
         if !matches!(task.file_type, 1 | 3) { return; }
 
+        yield_to_waiting_folder_sync(task.album_id).await;
         let result = retry_busy_library_work(|| {
             let task = task.clone();
             let app_handle = app_handle.clone();
